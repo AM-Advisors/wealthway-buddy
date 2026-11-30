@@ -629,8 +629,12 @@ async function gatherFacts(row: any, inputs?: ReadinessInputs) {
 
   const { investorDocumentRank } = await import("@/lib/offering-document-model");
   const uploads = selectProfileDocumentEvidence(I.profileDocuments, row);
-  const profileDocs = profileDocumentRequirements(eff.profileType ?? null, requirements,
-    uploads.map((u) => ({ kind: u.doc_kind, status: u.review_status })), offering.accreditationMethod);
+  const { businessDocumentEvidence, withBusinessDocuments } = await import("@/lib/business-documents");
+  // Business/trust papers: same combined reader as the verification page (profile Documents + verification uploads).
+  const bizEntity = row.investment_profile_id ? (I.entities.get(String(row.investment_profile_id)) ?? [])[0] : null;
+  const evidence = withBusinessDocuments(uploads.map((u) => ({ kind: u.doc_kind, status: u.review_status })),
+    businessDocumentEvidence(uploads, bizEntity?.formation_documents, eff.profileType ?? null));
+  const profileDocs = profileDocumentRequirements(eff.profileType ?? null, requirements, evidence, offering.accreditationMethod);
   const missingEntityDocs = profileDocs.filter((r) => r.kind !== "accreditation_proof" && !r.received);
   if (missingEntityDocs.length) {
     const entityRequirement = requirements.find((r) => r.key === "entity_verification");

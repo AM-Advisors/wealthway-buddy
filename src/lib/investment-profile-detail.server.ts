@@ -156,6 +156,7 @@ export async function uploadDoc(userId: string, d: { profileId: string; kind: "f
     await db.from("profile_accreditations").update({ evidence: { ...ev, documents: [...(ev.documents ?? []), doc] } }).eq("id", accr.id);
   }
   await log(db, d.profileId, userId, `${d.kind}_document_uploaded`, { name });
+  if (d.kind === "formation") await (await import("@/lib/investor-onboarding.server")).reconcileReadinessForSubjects({ investmentProfileId: d.profileId }, "entity_document_uploaded").catch(() => undefined);
   return { ok: true };
 }
 

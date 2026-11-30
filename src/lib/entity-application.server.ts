@@ -50,13 +50,14 @@ async function people(db: any, profileId: string) {
   }));
 }
 
-/** Trust/formation papers already uploaded under the profile's Documents count toward the application (read-only here). */
-const ENTITY_DOC = /trust|formation|operating_agreement|ownership|articles|certificate|bylaws|partnership/i;
-async function profileDocuments(db: any, profileId: string) {
+/** Trust/formation papers already uploaded under the profile's Documents count toward the application (read-only here).
+ *  Classification comes from business-documents.ts, the same reader the investor checklist uses. */
+async function profileDocuments(db: any, profileId: string, profileType: string) {
+  const { businessDocKind } = await import("@/lib/business-documents");
   const { data } = await db.from("investor_documents").select("id, file_name, doc_kind, storage_path, uploaded_at, review_status")
     .eq("investment_profile_id", profileId).neq("review_status", "rejected").order("uploaded_at", { ascending: true });
   const seen = new Set<string>();
-  return ((data ?? []) as any[]).filter((r) => ENTITY_DOC.test(String(r.doc_kind)) && !/subscription/i.test(String(r.doc_kind)) && r.storage_path)
+  return ((data ?? []) as any[]).filter((r) => businessDocKind(r.doc_kind, profileType) && r.storage_path)
     .filter((r) => { const k = String(r.file_name).toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; });
 }
 
@@ -78,7 +79,7 @@ export async function getApplication(userId: string, profileId: string) {
     const { data } = await db.storage.from("investor-uploads").createSignedUrl(d.path, 600);
     return { name: String(d.name), path: String(d.path), uploadedAt: d.uploaded_at ?? null, url: data?.signedUrl ?? null, fromProfile: false, accepted: false };
   }));
-  const existing = await profileDocuments(db, profileId);
+  const existing = await profileDocuments(db, profileId, String(profile.profile_type));
   const existingDocs = await Promise.all(existing.map(async (r) => {
     const { data } = await db.storage.from("investor-uploads").createSignedUrl(r.storage_path, 600);
     return { name: String(r.file_name), path: `doc:${r.id}`, uploadedAt: r.uploaded_at ?? null, url: data?.signedUrl ?? null, fromProfile: true, accepted: r.review_status === "accepted" };
@@ -151,6 +152,12 @@ export async function saveDraft(userId: string, d: DraftInput) {
 
 const safeName = (n: string) => n.replace(/[^\w.\- ]+/g, "_").slice(0, 120);
 
+/** Keep every investment's saved checklist on this profile in step with the documents just changed. */
+async function refreshChecklist(profileId: string, trigger: string) {
+  const { reconcileReadinessForSubjects } = await import("@/lib/investor-onboarding.server");
+  await reconcileReadinessForSubjects({ investmentProfileId: profileId }, trigger).catch((e) => console.error("[entity-application] checklist refresh failed", (e as Error).message));
+}
+
 export async function uploadDocument(userId: string, d: { profileId: string; fileName: string; contentType: string; base64: string }) {
   const { db } = await applicant(userId, d.profileId);
   const ev = await ensureEv(db, d.profileId);
@@ -165,6 +172,7 @@ export async function uploadDocument(userId: string, d: { profileId: string; fil
   const r = await db.from("entity_verifications").update({ formation_documents: [...(ev.formation_documents ?? []), doc] }).eq("id", ev.id);
   if (r.error) throw new Error("The file uploaded but couldn't be attached. Please try again.");
   await log(db, d.profileId, userId, "formation_document_uploaded", { name });
+  await refreshChecklist(d.profileId, "entity_document_uploaded");
   return { ok: true };
 }
 
@@ -175,6 +183,7 @@ export async function removeDocument(userId: string, d: { profileId: string; pat
   await db.from("entity_verifications").update({ formation_documents: (ev.formation_documents ?? []).filter((x: any) => x.path !== d.path) }).eq("id", ev.id);
   // File stays in storage for the record; only unlinked.
   await log(db, d.profileId, userId, "formation_document_removed", { path: d.path });
+  await refreshChecklist(d.profileId, "entity_document_removed");
   return { ok: true };
 }
 
@@ -184,7 +193,7 @@ export async function submitApplication(userId: string, profileId: string) {
   const ev = await ensureEv(db, profileId);
   if (applicationLocked(ev.kyb_status)) return { status: String(ev.kyb_status), screening: String(ev.entity_aml_status ?? "not_started") };
   const list = await people(db, profileId);
-  const existing = await profileDocuments(db, profileId);
+  const existing = await profileDocuments(db, profileId, String(profile.profile_type));
   const missing = missingItems(facts(profile, ev, list.length, existing.length));
   if (missing.length) throw new Error(`Still needed: ${missing.join(", ")}.`);
 
