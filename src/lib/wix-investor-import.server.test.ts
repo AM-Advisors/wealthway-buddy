@@ -64,7 +64,7 @@ describe("authorized linked-fund import handlers, fictional backend only", () =>
   it("repeat import returns the original onboarding without another creation", async () => {
     const first = await importInvestor("staff", { ...input, wixId: "source-0" });
     const again = await importInvestor("staff", { ...input, wixId: "source-0" });
-    expect(again).toEqual({ onboardingId: first.onboardingId, alreadyImported: true });
+    expect(again).toMatchObject({ onboardingId: first.onboardingId, alreadyImported: true });
     expect(create).toHaveBeenCalledTimes(1);
   });
   it("records received amounts only as unconfirmed source evidence", async () => {

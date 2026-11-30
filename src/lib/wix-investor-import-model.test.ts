@@ -39,3 +39,15 @@ describe("linked fund Wix investor import", () => {
     expect(() => wixInvestorDraft({ ...w, committedCents: 0 }, "fund")).toThrow(/committed amount/);
   });
 });
+import { wixSignedDocs, wixSignedOn } from "./wix-investor-import-model";
+describe("wix signed documents", () => {
+  it("reads Wix's Signed Fund Documents column into Wix PDF links only", () => {
+    const docs = wixSignedDocs({ signedFundDocuments: '["wix:document://v1/ugd/b49717_ce8a.pdf/completed-SubscriptionAgreement.pdf","https://evil.example/x.pdf"]' });
+    expect(docs).toEqual([{ ugdId: "b49717_ce8a.pdf", url: "https://static.wixstatic.com/ugd/b49717_ce8a.pdf", fileName: "completed-SubscriptionAgreement.pdf" }]);
+  });
+  it("treats an empty column as missing", () => { expect(wixSignedDocs({ fundDocumentStatus: "Signed" })).toEqual([]); });
+  it("uses the Wix record date as signed date, never a future date", () => {
+    expect(wixSignedOn({ _createdDate: "2025-09-02T22:44:56Z" })).toBe("2025-09-02");
+    expect(wixSignedOn({ _createdDate: "2999-01-01" }, new Date("2026-01-01"))).toBe("2026-01-01");
+  });
+});

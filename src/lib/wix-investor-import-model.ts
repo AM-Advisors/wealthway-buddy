@@ -31,3 +31,25 @@ export function wixInvestorDraft(w: WixImportSource, offeringId: string) {
     confirmedNew: false,
   };
 }
+export type WixSignedDoc = { url: string; fileName: string; ugdId: string };
+
+/** Signed Fund Documents column: wix:document://v1/ugd/<id>.pdf/<name>. Only Wix's own PDF host is allowed. */
+export function wixSignedDocs(details: Record<string, unknown>): WixSignedDoc[] {
+  let raw: unknown = details["signedFundDocuments"];
+  if (typeof raw === "string") { try { raw = JSON.parse(raw); } catch { raw = [raw]; } }
+  const list = Array.isArray(raw) ? raw : raw ? [raw] : [];
+  const out: WixSignedDoc[] = [];
+  for (const v of list) {
+    const m = typeof v === "string" ? v.match(/^wix:document:\/\/v1\/ugd\/([A-Za-z0-9_]+\.pdf)(?:\/([^#?]*))?/) : null;
+    if (!m || out.some((d) => d.ugdId === m[1])) continue;
+    const name = (m[2] ? decodeURIComponent(m[2]) : m[1]).replace(/[^A-Za-z0-9._-]+/g, "_").slice(-120);
+    out.push({ ugdId: m[1]!, url: `https://static.wixstatic.com/ugd/${m[1]}`, fileName: name.toLowerCase().endsWith(".pdf") ? name : `${name}.pdf` });
+  }
+  return out;
+}
+
+/** Wix records the submission time when the e-signed packet is created; falls back to today. */
+export function wixSignedOn(details: Record<string, unknown>, today = new Date()): string {
+  const d = new Date(String(details["_createdDate"] ?? ""));
+  return (Number.isNaN(d.getTime()) || d > today ? today : d).toISOString().slice(0, 10);
+}

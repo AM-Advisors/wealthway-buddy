@@ -1,5 +1,5 @@
 import { effectiveWixFundId, latestAssociations, type WixAssociation } from "@/lib/wix-association-model";
-import { wixInvestorDraft, type WixImportSource } from "@/lib/wix-investor-import-model";
+import { wixInvestorDraft, wixSignedDocs, wixSignedOn, type WixImportSource } from "@/lib/wix-investor-import-model";
 
 const admin = async () => (await import("@/integrations/supabase/client.server")).supabaseAdmin as any;
 const EVENT = "wix_investor_imported";
@@ -48,7 +48,8 @@ export async function previewInvestorImport(userId: string, input: { wixFundId: 
     try { const d = wixInvestorDraft(w, input.offeringId); phone = d.person.phone ?? ""; address = [d.person.addressLine1, d.person.city, d.person.region, d.person.postalCode, d.person.country].filter(Boolean).join(", "); }
     catch (e) { issue = (e as Error).message; }
     return { wixId: w.wixId, name: w.entityName || w.fullName || "Unnamed investor", email: w.email, phone, address,
-      committedCents: w.committedCents, receivedCents: w.receivedCents, imported: done.has(w.wixId), issue };
+      committedCents: w.committedCents, receivedCents: w.receivedCents, imported: done.has(w.wixId), issue,
+      signedDocs: wixSignedDocs(w.details as Record<string, unknown>).length, wixDocStatus: String((w.details as any)?.fundDocumentStatus ?? "") };
   });
   return { offeringId: input.offeringId, fundName: name, rows };
 }
@@ -60,8 +61,8 @@ export async function importInvestor(userId: string, input: { wixFundId: string;
   return withPersonCreationLock({ fullName: `Wix import ${input.offeringId} ${input.wixId}` }, async () => {
     const { db, assignments } = await linkedFund(input.wixFundId, input.offeringId);
     const priorId = await imported(db, input.offeringId, input.wixId);
-    if (priorId) return { onboardingId: priorId, alreadyImported: true };
-    const r = await db.from("wix_investment_staging").select("wix_id, wix_fund_id, full_name, entity_name, email, committed_cents, received_cents, details").eq("wix_id", input.wixId).maybeSingle();
+    if (priorId) return { onboardingId: priorId, alreadyImported: true, ...(await attachSignedDocs(db, userId, input.offeringId, priorId, r0(await stagingRow(db, input.wixId)))) };
+    const r = await stagingRow(db, input.wixId);
     if (r.error || !r.data || effectiveWixFundId(r.data.wix_fund_id, assignments.get(input.wixId)) !== input.wixFundId) throw new Error("This investor is no longer assigned to that fund. Refresh first.");
     const w = source(r.data);
     const { createInvestor } = await import("@/lib/investor-record.server");
@@ -74,6 +75,45 @@ export async function importInvestor(userId: string, input: { wixFundId: string;
     if (saved.error) throw new Error("The investor was saved, but the import receipt wasn't. Ask Operations to review before retrying.");
     const readback = await db.from("investor_onboardings").select("id").eq("id", created.onboardingId).eq("offering_id", input.offeringId).maybeSingle();
     if (readback.error || !readback.data) throw new Error("The import was recorded, but couldn't be read back. Refresh before retrying.");
-    return { onboardingId: created.onboardingId, alreadyImported: false };
+    return { onboardingId: created.onboardingId, alreadyImported: false, ...(await attachSignedDocs(db, userId, input.offeringId, created.onboardingId, w.details as Record<string, unknown>)) };
   });
+}
+const stagingRow = (db: any, wixId: string) => db.from("wix_investment_staging").select("wix_id, wix_fund_id, full_name, entity_name, email, committed_cents, received_cents, details").eq("wix_id", wixId).maybeSingle();
+const r0 = (r: any) => (r?.data?.details ?? {}) as Record<string, unknown>;
+const MAX_BYTES = 25 * 1024 * 1024;
+
+/**
+ * Copies the Wix "Signed Fund Documents" PDFs into the canonical prior signed-document engine
+ * (recordPriorDoc) as subscription agreements. Repeats skip copies already loaded for the same Wix file.
+ * A failed copy never undoes the investor; it is reported so staff can upload it by hand.
+ */
+export async function attachSignedDocs(db: any, userId: string, offeringId: string, onboardingId: string, details: Record<string, unknown>) {
+  const docs = wixSignedDocs(details);
+  if (!docs.length) return { docsAttached: 0, docsMissing: true, docError: null as string | null };
+  const existing = await db.from("prior_signed_documents").select("note").eq("onboarding_id", onboardingId);
+  if (existing.error) return { docsAttached: 0, docsMissing: false, docError: "Couldn't check earlier signed copies." };
+  const have = new Set(((existing.data ?? []) as any[]).map((d) => d.note));
+  const { recordPriorDoc } = await import("@/lib/prior-signed-documents.server");
+  let attached = 0; let docError: string | null = null;
+  for (const d of docs) {
+    const note = `Copied from Wix (${d.ugdId})`;
+    if (have.has(note)) { attached++; continue; }
+    try {
+      const res = await fetch(d.url, { redirect: "error" });
+      if (!res.ok) throw new Error(`Wix returned ${res.status}`);
+      const bytes = new Uint8Array(await res.arrayBuffer());
+      if (bytes.length > MAX_BYTES) throw new Error("file is over 25 MB");
+      if (String.fromCharCode(...bytes.slice(0, 4)) !== "%PDF") throw new Error("file isn't a PDF");
+      const path = `prior-imports/${offeringId}/${onboardingId}/${crypto.randomUUID()}-${d.fileName}`;
+      const up = await db.storage.from("signed-documents").upload(path, bytes, { contentType: "application/pdf", upsert: false });
+      if (up.error) throw new Error("storage upload failed");
+      await recordPriorDoc(db, userId, { fundId: offeringId, onboardingId, path, fileName: d.fileName, kind: "subscription_agreement",
+        title: "Subscription Agreement (signed in Wix)", signedOn: wixSignedOn(details), note });
+      attached++;
+    } catch (e) {
+      console.error("wix signed copy skipped", d.ugdId, (e as Error).message);
+      docError = "The signed agreement couldn't be copied from Wix. Upload it on the investor's record.";
+    }
+  }
+  return { docsAttached: attached, docsMissing: false, docError };
 }

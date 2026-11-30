@@ -37,7 +37,7 @@ export function WixInvestorImport({ wixFundId, offeringId }: { wixFundId: string
       for (const row of ready) {
         try {
           const result = await run({ data: { wixFundId, offeringId, wixId: row.wixId } });
-          results.push({ wixId: row.wixId, ok: true, message: result.alreadyImported ? "Already imported" : "Imported" });
+          results.push({ wixId: row.wixId, message: `${result.alreadyImported ? "Already imported" : "Imported"}${result.docError ? `. ${result.docError}` : result.docsAttached ? ", signed agreement attached" : result.docsMissing ? ", no signed agreement in Wix" : ""}`, ok: !result.docError } as Outcome);
         } catch (e) { results.push({ wixId: row.wixId, ok: false, message: (e as Error).message }); }
         setProgress(results.length); setOutcomes([...results]);
       }
@@ -52,22 +52,23 @@ export function WixInvestorImport({ wixFundId, offeringId }: { wixFundId: string
       <DialogContent className="max-h-[85vh] max-w-4xl overflow-y-auto">
         <DialogHeader><DialogTitle>Import investors into {plan?.fundName}</DialogTitle></DialogHeader>
         <p className="text-sm text-muted-foreground">Names, email, phone numbers, addresses and commitments will be saved. Tax IDs are excluded. No invitations are sent.</p>
-        <p className="text-sm text-muted-foreground">Received amounts remain unconfirmed import evidence. Earlier subscriptions still need document review; this does not mark anyone signed or funded.</p>
+        <p className="text-sm text-muted-foreground">Received amounts remain unconfirmed import evidence. Signed agreements in Wix's Signed Fund Documents column are copied to each investor's previously signed documents. Investors missing one need it uploaded by hand. Nobody is marked funded.</p>
         <div className="overflow-x-auto">
           <Table>
-            <TableHeader><TableRow><TableHead>Investor</TableHead><TableHead>Email</TableHead><TableHead>Phone</TableHead><TableHead>Address</TableHead><TableHead>Committed</TableHead><TableHead>Received in Wix</TableHead><TableHead>Status</TableHead></TableRow></TableHeader>
+            <TableHeader><TableRow><TableHead>Investor</TableHead><TableHead>Email</TableHead><TableHead>Phone</TableHead><TableHead>Address</TableHead><TableHead>Committed</TableHead><TableHead>Received in Wix</TableHead><TableHead>Signed agreement</TableHead><TableHead>Status</TableHead></TableRow></TableHeader>
             <TableBody>{plan?.rows.map((r) => {
               const outcome = outcomes.find((o) => o.wixId === r.wixId);
               return <TableRow key={r.wixId}>
                 <TableCell>{r.name}</TableCell><TableCell className="break-all">{r.email || "Not provided"}</TableCell>
                 <TableCell className="whitespace-nowrap">{r.phone || "Not provided"}</TableCell><TableCell className="min-w-40">{r.address || "Not provided"}</TableCell>
                 <TableCell className="whitespace-nowrap">{usd(r.committedCents)}</TableCell><TableCell className="whitespace-nowrap">{usd(r.receivedCents)}</TableCell>
+                <TableCell className={r.signedDocs ? "whitespace-nowrap" : "whitespace-nowrap text-amber-700"}>{r.signedDocs ? "Yes, will be copied" : "Missing in Wix"}</TableCell>
                 <TableCell className={outcome && !outcome.ok || r.issue ? "text-destructive" : "text-muted-foreground"}>{outcome?.message || (r.imported ? "Already imported" : r.issue || "Ready to import")}</TableCell>
               </TableRow>;
             })}</TableBody>
           </Table>
         </div>
-        {finished ? <p role="status" className="text-sm">{outcomes.filter((r) => r.ok).length} imported or already present. {outcomes.filter((r) => !r.ok).length} need review.</p> : <p role="status" className="text-sm">{busy ? `Importing ${progress} of ${count}…` : `${count} investors ready to import.`}</p>}
+        {finished ? <p role="status" className="text-sm">{outcomes.filter((r) => r.ok).length} imported or already present. {outcomes.filter((r) => !r.ok).length} need review. Signed agreements still missing: {plan?.rows.filter((r) => !r.signedDocs).length ?? 0}.</p> : <p role="status" className="text-sm">{busy ? `Importing ${progress} of ${count}…` : `${count} investors ready to import.`}</p>}
         <div className="flex flex-wrap justify-end gap-2">
           <Button variant="outline" disabled={busy} onClick={() => setOpen(false)}>{finished ? "Close" : "Cancel"}</Button>
           {!finished && <Button disabled={busy || count === 0} onClick={() => void importAll()}>{busy ? "Importing…" : `Import ${count} investors`}</Button>}
