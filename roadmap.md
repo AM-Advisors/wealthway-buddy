@@ -1,5 +1,11 @@
 # Roadmap
 
+## Linked-fund Wix investor import (2026-11-30)
+- [x] Add explicit preview and import into the already confirmed fund, including phone and address; exclude every tax-ID field.
+- [x] Preserve canonical person matching, source-linked repeat protection and unconfirmed received-amount evidence; no invitation sends, signatures or money movement. Old pending Wix migration approval rejects linked funds rather than creating a duplicate.
+- [x] 27 offline tests pass, including a fictional 34-investor import/read-back, repeat protection, current fund/assignment checks, duplicate-fund prevention and tax exclusion; preview compilation passes.
+- [ ] Live authenticated click-through and durable import remain unverified, blocked by the required isolated-session QA preflight. No production data imported and not published. Possible existing people require canonical review, never forced identity duplication.
+
 ## Harmonious fees on Close (2026-11-25)
 - [x] Show side-letter, raise-based SPV and applicable service fees in preparation and the shared Close view. Signed exact-fund SOW terms and approved exact-fund/client prices precede standard rates; paid side letters are credited, recurring/included services remain separate, and raise estimates use canonical accepted/commitment amounts excluding tests, employees, ended and duplicate investments. No charges or invoices are generated.
 - [x] Operations links directly to the existing client Services/internal approval workspace; no new approval queue or authority. Close saves recompute and pin fee schedules; submitted history is unchanged. 55 focused tests pass; fictional desktop/phone checks confirm shared amounts and Operations-only adjustment access with no page errors. Preview build passes. Sandbox validated; production verification pending, including durable fee save/read-back and internal adjustment approval. No production records, emails, money, auth changes or publishing touched.

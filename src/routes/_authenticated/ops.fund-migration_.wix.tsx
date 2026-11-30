@@ -1,5 +1,6 @@
 import { MigrationsTabs } from "@/components/migrations-tabs";
 import { QueueMigrationButton } from "@/components/queue-migration-button";
+import { WixInvestorImport } from "@/components/wix-investor-import";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -60,7 +61,7 @@ function WixFundsPage() {
         <h1 className="font-heading text-2xl font-semibold">Wix funds and investors</h1>
         <Button asChild size="sm" variant="outline"><Link to="/ops/fund-migration">Back to Fund Migration</Link></Button>
       </div>
-      <p className="text-sm text-muted-foreground">Everything copied from Wix. Connect each Wix fund to its Harmonious fund and move investors into the right fund. Connections are saved with your name and can be changed later. Nothing here creates or changes a Harmonious fund or investor; that only happens when a migration is approved.</p>
+      <p className="text-sm text-muted-foreground">Connect each Wix fund to the correct Harmonious fund before importing investors. Unlinked funds go through Migrations approval. No invitations are sent during import.</p>
       {q.isLoading ? <p>Loading…</p> : q.error ? <p className="text-destructive">{String(q.error)}</p> : (
         <>
           <div className="grid gap-3 sm:grid-cols-5">
@@ -138,6 +139,7 @@ function FundLink({ row, data }: { row: Row; data: Data }) {
         {row.match && <Button asChild size="sm" variant="link"><Link to="/admin/fund/$fundId" params={{ fundId: row.match.id }}>Open {row.match.name}</Link></Button>}
       </div>
       {row.match?.source === "confirmed" && <ContactSync wixFundId={row.wixId} />}
+      {row.match?.source === "confirmed" && <WixInvestorImport wixFundId={row.wixId} offeringId={row.match.id} />}
       {!row.match && <QueueMigrationButton source="wix" sourceRef={row.wixId} fundName={row.name} />}
     </CardContent></Card>
   );

@@ -75,6 +75,11 @@ export async function approveRequest(userId: string, input: { id: string; note?:
   if (r.source === "wix") {
     const { data } = await db.from("wix_fund_staging").select("wix_id, name, details").eq("wix_id", r.source_ref).maybeSingle();
     if (!data) throw new Error("The Wix fund is no longer in staging.");
+    // A linked fund must use the direct investor importer, never create a second fund.
+    const association = await db.from("wix_staging_associations").select("offering_id").eq("kind", "fund").eq("wix_id", r.source_ref)
+      .order("created_at", { ascending: false }).limit(1);
+    if (association.error) throw new Error("Couldn't check the current fund connection. Try again.");
+    if (association.data?.[0]?.offering_id) throw new Error("This Wix fund is already connected to a Harmonious fund. Use Import Wix investors on its connected fund instead; no duplicate fund was created.");
     wixFund = data;
   }
   let offeringId: string;

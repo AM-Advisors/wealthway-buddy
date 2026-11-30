@@ -1,0 +1,78 @@
+import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { importWixInvestor, previewWixInvestorImport } from "@/lib/wix-investor-import.functions";
+import { invalidateFund } from "@/lib/fund-query-keys";
+
+type Plan = Awaited<ReturnType<typeof previewWixInvestorImport>>;
+type Outcome = { wixId: string; ok: boolean; message: string };
+const usd = (c: number) => (c / 100).toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 2 });
+
+export function WixInvestorImport({ wixFundId, offeringId }: { wixFundId: string; offeringId: string }) {
+  const preview = useServerFn(previewWixInvestorImport);
+  const run = useServerFn(importWixInvestor);
+  const qc = useQueryClient();
+  const [plan, setPlan] = useState<Plan | null>(null);
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const [outcomes, setOutcomes] = useState<Outcome[]>([]);
+  const [finished, setFinished] = useState(false);
+  const load = async () => {
+    setBusy(true);
+    try { setPlan(await preview({ data: { wixFundId, offeringId } })); setOutcomes([]); setFinished(false); setProgress(0); setOpen(true); }
+    catch (e) { toast.error((e as Error).message); }
+    finally { setBusy(false); }
+  };
+  const importAll = async () => {
+    if (!plan || plan.offeringId !== offeringId) return;
+    const ready = plan.rows.filter((r) => !r.imported && !r.issue);
+    setBusy(true); setProgress(0); setOutcomes([]);
+    const results: Outcome[] = [];
+    try {
+      for (const row of ready) {
+        try {
+          const result = await run({ data: { wixFundId, offeringId, wixId: row.wixId } });
+          results.push({ wixId: row.wixId, ok: true, message: result.alreadyImported ? "Already imported" : "Imported" });
+        } catch (e) { results.push({ wixId: row.wixId, ok: false, message: (e as Error).message }); }
+        setProgress(results.length); setOutcomes([...results]);
+      }
+      setFinished(true);
+      await Promise.all([qc.invalidateQueries({ queryKey: ["wix-fund-staging"] }), invalidateFund(qc, offeringId)]);
+    } finally { setBusy(false); }
+  };
+  const count = plan?.rows.filter((r) => !r.imported && !r.issue).length ?? 0;
+  return <div className="border-t pt-3">
+    <Button size="sm" disabled={busy} onClick={() => void load()}>Import Wix investors</Button>
+    <Dialog open={open} onOpenChange={(value) => { if (!busy) setOpen(value); }}>
+      <DialogContent className="max-h-[85vh] max-w-4xl overflow-y-auto">
+        <DialogHeader><DialogTitle>Import investors into {plan?.fundName}</DialogTitle></DialogHeader>
+        <p className="text-sm text-muted-foreground">Names, email, phone numbers, addresses and commitments will be saved. Tax IDs are excluded. No invitations are sent.</p>
+        <p className="text-sm text-muted-foreground">Received amounts remain unconfirmed import evidence. Earlier subscriptions still need document review; this does not mark anyone signed or funded.</p>
+        <div className="overflow-x-auto">
+          <Table>
+            <TableHeader><TableRow><TableHead>Investor</TableHead><TableHead>Email</TableHead><TableHead>Phone</TableHead><TableHead>Address</TableHead><TableHead>Committed</TableHead><TableHead>Received in Wix</TableHead><TableHead>Status</TableHead></TableRow></TableHeader>
+            <TableBody>{plan?.rows.map((r) => {
+              const outcome = outcomes.find((o) => o.wixId === r.wixId);
+              return <TableRow key={r.wixId}>
+                <TableCell>{r.name}</TableCell><TableCell className="break-all">{r.email || "Not provided"}</TableCell>
+                <TableCell className="whitespace-nowrap">{r.phone || "Not provided"}</TableCell><TableCell className="min-w-40">{r.address || "Not provided"}</TableCell>
+                <TableCell className="whitespace-nowrap">{usd(r.committedCents)}</TableCell><TableCell className="whitespace-nowrap">{usd(r.receivedCents)}</TableCell>
+                <TableCell className={outcome && !outcome.ok || r.issue ? "text-destructive" : "text-muted-foreground"}>{outcome?.message || (r.imported ? "Already imported" : r.issue || "Ready to import")}</TableCell>
+              </TableRow>;
+            })}</TableBody>
+          </Table>
+        </div>
+        {finished ? <p role="status" className="text-sm">{outcomes.filter((r) => r.ok).length} imported or already present. {outcomes.filter((r) => !r.ok).length} need review.</p> : <p role="status" className="text-sm">{busy ? `Importing ${progress} of ${count}…` : `${count} investors ready to import.`}</p>}
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button variant="outline" disabled={busy} onClick={() => setOpen(false)}>{finished ? "Close" : "Cancel"}</Button>
+          {!finished && <Button disabled={busy || count === 0} onClick={() => void importAll()}>{busy ? "Importing…" : `Import ${count} investors`}</Button>}
+        </div>
+      </DialogContent>
+    </Dialog>
+  </div>;
+}
