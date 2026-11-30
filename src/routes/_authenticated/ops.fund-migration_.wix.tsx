@@ -129,17 +129,36 @@ function FundLink({ row, data }: { row: Row; data: Data }) {
     try { await link({ data: { wixFundId: row.wixId, offeringId } }); toast.success("Fund connection saved"); await refresh(); }
     catch (e) { toast.error((e as Error).message); } finally { setBusy(false); }
   };
+  const linked = row.match?.source === "confirmed";
+  const [editing, setEditing] = useState(false);
   return (
     <Card><CardContent className="space-y-2 p-4">
-      <div className="text-sm font-medium">Which Harmonious fund is this?</div>
-      {row.match?.source === "suggested" && <p className="text-xs text-muted-foreground">Suggested from the fund name. Please confirm or pick the correct one.</p>}
-      <div className="flex flex-wrap items-center gap-2">
-        <SearchableSelect className="w-80" options={options} value={choice} onValueChange={setChoice} placeholder="Pick a fund…" aria-label="Harmonious fund" />
-        <Button size="sm" disabled={busy || !choice} onClick={() => save(choice === NONE ? null : choice)}>{row.match?.source === "suggested" && choice === row.match.id ? "Confirm" : "Save"}</Button>
-        {row.match && <Button asChild size="sm" variant="link"><Link to="/admin/fund/$fundId" params={{ fundId: row.match.id }}>Open {row.match.name}</Link></Button>}
-      </div>
+      {linked && !editing ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-sm font-medium">Linked to Harmonious fund:</span>
+          <Badge>{row.match!.name}</Badge>
+          <Button asChild size="sm" variant="link"><Link to="/admin/fund/$fundId" params={{ fundId: row.match!.id }}>Open fund</Link></Button>
+          <Button size="sm" variant="ghost" onClick={() => setEditing(true)}>Change fund link</Button>
+        </div>
+      ) : (
+        <>
+          <div className="text-sm font-medium">Which Harmonious fund is this?</div>
+          {row.match?.source === "suggested" && <p className="text-xs text-muted-foreground">Suggested from the fund name. Please confirm or pick the correct one.</p>}
+          <div className="flex flex-wrap items-center gap-2">
+            <SearchableSelect className="w-80" options={options} value={choice} onValueChange={setChoice} placeholder="Pick a fund…" aria-label="Harmonious fund" />
+            <Button size="sm" disabled={busy || !choice} onClick={() => save(choice === NONE ? null : choice)}>{row.match?.source === "suggested" && choice === row.match.id ? "Confirm" : "Save"}</Button>
+            {linked && <Button size="sm" variant="ghost" onClick={() => { setEditing(false); setChoice(row.match!.id); }}>Cancel</Button>}
+            {row.match && !linked && <Button asChild size="sm" variant="link"><Link to="/admin/fund/$fundId" params={{ fundId: row.match.id }}>Open {row.match.name}</Link></Button>}
+          </div>
+        </>
+      )}
       {row.match?.source === "confirmed" && <ContactSync wixFundId={row.wixId} />}
-      {row.match?.source === "confirmed" && <WixInvestorImport wixFundId={row.wixId} offeringId={row.match.id} />}
+      {row.match?.source === "confirmed" && (
+        <div className="flex flex-wrap items-center gap-2 border-t pt-3">
+          <WixInvestorImport wixFundId={row.wixId} offeringId={row.match.id} />
+          <span className="text-xs text-muted-foreground">If investors are not in this Harmonious fund yet, import them here. This adds their investor record, commitment and signed agreements. No one is emailed.</span>
+        </div>
+      )}
       {!row.match && <QueueMigrationButton source="wix" sourceRef={row.wixId} fundName={row.name} />}
     </CardContent></Card>
   );
@@ -150,7 +169,10 @@ function FundDetail({ row, data }: { row: Row; data: Data }) {
   return (
     <div className="space-y-4 text-sm">
       <FundLink key={row.wixId + (row.match?.id ?? "")} row={row} data={data} />
-      <h3 className="font-semibold">Investors ({row.investments.length})</h3>
+      <div>
+        <h3 className="font-semibold">Investors ({row.investments.length})</h3>
+        <p className="text-xs text-muted-foreground">These are the investors recorded in Wix for this fund. Click a name to see everything they submitted in Wix, or select investors and move them if they were filed under the wrong fund. Nothing here changes Harmonious until you use the tools above.</p>
+      </div>
       <InvestorTable invs={row.investments} data={data} currentFundId={row.wixId} />
       <Button size="sm" variant="ghost" onClick={() => setShowDetails((s) => !s)}>{showDetails ? "Hide" : "Show"} all Wix fund details</Button>
       {showDetails && (
@@ -258,7 +280,7 @@ function ContactSync({ wixFundId }: { wixFundId: string }) {
     <div className="space-y-3 border-t pt-3">
       <div className="flex flex-wrap items-center gap-2">
         <Button size="sm" variant="outline" disabled={busy} onClick={load}>{busy && !plan ? "Checking…" : plan ? "Check again" : "Fill investor details from Wix"}</Button>
-        <span className="text-xs text-muted-foreground">Fills empty names, email, phone and address only. Nothing already in Harmonious is replaced and no one is emailed.</span>
+        <span className="text-xs text-muted-foreground">Use this for investors already in Harmonious. Fills empty names, email, phone and address only. Nothing already in Harmonious is replaced and no one is emailed.</span>
       </div>
       {plan && (
         <div className="space-y-3 rounded-md border p-3 text-sm">
