@@ -53,10 +53,12 @@ export async function previewInvestorImport(userId: string, input: { wixFundId: 
     let phone = ""; let address = "";
     try { const d = wixInvestorDraft(w, input.offeringId); phone = d.person.phone ?? ""; address = [d.person.addressLine1, d.person.city, d.person.region, d.person.postalCode, d.person.country].filter(Boolean).join(", "); }
     catch (e) { issue = (e as Error).message; }
+    const signedFiles = wixSignedDocs(w.details as Record<string, unknown>);
     return { wixId: w.wixId, name: w.entityName || w.fullName || "Unnamed investor", email: w.email, phone, address,
       committedCents: w.committedCents, receivedCents: w.receivedCents, imported: done.has(w.wixId), issue,
-      ...copiedState(wixSignedDocs(w.details as Record<string, unknown>), copiedNotes.get(onboardingByWix.get(w.wixId) ?? "") ?? []),
-      signedDocs: wixSignedDocs(w.details as Record<string, unknown>).length, wixDocStatus: String((w.details as any)?.fundDocumentStatus ?? "") };
+      ...copiedState(signedFiles, copiedNotes.get(onboardingByWix.get(w.wixId) ?? "") ?? []),
+      signedFileNames: signedFiles.map((doc) => doc.fileName),
+      signedDocs: signedFiles.length, wixDocStatus: String((w.details as any)?.fundDocumentStatus ?? "") };
   });
   return { offeringId: input.offeringId, fundName: name, rows };
 }
@@ -120,7 +122,7 @@ export async function attachSignedDocs(db: any, userId: string, offeringId: stri
       const up = await db.storage.from("signed-documents").upload(path, bytes, { contentType: "application/pdf", upsert: false });
       if (up.error) throw new Error("storage upload failed");
       await recordPriorDoc(db, userId, { fundId: offeringId, onboardingId, path, fileName: d.fileName, kind: "subscription_agreement",
-        title: "Subscription Agreement (signed in Wix)", signedOn: read ?? wixSignedOn(details), dateUnconfirmed: !read, note });
+        title: "Subscription Agreement", signedOn: read ?? wixSignedOn(details), dateUnconfirmed: !read, note });
       attached++;
     } catch (e) {
       console.error("wix signed copy skipped", d.ugdId, (e as Error).message);

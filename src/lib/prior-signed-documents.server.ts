@@ -6,6 +6,7 @@
  * funded or verified.
  */
 import { withdrawalRefusal, withdrawnPriorDocs } from "@/lib/prior-doc-withdrawal";
+import { priorDocumentTitle, priorDocumentNote } from "@/lib/prior-document-labels";
 
 const STAFF = ["admin", "super_admin", "operations", "fund_administration"];
 const BUCKET = "signed-documents";
@@ -64,7 +65,7 @@ export async function listPriorDocs(db: any, userId: string, input: { fundId: st
   return ((data ?? []) as any[]).map((d) => ({
     signature: sig.get(d.id) ?? null,
     id: d.id as string, kind: d.document_kind as PriorDocKind, kindLabel: PRIOR_DOC_KINDS[d.document_kind as PriorDocKind] ?? "Document",
-    title: d.title as string, signedOn: d.signed_on as string, dateNeeded: d.signed_on_confirmed === false, fileName: d.file_name as string, note: d.note as string | null,
+    title: priorDocumentTitle(d.title as string), signedOn: d.signed_on as string, dateNeeded: d.signed_on_confirmed === false, fileName: d.file_name as string, note: priorDocumentNote(d.note as string | null),
     uploadedBy: d.uploaded_by_role === "harmonious" ? "Harmonious" : "Fund manager", uploadedAt: d.created_at as string, replaced: replaced.has(d.id),
     withdrawn: withdrawn.has(d.id), withdrawnReason: withdrawn.get(d.id)?.reason ?? null, withdrawnAt: withdrawn.get(d.id)?.at ?? null,
   }));

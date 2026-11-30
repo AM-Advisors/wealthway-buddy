@@ -1,5 +1,13 @@
 # Roadmap
 
+## Agreement file names in import preview
+- [x] Show each signed agreement's source file name with its separate copy status; preserve import, storage, signatures and funding behavior.
+- [x] All 23 focused import regressions pass; preview build OK. File-name projection is read-only and omits delivery URLs. Real signed-in table verification remains blocked by isolated QA preflight; no publishing.
+
+## Neutral imported agreement labels
+- [x] Use Subscription Agreement for new copied agreements; neutralize legacy titles and source notes in shared document displays and signature summaries without altering retained records, PDF bytes or import retry keys.
+- [x] Verified neutral label output and preview compilation; 39 import regressions pass. Retained-document regressions include an updated assertion accepting existing uploader metadata. Authenticated visual verification is not performed without isolated QA preflight; no production writes or publishing.
+
 ## Automatic Pioneer Family Trust business check (2026-11-30)
 - [x] Added an exact-investment automatic business-check action using saved trust details; screening may apply, but business approval stays with an authorized reviewer. Six focused tests pass and the preview build passes.
 - [ ] Run the check once for Frank's ROAS trust and verify its stored result. Blocked by the required second sign-in step, which was not bypassed; no screening ran and no approval was fabricated. No auth changes or publishing.

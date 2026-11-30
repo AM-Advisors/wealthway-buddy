@@ -48,6 +48,22 @@ beforeEach(() => {
   });
 });
 describe("authorized linked-fund import handlers, fictional backend only", () => {
+  it("returns all source file names without exposing delivery URLs or changing records", async () => {
+    const row = state.tables["wix_investment_staging"]?.[0];
+    if (!row) throw new Error("Missing fictional investor fixture");
+    row["details"]["signedFundDocuments"] = [
+      "wix:document://v1/ugd/subscription.pdf/Taylor_Subscription.pdf",
+      "wix:document://v1/ugd/letter.pdf/Taylor_Side_Letter.pdf",
+    ];
+    const before = JSON.stringify(state.tables);
+    const plan = await previewInvestorImport("staff", input);
+    expect(plan.rows[0]?.signedFileNames).toEqual(["Taylor_Subscription.pdf", "Taylor_Side_Letter.pdf"]);
+    expect(plan.rows[0]?.signedDocs).toBe(2);
+    expect(plan.rows[1]?.signedFileNames).toEqual([]);
+    expect(JSON.stringify(plan)).not.toContain("static.wixstatic.com");
+    expect(JSON.stringify(state.tables)).toBe(before);
+    expect(create).not.toHaveBeenCalled();
+  });
   it("previews and creates all 34 in the existing fund, with phones and no tax IDs", async () => {
     const plan = await previewInvestorImport("staff", input);
     expect(plan.rows).toHaveLength(34);

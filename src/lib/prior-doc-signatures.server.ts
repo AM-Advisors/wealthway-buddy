@@ -4,6 +4,7 @@
  * Never sends email; the missing party is asked only when someone clicks send.
  */
 import { evaluateSignatures, needsSignatureCheck, SIGNATURE_ROLES, type ExpectedSigner, type ReadResult, type SignerRole, type SignatureState } from "@/lib/prior-doc-signatures";
+import { priorDocumentTitle } from "@/lib/prior-document-labels";
 
 const BUCKET = "signed-documents";
 const admin = async () => (await import("@/integrations/supabase/client.server")).supabaseAdmin as any;
@@ -135,7 +136,7 @@ export async function prepareMissingSignature(userId: string, input: { fundId: s
   const path = `${input.fundId}/missing-signatures/${doc.id}-${crypto.randomUUID()}.pdf`;
   const up = await d.storage.from("manager-uploads").upload(path, blob, { contentType: "application/pdf", upsert: false });
   if (up.error) throw new Error("The file couldn't be prepared for signing.");
-  const { data: f, error } = await d.from("fund_files").insert({ offering_id: input.fundId, title: `${doc.title} (missing signature)`, category: "legal", file_name: doc.file_name, storage_path: path, content_type: "application/pdf", status: "draft", uploaded_by: userId }).select("id").single();
+  const { data: f, error } = await d.from("fund_files").insert({ offering_id: input.fundId, title: `${priorDocumentTitle(doc.title)} (missing signature)`, category: "legal", file_name: doc.file_name, storage_path: path, content_type: "application/pdf", status: "draft", uploaded_by: userId }).select("id").single();
   if (error) throw new Error(error.message);
   const roles = st.missing.map((m) => m.role);
   const order = roles.includes("investor") && roles.includes("fund_manager") ? "investor_first" : roles.includes("investor") ? "investor_only" : "manager_only";
@@ -169,7 +170,7 @@ export async function priorDocSignatureSummary(userId: string) {
   return ((docs ?? []) as any[]).map((x) => {
     const s = states.get(x.id);
     const io = x.investor_onboardings;
-    return { fund: x.offerings?.name ?? "", investor: io?.investment_profiles?.legal_name || io?.investment_profiles?.display_label || nm(io?.persons) || "", document: x.title, kind: x.document_kind,
+    return { fund: x.offerings?.name ?? "", investor: io?.investment_profiles?.legal_name || io?.investment_profiles?.display_label || nm(io?.persons) || "", document: priorDocumentTitle(x.title), kind: x.document_kind,
       state: s?.state ?? "not_read", waitingOn: (s?.missing ?? []).map((m) => m.name || m.role).join("; "), signedOn: s?.signedOn ?? "" };
   });
 }

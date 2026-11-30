@@ -20,6 +20,6 @@ describe("undoing a loaded signed document", () => {
   it("an undone operating agreement no longer shows as signed in Approvals", () => {
     const rows = [{ id: "oa", onboarding_id: "ob", document_kind: "operating_agreement", signed_on: "2025-10-21", replaces_id: null }];
     expect(outsideSignedFor(rows, "ob", "operating_agreement", new Set(["oa"]))).toBeNull();
-    expect(outsideSignedFor(rows, "ob", "operating_agreement")).toEqual({ signedOn: "2025-10-21" });
+    expect(outsideSignedFor(rows, "ob", "operating_agreement")).toMatchObject({ signedOn: "2025-10-21" });
   });
 });

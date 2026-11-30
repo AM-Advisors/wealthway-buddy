@@ -51,7 +51,7 @@ export function WixInvestorImport({ wixFundId, offeringId }: { wixFundId: string
       for (const row of ready) {
         try {
           const result = await run({ data: { wixFundId, offeringId, wixId: row.wixId } });
-          results.push({ wixId: row.wixId, message: `${result.alreadyImported ? "Already imported" : "Imported"}${result.docError ? `. ${result.docError}` : result.docsAttached ? (result.signedDate ? `, signed agreement attached, signed ${fmt(result.signedDate)}` : ", signed agreement attached, signed date needed") : result.docsMissing ? ", no signed agreement in Wix" : ""}`, ok: !result.docError } as Outcome);
+          results.push({ wixId: row.wixId, message: `${result.alreadyImported ? "Already imported" : "Imported"}${result.docError ? `. ${result.docError}` : result.docsAttached ? (result.signedDate ? `, signed agreement attached, signed ${fmt(result.signedDate)}` : ", signed agreement attached, signed date needed") : result.docsMissing ? ", no signed agreement in source" : ""}`, ok: !result.docError } as Outcome);
         } catch (e) { results.push({ wixId: row.wixId, ok: false, message: (e as Error).message }); }
         setProgress(results.length); setOutcomes([...results]);
       }
@@ -62,22 +62,25 @@ export function WixInvestorImport({ wixFundId, offeringId }: { wixFundId: string
   const count = plan?.rows.filter((r) => !r.imported && !r.issue).length ?? 0;
   const copyCount = plan?.rows.filter((r) => r.imported && r.signedDocs && !r.signedCopied).length ?? 0;
   return <div className="border-t pt-3">
-    <Button size="sm" disabled={busy} onClick={() => void load()}>Import Wix investors</Button>
+    <Button size="sm" disabled={busy} onClick={() => void load()}>Import investors</Button>
     <Dialog open={open} onOpenChange={(value) => { if (!busy) setOpen(value); }}>
       <DialogContent className="max-h-[85vh] max-w-[min(96vw,80rem)] overflow-y-auto">
         <DialogHeader><DialogTitle>Import investors into {plan?.fundName}</DialogTitle></DialogHeader>
         <p className="text-sm text-muted-foreground">Names, email, phone numbers, addresses and commitments will be saved. Tax IDs are excluded. No invitations are sent.</p>
-        <p className="text-sm text-muted-foreground">Received amounts remain unconfirmed import evidence. Signed agreements in Wix's Signed Fund Documents column are copied to each investor's previously signed documents and saved with the investor's signed date read from the signature block of each PDF. When no date can be read, the copy is flagged "Signed date needed" for staff. Investors missing one need it uploaded by hand. Nobody is marked funded.</p>
+        <p className="text-sm text-muted-foreground">Received amounts remain unconfirmed import evidence. Signed agreements in the source's Signed Fund Documents column are copied to each investor's previously signed documents and saved with the investor's signed date read from the signature block of each PDF. When no date can be read, the copy is flagged "Signed date needed" for staff. Investors missing one need it uploaded by hand. Nobody is marked funded.</p>
         <div className="overflow-x-auto">
           <Table>
-            <TableHeader><TableRow><TableHead>Investor</TableHead><TableHead>Email</TableHead><TableHead>Phone</TableHead><TableHead>Address</TableHead><TableHead>Committed</TableHead><TableHead>Received in Wix</TableHead><TableHead>Signed agreement</TableHead><TableHead>Signed date</TableHead><TableHead>Status</TableHead></TableRow></TableHeader>
+            <TableHeader><TableRow><TableHead>Investor</TableHead><TableHead>Email</TableHead><TableHead>Phone</TableHead><TableHead>Address</TableHead><TableHead>Committed</TableHead><TableHead>Received in source</TableHead><TableHead>Signed agreement</TableHead><TableHead>Signed date</TableHead><TableHead>Status</TableHead></TableRow></TableHeader>
             <TableBody>{plan?.rows.map((r) => {
               const outcome = outcomes.find((o) => o.wixId === r.wixId);
               return <TableRow key={r.wixId}>
                 <TableCell className="whitespace-nowrap font-medium">{r.name}</TableCell><TableCell className="whitespace-nowrap">{r.email || "Not provided"}</TableCell>
                 <TableCell className="whitespace-nowrap">{r.phone || "Not provided"}</TableCell><TableCell className="min-w-40">{r.address || "Not provided"}</TableCell>
                 <TableCell className="whitespace-nowrap">{usd(r.committedCents)}</TableCell><TableCell className="whitespace-nowrap">{usd(r.receivedCents)}</TableCell>
-                <TableCell className={r.signedDocs ? "whitespace-nowrap" : "whitespace-nowrap text-amber-700"}>{!r.signedDocs ? "Missing in Wix" : r.signedCopied ? "Copied" : "Yes, will be copied"}</TableCell>
+                <TableCell className="min-w-48 max-w-72">
+                  {r.signedFileNames.map((fileName, index) => <div key={`${index}-${fileName}`} className="break-words [overflow-wrap:anywhere] font-medium">{fileName}</div>)}
+                  <div className="text-sm text-muted-foreground">{!r.signedDocs ? "No signed file in source" : r.signedCopied ? "Copied" : "Will be copied"}</div>
+                </TableCell>
                 <TableCell className={r.signedDocs && dates[r.wixId] === null ? "whitespace-nowrap text-amber-700" : "whitespace-nowrap"}>{!r.signedDocs ? "None" : r.copiedSignedOn ? fmt(r.copiedSignedOn) : dates[r.wixId] === "reading" || !(r.wixId in dates) ? "Reading…" : dates[r.wixId] ? fmt(dates[r.wixId] as string) : "Not found, staff will add"}</TableCell>
                 <TableCell className={outcome && !outcome.ok || r.issue ? "text-destructive" : "text-muted-foreground"}>{outcome?.message || (r.imported ? (r.signedDocs && !r.signedCopied ? "Already imported, signed agreement not copied yet" : "Already imported") : r.issue || "Ready to import")}</TableCell>
               </TableRow>;
