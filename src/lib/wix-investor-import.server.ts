@@ -116,13 +116,14 @@ export async function attachSignedDocs(db: any, userId: string, offeringId: stri
     if (have.has(note)) { attached++; continue; }
     try {
       const bytes = await fetchWixPdf(d.url);
+      const label = (await import("@/lib/wix-investor-import-model")).wixSignedDocKind(d.fileName);
       const read = await (await import("@/lib/wix-signed-date.server")).readSubscriberSignedDate(bytes, d.fileName);
-      if (read) signedDate = read;
+      if (read && label.kind === "subscription_agreement") signedDate = read;
       const path = `prior-imports/${offeringId}/${onboardingId}/${crypto.randomUUID()}-${d.fileName}`;
       const up = await db.storage.from("signed-documents").upload(path, bytes, { contentType: "application/pdf", upsert: false });
       if (up.error) throw new Error("storage upload failed");
-      await recordPriorDoc(db, userId, { fundId: offeringId, onboardingId, path, fileName: d.fileName, kind: "subscription_agreement",
-        title: "Subscription Agreement", signedOn: read ?? wixSignedOn(details), dateUnconfirmed: !read, note });
+      await recordPriorDoc(db, userId, { fundId: offeringId, onboardingId, path, fileName: d.fileName, kind: label.kind,
+        title: label.title, signedOn: read ?? wixSignedOn(details), dateUnconfirmed: !read, note });
       attached++;
     } catch (e) {
       console.error("wix signed copy skipped", d.ugdId, (e as Error).message);

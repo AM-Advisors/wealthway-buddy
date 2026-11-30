@@ -60,3 +60,15 @@ describe("normalizeSignedDate", () => {
     for (const v of ["2025-02-30", "2027-01-01", "1999-12-31", "07/09/2025", null, 5]) expect(normalizeSignedDate(v, today)).toBeNull();
   });
 });
+
+import { wixSignedDocKind } from "./wix-investor-import-model";
+describe("wix signed file labels", () => {
+  it("files operating agreements separately", () => {
+    expect(wixSignedDocKind("completed-with-esign-OperatingAgreement-AzoraSPV1.pdf").kind).toBe("operating_agreement");
+    expect(wixSignedDocKind("Fund LPA signed.pdf").kind).toBe("operating_agreement");
+  });
+  it("keeps subscription agreements and unknown files as subscription", () => {
+    expect(wixSignedDocKind("completed-with-esign-SubscriptionAgreement-AzoraSPV1.pdf").kind).toBe("subscription_agreement");
+    expect(wixSignedDocKind("scan123.pdf").kind).toBe("subscription_agreement");
+  });
+});

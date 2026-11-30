@@ -61,3 +61,11 @@ export function normalizeSignedDate(v: unknown, today = new Date()): string | nu
   if (Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== v || d.getUTCFullYear() < 2000 || d > today) return null;
   return v;
 }
+
+/** Labels a copied Wix signed file from its filename; anything unrecognized stays a subscription agreement. */
+export function wixSignedDocKind(fileName: string): { kind: "subscription_agreement" | "operating_agreement"; title: string } {
+  const n = fileName.toLowerCase().replace(/[^a-z0-9]+/g, " ");
+  if (/\b(operating ?agreement|llc ?agreement|lloa|lpa|limited partnership agreement|partnership agreement)\b/.test(n) && !/subscription/.test(n))
+    return { kind: "operating_agreement", title: "Operating / Partnership Agreement" };
+  return { kind: "subscription_agreement", title: "Subscription Agreement" };
+}
