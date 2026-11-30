@@ -1,5 +1,10 @@
 # Roadmap
 
+## Frank's ROAS duplicate and completion status (2026-11-30)
+- [x] Confirmed one ROAS investment but two same-email Person records on Pioneer Family Trust. With Alyssa's explicit canonical choice, used the original verified Franklin Jose Castillo for trustee and beneficial-owner roles through the canonical merge engine; the newer record remains in merge history.
+- [x] Reused the original approved KYC/AML for both relationships and refreshed canonical readiness. Read-back confirms one active person with both roles and the duplicate-owner requirement resolved.
+- [ ] Genuine remaining Verification item: the trust uses its own EIN and has no completed entity/business verification decision. Accepted trust documents remain on file but are not an entity approval; no decision was fabricated.
+
 ## Linked-fund Wix investor import (2026-11-30)
 - [x] Add explicit preview and import into the already confirmed fund, including phone and address; exclude every tax-ID field.
 - [x] Preserve canonical person matching, source-linked repeat protection and unconfirmed received-amount evidence; no invitation sends, signatures or money movement. Old pending Wix migration approval rejects linked funds rather than creating a duplicate.
