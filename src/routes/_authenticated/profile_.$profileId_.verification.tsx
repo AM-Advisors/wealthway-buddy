@@ -178,7 +178,7 @@ function EntityVerificationPage() {
               <li key={doc.path} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
                 <span className="flex min-w-0 items-center gap-2"><FileText className="h-4 w-4 shrink-0" aria-hidden />
                   {doc.url ? <a href={doc.url} target="_blank" rel="noreferrer" className="truncate underline">{doc.name}</a> : <span className="truncate">{doc.name}</span>}</span>
-                {!locked ? <Button size="sm" variant="ghost" onClick={async () => { try { await remove({ data: { profileId, path: doc.path } }); await refresh(); } catch (e) { toast.error((e as Error).message); } }}>Remove</Button> : null}
+                {doc.fromProfile ? <span className="text-sm text-muted-foreground">{doc.accepted ? "From your documents · accepted" : "From your documents"}</span> : !locked ? <Button size="sm" variant="ghost" onClick={async () => { try { await remove({ data: { profileId, path: doc.path } }); await refresh(); } catch (e) { toast.error((e as Error).message); } }}>Remove</Button> : null}
               </li>
             ))}
           </ul>

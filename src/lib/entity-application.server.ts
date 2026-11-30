@@ -50,13 +50,23 @@ async function people(db: any, profileId: string) {
   }));
 }
 
-function facts(profile: any, ev: any, peopleCount: number): EntityApplicationFacts {
+/** Trust/formation papers already uploaded under the profile's Documents count toward the application (read-only here). */
+const ENTITY_DOC = /trust|formation|operating_agreement|ownership|articles|certificate|bylaws|partnership/i;
+async function profileDocuments(db: any, profileId: string) {
+  const { data } = await db.from("investor_documents").select("id, file_name, doc_kind, storage_path, uploaded_at, review_status")
+    .eq("investment_profile_id", profileId).neq("review_status", "rejected").order("uploaded_at", { ascending: true });
+  const seen = new Set<string>();
+  return ((data ?? []) as any[]).filter((r) => ENTITY_DOC.test(String(r.doc_kind)) && !/subscription/i.test(String(r.doc_kind)) && r.storage_path)
+    .filter((r) => { const k = String(r.file_name).toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; });
+}
+
+function facts(profile: any, ev: any, peopleCount: number, existingDocs = 0): EntityApplicationFacts {
   return {
     profileType: String(profile.profile_type), legalName: ev?.legal_name ?? profile.legal_name ?? null,
     jurisdiction: ev?.formation_jurisdiction ?? null, formationDate: ev?.formation_date ?? null, trustDate: ev?.trust_date ?? null,
     address: { line1: profile.address_line1, city: profile.city, region: profile.region, postal: profile.postal_code, country: profile.country },
     taxIdType: profile.tax_id_type ?? null, taxIdLast4: profile.tax_id_last4 ?? null,
-    documentCount: Array.isArray(ev?.formation_documents) ? ev.formation_documents.length : 0, peopleCount,
+    documentCount: (Array.isArray(ev?.formation_documents) ? ev.formation_documents.length : 0) + existingDocs, peopleCount,
   };
 }
 
@@ -66,9 +76,14 @@ export async function getApplication(userId: string, profileId: string) {
   const list = await people(db, profileId);
   const docs = await Promise.all(((ev?.formation_documents ?? []) as any[]).map(async (d) => {
     const { data } = await db.storage.from("investor-uploads").createSignedUrl(d.path, 600);
-    return { name: String(d.name), path: String(d.path), uploadedAt: d.uploaded_at ?? null, url: data?.signedUrl ?? null };
+    return { name: String(d.name), path: String(d.path), uploadedAt: d.uploaded_at ?? null, url: data?.signedUrl ?? null, fromProfile: false, accepted: false };
   }));
-  const f = facts(profile, ev, list.length);
+  const existing = await profileDocuments(db, profileId);
+  const existingDocs = await Promise.all(existing.map(async (r) => {
+    const { data } = await db.storage.from("investor-uploads").createSignedUrl(r.storage_path, 600);
+    return { name: String(r.file_name), path: `doc:${r.id}`, uploadedAt: r.uploaded_at ?? null, url: data?.signedUrl ?? null, fromProfile: true, accepted: r.review_status === "accepted" };
+  }));
+  const f = facts(profile, ev, list.length, existingDocs.length);
   return {
     profile: {
       id: profile.id as string, type: String(profile.profile_type), label: profile.display_label ?? profile.legal_name ?? "Business",
@@ -87,7 +102,7 @@ export async function getApplication(userId: string, profileId: string) {
     },
     locked: applicationLocked(ev?.kyb_status),
     checklist: entityApplicationChecklist(f),
-    documents: docs, people: list,
+    documents: [...existingDocs, ...docs], people: list,
   };
 }
 
@@ -169,7 +184,8 @@ export async function submitApplication(userId: string, profileId: string) {
   const ev = await ensureEv(db, profileId);
   if (applicationLocked(ev.kyb_status)) return { status: String(ev.kyb_status), screening: String(ev.entity_aml_status ?? "not_started") };
   const list = await people(db, profileId);
-  const missing = missingItems(facts(profile, ev, list.length));
+  const existing = await profileDocuments(db, profileId);
+  const missing = missingItems(facts(profile, ev, list.length, existing.length));
   if (missing.length) throw new Error(`Still needed: ${missing.join(", ")}.`);
 
   const now = new Date().toISOString();
@@ -186,6 +202,11 @@ export async function submitApplication(userId: string, profileId: string) {
     region: profile.region, postal_code: profile.postal_code, country: profile.country,
     tax_id_last4: profile.tax_id_type === "ein" ? profile.tax_id_last4 : null,
     entity_type: ev.entity_type ?? profile.profile_type,
+    formation_documents: [
+      ...(ev.formation_documents ?? []),
+      ...existing.filter((r) => !(ev.formation_documents ?? []).some((x: any) => x.path === r.storage_path))
+        .map((r) => ({ name: r.file_name, path: r.storage_path, uploaded_at: r.uploaded_at, source_document_id: r.id })),
+    ],
   }).eq("id", ev.id).neq("kyb_status", "approved");
   if (error) throw new Error("The application couldn't be submitted. Please try again.");
   await log(db, profileId, userId, "entity_application_submitted", { screening });
