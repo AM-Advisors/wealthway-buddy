@@ -5,7 +5,7 @@ import { getCapAuditHistoryHandler as getCapAuditHistory } from "./captable-audi
 function db() {
   return { from: (table: string) => {
     const result = table === "user_roles" ? { data: [{ role: "admin" }], error: null } : { data: [], error: { message: "private source failure" } };
-    const chain: any = { select: () => chain, eq: () => chain, in: () => chain, order: () => chain, limit: () => chain, maybeSingle: () => chain, then: (resolve: (r: unknown) => void) => Promise.resolve(result).then(resolve) };
+    const chain: any = { select: () => chain, eq: () => chain, in: () => chain, not: () => chain, is: () => chain, gte: () => chain, like: () => chain, or: () => chain, order: () => chain, limit: () => chain, maybeSingle: () => chain, then: (resolve: (r: unknown) => void) => Promise.resolve(result).then(resolve) };
     return chain;
   } };
 }

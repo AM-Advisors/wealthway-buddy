@@ -81,6 +81,7 @@ export async function importInvestor(userId: string, input: { wixFundId: string;
 const stagingRow = (db: any, wixId: string) => db.from("wix_investment_staging").select("wix_id, wix_fund_id, full_name, entity_name, email, committed_cents, received_cents, details").eq("wix_id", wixId).maybeSingle();
 const r0 = (r: any) => (r?.data?.details ?? {}) as Record<string, unknown>;
 const MAX_BYTES = 25 * 1024 * 1024;
+const MAX_HOPS = 3;
 
 /**
  * Copies the Wix "Signed Fund Documents" PDFs into the canonical prior signed-document engine
@@ -116,13 +117,37 @@ export async function attachSignedDocs(db: any, userId: string, offeringId: stri
   return { docsAttached: attached, docsMissing: false, docError, signedDate };
 }
 
-async function fetchWixPdf(url: string) {
-  const res = await fetch(url, { redirect: "error" });
-  if (!res.ok) throw new Error(`Wix returned ${res.status}`);
-  const bytes = new Uint8Array(await res.arrayBuffer());
-  if (bytes.length > MAX_BYTES) throw new Error("file is over 25 MB");
-  if (String.fromCharCode(...bytes.slice(0, 4)) !== "%PDF") throw new Error("file isn't a PDF");
-  return bytes;
+/**
+ * The edge runtime refuses the "error" redirect mode outright, so redirects are followed by hand.
+ * Every hop is checked against Wix's own document host: a staged reference can never point
+ * this fetch at an internal service, and a file that never arrives is reported, not guessed at.
+ */
+function wixDeliveryUrl(raw: string, from: string) {
+  const next = new URL(raw, from);
+  const host = next.hostname.toLowerCase();
+  if (next.protocol !== "https:" || !(host === "wixstatic.com" || host.endsWith(".wixstatic.com"))) {
+    throw new Error("Wix pointed the signed file at a host outside Wix's own document service.");
+  }
+  return next.toString();
+}
+
+export async function fetchWixPdf(url: string) {
+  let target = wixDeliveryUrl(url, url);
+  for (let hop = 0; hop <= MAX_HOPS; hop++) {
+    const res = await fetch(target, { redirect: "manual" });
+    if (res.status >= 300 && res.status < 400) {
+      const location = res.headers.get("location");
+      if (!location) throw new Error(`Wix returned ${res.status} without a delivery address`);
+      target = wixDeliveryUrl(location, target);
+      continue;
+    }
+    if (!res.ok) throw new Error(`Wix returned ${res.status}`);
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    if (bytes.length > MAX_BYTES) throw new Error("file is over 25 MB");
+    if (String.fromCharCode(...bytes.slice(0, 4)) !== "%PDF") throw new Error("file isn't a PDF");
+    return bytes;
+  }
+  throw new Error("Wix redirected too many times");
 }
 
 /** Preview only: reads the subscriber's signed date from one investor's Wix PDF. Saves nothing; import re-reads it. */

@@ -118,7 +118,9 @@ export async function startMercuryApplication(input: MercuryStartInput, actor: {
     method: "POST",
     headers: { Authorization: `Bearer ${process.env["MERCURY_API_TOKEN"]}`, "Content-Type": "application/json", Accept: "application/json" },
     body: JSON.stringify(body),
-    redirect: "error",
+    // The edge runtime refuses the "error" redirect mode. Manual keeps the POST from
+    // ever being replayed onto another address: a 3xx is not "ok", so it fails closed below.
+    redirect: "manual",
   });
   const text = await res.text();
   if (!res.ok) {
