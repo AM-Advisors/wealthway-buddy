@@ -197,13 +197,16 @@ function InvestorTable({ invs, data, currentFundId }: { invs: Inv[]; data: Data;
       <Table>
         <TableHeader><TableRow>
           <TableHead className="w-8"><Checkbox aria-label="Select all" checked={invs.length > 0 && picked.size === invs.length} onCheckedChange={(c) => setPicked(c ? new Set(invs.map((i) => i.id)) : new Set())} /></TableHead>
-          <TableHead>Investor</TableHead><TableHead>Name</TableHead><TableHead>Email</TableHead><TableHead className="text-right">Committed</TableHead><TableHead className="text-right">Received</TableHead><TableHead>Added in Wix</TableHead>
+          <TableHead>Investor</TableHead><TableHead>First name</TableHead><TableHead>Last name</TableHead><TableHead>Email</TableHead><TableHead>Physical address</TableHead><TableHead className="text-right">Committed</TableHead><TableHead className="text-right">Received</TableHead><TableHead>Added in Wix</TableHead>
         </TableRow></TableHeader>
         <TableBody>{invs.map((i) => (
           <TableRow key={i.id}>
             <TableCell><Checkbox aria-label={`Select ${i.name}`} checked={picked.has(i.id)} onCheckedChange={() => toggle(i.id)} /></TableCell>
             <TableCell><button type="button" className="text-left text-primary underline-offset-2 hover:underline" onClick={() => setOpenInv(i)}>{i.name || "(unnamed)"}</button>{i.name !== i.person && i.person ? <div className="text-xs text-muted-foreground">{i.person}</div> : null}</TableCell>
-            <TableCell className="text-xs">{i.email || <Badge variant="outline">No email</Badge>}</TableCell>
+            <TableCell className="text-xs">{wixText(i.details, "firstName") || "—"}</TableCell>
+            <TableCell className="text-xs">{wixText(i.details, "lastName") || "—"}</TableCell>
+            <TableCell className="text-xs">{i.email || wixText(i.details, "investorsEmail") || <Badge variant="outline">No email</Badge>}</TableCell>
+            <TableCell className="max-w-56 text-xs">{wixText(i.details, "physicalAddress") || wixText(i.details, "mailingAddress") || "—"}</TableCell>
             <TableCell className="text-right">{usd(i.committed)}</TableCell>
             <TableCell className="text-right">{usd(i.received)}</TableCell>
             <TableCell className="text-xs text-muted-foreground">{i.details?._createdDate ? new Date(String((i.details._createdDate as any)?.$date ?? i.details._createdDate)).toLocaleDateString() : ""}</TableCell>
@@ -269,7 +272,7 @@ function ContactSync({ wixFundId }: { wixFundId: string }) {
               {shown.length === 0 ? <p className="text-muted-foreground">{withFills.length ? "No investors match your search." : "Nothing to fill. Every matched investor already has these details."}</p> : (
                 <div className="max-h-[28rem] overflow-auto rounded-md border">
                   <Table>
-                    <TableHeader><TableRow><TableHead>Investor</TableHead><TableHead>Name</TableHead><TableHead>Email</TableHead><TableHead>Phone</TableHead><TableHead>Address</TableHead></TableRow></TableHeader>
+                    <TableHeader><TableRow><TableHead>Investor</TableHead><TableHead>First name</TableHead><TableHead>Last name</TableHead><TableHead>Email</TableHead><TableHead>Physical address</TableHead><TableHead>Phone</TableHead><TableHead>Address</TableHead></TableRow></TableHeader>
                     <TableBody>{shown.map((r) => {
                       const s = splitFills(r.fills);
                       return (
@@ -300,4 +303,10 @@ function ContactSync({ wixFundId }: { wixFundId: string }) {
       )}
     </div>
   );
+}
+
+function wixText(details: unknown, key: string): string {
+  const v = (details as Record<string, unknown> | null | undefined)?.[key];
+  const t = typeof v === "string" ? v.trim() : "";
+  return t && t !== "N/A" ? t : "";
 }
