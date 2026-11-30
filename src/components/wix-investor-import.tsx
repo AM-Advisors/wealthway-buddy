@@ -63,7 +63,7 @@ export function WixInvestorImport({ wixFundId, offeringId }: { wixFundId: string
   return <div className="border-t pt-3">
     <Button size="sm" disabled={busy} onClick={() => void load()}>Import Wix investors</Button>
     <Dialog open={open} onOpenChange={(value) => { if (!busy) setOpen(value); }}>
-      <DialogContent className="max-h-[85vh] max-w-4xl overflow-y-auto">
+      <DialogContent className="max-h-[85vh] max-w-[min(96vw,80rem)] overflow-y-auto">
         <DialogHeader><DialogTitle>Import investors into {plan?.fundName}</DialogTitle></DialogHeader>
         <p className="text-sm text-muted-foreground">Names, email, phone numbers, addresses and commitments will be saved. Tax IDs are excluded. No invitations are sent.</p>
         <p className="text-sm text-muted-foreground">Received amounts remain unconfirmed import evidence. Signed agreements in Wix's Signed Fund Documents column are copied to each investor's previously signed documents and saved with the investor's signed date read from the signature block of each PDF. When no date can be read, the copy is flagged "Signed date needed" for staff. Investors missing one need it uploaded by hand. Nobody is marked funded.</p>
@@ -73,7 +73,7 @@ export function WixInvestorImport({ wixFundId, offeringId }: { wixFundId: string
             <TableBody>{plan?.rows.map((r) => {
               const outcome = outcomes.find((o) => o.wixId === r.wixId);
               return <TableRow key={r.wixId}>
-                <TableCell>{r.name}</TableCell><TableCell className="break-all">{r.email || "Not provided"}</TableCell>
+                <TableCell className="whitespace-nowrap font-medium">{r.name}</TableCell><TableCell className="whitespace-nowrap">{r.email || "Not provided"}</TableCell>
                 <TableCell className="whitespace-nowrap">{r.phone || "Not provided"}</TableCell><TableCell className="min-w-40">{r.address || "Not provided"}</TableCell>
                 <TableCell className="whitespace-nowrap">{usd(r.committedCents)}</TableCell><TableCell className="whitespace-nowrap">{usd(r.receivedCents)}</TableCell>
                 <TableCell className={r.signedDocs ? "whitespace-nowrap" : "whitespace-nowrap text-amber-700"}>{r.signedDocs ? "Yes, will be copied" : "Missing in Wix"}</TableCell>
