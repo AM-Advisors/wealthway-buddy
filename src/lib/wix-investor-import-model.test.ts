@@ -37,6 +37,15 @@ describe("linked fund Wix investor import", () => {
     expect(wixInvestorDraft(w, "fund").investment).not.toHaveProperty("acceptedCents");
     expect(wixInvestorDraft(w, "fund").investment).not.toHaveProperty("investmentDate");
   });
+  it("accepts a $0 commitment and still rejects negative amounts", () => {
+    expect(wixInvestorDraft({ ...w, committedCents: 0 }, "fund").investment.commitmentCents).toBe(0);
+    expect(() => wixInvestorDraft({ ...w, committedCents: -1 }, "fund")).toThrow(/committed amount/);
+  });
+  it("imports a Wix joint row as a joint account with the first person as contact", () => {
+    const d = wixInvestorDraft({ ...w, details: { ...w.details, firstName: "Kyle, Jill", lastName: "Tananbaum" } }, "fund");
+    expect(d.person).toMatchObject({ firstName: "Kyle", lastName: "Tananbaum" });
+    expect(d.profile).toEqual({ type: "joint", legalName: "Kyle & Jill Tananbaum" });
+  });
   it("preserves possible-person review and does not force a new identity", () => {
     expect(wixInvestorDraft(w, "fund").confirmedNew).toBe(false);
   });
@@ -55,7 +64,7 @@ describe("linked fund Wix investor import", () => {
     expect(() => wixInvestorDraft({ ...w, fullName: null, details: {} }, "fund")).toThrow(/first and last name/);
   });
   it("rejects invalid commitments", () => {
-    expect(() => wixInvestorDraft({ ...w, committedCents: 0 }, "fund")).toThrow(/committed amount/);
+    expect(() => wixInvestorDraft({ ...w, committedCents: -100 }, "fund")).toThrow(/committed amount/);
   });
 });
 import { wixSignedDocs, wixSignedOn } from "./wix-investor-import-model";

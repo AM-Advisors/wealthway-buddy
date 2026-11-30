@@ -30,16 +30,22 @@ const partyKey = (value: unknown) => String(value ?? "").trim().toLowerCase().re
  * is checked, including copy-only secondary emails; conflicts stop for staff review.
  */
 async function existingImportIdentity(db: any, w: WixImportSource, draft: ReturnType<typeof wixInvestorDraft>) {
-  const emails = wixContact(w).emails;
-  if (!emails.length) return { personId: null, profileId: null, secondaryEmail: draft.person.secondaryEmail ?? null, reused: false };
+  const all = wixContact(w).emails;
+  if (!all.length) return { personId: null, profileId: null, email: null, secondaryEmail: null, reused: false };
   const { resolvePersonServer } = await import("@/lib/person-resolution.server");
-  const resolutions = await Promise.all(emails.map((email) => resolvePersonServer({ email, firstName: draft.person.firstName, lastName: draft.person.lastName })));
+  const checked = await Promise.all(all.map(async (email) => ({ email, r: await resolvePersonServer({ email, firstName: draft.person.firstName, lastName: draft.person.lastName }) })));
+  // Joint rows share the co-owner's address (Jill's email on Kyle's row): an email already belonging to a differently named
+  // person stays with that person and is left off this one, never linked or merged.
+  const kept = checked.filter((c) => !(draft.profile.type === "joint" && c.r.outcome === "conflict" && !c.r.hits.some((h) => h.signals.includes("name"))));
+  const emails = kept.map((c) => c.email);
+  const resolutions = kept.map((c) => c.r);
+  if (!emails.length) return { personId: null, profileId: null, email: null, secondaryEmail: null, reused: false };
   const exactIds = [...new Set(resolutions.map((r) => r.personId).filter((id): id is string => Boolean(id)))];
   const candidateIds = new Set(resolutions.flatMap((r) => r.candidateIds));
   if (exactIds.length > 1 || (exactIds.length === 1 && [...candidateIds].some((id) => id !== exactIds[0])) || (!exactIds.length && candidateIds.size > 0)) {
     throw new Error("Review the existing investor matches before importing; no person was linked or created.");
   }
-  if (!exactIds.length) return { personId: null, profileId: null, secondaryEmail: draft.person.secondaryEmail ?? null, reused: false };
+  if (!exactIds.length) return { personId: null, profileId: null, email: emails[0]!, secondaryEmail: emails[1] ?? null, reused: false };
   const personId = exactIds[0]!;
   const [{ data: person, error: personError }, { data: profiles, error: profileError }] = await Promise.all([
     db.from("persons").select("id, email, secondary_email").eq("id", personId).maybeSingle(),
@@ -51,7 +57,7 @@ async function existingImportIdentity(db: any, w: WixImportSource, draft: Return
   if (missing.length > (person.secondary_email ? 0 : 1)) throw new Error("Review this person's email addresses before importing; no existing contact details were replaced.");
   const matching = (profiles ?? []).filter((profile: any) => partyKey(profile.legal_name) === partyKey(draft.profile.legalName) && formProfileType(profile.profile_type) === draft.profile.type);
   if (matching.length > 1) throw new Error("Review the existing investing profiles before importing; no profile was chosen automatically.");
-  return { personId, profileId: matching[0]?.id ?? null, secondaryEmail: missing[0] ?? draft.person.secondaryEmail ?? null, reused: true };
+  return { personId, profileId: matching[0]?.id ?? null, email: emails[0]!, secondaryEmail: missing[0] ?? null, reused: true };
 }
 
 async function imported(db: any, offeringId: string, wixId: string) {
@@ -118,7 +124,7 @@ export async function importInvestor(userId: string, input: { wixFundId: string;
     const existing = await existingImportIdentity(db, w, draft);
     const { createInvestor } = await import("@/lib/investor-record.server");
     const created = await createInvestor(userId, { ...draft, personId: existing.personId, profileId: existing.profileId,
-      person: { ...draft.person, ...(existing.secondaryEmail ? { secondaryEmail: existing.secondaryEmail } : {}) } });
+      person: (({ email: _e, secondaryEmail: _s, ...rest }) => ({ ...rest, ...(existing.email ? { email: existing.email } : {}), ...(existing.secondaryEmail ? { secondaryEmail: existing.secondaryEmail } : {}) }))(draft.person) });
     if (!created.onboardingId) throw new Error("The investor couldn't be saved.");
     // Wix received amounts are evidence only, never reconciled funding or inferred signatures.
     const saved = await db.from("investor_onboarding_events").insert({ onboarding_id: created.onboardingId, offering_id: input.offeringId,

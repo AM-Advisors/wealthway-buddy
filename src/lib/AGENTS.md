@@ -481,3 +481,4 @@
 
 - Business/trust documents are read only through src/lib/business-documents.ts (profile Documents + verification-page uploads) by readiness and the verification page; uploads reconcile readiness — why: checklist, Investors list and verification page count the same files.
 - Business check decisions use decideEntityVerification (prior-verification.server.ts) + entity-decision-model.ts: verification deciders only, never the person who ran/submitted it, then reconcile every investment on the profile — why: approval clears the open item; identity stays maker-checker.
+- Wix import: rows with two first names ("Kyle, Jill") import as a joint account led by the first person; an email already on a differently named person stays with that person and is left off the new one, never linked — why: joint Wix rows reuse the co-owner's address. $0 commitments import; negatives are rejected.

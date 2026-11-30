@@ -4,9 +4,14 @@ export type WixImportSource = WixInv & { committedCents: number; receivedCents: 
 
 /** Explicit allowlist: tax identifiers and verification/signature claims never enter the import. */
 export function wixInvestorDraft(w: WixImportSource, offeringId: string) {
-  const name = wixName(w);
-  if (!name) throw new Error("Review the investor's first and last name before importing.");
-  if (!Number.isSafeInteger(w.committedCents) || w.committedCents <= 0) throw new Error("Review the committed amount before importing.");
+  const raw = wixName(w);
+  if (!raw) throw new Error("Review the investor's first and last name before importing.");
+  // Wix joint rows put both first names in one field ("Kyle, Jill" + "Tananbaum"): the first person is the contact, the account is joint.
+  const firsts = raw.first.split(/\s*(?:,|&|\band\b|\/)\s*/i).map((x) => x.trim()).filter(Boolean);
+  const joint = firsts.length === 2;
+  if (firsts.length > 2) throw new Error("Review the investor's first and last name before importing.");
+  const name = { first: firsts[0] ?? raw.first, last: raw.last };
+  if (!Number.isSafeInteger(w.committedCents) || w.committedCents < 0) throw new Error("Review the committed amount before importing.");
   if (!Number.isSafeInteger(w.receivedCents) || w.receivedCents < 0) throw new Error("Review the received amount before importing.");
   const c = wixContact(w);
   if (c.emails.length > 2) throw new Error("Review the additional email addresses before importing; each person can have a primary and one secondary email.");
@@ -22,9 +27,9 @@ export function wixInvestorDraft(w: WixImportSource, offeringId: string) {
       ...(c.postal ? { postalCode: c.postal } : {}), ...(c.country ? { country: c.country } : {}),
     },
     profile: {
-      type: entity ? (trust ? "trust" : "entity") : "individual",
+      type: entity ? (trust ? "trust" : "entity") : joint ? "joint" : "individual",
       ...(entity && !trust ? { subType: "other_entity" } : {}),
-      legalName: entity || `${name.first} ${name.last}`,
+      legalName: entity || (joint ? `${firsts[0]} & ${firsts[1]} ${name.last}` : `${name.first} ${name.last}`),
     },
     investment: { amountCents: w.committedCents, commitmentCents: w.committedCents },
     allowPreLaunch: true, allowMissingEmail: true,

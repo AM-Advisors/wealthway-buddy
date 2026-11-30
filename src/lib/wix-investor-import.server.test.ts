@@ -106,6 +106,19 @@ describe("authorized linked-fund import handlers, fictional backend only", () =>
     await expect(importInvestor("staff", { ...input, wixId: "source-2" })).rejects.toThrow(/Review the existing investor matches/);
     expect(create).not.toHaveBeenCalled();
   });
+  it("joint row leaves the co-owner's existing email with her and creates the first person separately", async () => {
+    state.tables["persons"] = [{ id: "jill", email: "jill@example.com", secondary_email: null, legal_first_name: "Jill", legal_last_name: "Example3", user_id: null }];
+    const row = state.tables["wix_investment_staging"]?.[3];
+    if (!row) throw new Error("Missing fictional investor fixture");
+    row["email"] = "jill@example.com, kyle@example.com";
+    row["details"] = { ...(row["details"] ?? {}), firstName: "Kyle, Jill", lastName: "Example3" };
+    await importInvestor("staff", { ...input, wixId: "source-3" });
+    const arg = create.mock.calls[0]?.[1];
+    expect(arg.personId).toBeNull();
+    expect(arg.person.email).toBe("kyle@example.com");
+    expect(arg.person.secondaryEmail).toBeUndefined();
+    expect(arg.profile.type).toBe("joint");
+  });
   it("repeat import returns the original onboarding without another creation", async () => {
     const first = await importInvestor("staff", { ...input, wixId: "source-0" });
     const again = await importInvestor("staff", { ...input, wixId: "source-0" });
