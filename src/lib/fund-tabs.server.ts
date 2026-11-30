@@ -10,7 +10,7 @@ import { isEntityProfile } from "@/lib/profile-kind";
 import { investorSteps } from "@/lib/investor-step-status";
 import { identityScreeningSummary } from "@/lib/verification-status";
 import { currentProfileTaxDetails } from "@/lib/profile-tax-details.server";
-import { canonicalFundingState, CANONICAL_FUNDING_LABELS, isReconciledFunding } from "@/lib/funding-status";
+import { canonicalFundingState, CANONICAL_FUNDING_LABELS, recordedReceivedCents } from "@/lib/funding-status";
 import { FUND_OPERATIONS_ROLES } from "@/lib/staff-roles";
 
 export const STAFF_ROLES: readonly string[] = FUND_OPERATIONS_ROLES;
@@ -140,7 +140,7 @@ export async function investorGrid(fundId: string, onlyOnboardingId?: string) {
       assetLabel: human(o.investment_profiles?.profile_type),
       missing,
       committedCents,
-      receivedCents: isReconciledFunding(o.funding_status) ? o.funded_amount_cents ?? null : null,
+      receivedCents: recordedReceivedCents(o.funding_status, Number(o.funded_amount_cents ?? 0)),
       kycLabel: `${entity ? "KYB" : "KYC"}: ${identityScreeningSummary(kyc, aml).label}`,
       kycOk,
       docs,

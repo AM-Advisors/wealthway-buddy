@@ -42,16 +42,16 @@ export function WixInvestorImport({ wixFundId, offeringId }: { wixFundId: string
     catch (e) { toast.error((e as Error).message); }
     finally { setBusy(false); }
   };
-  const importAll = async (copyOnly = false) => {
+  const importAll = async (mode: "import" | "copies" | "receipts" = "import") => {
     if (!plan || plan.offeringId !== offeringId) return;
-    const ready = copyOnly ? plan.rows.filter((r) => r.imported && r.signedDocs && !r.signedCopied) : plan.rows.filter((r) => !r.imported && !r.issue);
+    const ready = mode === "copies" ? plan.rows.filter((r) => r.imported && r.signedDocs && !r.signedCopied) : mode === "receipts" ? plan.rows.filter((r) => r.imported && r.receivedCents > 0 && !r.issue) : plan.rows.filter((r) => !r.imported && !r.issue);
     setBusy(true); setProgress(0); setOutcomes([]);
     const results: Outcome[] = [];
     try {
       for (const row of ready) {
         try {
-          const result = await run({ data: { wixFundId, offeringId, wixId: row.wixId } });
-          results.push({ wixId: row.wixId, message: `${result.alreadyImported ? "Already imported" : "Imported"}${result.docError ? `. ${result.docError}` : result.docsAttached ? (result.signedDate ? `, signed agreement attached, signed ${fmt(result.signedDate)}` : ", signed agreement attached, signed date needed") : result.docsMissing ? ", no signed agreement in source" : ""}`, ok: !result.docError } as Outcome);
+          const result = await run({ data: { wixFundId, offeringId, wixId: row.wixId, mode } });
+          results.push({ wixId: row.wixId, message: `${result.alreadyImported ? "Already imported" : "Imported"}${result.receivedAmountCents === null ? "" : `. Received ${usd(result.receivedAmountCents)}${result.receivedAppliedCents ? `, added ${usd(result.receivedAppliedCents)}` : ", no additional receipt"}`}${result.docError ? `. ${result.docError}` : result.docsAttached ? (result.signedDate ? `, signed agreement attached, signed ${fmt(result.signedDate)}` : ", signed agreement attached, signed date needed") : result.docsMissing ? ", no signed agreement in source" : ""}`, ok: !result.docError } as Outcome);
         } catch (e) { results.push({ wixId: row.wixId, ok: false, message: (e as Error).message }); }
         setProgress(results.length); setOutcomes([...results]);
       }
@@ -61,13 +61,15 @@ export function WixInvestorImport({ wixFundId, offeringId }: { wixFundId: string
   };
   const count = plan?.rows.filter((r) => !r.imported && !r.issue).length ?? 0;
   const copyCount = plan?.rows.filter((r) => r.imported && r.signedDocs && !r.signedCopied).length ?? 0;
+  const receiptCount = plan?.rows.filter((r) => r.imported && r.receivedCents > 0 && !r.issue).length ?? 0;
   return <div className="border-t pt-3">
     <Button size="sm" disabled={busy} onClick={() => void load()}>Import investors</Button>
     <Dialog open={open} onOpenChange={(value) => { if (!busy) setOpen(value); }}>
       <DialogContent className="max-h-[85vh] max-w-[min(96vw,80rem)] overflow-y-auto">
         <DialogHeader><DialogTitle>Import investors into {plan?.fundName}</DialogTitle></DialogHeader>
         <p className="text-sm text-muted-foreground">Names, primary and secondary emails, phone numbers, addresses and commitments will be saved. Exact existing investors are reused. Tax IDs are excluded. No invitations are sent.</p>
-        <p className="text-sm text-muted-foreground">Received amounts remain unconfirmed import evidence. Signed agreements in the source's Signed Fund Documents column are copied to each investor's previously signed documents and saved with the investor's signed date read from the signature block of each PDF. When no date can be read, the copy is flagged "Signed date needed" for staff. Investors missing one need it uploaded by hand. Nobody is marked funded.</p>
+        <p className="text-sm text-muted-foreground">Received amounts will be recorded as historical receipts. Existing receipts count toward the source total, not on top of it. Fully paid investments show Funded; paperwork, signatures and admission requirements still apply. No money is moved.</p>
+        <p className="text-sm text-muted-foreground">Signed agreements are copied to previously signed documents. Copies without a readable signature date are flagged for review.</p>
         <div className="overflow-x-auto">
           <Table>
             <TableHeader><TableRow><TableHead>Investor</TableHead><TableHead>Email</TableHead><TableHead>Phone</TableHead><TableHead>Address</TableHead><TableHead>Committed</TableHead><TableHead>Received in source</TableHead><TableHead>Signed agreement</TableHead><TableHead>Signed date</TableHead><TableHead>Status</TableHead></TableRow></TableHeader>
@@ -90,7 +92,8 @@ export function WixInvestorImport({ wixFundId, offeringId }: { wixFundId: string
         {finished ? <p role="status" className="text-sm">{outcomes.filter((r) => r.ok).length} imported or already present. {outcomes.filter((r) => !r.ok).length} need review. Signed agreements still missing: {plan?.rows.filter((r) => !r.signedDocs).length ?? 0}.</p> : <p role="status" className="text-sm">{busy ? `Working on ${progress}…` : `${count} investors ready to import. ${copyCount} already imported investors still need their signed agreement copied.`}</p>}
         <div className="flex flex-wrap justify-end gap-2">
           <Button variant="outline" disabled={busy} onClick={() => setOpen(false)}>{finished ? "Close" : "Cancel"}</Button>
-          {!finished && copyCount > 0 && <Button variant={count ? "outline" : "default"} disabled={busy} onClick={() => void importAll(true)}>{busy ? "Copying…" : `Copy signed agreements for ${copyCount} investor${copyCount === 1 ? "" : "s"}`}</Button>}
+          {!finished && receiptCount > 0 && <Button variant="outline" disabled={busy} onClick={() => void importAll("receipts")}>{busy ? "Working…" : `Sync received amounts for ${receiptCount} investors`}</Button>}
+          {!finished && copyCount > 0 && <Button variant={count ? "outline" : "default"} disabled={busy} onClick={() => void importAll("copies")}>{busy ? "Copying…" : `Copy signed agreements for ${copyCount} investor${copyCount === 1 ? "" : "s"}`}</Button>}
           {!finished && <Button disabled={busy || count === 0} onClick={() => void importAll()}>{busy ? "Importing…" : `Import ${count} investors`}</Button>}
         </div>
       </DialogContent>

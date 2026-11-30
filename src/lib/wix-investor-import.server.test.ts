@@ -2,10 +2,21 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({ tables: {} as Record<string, Record<string, any>[]>, denied: false, failEvents: false, failCreate: false }));
 const create = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/investor-onboarding.server", () => ({ assertStaff: async () => { if (state.denied) throw new Error("Forbidden"); } }));
+const completeReceipt = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/investor-onboarding.server", () => ({ assertStaff: async () => { if (state.denied) throw new Error("Forbidden"); }, completeRecordedReceipt: completeReceipt }));
 vi.mock("@/lib/person-resolution.server", async (original) => ({ ...(await original<typeof import("@/lib/person-resolution.server")>()), withPersonCreationLock: async (_s: unknown, fn: () => unknown) => fn() }));
 vi.mock("@/lib/investor-record.server", () => ({ createInvestor: create }));
 vi.mock("@/integrations/supabase/client.server", () => ({ supabaseAdmin: {
+  async rpc(_name: string, args: Record<string, any>) {
+    const row = state.tables["investor_onboardings"]?.find((r) => r["id"] === args["_onboarding"]);
+    if (!row) return { data: null, error: { message: "Missing investment" } };
+    const prior = state.tables["investor_onboarding_events"]?.find((e) => e["onboarding_id"] === row["id"] && e["detail"]?.source === "wix_import");
+    if (prior && prior["detail"].sourceReceivedCents !== args["_source_total"]) return { data: null, error: { message: "Reviewed correction required" } };
+    const delta = prior ? 0 : Math.max(0, args["_source_total"] - Number(row["funded_amount_cents"] ?? 0));
+    if (delta) { row["funded_amount_cents"] = args["_source_total"]; row["funding_status"] = args["_funding_status"]; if (args["_stage"]) row["stage"] = args["_stage"]; }
+    if (!prior) state.tables["investor_onboarding_events"]?.push({ onboarding_id: row["id"], event: delta ? "manual_receipt_recorded" : "wix_received_synced", detail: { source: "wix_import", sourceReceivedCents: args["_source_total"], amountCents: delta } });
+    return { data: { fundedAmountCents: row["funded_amount_cents"], appliedCents: delta, fundingStatus: row["funding_status"] }, error: null };
+  },
   from(table: string) {
     let rows = [...(state.tables[table] ?? [])]; let single = false; let limit = Infinity; let error: unknown = null;
     const q = {
@@ -42,10 +53,11 @@ beforeEach(() => {
     investor_onboarding_events: [], investor_onboardings: [],
   };
   create.mockReset();
+  completeReceipt.mockReset();
   create.mockImplementation(async (_actor, draft) => {
     if (state.failCreate) throw new Error("Possible existing person, review required");
     const id = `onboarding-${create.mock.calls.length}`;
-    state.tables["investor_onboardings"]?.push({ id, offering_id: draft.offeringId });
+    state.tables["investor_onboardings"]?.push({ id, offering_id: draft.offeringId, stage: "profile_selected", commitment_amount_cents: 1000000, funded_amount_cents: 0, funding_status: "not_funded" });
     return { onboardingId: id };
   });
 });
@@ -125,11 +137,37 @@ describe("authorized linked-fund import handlers, fictional backend only", () =>
     expect(again).toMatchObject({ onboardingId: first.onboardingId, alreadyImported: true });
     expect(create).toHaveBeenCalledTimes(1);
   });
-  it("records received amounts only as unconfirmed source evidence", async () => {
+  it("retains source evidence and records the $9,000 historical receipt on the investment", async () => {
     await importInvestor("staff", { ...input, wixId: "source-0" });
     expect(state.tables["investor_onboarding_events"]?.[0]?.["detail"]).toEqual({ wixId: "source-0", wixFundId: "wix-clear", commitmentCents: 1000000, receivedCents: 900000, historicalReviewRequired: true });
     expect(state.tables["prior_subscriptions"]).toBeUndefined();
     expect(state.tables["fund_invitations"]).toBeUndefined();
+    expect(state.tables["investor_onboardings"]?.[0]).toMatchObject({ funded_amount_cents: 900000, funding_status: "partially_funded", stage: "profile_selected" });
+    expect(completeReceipt).toHaveBeenCalledTimes(1);
+  });
+  it("syncs an already imported investor without creating another person or double counting", async () => {
+    state.tables["investor_onboardings"] = [{ id: "old", offering_id: input.offeringId, commitment_amount_cents: 1000000, funded_amount_cents: 500000, funding_status: "partially_funded", stage: "profile_selected" }];
+    state.tables["investor_onboarding_events"] = [{ onboarding_id: "old", offering_id: input.offeringId, event: "wix_investor_imported", detail: { wixId: "source-0" } }];
+    const first = await importInvestor("staff", { ...input, wixId: "source-0", mode: "receipts" });
+    const again = await importInvestor("staff", { ...input, wixId: "source-0", mode: "receipts" });
+    expect(first.receivedAppliedCents).toBe(400000);
+    expect(again.receivedAppliedCents).toBe(0);
+    expect(again.receivedAmountCents).toBe(900000);
+    expect(create).not.toHaveBeenCalled();
+    expect(completeReceipt).toHaveBeenCalledTimes(2);
+  });
+  it("copy-only retries leave received amounts unchanged", async () => {
+    state.tables["investor_onboardings"] = [{ id: "old", offering_id: input.offeringId, funded_amount_cents: 0 }];
+    state.tables["investor_onboarding_events"] = [{ onboarding_id: "old", offering_id: input.offeringId, event: "wix_investor_imported", detail: { wixId: "source-0" } }];
+    await importInvestor("staff", { ...input, wixId: "source-0", mode: "copies" });
+    expect(state.tables["investor_onboardings"]?.[0]?.["funded_amount_cents"]).toBe(0);
+    expect(completeReceipt).not.toHaveBeenCalled();
+  });
+  it("rechecks fund assignment even when the investor was already imported", async () => {
+    state.tables["investor_onboarding_events"] = [{ onboarding_id: "old", offering_id: input.offeringId, event: "wix_investor_imported", detail: { wixId: "source-0" } }];
+    state.tables["wix_staging_associations"]?.push({ kind: "investment", wix_id: "source-0", wix_fund_id: "other-wix", created_at: "2026-02-01" });
+    await expect(importInvestor("staff", { ...input, wixId: "source-0", mode: "receipts" })).rejects.toThrow("no longer assigned");
+    expect(completeReceipt).not.toHaveBeenCalled();
   });
   it("rejects nonstaff before any investor write", async () => {
     state.denied = true;

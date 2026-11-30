@@ -1,5 +1,11 @@
 # Roadmap
 
+## Wix received amounts on import
+- [x] Apply cumulative historical received totals through an atomic, source-referenced receipt, preserving existing receipts and funding/admission controls. Partial/excess received amounts display without being treated as fully funded; nonmatching bank deposits stop for review when imported receipts remain unconfirmed.
+- [x] Add an explicit sync action for previously imported investors, including 1836 and Clear Matrix. Copy-only actions remain document-only. No production records changed or publishing performed.
+- [x] Focused offline import/funding regressions pass; preview build OK. Receipt RPC is available only to the service role and rechecks existing staff authority.
+- [ ] Authenticated import and readback remain blocked: reviewed isolated QA evidence and synthetic sessions are not configured. No real 1836 or Clear Matrix amounts have been applied.
+
 ## Wix multiple emails and existing-investor linking (2026-11-30)
 - [x] Parse comma, semicolon, slash and whitespace-separated emails; use the first as primary and retain the second as the canonical copy-only secondary email. Three or more addresses stop for review rather than being dropped.
 - [x] Reuse an exact existing person and matching investing profile using either imported email plus legal name; ambiguous/conflicting matches stop without writes. Existing contact details are never overwritten, and secondary emails never grant sign-in or access.

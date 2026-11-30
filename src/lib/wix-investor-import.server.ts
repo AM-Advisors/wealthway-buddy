@@ -2,6 +2,7 @@ import { effectiveWixFundId, latestAssociations, type WixAssociation } from "@/l
 import { wixInvestorDraft, wixSignedDocs, wixSignedOn, type WixImportSource } from "@/lib/wix-investor-import-model";
 import { wixContact } from "@/lib/wix-contact-sync-model";
 import { formProfileType } from "@/lib/investor-record-model";
+import { syncWixReceipt } from "./wix-receipt.server";
 
 const admin = async () => (await import("@/integrations/supabase/client.server")).supabaseAdmin as any;
 const EVENT = "wix_investor_imported";
@@ -45,8 +46,11 @@ async function existingImportIdentity(db: any, w: WixImportSource, draft: Return
   if (exactIds.length > 1 || (exactIds.length === 1 && [...candidateIds].some((id) => id !== exactIds[0])) || (!exactIds.length && candidateIds.size > 0)) {
     throw new Error("Review the existing investor matches before importing; no person was linked or created.");
   }
-  if (!exactIds.length) return { personId: null, profileId: null, email: emails[0]!, secondaryEmail: emails[1] ?? null, reused: false };
-  const personId = exactIds[0]!;
+  const email = emails[0];
+  if (!email) throw new Error("Review the imported email addresses first.");
+  if (!exactIds.length) return { personId: null, profileId: null, email, secondaryEmail: emails[1] ?? null, reused: false };
+  const personId = exactIds[0];
+  if (!personId) throw new Error("Review the existing investor first.");
   const [{ data: person, error: personError }, { data: profiles, error: profileError }] = await Promise.all([
     db.from("persons").select("id, email, secondary_email").eq("id", personId).maybeSingle(),
     db.from("investment_profiles").select("id, person_id, legal_name, profile_type").eq("person_id", personId).limit(1000),
@@ -57,7 +61,7 @@ async function existingImportIdentity(db: any, w: WixImportSource, draft: Return
   if (missing.length > (person.secondary_email ? 0 : 1)) throw new Error("Review this person's email addresses before importing; no existing contact details were replaced.");
   const matching = (profiles ?? []).filter((profile: any) => partyKey(profile.legal_name) === partyKey(draft.profile.legalName) && formProfileType(profile.profile_type) === draft.profile.type);
   if (matching.length > 1) throw new Error("Review the existing investing profiles before importing; no profile was chosen automatically.");
-  return { personId, profileId: matching[0]?.id ?? null, email: emails[0]!, secondaryEmail: missing[0] ?? null, reused: true };
+  return { personId, profileId: matching[0]?.id ?? null, email, secondaryEmail: missing[0] ?? null, reused: true };
 }
 
 async function imported(db: any, offeringId: string, wixId: string) {
@@ -110,23 +114,26 @@ function copiedState(docs: { ugdId: string }[], copies: { note: string; signedOn
 }
 
 /** One investor per call keeps the Worker request bounded. A durable source event protects retries. */
-export async function importInvestor(userId: string, input: { wixFundId: string; offeringId: string; wixId: string }) {
+export async function importInvestor(userId: string, input: { wixFundId: string; offeringId: string; wixId: string; mode?: "import" | "copies" | "receipts" }) {
   await (await import("@/lib/investor-onboarding.server")).assertStaff(userId);
   const { withPersonCreationLock } = await import("@/lib/person-resolution.server");
   return withPersonCreationLock({ fullName: `Wix import ${input.offeringId} ${input.wixId}` }, async () => {
     const { db, assignments } = await linkedFund(input.wixFundId, input.offeringId);
     const priorId = await imported(db, input.offeringId, input.wixId);
-    if (priorId) return { onboardingId: priorId, alreadyImported: true, ...(await attachSignedDocs(db, userId, input.offeringId, priorId, r0(await stagingRow(db, input.wixId)))) };
     const r = await stagingRow(db, input.wixId);
     if (r.error || !r.data || effectiveWixFundId(r.data.wix_fund_id, assignments.get(input.wixId)) !== input.wixFundId) throw new Error("This investor is no longer assigned to that fund. Refresh first.");
     const w = source(r.data);
+    if (priorId) return { onboardingId: priorId, alreadyImported: true,
+      ...(input.mode === "copies" ? { receivedAmountCents: null, receivedAppliedCents: 0, receivedFundingStatus: null } : await syncWixReceipt(db, userId, { ...input, onboardingId: priorId, receivedCents: w.receivedCents })),
+      ...(input.mode === "receipts" ? { docsAttached: 0, docsMissing: false, docError: null, signedDate: null } : await attachSignedDocs(db, userId, input.offeringId, priorId, w.details as Record<string, unknown>)) };
+    if (input.mode === "copies" || input.mode === "receipts") throw new Error("Import this investor before syncing existing records.");
     const draft = wixInvestorDraft(w, input.offeringId);
     const existing = await existingImportIdentity(db, w, draft);
     const { createInvestor } = await import("@/lib/investor-record.server");
     const created = await createInvestor(userId, { ...draft, personId: existing.personId, profileId: existing.profileId,
       person: (({ email: _e, secondaryEmail: _s, ...rest }) => ({ ...rest, ...(existing.email ? { email: existing.email } : {}), ...(existing.secondaryEmail ? { secondaryEmail: existing.secondaryEmail } : {}) }))(draft.person) });
     if (!created.onboardingId) throw new Error("The investor couldn't be saved.");
-    // Wix received amounts are evidence only, never reconciled funding or inferred signatures.
+    // Retain source evidence separately from the explicitly applied historical receipt.
     const saved = await db.from("investor_onboarding_events").insert({ onboarding_id: created.onboardingId, offering_id: input.offeringId,
       event: EVENT, actor_user_id: userId, actor_role: "harmonious",
       detail: { wixId: input.wixId, wixFundId: input.wixFundId, commitmentCents: w.committedCents, receivedCents: w.receivedCents, historicalReviewRequired: true,
@@ -134,11 +141,12 @@ export async function importInvestor(userId: string, input: { wixFundId: string;
     if (saved.error) throw new Error("The investor was saved, but the import receipt wasn't. Ask Operations to review before retrying.");
     const readback = await db.from("investor_onboardings").select("id").eq("id", created.onboardingId).eq("offering_id", input.offeringId).maybeSingle();
     if (readback.error || !readback.data) throw new Error("The import was recorded, but couldn't be read back. Refresh before retrying.");
-    return { onboardingId: created.onboardingId, alreadyImported: false, ...(await attachSignedDocs(db, userId, input.offeringId, created.onboardingId, w.details as Record<string, unknown>)) };
+    return { onboardingId: created.onboardingId, alreadyImported: false,
+      ...(await syncWixReceipt(db, userId, { ...input, onboardingId: created.onboardingId, receivedCents: w.receivedCents })),
+      ...(await attachSignedDocs(db, userId, input.offeringId, created.onboardingId, w.details as Record<string, unknown>)) };
   });
 }
 const stagingRow = (db: any, wixId: string) => db.from("wix_investment_staging").select("wix_id, wix_fund_id, full_name, entity_name, email, committed_cents, received_cents, details").eq("wix_id", wixId).maybeSingle();
-const r0 = (r: any) => (r?.data?.details ?? {}) as Record<string, unknown>;
 const MAX_BYTES = 25 * 1024 * 1024;
 const MAX_HOPS = 3;
 
@@ -216,7 +224,7 @@ export async function previewSignedDate(userId: string, input: { wixFundId: stri
   const { db, assignments } = await linkedFund(input.wixFundId, input.offeringId);
   const r = await stagingRow(db, input.wixId);
   if (r.error || !r.data || effectiveWixFundId(r.data.wix_fund_id, assignments.get(input.wixId)) !== input.wixFundId) throw new Error("This investor is no longer assigned to that fund.");
-  const doc = (await import("@/lib/wix-investor-import-model")).wixSignedDateDoc(wixSignedDocs(r0(r)));
+  const doc = (await import("@/lib/wix-investor-import-model")).wixSignedDateDoc(wixSignedDocs(r.data.details ?? {}));
   if (!doc) return { signedDate: null as string | null };
   try { return { signedDate: await (await import("@/lib/wix-signed-date.server")).readSubscriberSignedDate(await fetchWixPdf(doc.url), doc.fileName) }; }
   catch { return { signedDate: null as string | null }; }

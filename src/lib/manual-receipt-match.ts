@@ -16,3 +16,11 @@ export function manualReceiptToConfirm(
   const hit = manualReceipts.find((r) => !confirmed.has(r.id) && r.amountCents === depositCents);
   return hit?.id ?? null;
 }
+
+/** Cumulative imported totals cannot be assumed to represent one new deposit. */
+export function unmatchedImportedReceipt(
+  receipts: (ManualReceiptEvent & { source: string | null })[], matches: BankMatchEvent[],
+): boolean {
+  const confirmed = new Set(matches.map((m) => m.confirmsManualReceiptId).filter(Boolean));
+  return receipts.some((r) => r.source === "wix_import" && r.amountCents > 0 && !confirmed.has(r.id));
+}

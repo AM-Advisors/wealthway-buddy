@@ -2267,17 +2267,22 @@ export async function applyBankActivity(
   const expected = Number(row.accepted_amount_cents ?? row.commitment_amount_cents ?? row.requested_amount_cents ?? 0);
   // Money already recorded by hand for this investment (same amount, not yet confirmed by a bank
   // line) is confirmed by this deposit instead of being counted a second time.
-  const { data: priorMoney } = await db()
+  const { data: priorMoney, error: priorMoneyError } = await db()
     .from("investor_onboarding_events")
     .select("id, event, detail")
     .eq("onboarding_id", row.id)
     .in("event", ["manual_receipt_recorded", "bank_transaction_matched"]);
-  const { manualReceiptToConfirm } = await import("@/lib/manual-receipt-match");
+  if (priorMoneyError) fail("Couldn't check existing receipts. Try again before matching this deposit.");
+  const { manualReceiptToConfirm, unmatchedImportedReceipt } = await import("@/lib/manual-receipt-match");
   const confirmsManualReceiptId = manualReceiptToConfirm(
     ((priorMoney ?? []) as any[]).filter((e) => e.event === "manual_receipt_recorded").map((e) => ({ id: String(e.id), amountCents: Number(e.detail?.amountCents ?? 0) })),
     ((priorMoney ?? []) as any[]).filter((e) => e.event === "bank_transaction_matched").map((e) => ({ confirmsManualReceiptId: e.detail?.confirmsManualReceiptId ? String(e.detail.confirmsManualReceiptId) : null })),
     Number(txn.amount_cents),
   );
+  if (!confirmsManualReceiptId && unmatchedImportedReceipt(
+    ((priorMoney ?? []) as any[]).filter((e) => e.event === "manual_receipt_recorded").map((e) => ({ id: String(e.id), amountCents: Number(e.detail?.amountCents ?? 0), source: e.detail?.source ?? null })),
+    ((priorMoney ?? []) as any[]).filter((e) => e.event === "bank_transaction_matched").map((e) => ({ confirmsManualReceiptId: e.detail?.confirmsManualReceiptId ?? null })),
+  )) fail("This investment has imported historical receipts. Review how this deposit relates to those receipts before adding money again.");
   if (confirmsManualReceiptId) reasons = [...reasons, "Confirms money already recorded by hand; not counted again"];
   const funded = Number(row.funded_amount_cents ?? 0) + (confirmsManualReceiptId ? 0 : Number(txn.amount_cents));
   const status: FundingStatus = deriveFundingStatus({
@@ -2358,11 +2363,18 @@ export async function recordManualReceipt(
   return { fundingStatus: status, fundedAmountCents: funded, expectedAmountCents: expected };
 }
 
-/**
- * Staff-only: deposits the fund's books tagged to this investment (bank statement
- * uploads or manual entries), and whether each one is already counted toward
- * the investment's funding. Read-only; matching still goes through applyBankActivity.
- */
+/** Refresh canonical receipt side effects after an atomic historical receipt; retries heal stale projections. */
+export async function completeRecordedReceipt(userId: string, onboardingId: string) {
+  const actor = await assertStaff(userId);
+  const row = await onboardingRow(onboardingId);
+  const expected = Number(row.accepted_amount_cents ?? row.commitment_amount_cents ?? row.requested_amount_cents ?? 0);
+  await settleFundingExceptions(userId, actor.userId, row.id, row.funding_status, expected, Number(row.funded_amount_cents ?? 0));
+  await syncInvitation(row);
+  await admitIfCountersigned(row.id, row.funding_status);
+  await reconcileAfter([row.id], { actorUserId: actor.userId, trigger: "wix_historical_receipt" });
+}
+
+/** Staff-only read of tagged deposits; matching still goes through applyBankActivity. */
 export async function taggedDepositsFor(userId: string, onboardingId: string) {
   await assertStaff(userId);
   const { data: tags } = await db()

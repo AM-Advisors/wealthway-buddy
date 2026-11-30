@@ -7,11 +7,6 @@ export type Json =
   | Json[]
 
 export type Database = {
-  // Allows to automatically instantiate createClient with right options
-  // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
-  __InternalSupabase: {
-    PostgrestVersion: "14.17"
-  }
   public: {
     Tables: {
       access_account_classifications: {
@@ -53551,6 +53546,21 @@ export type Database = {
       }
       apply_journal_period_link_batch: {
         Args: { _actor: string; _batch: string; _expected_hash: string }
+        Returns: Json
+      }
+      apply_wix_historical_receipt: {
+        Args: {
+          _actor: string
+          _before: number
+          _expected: number
+          _funding_status: string
+          _offering: string
+          _onboarding: string
+          _source_total: number
+          _stage: string
+          _wix_fund: string
+          _wix_id: string
+        }
         Returns: Json
       }
       assert_demo_offering: { Args: { _offering: string }; Returns: undefined }

@@ -5,7 +5,8 @@
  *
  * Compatibility map (read-only findings, no values changed):
  *  - investor_onboardings.funding_status (text) - canonical Investment record.
- *    "funded" is written only by the bank match → reconciliation → posting chain.
+ *    "funded" is written by bank reconciliation or an authorized recorded receipt,
+ *    including an explicitly applied, source-referenced historical receipt.
  *  - investor_applications.funding_status (payment_status enum: not_started,
  *    awaiting_wire, processing, settled, failed, returned, cancelled) - legacy
  *    application record. "settled" is written only after a staff-recorded
@@ -50,6 +51,12 @@ export const CANONICAL_FUNDING_LABELS: Record<CanonicalFundingState, string> = {
 /** True only for reconciled money. The one Funded rule. */
 export function isReconciledFunding(status: string | null | undefined): boolean {
   return (RECONCILED_FUNDING_VALUES as readonly string[]).includes(String(status ?? ""));
+}
+
+/** Received cash is visible even when it is partial or excess; this never marks it fully funded. */
+export function recordedReceivedCents(status: string | null | undefined, amount: number | null | undefined): number | null {
+  if (!isReconciledFunding(status) && status !== "partially_funded" && status !== "overfunded" && status !== "not_funded") return null;
+  return Number.isSafeInteger(amount) && Number(amount) > 0 ? Number(amount) : null;
 }
 
 /**
