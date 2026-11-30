@@ -9,9 +9,17 @@ export type SyncRow = { onboardingId: string; personId: string; investor: string
 const key = (s: unknown) => String(s ?? "").toLowerCase().replace(/\b(llc|lp|l\.p\.|inc|corp|corporation|ltd|the)\b/g, "").replace(/[^a-z0-9]/g, "");
 const blank = (v: unknown) => v == null || String(v).trim() === "";
 
+/** Extracts distinct addresses from Wix cells such as "one@x.com, two@x.com". */
+export function wixEmails(value: unknown): string[] {
+  const found = String(value ?? "").match(/[A-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Z0-9](?:[A-Z0-9-]{0,61}[A-Z0-9])?(?:\.[A-Z0-9](?:[A-Z0-9-]{0,61}[A-Z0-9])?)+/gi) ?? [];
+  return [...new Set(found.map((email) => email.toLowerCase()))];
+}
+
 export function wixContact(w: WixInv) {
   const d = w.details ?? {};
-  const email = String(w.email || d["investorsEmail"] || "").trim();
+  const emails = wixEmails(String(w.email || d["investorsEmail"] || ""));
+  const email = emails[0] ?? "";
+  const secondaryEmail = emails[1] ?? "";
   const digits = String(d["investorsPhone"] ?? "").replace(/\D/g, "");
   const phone = digits.length >= 7 ? digits : "";
   const raw = String(d["physicalAddress"] || d["mailingAddress"] || "").trim();
@@ -19,7 +27,7 @@ export function wixContact(w: WixInv) {
   const last = tokens[tokens.length - 1] ?? "";
   const country = /^(usa|us|united states( of america)?)$/i.test(last) ? "United States" : "";
   const a = parseAddressParts(country ? tokens.slice(0, -1).join(", ") : raw);
-  return { email, phone, line1: a.addressLine1, line2: a.addressLine2, city: a.addressCity, region: a.addressState, postal: a.addressZip, country };
+  return { email, secondaryEmail, emails, phone, line1: a.addressLine1, line2: a.addressLine2, city: a.addressCity, region: a.addressState, postal: a.addressZip, country };
 }
 
 /** One Wix row per Harmonious investor, only when the match is unambiguous (email, exact person name, or entity name). */
@@ -28,10 +36,10 @@ export function matchInvestors(harm: HarmInv[], wix: WixInv[]): Map<string, WixI
   const used = new Set<string>();
   const uniq = (list: WixInv[]) => (list.length === 1 && !used.has(list[0]!.wixId) ? list[0]! : null);
   for (const h of harm) {
-    const email = String(h.person["email"] ?? "").toLowerCase();
+    const emails = [h.person["email"], h.person["secondary_email"]].map((value) => String(value ?? "").toLowerCase()).filter(Boolean);
     const name = key(`${h.firstName ?? ""}${h.lastName ?? ""}`);
     const prof = key(h.profileName);
-    const hit = (email && uniq(wix.filter((w) => wixContact(w).email.toLowerCase() === email)))
+    const hit = (emails.length > 0 && uniq(wix.filter((w) => wixContact(w).emails.some((email) => emails.includes(email)))))
       || (prof && uniq(wix.filter((w) => w.entityName && key(w.entityName) === prof)))
       || (name && uniq(wix.filter((w) => !w.entityName && key(w.fullName) === name)))
       || (prof && uniq(wix.filter((w) => !w.entityName && key(w.fullName) === prof)));
@@ -53,8 +61,9 @@ export function wixName(w: WixInv): { first: string; last: string } | null {
   return { first: parts[0]!, last: parts.slice(1).join(" ") };
 }
 
-const FIELDS: [string, string, keyof ReturnType<typeof wixContact>][] = [
-  ["email", "Email", "email"], ["phone", "Phone", "phone"], ["address_line1", "Address", "line1"], ["address_line2", "Address line 2", "line2"],
+type ContactScalar = Exclude<keyof ReturnType<typeof wixContact>, "emails">;
+const FIELDS: [string, string, ContactScalar][] = [
+  ["email", "Email", "email"], ["secondary_email", "Secondary email", "secondaryEmail"], ["phone", "Phone", "phone"], ["address_line1", "Address", "line1"], ["address_line2", "Address line 2", "line2"],
   ["city", "City", "city"], ["region", "State / region", "region"], ["postal_code", "Postal code", "postal"], ["country", "Country", "country"],
 ];
 

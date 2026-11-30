@@ -1,9 +1,11 @@
 # Roadmap
 
 ## Wix multiple emails and existing-investor linking (2026-11-30)
-- [ ] Parse all valid emails; use the first as primary and retain additional emails on the same canonical person.
-- [ ] Reuse an exact existing person and matching investing profile before creating an investment; never infer identity from names or merge ambiguous people.
-- [ ] Update preview and regressions, then verify import behavior without production writes, invitations, signatures, money movement or publishing.
+- [x] Parse comma, semicolon, slash and whitespace-separated emails; use the first as primary and retain the second as the canonical copy-only secondary email. Three or more addresses stop for review rather than being dropped.
+- [x] Reuse an exact existing person and matching investing profile using either imported email plus legal name; ambiguous/conflicting matches stop without writes. Existing contact details are never overwritten, and secondary emails never grant sign-in or access.
+- [x] Preview shows both parsed addresses. Import receipts record exact-person/profile reuse; signed-document copying, unconfirmed funding evidence and repeat protection remain unchanged.
+- [x] 140 focused importer, contact-sync, identity and canonical investor-record tests pass; preview build OK. No production writes, invitations, signatures, money movement or publishing.
+- [ ] Signed-in retry against the app's real Wix records remains unverified until this draft is accepted/published and an authorized staff member runs it; the isolated draft contains no fund or Wix example records.
 
 ## Agreement file names in import preview
 - [x] Show each signed agreement's source file name with its separate copy status; preserve import, storage, signatures and funding behavior.

@@ -6,6 +6,20 @@ describe("linked fund Wix investor import", () => {
   it("pulls phone numbers into the new investor's own person details", () => {
     expect(wixInvestorDraft(w, "fund-1").person.phone).toBe("2025550123");
   });
+  it("loads the first email as primary and the second as a copy-only secondary email", () => {
+    const draft = wixInvestorDraft({ ...w, email: "Taylor@Example.com, second@example.com" }, "fund-1");
+    expect(draft.person.email).toBe("taylor@example.com");
+    expect(draft.person.secondaryEmail).toBe("second@example.com");
+  });
+  it("deduplicates emails and supports semicolon, slash, and whitespace separators", () => {
+    const draft = wixInvestorDraft({ ...w, email: "taylor@example.com; SECOND@example.com / taylor@example.com" }, "fund-1");
+    expect(draft.person.secondaryEmail).toBe("second@example.com");
+    const whitespace = wixInvestorDraft({ ...w, email: "taylor@example.com second@example.com" }, "fund-1");
+    expect(whitespace.person.secondaryEmail).toBe("second@example.com");
+  });
+  it("requires review rather than dropping a third email", () => {
+    expect(() => wixInvestorDraft({ ...w, email: "one@example.com two@example.com three@example.com" }, "fund-1")).toThrow(/additional email/);
+  });
   it("excludes full and masked tax IDs from every saved field", () => {
     const draft = wixInvestorDraft(w, "fund-1");
     expect(draft).not.toHaveProperty("taxId");
@@ -25,6 +39,11 @@ describe("linked fund Wix investor import", () => {
   });
   it("preserves possible-person review and does not force a new identity", () => {
     expect(wixInvestorDraft(w, "fund").confirmedNew).toBe(false);
+  });
+  it("ignores malformed text while retaining valid addresses", () => {
+    const draft = wixInvestorDraft({ ...w, email: "not-an-email; taylor@example.com / second@example.com" }, "fund");
+    expect(draft.person.email).toBe("taylor@example.com");
+    expect(draft.person.secondaryEmail).toBe("second@example.com");
   });
   it("imports address and named entity separately from its contact", () => {
     const draft = wixInvestorDraft({ ...w, entityName: "Example Living Trust" }, "fund");

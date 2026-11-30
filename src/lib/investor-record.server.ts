@@ -22,6 +22,7 @@ import {
 } from "@/lib/investor-record-model";
 import { personCreationBlocker } from "@/lib/person-resolution";
 import { findPersonCandidates, resolvePersonServer, withPersonCreationLock } from "@/lib/person-resolution.server";
+import { cleanSecondaryEmail } from "@/lib/person-emails";
 import { exclusiveRecord, investorEditWindow } from "@/lib/manager-edit-window.server";
 
 const db = () => supabaseAdmin as any;
@@ -101,6 +102,8 @@ export async function searchInvestors(userId: string, input: { offeringId: strin
 
 export type PersonInput = {
   firstName?: string | undefined; middleName?: string | null; lastName?: string | undefined; preferredName?: string | null; email?: string | undefined;
+  /** Copy-only contact address; never an invitation, login or access-granting address. */
+  secondaryEmail?: string | null;
   phone?: string | null; dateOfBirth?: string | null; citizenship?: string | null;
   addressLine1?: string | null; addressLine2?: string | null; city?: string | null; region?: string | null; postalCode?: string | null; country?: string | null;
   mailingAddress?: Record<string, string> | null;
@@ -168,7 +171,8 @@ const RELATED_ROLES = new Set(["beneficial_owner", "control_person", "authorized
 function personRow(p: PersonInput, actor: OnboardingActor) {
   const raw = sanitizePatch({
     legal_first_name: p.firstName?.trim(), legal_middle_name: p.middleName ?? undefined, legal_last_name: p.lastName?.trim(),
-    preferred_name: p.preferredName ?? undefined, email: p.email ? normEmail(p.email) : undefined, phone: p.phone ?? undefined,
+    preferred_name: p.preferredName ?? undefined, email: p.email ? normEmail(p.email) : undefined,
+    secondary_email: p.secondaryEmail ? normEmail(p.secondaryEmail) : undefined, phone: p.phone ?? undefined,
     citizenship_country: p.citizenship ?? undefined, address_line1: p.addressLine1 ?? undefined, address_line2: p.addressLine2 ?? undefined,
     city: p.city ?? undefined, region: p.region ?? undefined, postal_code: p.postalCode ?? undefined, country: p.country ?? undefined,
     mailing_address: p.mailingAddress ?? undefined,
@@ -206,6 +210,8 @@ export async function createInvestor(userId: string, input: {
   helper?: { fullName: string; email: string } | null;
 }) {
   const actor = await investorDeskActor(userId, input.offeringId);
+  const cleanedSecondary = cleanSecondaryEmail(input.person.email, input.person.secondaryEmail);
+  if (!cleanedSecondary.ok) fail(cleanedSecondary.error);
   if (input.allowMissingEmail && !actor.isStaff) forbid("only staff can save an investor without an email.");
   if (input.taxId && !/^\d{9}$/.test(input.taxId)) fail("The SSN / Tax ID must be 9 digits.");
   const source: EntrySource = input.source ?? sourceFor(actor);
@@ -237,6 +243,18 @@ export async function createInvestor(userId: string, input: {
       return data;
     });
     changes.push(...Object.entries(row).map(([f, v]) => ({ offeringId: input.offeringId, onboardingId: null, table: "persons", id: person.id, field: f, from: null, to: v, source, actor: actor.userId })));
+  }
+
+  // An exact existing Person may gain a blank copy-only address, never a replacement.
+  if (input.personId && cleanedSecondary.ok && cleanedSecondary.value) {
+    const existingSecondary = cleanSecondaryEmail(person.email, cleanedSecondary.value);
+    if (!existingSecondary.ok) fail(existingSecondary.error);
+    if (existingSecondary.value && existingSecondary.value !== normEmail(person.email) && !person.secondary_email) {
+      const { error } = await db().from("persons").update({ secondary_email: existingSecondary.value, updated_at: nowIso() }).eq("id", person.id);
+      if (error) fail(error.message);
+      changes.push({ offeringId: input.offeringId, onboardingId: null, table: "persons", id: person.id, field: "secondary_email", from: null, to: existingSecondary.value, source, actor: actor.userId });
+      person.secondary_email = existingSecondary.value;
+    }
   }
 
   // 2. Investment Profile - a Person may hold many; reuse only one that is theirs.

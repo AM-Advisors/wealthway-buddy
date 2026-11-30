@@ -66,7 +66,7 @@ export function WixInvestorImport({ wixFundId, offeringId }: { wixFundId: string
     <Dialog open={open} onOpenChange={(value) => { if (!busy) setOpen(value); }}>
       <DialogContent className="max-h-[85vh] max-w-[min(96vw,80rem)] overflow-y-auto">
         <DialogHeader><DialogTitle>Import investors into {plan?.fundName}</DialogTitle></DialogHeader>
-        <p className="text-sm text-muted-foreground">Names, email, phone numbers, addresses and commitments will be saved. Tax IDs are excluded. No invitations are sent.</p>
+        <p className="text-sm text-muted-foreground">Names, primary and secondary emails, phone numbers, addresses and commitments will be saved. Exact existing investors are reused. Tax IDs are excluded. No invitations are sent.</p>
         <p className="text-sm text-muted-foreground">Received amounts remain unconfirmed import evidence. Signed agreements in the source's Signed Fund Documents column are copied to each investor's previously signed documents and saved with the investor's signed date read from the signature block of each PDF. When no date can be read, the copy is flagged "Signed date needed" for staff. Investors missing one need it uploaded by hand. Nobody is marked funded.</p>
         <div className="overflow-x-auto">
           <Table>
@@ -74,7 +74,7 @@ export function WixInvestorImport({ wixFundId, offeringId }: { wixFundId: string
             <TableBody>{plan?.rows.map((r) => {
               const outcome = outcomes.find((o) => o.wixId === r.wixId);
               return <TableRow key={r.wixId}>
-                <TableCell className="whitespace-nowrap font-medium">{r.name}</TableCell><TableCell className="whitespace-nowrap">{r.email || "Not provided"}</TableCell>
+                <TableCell className="whitespace-nowrap font-medium">{r.name}</TableCell><TableCell className="whitespace-nowrap"><div>{r.email || "Not provided"}</div>{r.secondaryEmail ? <div className="text-sm text-muted-foreground">Also: {r.secondaryEmail}</div> : null}</TableCell>
                 <TableCell className="whitespace-nowrap">{r.phone || "Not provided"}</TableCell><TableCell className="min-w-40">{r.address || "Not provided"}</TableCell>
                 <TableCell className="whitespace-nowrap">{usd(r.committedCents)}</TableCell><TableCell className="whitespace-nowrap">{usd(r.receivedCents)}</TableCell>
                 <TableCell className="min-w-48 max-w-72">

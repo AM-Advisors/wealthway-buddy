@@ -32,6 +32,8 @@ export type PersonSignals = {
 export type ResolutionCandidate = {
   id: string;
   email: string | null;
+  /** Primary and copy-only secondary addresses; neither alone proves identity or grants access. */
+  emails?: string[];
   firstName: string | null;
   lastName: string | null;
   userId?: string | null;
@@ -70,7 +72,8 @@ function inputName(s: PersonSignals): string {
 export function candidateSignals(s: PersonSignals, c: ResolutionCandidate): SignalKind[] {
   const out: SignalKind[] = [];
   const email = normEmail(s.email);
-  if (email && normEmail(c.email) === email) out.push("email");
+  const candidateEmails = c.emails?.length ? c.emails : [c.email ?? ""];
+  if (email && candidateEmails.some((value) => normEmail(value) === email)) out.push("email");
   const name = inputName(s);
   if (name && normName(`${c.firstName ?? ""} ${c.lastName ?? ""}`) === name) out.push("name");
   const entity = normName(s.entityName);

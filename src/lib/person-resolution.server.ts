@@ -17,8 +17,12 @@ export async function findPersonCandidates(s: PersonSignals, opts: { unclaimedOn
   const email = normEmail(s.email);
   const scope = (q: any) => (opts.unclaimedOnly ? q.is("user_id", null) : q);
   if (email) {
-    const { data } = await scope(db().from("persons").select("id").ilike("email", email)).limit(limit);
-    (data ?? []).forEach((p: any) => ids.add(p.id));
+    const [{ data: primary }, { data: secondary }] = await Promise.all([
+      scope(db().from("persons").select("id").ilike("email", email)).limit(limit),
+      scope(db().from("persons").select("id").ilike("secondary_email", email)).limit(limit),
+    ]);
+    (primary ?? []).forEach((p: any) => ids.add(p.id));
+    (secondary ?? []).forEach((p: any) => ids.add(p.id));
   }
   const first = (s.firstName ?? splitName(s.fullName).first ?? "").trim();
   const last = (s.lastName ?? splitName(s.fullName).last ?? "").trim();
@@ -34,13 +38,13 @@ export async function findPersonCandidates(s: PersonSignals, opts: { unclaimedOn
   if (!ids.size) return [];
   const list = [...ids];
   const [{ data: people }, { data: profiles }] = await Promise.all([
-    db().from("persons").select("id, user_id, email, legal_first_name, legal_last_name").in("id", list),
+    db().from("persons").select("id, user_id, email, secondary_email, legal_first_name, legal_last_name").in("id", list),
     db().from("investment_profiles").select("person_id, legal_name").in("person_id", list),
   ]);
   return ((people ?? []) as any[])
     .filter((p) => !opts.unclaimedOnly || !p.user_id)
     .map((p) => ({
-      id: p.id, email: p.email, firstName: p.legal_first_name, lastName: p.legal_last_name, userId: p.user_id,
+      id: p.id, email: p.email, emails: [p.email, p.secondary_email].filter(Boolean), firstName: p.legal_first_name, lastName: p.legal_last_name, userId: p.user_id,
       profileLegalNames: ((profiles ?? []) as any[]).filter((x) => x.person_id === p.id).map((x) => x.legal_name),
     }));
 }

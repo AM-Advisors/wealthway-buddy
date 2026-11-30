@@ -9,13 +9,14 @@ export function wixInvestorDraft(w: WixImportSource, offeringId: string) {
   if (!Number.isSafeInteger(w.committedCents) || w.committedCents <= 0) throw new Error("Review the committed amount before importing.");
   if (!Number.isSafeInteger(w.receivedCents) || w.receivedCents < 0) throw new Error("Review the received amount before importing.");
   const c = wixContact(w);
+  if (c.emails.length > 2) throw new Error("Review the additional email addresses before importing; each person can have a primary and one secondary email.");
   const entity = w.entityName?.trim();
   const trust = /\btrust\b/i.test(entity ?? "");
   return {
     offeringId,
     person: {
       firstName: name.first, lastName: name.last,
-      ...(c.email ? { email: c.email } : {}), ...(c.phone ? { phone: c.phone } : {}),
+      ...(c.email ? { email: c.email } : {}), ...(c.secondaryEmail ? { secondaryEmail: c.secondaryEmail } : {}), ...(c.phone ? { phone: c.phone } : {}),
       ...(c.line1 ? { addressLine1: c.line1 } : {}), ...(c.line2 ? { addressLine2: c.line2 } : {}),
       ...(c.city ? { city: c.city } : {}), ...(c.region ? { region: c.region } : {}),
       ...(c.postal ? { postalCode: c.postal } : {}), ...(c.country ? { country: c.country } : {}),

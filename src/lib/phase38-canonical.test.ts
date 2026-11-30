@@ -25,6 +25,11 @@ describe("Person Resolution", () => {
     expect(resolvePerson({ email: "jo@x.com", emailVerified: true }, [jo]).outcome).toBe("exact_match");
     expect(resolvePerson({ email: "jo@x.com" }, [jo]).outcome).toBe("possible_match");
   });
+  it("a secondary email plus the same legal name is exact without granting access", () => {
+    const candidate = { ...jo, emails: [jo.email, "copy@x.com"] };
+    expect(resolvePerson({ email: "copy@x.com", firstName: "Jo", lastName: "Doe" }, [candidate]).outcome).toBe("exact_match");
+    expect(resolvePerson({ email: "copy@x.com" }, [candidate]).outcome).toBe("possible_match");
+  });
   it("email points to a Person with a different name → Conflict", () => {
     expect(resolvePerson({ email: "jo@x.com", firstName: "Sam", lastName: "Lee" }, [jo]).outcome).toBe("conflict");
   });

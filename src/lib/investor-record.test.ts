@@ -164,6 +164,11 @@ describe("manual entry", () => {
     expect(tables["persons"]![0]!.user_id).toBeNull();
     expect(reconciled).toContain(r.onboardingId);
   });
+  it("stores a distinct secondary email as copy-only contact information", async () => {
+    await (await srv()).createInvestor(STAFF, jane({ person: { firstName: "Jane", lastName: "Smith", email: "jane@example.com", secondaryEmail: "Jane.Copy@Example.com" } }));
+    expect(tables["persons"]![0]!.secondary_email).toBe("jane.copy@example.com");
+    expect(tables["persons"]![0]!.email).toBe("jane@example.com");
+  });
   it("Fund Manager creates for own Fund; changes attributed to the manager", async () => {
     await (await srv()).createInvestor(MGR_A, jane());
     expect(tables["investor_onboardings"]![0]!.entry_source).toBe("fund_manager");
@@ -193,6 +198,13 @@ describe("duplicates and reuse", () => {
     const again = await s.createInvestor(STAFF, jane({ offeringId: FUND_B, personId: first.personId }));
     expect(again.personId).toBe(first.personId);
     expect(tables["persons"]).toHaveLength(1);
+  });
+  it("fills only a blank secondary email on an exact existing person", async () => {
+    const s = await srv();
+    const first = await s.createInvestor(STAFF, jane());
+    await s.createInvestor(STAFF, jane({ offeringId: FUND_B, personId: first.personId, person: { firstName: "Jane", lastName: "Smith", email: "jane@example.com", secondaryEmail: "copy@example.com" } }));
+    expect(tables["persons"]![0]!.secondary_email).toBe("copy@example.com");
+    expect(tables["investor_record_changes"]!.some((c) => c.field === "secondary_email" && c.old_value == null)).toBe(true);
   });
   it("multiple Profiles for one Person remain distinct", async () => {
     const s = await srv();

@@ -13,6 +13,16 @@ describe("wix contact sync", () => {
     expect(wixContact(w({ id: "2", details: { investorsPhone: "50-814-0588" } })).phone).toBe("508140588");
     expect(wixContact(w({ id: "3", details: { investorsPhone: "123-456" } })).phone).toBe("");
   });
+  it("parses two emails and fills primary and secondary blanks", () => {
+    const c = wixContact(w({ id: "two", email: "First@Example.com; second@example.com" }));
+    expect(c.emails).toEqual(["first@example.com", "second@example.com"]);
+    const r = planSync([h({ id: "a", first: "Taylor", last: "Example" })], [w({ id: "two", full: "Taylor Example", email: "first@example.com, second@example.com" })]);
+    expect(r.rows[0]!.fills.filter((f) => f.field.includes("email")).map((f) => [f.field, f.value])).toEqual([["email", "first@example.com"], ["secondary_email", "second@example.com"]]);
+  });
+  it("matches an existing person through their secondary email", () => {
+    const r = planSync([h({ id: "a", person: { email: "main@example.com", secondary_email: "copy@example.com" } })], [w({ id: "two", email: "new@example.com / copy@example.com" })]);
+    expect(r.rows[0]!.wixId).toBe("two");
+  });
   it("matches by name and fills only blanks", () => {
     const r = planSync([h({ id: "a", first: "Marwan", last: "Takieddine", person: { phone: "111" } })], [w({ id: "x", full: "Marwan Takieddine", email: "m@x.com", details: { investorsPhone: "7024989986" } })]);
     expect(r.rows[0]!.fills.map((f) => f.field)).toEqual(["email"]);

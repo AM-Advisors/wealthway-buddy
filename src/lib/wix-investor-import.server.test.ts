@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const state = vi.hoisted(() => ({ tables: {} as Record<string, Record<string, any>[]>, denied: false, failEvents: false, failCreate: false }));
 const create = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/investor-onboarding.server", () => ({ assertStaff: async () => { if (state.denied) throw new Error("Forbidden"); } }));
-vi.mock("@/lib/person-resolution.server", () => ({ withPersonCreationLock: async (_s: unknown, fn: () => unknown) => fn() }));
+vi.mock("@/lib/person-resolution.server", async (original) => ({ ...(await original<typeof import("@/lib/person-resolution.server")>()), withPersonCreationLock: async (_s: unknown, fn: () => unknown) => fn() }));
 vi.mock("@/lib/investor-record.server", () => ({ createInvestor: create }));
 vi.mock("@/integrations/supabase/client.server", () => ({ supabaseAdmin: {
   from(table: string) {
@@ -13,6 +13,8 @@ vi.mock("@/integrations/supabase/client.server", () => ({ supabaseAdmin: {
       eq: (k: string, v: unknown) => { rows = rows.filter((r) => r[k] === v); return q; },
       is: (k: string, v: unknown) => { rows = rows.filter((r) => (r[k] ?? null) === v); return q; },
       in: (k: string, values: unknown[]) => { rows = rows.filter((r) => values.includes(r[k])); return q; },
+      ilike: (k: string, value: unknown) => { rows = rows.filter((r) => String(r[k] ?? "").toLowerCase() === String(value).toLowerCase()); return q; },
+      not: (k: string, operator: string, value: unknown) => { if (operator === "is") rows = rows.filter((r) => (r[k] ?? null) !== value); return q; },
       contains: (k: string, values: Record<string, unknown>) => { rows = rows.filter((r) => Object.entries(values).every(([key, value]) => r[k]?.[key] === value)); return q; },
       order: (_s: string, _opts?: unknown) => q,
       limit: (n: number) => { limit = n; return q; },
@@ -76,6 +78,33 @@ describe("authorized linked-fund import handlers, fictional backend only", () =>
     }
     expect(state.tables["investor_onboardings"]).toHaveLength(34);
     expect((await previewInvestorImport("staff", input)).rows.every((r) => r.imported)).toBe(true);
+  });
+  it("loads both emails on a new canonical person", async () => {
+    const row = state.tables["wix_investment_staging"]?.[0];
+    if (!row) throw new Error("Missing fictional investor fixture");
+    row["email"] = "Example0@Example.com, second0@example.com";
+    await importInvestor("staff", { ...input, wixId: "source-0" });
+    expect(create.mock.calls[0]?.[1].person).toMatchObject({ email: "example0@example.com", secondaryEmail: "second0@example.com" });
+    expect((await previewInvestorImport("staff", input)).rows[0]).toMatchObject({ email: "example0@example.com", secondaryEmail: "second0@example.com" });
+  });
+  it("reuses an exact existing person and matching investing profile", async () => {
+    state.tables["persons"] = [{ id: "person-existing", email: "example1@example.com", secondary_email: null, legal_first_name: "Taylor", legal_last_name: "Example1", user_id: null }];
+    state.tables["investment_profiles"] = [{ id: "profile-existing", person_id: "person-existing", legal_name: "Taylor Example1", profile_type: "individual" }];
+    const row = state.tables["wix_investment_staging"]?.[1];
+    if (!row) throw new Error("Missing fictional investor fixture");
+    row["email"] = "example1@example.com; copy1@example.com";
+    await importInvestor("staff", { ...input, wixId: "source-1" });
+    expect(create.mock.calls[0]?.[1]).toMatchObject({ personId: "person-existing", profileId: "profile-existing" });
+    expect(create.mock.calls[0]?.[1].person.secondaryEmail).toBe("copy1@example.com");
+    expect(state.tables["investor_onboarding_events"]?.[0]?.["detail"]).toMatchObject({ existingPersonReused: true, existingProfileReused: true });
+  });
+  it("stops ambiguous existing-person matches instead of guessing", async () => {
+    state.tables["persons"] = [
+      { id: "person-a", email: "example2@example.com", secondary_email: null, legal_first_name: "Taylor", legal_last_name: "Example2", user_id: null },
+      { id: "person-b", email: "other@example.com", secondary_email: "example2@example.com", legal_first_name: "Taylor", legal_last_name: "Example2", user_id: null },
+    ];
+    await expect(importInvestor("staff", { ...input, wixId: "source-2" })).rejects.toThrow(/Review the existing investor matches/);
+    expect(create).not.toHaveBeenCalled();
   });
   it("repeat import returns the original onboarding without another creation", async () => {
     const first = await importInvestor("staff", { ...input, wixId: "source-0" });
