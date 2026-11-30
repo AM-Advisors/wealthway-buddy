@@ -37812,6 +37812,7 @@ export type Database = {
       onboarding_readiness_summaries: {
         Row: {
           blocked: boolean
+          checklist: Json | null
           close_ready: boolean
           computed_at: string
           next_owner: string | null
@@ -37821,6 +37822,7 @@ export type Database = {
         }
         Insert: {
           blocked?: boolean
+          checklist?: Json | null
           close_ready?: boolean
           computed_at?: string
           next_owner?: string | null
@@ -37830,6 +37832,7 @@ export type Database = {
         }
         Update: {
           blocked?: boolean
+          checklist?: Json | null
           close_ready?: boolean
           computed_at?: string
           next_owner?: string | null

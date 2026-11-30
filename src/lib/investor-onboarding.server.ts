@@ -1,3 +1,4 @@
+import { onboardingChecklist } from "@/lib/onboarding-checklist";
 import { managerComplianceLabel, managerTaxLabel } from "@/lib/onboarding-compliance-model";
 import { queueInvestorLabel } from "@/lib/review-queue-label";
 import { investmentAmountCents, isLiveInvestment } from "@/lib/investment-amounts";
@@ -1616,6 +1617,7 @@ export async function onboardingDetail(userId: string, onboardingId: string): Pr
     profileType: (facts.profile?.profile_type ?? null) as string | null,
     requirements: facts.requirements,
     checklist: progressChecklist(facts.requirements, Boolean(row.approved_to_fund_at)),
+    onboardingChecklist: await computeReadinessFor(row).then(({ result }) => onboardingChecklist(result.items), () => null),
     approvedToFund: Boolean(row.approved_to_fund_at),
     fundingUnlocked: fundingGate.allowed,
     fundingBlockedReasons: fundingGate.reasons,
@@ -3117,11 +3119,16 @@ async function confirmedPrior(onboardingId: string) {
   return p ? { fundedCents: p.funded_cents, signedOn: p.signed_on } : null;
 }
 
+function onboardingChecklistFrom(items: any[]) {
+  try { return onboardingChecklist(items); } catch { return null; }
+}
+
 /** Saves the dashboard summary for one onboarding (derived cache; failures never block the caller). */
 export async function saveReadinessSummary(row: any, result: any) {
   await db().from("onboarding_readiness_summaries").upsert({
     onboarding_id: row.id, offering_id: row.offering_id, close_ready: !!result.closeReady, terminal: result.terminal ?? null,
     blocked: result.items.some((i: any) => i.status === "blocked"), next_owner: result.nextAction?.owner ?? null, computed_at: nowIso(),
+    checklist: onboardingChecklistFrom(result.items),
   }).then(() => null, () => null);
 }
 

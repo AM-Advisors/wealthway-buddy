@@ -21,12 +21,17 @@ export function isStalled(r: StallRow, now: Date): boolean {
   if (r.removed_at || r.merged_into_onboarding_id || r.is_test_investor || DONE.has(r.stage)) return false;
   return now.getTime() - new Date(r.last_activity_at).getTime() >= STALL_DAYS * 86_400_000;
 }
-export function groupStalled(rows: StallRow[], now: Date) {
+/** Group by the canonical checklist's next open item when known; the stored stage is only a fallback label. */
+export function groupStalled(rows: StallRow[], now: Date, nextOf?: Map<string, { step: string; waitingOn: string | null }>) {
+  const STEP: Record<string, string> = { answer: "Answer", provide: "Provide", sign: "Sign", fund: "Fund" };
+  const WHO: Record<string, string> = { investor: "waiting on investor", manager: "with fund manager", harmonious: "with Harmonious" };
   const by = new Map<string, { stage: string; label: string; total: number; stalled: number }>();
   for (const r of rows) {
     if (r.removed_at || r.merged_into_onboarding_id || r.is_test_investor || DONE.has(r.stage)) continue;
-    const key = r.stage === "signature" && r.executed_snapshot != null ? "signature_signed" : r.stage;
-    const g = by.get(key) ?? { stage: key, label: STAGE_LABEL[key] ?? r.stage, total: 0, stalled: 0 };
+    const n = nextOf?.get(r.id);
+    const key = n ? `${n.step}:${n.waitingOn ?? ""}` : r.stage === "signature" && r.executed_snapshot != null ? "signature_signed" : r.stage;
+    const label = n ? `${STEP[n.step] ?? n.step}${n.waitingOn ? `, ${WHO[n.waitingOn] ?? n.waitingOn}` : ""}` : STAGE_LABEL[key] ?? r.stage;
+    const g = by.get(key) ?? { stage: key, label, total: 0, stalled: 0 };
     g.total++; if (isStalled(r, now)) g.stalled++;
     by.set(key, g);
   }

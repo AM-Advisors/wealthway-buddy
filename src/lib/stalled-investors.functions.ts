@@ -22,9 +22,19 @@ export const stalledInvestorsSummary = createServerFn({ method: "GET" })
       .sort((a, b) => String(a.last_activity_at).localeCompare(String(b.last_activity_at))).slice(0, 40);
     const { whatsLeftForStalled } = await import("@/lib/investor-onboarding.server");
     const people = (await whatsLeftForStalled(stalledRows)).map((p) => ({ ...p, fund: names.get(p.offeringId) ?? "Fund" }));
+    const { nextItem } = await import("@/lib/onboarding-checklist");
+    const nextOf = new Map<string, { step: string; waitingOn: string | null }>();
+    const live = rows.filter((r) => !r.removed_at).map((r) => r.id as string);
+    for (let i = 0; i < live.length; i += 300) {
+      const { data: sums } = await supabaseAdmin.from("onboarding_readiness_summaries").select("onboarding_id, checklist").in("onboarding_id", live.slice(i, i + 300));
+      for (const s of (sums ?? []) as any[]) {
+        const n = Array.isArray(s.checklist) ? nextItem(s.checklist) : null;
+        if (n) nextOf.set(s.onboarding_id, { step: n.step, waitingOn: n.waitingOn });
+      }
+    }
     return {
       people,
-      stages: groupStalled(rows, now),
+      stages: groupStalled(rows, now, nextOf),
       funds: ids.map((id) => ({ id, name: names.get(id) ?? "Fund", stalled: stalledByFund.get(id)! }))
         .sort((a, b) => b.stalled - a.stalled),
     };

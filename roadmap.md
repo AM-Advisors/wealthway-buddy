@@ -1448,3 +1448,9 @@
 - [ ] Duplicate-person offer when adding people
 - [ ] Fewer routine confirmations; auto-advance About you and Tax
 - [ ] Michael Smith (ALK Capital): link contact to a person record so he appears; KYC via user's sign-in
+
+## Simplify onboarding (one checklist)
+- [x] Canonical Answer/Provide/Sign/Fund checklist from readiness items, saved on each reconcile
+- [x] Fund Investors list, stalled grouping and investor page read it
+- [ ] Remove legacy fallback rules once every live investment has been reconciled
+- [ ] Move entity document references fully onto investor documents (reader already unified)

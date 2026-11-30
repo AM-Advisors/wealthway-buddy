@@ -1,0 +1,1 @@
+ALTER TABLE public.onboarding_readiness_summaries ADD COLUMN IF NOT EXISTS checklist jsonb;
