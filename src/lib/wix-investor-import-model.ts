@@ -42,7 +42,7 @@ export function wixSignedDocs(details: Record<string, unknown>): WixSignedDoc[] 
   for (const v of list) {
     const m = typeof v === "string" ? v.match(/^wix:document:\/\/v1\/ugd\/([A-Za-z0-9_]+\.pdf)(?:\/([^#?]*))?/) : null;
     if (!m || out.some((d) => d.ugdId === m[1])) continue;
-    const name = (m[2] ? decodeURIComponent(m[2]) : m[1]).replace(/[^A-Za-z0-9._-]+/g, "_").slice(-120);
+    const name = (m[2] ? decodeURIComponent(m[2]) : m[1]!).replace(/[^A-Za-z0-9._-]+/g, "_").slice(-120);
     out.push({ ugdId: m[1]!, url: `https://static.wixstatic.com/ugd/${m[1]}`, fileName: name.toLowerCase().endsWith(".pdf") ? name : `${name}.pdf` });
   }
   return out;
