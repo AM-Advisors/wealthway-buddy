@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { amlFromResponse, iso2 } from "./prior-verification.server";
+import { amlFromResponse, automaticEntityPatch, iso2 } from "./prior-verification.server";
 
 describe("prior verification reruns", () => {
   it("any screening hit goes to review, never approved", () => {
@@ -12,5 +12,14 @@ describe("prior verification reruns", () => {
     expect(iso2("United States")).toBe("US");
     expect(iso2("tw")).toBe("TW");
     expect(iso2("Narnia")).toBeNull();
+  });
+  it("a clean automatic screening submits the business for review instead of approving it", () => {
+    expect(automaticEntityPatch(null, "approved", "2026-11-30T18:00:00Z")).toMatchObject({ kyb_status: "review", entity_aml_status: "approved" });
+  });
+  it("an automatic screening hit also requires review and never approves the business", () => {
+    expect(automaticEntityPatch({ kyb_status: "not_started" }, "review", "2026-11-30T18:00:00Z")).toMatchObject({ kyb_status: "review", entity_aml_status: "review" });
+  });
+  it("rerunning screening never reopens an already approved business", () => {
+    expect(automaticEntityPatch({ kyb_status: "approved" }, "approved", "2026-11-30T18:00:00Z")).not.toHaveProperty("kyb_status");
   });
 });

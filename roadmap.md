@@ -1,5 +1,9 @@
 # Roadmap
 
+## Automatic Pioneer Family Trust business check (2026-11-30)
+- [x] Added an exact-investment automatic business-check action using saved trust details; screening may apply, but business approval stays with an authorized reviewer. Six focused tests pass and the preview build passes.
+- [ ] Run the check once for Frank's ROAS trust and verify its stored result. Blocked by the required second sign-in step, which was not bypassed; no screening ran and no approval was fabricated. No auth changes or publishing.
+
 ## Frank's ROAS duplicate and completion status (2026-11-30)
 - [x] Confirmed one ROAS investment but two same-email Person records on Pioneer Family Trust. With Alyssa's explicit canonical choice, used the original verified Franklin Jose Castillo for trustee and beneficial-owner roles through the canonical merge engine; the newer record remains in merge history.
 - [x] Reused the original approved KYC/AML for both relationships and refreshed canonical readiness. Read-back confirms one active person with both roles and the duplicate-owner requirement resolved.

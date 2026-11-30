@@ -8,7 +8,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { AssistedIdentityCheck } from "@/components/assisted-identity-check";
-import { investorMissingInfoFn, loadPriorVerificationFn, syncProviderSessionFn } from "@/lib/prior-verification.functions";
+import { investorMissingInfoFn, loadPriorVerificationFn, runAutomaticEntityVerificationFn, syncProviderSessionFn } from "@/lib/prior-verification.functions";
 
 const PERSON: [string, string][] = [
   ["legal_first_name", "Legal first name"], ["legal_middle_name", "Middle name"], ["legal_last_name", "Last name"],
@@ -30,6 +30,7 @@ export function InvestorPriorVerification({ onboardingId, onSaved }: { onboardin
   const missingFn = useServerFn(investorMissingInfoFn);
   const loadFn = useServerFn(loadPriorVerificationFn);
   const syncFn = useServerFn(syncProviderSessionFn);
+  const automaticEntityFn = useServerFn(runAutomaticEntityVerificationFn);
   const q = useQuery({ queryKey: key, queryFn: () => missingFn({ data: { onboardingId } }) });
   const [open, setOpen] = useState(false);
   const [meta, setMeta] = useState({ provider: "", checkedOn: "", reference: "" });
@@ -60,6 +61,16 @@ export function InvestorPriorVerification({ onboardingId, onSaved }: { onboardin
     },
     onError: (err) => toast.error((err as Error).message),
   });
+  const automaticEntity = useMutation({
+    mutationFn: () => automaticEntityFn({ data: { onboardingId } }),
+    onSuccess: (r) => {
+      if (r.alreadyComplete) toast.success("The business check is already complete.");
+      else if (r.entityAml === "review" || r.entityAml === "declined") toast.warning("The automatic screening needs Harmonious review. The business check has not been approved.");
+      else toast.success("Automatic screening finished. The business details are waiting for Harmonious review.");
+      qc.invalidateQueries({ queryKey: key }); onSaved?.();
+    },
+    onError: (err) => toast.error((err as Error).message),
+  });
   const d = q.data;
   const missing = [...(d?.person ?? []), ...(d?.entity ?? [])];
 
@@ -71,6 +82,7 @@ export function InvestorPriorVerification({ onboardingId, onSaved }: { onboardin
         <h4 className="font-medium">Missing information & earlier verification</h4>
         <div className="flex flex-wrap gap-2">
           <Button size="sm" variant="outline" disabled={sync.isPending} onClick={() => sync.mutate()}>{sync.isPending ? "Syncing…" : "Sync verification result"}</Button>
+          {d?.entity && d.kyb !== "approved" && <Button size="sm" disabled={automaticEntity.isPending} onClick={() => automaticEntity.mutate()}>{automaticEntity.isPending ? "Checking…" : d.kyb === "review" ? "Rerun automatic business check" : "Run automatic business check"}</Button>}
           {!open && <Button size="sm" variant="outline" onClick={() => setOpen(true)}>Add missing info / load earlier check</Button>}
         </div>
       </div>
@@ -81,6 +93,7 @@ export function InvestorPriorVerification({ onboardingId, onSaved }: { onboardin
             {d.kyb !== null && <><Badge variant="outline">Business: {label(d.kyb)}</Badge><Badge variant="outline">Business screening: {label(d.entityAml)}</Badge></>}
           </div>
           <p className="text-xs text-muted-foreground">{missing.length ? `Still missing: ${missing.join(", ")}.` : "Nothing missing."}</p>
+          {d.entity && d.kyb !== "approved" ? <p className="text-xs text-muted-foreground">The automatic check uses the saved business or trust details. Screening runs immediately; an authorized reviewer still decides the business verification.</p> : null}
         </>
       )}
       {open && (

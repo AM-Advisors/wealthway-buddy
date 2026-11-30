@@ -49,10 +49,19 @@ async function access(userId: string, onboardingId: string) {
 }
 async function entityProfile(d: any, profileId: string | null) {
   if (!profileId) return null;
-  const { data: p } = await d.from("investment_profiles").select("id, profile_type, legal_name").eq("id", profileId).maybeSingle();
+  const { data: p } = await d.from("investment_profiles").select("id, profile_type, legal_name, details, address_line1, address_line2, city, region, postal_code, country").eq("id", profileId).maybeSingle();
   if (!p || ["individual", "joint"].includes(String(p.profile_type))) return null;
   const { data: ev } = await d.from("entity_verifications").select("*").eq("profile_id", p.id).maybeSingle();
   return { profile: p, ev };
+}
+
+export function automaticEntityPatch(current: { kyb_status?: string | null } | null, screening: ReturnType<typeof amlFromResponse>, at: string) {
+  return {
+    entity_aml_status: screening,
+    screened_at: at,
+    ...(current?.kyb_status === "approved" ? {} : { kyb_status: "review" as const, submitted_at: at }),
+    updated_at: at,
+  };
 }
 
 export async function missingInfo(userId: string, onboardingId: string) {
@@ -123,6 +132,56 @@ async function screen(body: Record<string, unknown>) {
   const text = await res.text();
   if (!res.ok) { console.error("[prior-verification] screening failed", res.status, text.slice(0, 300)); throw new Error(`Screening couldn't run [${res.status}].`); }
   return amlFromResponse(JSON.parse(text));
+}
+
+/** Start a fresh business screening from canonical saved details; business approval remains human. */
+export async function runAutomaticEntityVerification(userId: string, onboardingId: string) {
+  const { row } = await access(userId, onboardingId);
+  const d = await db();
+  const ent = await entityProfile(d, row.investment_profile_id);
+  if (!ent) throw new Error("This investment is not through a business or trust.");
+  if (ent.ev?.kyb_status === "approved" && ent.ev?.entity_aml_status === "approved") {
+    return { alreadyComplete: true, kyb: "approved", entityAml: "approved" };
+  }
+  const name = String(ent.ev?.legal_name ?? ent.profile.legal_name ?? "").trim();
+  if (name.length < 2) throw new Error("Add the trust or business legal name before running the automatic check.");
+
+  const jurisdiction = ent.ev?.formation_jurisdiction ?? ent.profile.details?.jurisdiction ?? null;
+  const country = ent.ev?.country ?? ent.profile.country ?? null;
+  const nationality = iso2(country ?? jurisdiction);
+  const entityAml = await screen({ full_name: name, entity_type: "company", ...(nationality ? { nationality } : {}) });
+  const now = new Date().toISOString();
+  const saved = {
+    legal_name: name,
+    entity_type: ent.ev?.entity_type ?? ent.profile.profile_type ?? null,
+    formation_jurisdiction: jurisdiction,
+    address_line1: ent.ev?.address_line1 ?? ent.profile.address_line1 ?? null,
+    address_line2: ent.ev?.address_line2 ?? ent.profile.address_line2 ?? null,
+    city: ent.ev?.city ?? ent.profile.city ?? null,
+    region: ent.ev?.region ?? ent.profile.region ?? null,
+    postal_code: ent.ev?.postal_code ?? ent.profile.postal_code ?? null,
+    country,
+  };
+  const patch = { ...saved, ...automaticEntityPatch(ent.ev, entityAml, now) };
+  const result = ent.ev
+    ? await d.from("entity_verifications").update(patch).eq("id", ent.ev.id)
+    : await d.from("entity_verifications").insert({ profile_id: ent.profile.id, ...patch });
+  if (result.error) throw new Error("The screening finished, but the result could not be saved. Please try again.");
+
+  await d.from("investor_onboarding_events").insert({
+    onboarding_id: row.id,
+    offering_id: row.offering_id,
+    event: "automatic_entity_verification_run",
+    actor_user_id: userId,
+    detail: { entityAml, kyb: patch.kyb_status ?? "approved" },
+  });
+  const { reconcileAfter } = await import("@/lib/investor-onboarding.server");
+  await reconcileAfter([row.id], { actorUserId: userId, trigger: "automatic_entity_verification_run" });
+  const { notifyVerificationConfirmation } = await import("@/lib/ops-slack-notify.server");
+  const notice = { ref: `${row.id}:${now}`, offeringId: row.offering_id, path: `/ops/fund/${row.offering_id}/investor/${row.id}` };
+  await notifyVerificationConfirmation({ ...notice, check: "KYB", status: patch.kyb_status ?? "approved" });
+  await notifyVerificationConfirmation({ ...notice, ref: `${notice.ref}:entity`, check: "AML", status: entityAml });
+  return { alreadyComplete: false, kyb: patch.kyb_status ?? "approved", entityAml };
 }
 
 export async function loadPriorVerification(userId: string, input: PriorInput) {
@@ -213,7 +272,7 @@ export async function loadPriorVerification(userId: string, input: PriorInput) {
       else {
         const nat = iso2(fresh.ev?.country ?? fresh.ev?.formation_jurisdiction);
         const st = await screen({ full_name: name, entity_type: "company", ...(nat ? { nationality: nat } : {}) });
-        const patch = { entity_aml_status: st, screened_at: now, ...(fresh.ev?.kyb_status === "approved" ? {} : { kyb_status: "review", submitted_at: now }), updated_at: now };
+        const patch = automaticEntityPatch(fresh.ev, st, now);
         if (fresh.ev) await d.from("entity_verifications").update(patch).eq("id", fresh.ev.id);
         else await d.from("entity_verifications").insert({ profile_id: fresh.profile.id, legal_name: name, ...patch });
         out.entityAml = st; out.kyb = fresh.ev?.kyb_status === "approved" ? "approved" : "review";
