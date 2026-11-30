@@ -480,3 +480,4 @@
 - Investor onboarding checklist (Answer/Provide/Sign/Fund) is onboarding-checklist.ts over computeReadiness items, saved in onboarding_readiness_summaries.checklist by saveReadinessSummary; back-office steps/missing lists and stalled grouping read it, legacy rules only as fallback for unreconciled rows — why: one source of truth, screens cannot disagree.
 
 - Business/trust documents are read only through src/lib/business-documents.ts (profile Documents + verification-page uploads) by readiness and the verification page; uploads reconcile readiness — why: checklist, Investors list and verification page count the same files.
+- Business check decisions use decideEntityVerification (prior-verification.server.ts) + entity-decision-model.ts: verification deciders only, never the person who ran/submitted it, then reconcile every investment on the profile — why: approval clears the open item; identity stays maker-checker.

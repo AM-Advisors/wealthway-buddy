@@ -80,7 +80,14 @@ export async function missingInfo(userId: string, onboardingId: string) {
     kyc: personKycFromLoginCheck(p?.kyc_status ?? null, login?.status ?? null), aml: p?.aml_status ?? "not_started",
     kyb: ent ? (ent.ev?.kyb_status ?? "not_started") : null, entityAml: ent ? (ent.ev?.entity_aml_status ?? "not_started") : null,
     hasEmail: !blank(p?.email),
+    canDecideEntity: !!ent && ent.ev?.kyb_status === "review" && await isVerificationDecider(d, userId),
   };
+}
+
+async function isVerificationDecider(d: any, userId: string) {
+  const { data } = await d.from("user_roles").select("role").eq("user_id", userId);
+  const { ACCOUNT_KYC_DECIDERS } = await import("@/lib/account-kyc-model");
+  return ((data ?? []) as any[]).some((r) => ACCOUNT_KYC_DECIDERS.includes(String(r.role)));
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -188,6 +195,32 @@ export async function runAutomaticEntityVerification(userId: string, onboardingI
   await notifyVerificationConfirmation({ ...notice, check: "KYB", status: patch.kyb_status ?? "approved" });
   await notifyVerificationConfirmation({ ...notice, ref: `${notice.ref}:entity`, check: "AML", status: entityAml });
   return { alreadyComplete: false, kyb: patch.kyb_status ?? "approved", entityAml };
+}
+
+/** Harmonious decides a business check waiting for review; approval refreshes every investment on the profile. */
+export async function decideEntityVerification(userId: string, input: { onboardingId: string; action: "approve" | "decline"; screeningCleared: boolean; note: string | null }) {
+  const { row } = await access(userId, input.onboardingId);
+  const d = await db();
+  if (!(await isVerificationDecider(d, userId))) throw new Error("Only Harmonious Operations and compliance can decide business checks.");
+  const ent = await entityProfile(d, row.investment_profile_id);
+  if (!ent?.ev) throw new Error("This investment has no business check to decide.");
+  // Everyone who ran the automatic check or submitted the application for this profile.
+  const { data: runs } = await d.from("investor_onboarding_events").select("actor_user_id, onboarding_id, investor_onboardings!inner(investment_profile_id)")
+    .eq("event", "automatic_entity_verification_run").eq("investor_onboardings.investment_profile_id", ent.profile.id);
+  const { data: subs } = await d.from("investment_profile_events").select("actor_id").eq("profile_id", ent.profile.id).in("event", ["entity_application_submitted", "entity_details_submitted"]);
+  const preparerIds = [...((runs ?? []) as any[]).map((r) => r.actor_user_id), ...((subs ?? []) as any[]).map((r) => r.actor_id)].filter(Boolean).map(String);
+  const { entityDecisionError, entityDecisionPatch } = await import("@/lib/entity-decision-model");
+  const facts = { action: input.action, kybStatus: ent.ev.kyb_status, amlStatus: ent.ev.entity_aml_status, screeningCleared: input.screeningCleared, deciderId: userId, preparerIds, note: input.note };
+  const err = entityDecisionError(facts);
+  if (err) throw new Error(err);
+  const at = new Date().toISOString();
+  const upd = await d.from("entity_verifications").update(entityDecisionPatch(facts, at)).eq("id", ent.ev.id).eq("kyb_status", "review").select("id");
+  if (upd.error || !(upd.data ?? []).length) throw new Error("This check was already decided. Refresh to see the latest status.");
+  await d.from("investment_profile_events").insert({ profile_id: ent.profile.id, actor_id: userId, event: `entity_verification_${input.action === "approve" ? "approved" : "declined"}`, detail: { screening_cleared: input.screeningCleared && ent.ev.entity_aml_status === "review" } });
+  const { data: obs } = await d.from("investor_onboardings").select("id").eq("investment_profile_id", ent.profile.id).not("stage", "in", "(declined,cancelled)");
+  const { reconcileAfter } = await import("@/lib/investor-onboarding.server");
+  await reconcileAfter(((obs ?? []) as any[]).map((o) => o.id), { actorUserId: userId, trigger: `entity_verification_${input.action}` });
+  return { ok: true, status: input.action === "approve" ? "approved" : "declined" };
 }
 
 export async function loadPriorVerification(userId: string, input: PriorInput) {

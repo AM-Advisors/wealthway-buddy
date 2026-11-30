@@ -17,6 +17,10 @@ export const runAutomaticEntityVerificationFn = createServerFn({ method: "POST" 
   .validator(z.object({ onboardingId: z.string().uuid() }).parse)
   .handler(async ({ data, context }) => (await srv()).runAutomaticEntityVerification(context.userId, data.onboardingId));
 
+export const decideEntityVerificationFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
+  .validator(z.object({ onboardingId: z.string().uuid(), action: z.enum(["approve", "decline"]), screeningCleared: z.boolean().default(false), note: z.string().trim().max(1000).nullable().default(null) }).parse)
+  .handler(async ({ data, context }) => (await srv()).decideEntityVerification(context.userId, data));
+
 export const loadPriorVerificationFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
   .validator(z.object({
     onboardingId: z.string().uuid(),
