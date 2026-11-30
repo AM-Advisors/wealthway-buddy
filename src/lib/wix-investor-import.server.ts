@@ -89,31 +89,50 @@ const MAX_BYTES = 25 * 1024 * 1024;
  */
 export async function attachSignedDocs(db: any, userId: string, offeringId: string, onboardingId: string, details: Record<string, unknown>) {
   const docs = wixSignedDocs(details);
-  if (!docs.length) return { docsAttached: 0, docsMissing: true, docError: null as string | null };
+  if (!docs.length) return { docsAttached: 0, docsMissing: true, docError: null as string | null, signedDate: null as string | null };
   const existing = await db.from("prior_signed_documents").select("note").eq("onboarding_id", onboardingId);
-  if (existing.error) return { docsAttached: 0, docsMissing: false, docError: "Couldn't check earlier signed copies." };
+  if (existing.error) return { docsAttached: 0, docsMissing: false, docError: "Couldn't check earlier signed copies.", signedDate: null as string | null };
   const have = new Set(((existing.data ?? []) as any[]).map((d) => d.note));
   const { recordPriorDoc } = await import("@/lib/prior-signed-documents.server");
-  let attached = 0; let docError: string | null = null;
+  let attached = 0; let docError: string | null = null; let signedDate: string | null = null;
   for (const d of docs) {
     const note = `Copied from Wix (${d.ugdId})`;
     if (have.has(note)) { attached++; continue; }
     try {
-      const res = await fetch(d.url, { redirect: "error" });
-      if (!res.ok) throw new Error(`Wix returned ${res.status}`);
-      const bytes = new Uint8Array(await res.arrayBuffer());
-      if (bytes.length > MAX_BYTES) throw new Error("file is over 25 MB");
-      if (String.fromCharCode(...bytes.slice(0, 4)) !== "%PDF") throw new Error("file isn't a PDF");
+      const bytes = await fetchWixPdf(d.url);
+      const read = await (await import("@/lib/wix-signed-date.server")).readSubscriberSignedDate(bytes, d.fileName);
+      if (read) signedDate = read;
       const path = `prior-imports/${offeringId}/${onboardingId}/${crypto.randomUUID()}-${d.fileName}`;
       const up = await db.storage.from("signed-documents").upload(path, bytes, { contentType: "application/pdf", upsert: false });
       if (up.error) throw new Error("storage upload failed");
       await recordPriorDoc(db, userId, { fundId: offeringId, onboardingId, path, fileName: d.fileName, kind: "subscription_agreement",
-        title: "Subscription Agreement (signed in Wix)", signedOn: wixSignedOn(details), dateUnconfirmed: true, note });
+        title: "Subscription Agreement (signed in Wix)", signedOn: read ?? wixSignedOn(details), dateUnconfirmed: !read, note });
       attached++;
     } catch (e) {
       console.error("wix signed copy skipped", d.ugdId, (e as Error).message);
       docError = "The signed agreement couldn't be copied from Wix. Upload it on the investor's record.";
     }
   }
-  return { docsAttached: attached, docsMissing: false, docError };
+  return { docsAttached: attached, docsMissing: false, docError, signedDate };
+}
+
+async function fetchWixPdf(url: string) {
+  const res = await fetch(url, { redirect: "error" });
+  if (!res.ok) throw new Error(`Wix returned ${res.status}`);
+  const bytes = new Uint8Array(await res.arrayBuffer());
+  if (bytes.length > MAX_BYTES) throw new Error("file is over 25 MB");
+  if (String.fromCharCode(...bytes.slice(0, 4)) !== "%PDF") throw new Error("file isn't a PDF");
+  return bytes;
+}
+
+/** Preview only: reads the subscriber's signed date from one investor's Wix PDF. Saves nothing; import re-reads it. */
+export async function previewSignedDate(userId: string, input: { wixFundId: string; offeringId: string; wixId: string }) {
+  await (await import("@/lib/investor-onboarding.server")).assertStaff(userId);
+  const { db, assignments } = await linkedFund(input.wixFundId, input.offeringId);
+  const r = await stagingRow(db, input.wixId);
+  if (r.error || !r.data || effectiveWixFundId(r.data.wix_fund_id, assignments.get(input.wixId)) !== input.wixFundId) throw new Error("This investor is no longer assigned to that fund.");
+  const doc = wixSignedDocs(r0(r))[0];
+  if (!doc) return { signedDate: null as string | null };
+  try { return { signedDate: await (await import("@/lib/wix-signed-date.server")).readSubscriberSignedDate(await fetchWixPdf(doc.url), doc.fileName) }; }
+  catch { return { signedDate: null as string | null }; }
 }

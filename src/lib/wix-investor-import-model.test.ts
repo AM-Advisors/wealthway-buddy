@@ -51,3 +51,12 @@ describe("wix signed documents", () => {
     expect(wixSignedOn({ _createdDate: "2999-01-01" }, new Date("2026-01-01"))).toBe("2026-01-01");
   });
 });
+
+import { normalizeSignedDate } from "./wix-investor-import-model";
+describe("normalizeSignedDate", () => {
+  const today = new Date("2026-11-30T12:00:00Z");
+  it("keeps a real past date", () => expect(normalizeSignedDate("2025-07-09", today)).toBe("2025-07-09"));
+  it("rejects impossible, future, old or malformed dates", () => {
+    for (const v of ["2025-02-30", "2027-01-01", "1999-12-31", "07/09/2025", null, 5]) expect(normalizeSignedDate(v, today)).toBeNull();
+  });
+});

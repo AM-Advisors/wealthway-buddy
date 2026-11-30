@@ -53,3 +53,11 @@ export function wixSignedOn(details: Record<string, unknown>, today = new Date()
   const d = new Date(String(details["_createdDate"] ?? ""));
   return (Number.isNaN(d.getTime()) || d > today ? today : d).toISOString().slice(0, 10);
 }
+
+/** Accepts only a real YYYY-MM-DD calendar date between 2000 and today; anything else means "not found". */
+export function normalizeSignedDate(v: unknown, today = new Date()): string | null {
+  if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return null;
+  const d = new Date(`${v}T00:00:00Z`);
+  if (Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== v || d.getUTCFullYear() < 2000 || d > today) return null;
+  return v;
+}

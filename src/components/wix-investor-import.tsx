@@ -5,16 +5,19 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { importWixInvestor, previewWixInvestorImport } from "@/lib/wix-investor-import.functions";
+import { importWixInvestor, previewWixInvestorImport, readWixSignedDate } from "@/lib/wix-investor-import.functions";
 import { invalidateFund } from "@/lib/fund-query-keys";
 
 type Plan = Awaited<ReturnType<typeof previewWixInvestorImport>>;
 type Outcome = { wixId: string; ok: boolean; message: string };
+const fmt = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", month: "short", day: "numeric", year: "numeric" });
 const usd = (c: number) => (c / 100).toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 2 });
 
 export function WixInvestorImport({ wixFundId, offeringId }: { wixFundId: string; offeringId: string }) {
   const preview = useServerFn(previewWixInvestorImport);
   const run = useServerFn(importWixInvestor);
+  const readDate = useServerFn(readWixSignedDate);
+  const [dates, setDates] = useState<Record<string, string | null | "reading">>({});
   const qc = useQueryClient();
   const [plan, setPlan] = useState<Plan | null>(null);
   const [open, setOpen] = useState(false);
@@ -24,7 +27,18 @@ export function WixInvestorImport({ wixFundId, offeringId }: { wixFundId: string
   const [finished, setFinished] = useState(false);
   const load = async () => {
     setBusy(true);
-    try { setPlan(await preview({ data: { wixFundId, offeringId } })); setOutcomes([]); setFinished(false); setProgress(0); setOpen(true); }
+    try {
+      const p = await preview({ data: { wixFundId, offeringId } });
+      setPlan(p); setOutcomes([]); setFinished(false); setProgress(0); setOpen(true); setDates({});
+      void (async () => {
+        for (const r of p.rows.filter((x) => x.signedDocs && !x.issue)) {
+          setDates((d) => ({ ...d, [r.wixId]: "reading" }));
+          let v: string | null = null;
+          try { v = (await readDate({ data: { wixFundId, offeringId, wixId: r.wixId } })).signedDate; } catch { v = null; }
+          setDates((d) => ({ ...d, [r.wixId]: v }));
+        }
+      })();
+    }
     catch (e) { toast.error((e as Error).message); }
     finally { setBusy(false); }
   };
@@ -37,7 +51,7 @@ export function WixInvestorImport({ wixFundId, offeringId }: { wixFundId: string
       for (const row of ready) {
         try {
           const result = await run({ data: { wixFundId, offeringId, wixId: row.wixId } });
-          results.push({ wixId: row.wixId, message: `${result.alreadyImported ? "Already imported" : "Imported"}${result.docError ? `. ${result.docError}` : result.docsAttached ? ", signed agreement attached" : result.docsMissing ? ", no signed agreement in Wix" : ""}`, ok: !result.docError } as Outcome);
+          results.push({ wixId: row.wixId, message: `${result.alreadyImported ? "Already imported" : "Imported"}${result.docError ? `. ${result.docError}` : result.docsAttached ? (result.signedDate ? `, signed agreement attached, signed ${fmt(result.signedDate)}` : ", signed agreement attached, signed date needed") : result.docsMissing ? ", no signed agreement in Wix" : ""}`, ok: !result.docError } as Outcome);
         } catch (e) { results.push({ wixId: row.wixId, ok: false, message: (e as Error).message }); }
         setProgress(results.length); setOutcomes([...results]);
       }
@@ -52,10 +66,10 @@ export function WixInvestorImport({ wixFundId, offeringId }: { wixFundId: string
       <DialogContent className="max-h-[85vh] max-w-4xl overflow-y-auto">
         <DialogHeader><DialogTitle>Import investors into {plan?.fundName}</DialogTitle></DialogHeader>
         <p className="text-sm text-muted-foreground">Names, email, phone numbers, addresses and commitments will be saved. Tax IDs are excluded. No invitations are sent.</p>
-        <p className="text-sm text-muted-foreground">Received amounts remain unconfirmed import evidence. Signed agreements in Wix's Signed Fund Documents column are copied to each investor's previously signed documents and flagged "Signed date needed" so staff add the date shown in each PDF. Investors missing one need it uploaded by hand. Nobody is marked funded.</p>
+        <p className="text-sm text-muted-foreground">Received amounts remain unconfirmed import evidence. Signed agreements in Wix's Signed Fund Documents column are copied to each investor's previously signed documents and saved with the investor's signed date read from the signature block of each PDF. When no date can be read, the copy is flagged "Signed date needed" for staff. Investors missing one need it uploaded by hand. Nobody is marked funded.</p>
         <div className="overflow-x-auto">
           <Table>
-            <TableHeader><TableRow><TableHead>Investor</TableHead><TableHead>Email</TableHead><TableHead>Phone</TableHead><TableHead>Address</TableHead><TableHead>Committed</TableHead><TableHead>Received in Wix</TableHead><TableHead>Signed agreement</TableHead><TableHead>Status</TableHead></TableRow></TableHeader>
+            <TableHeader><TableRow><TableHead>Investor</TableHead><TableHead>Email</TableHead><TableHead>Phone</TableHead><TableHead>Address</TableHead><TableHead>Committed</TableHead><TableHead>Received in Wix</TableHead><TableHead>Signed agreement</TableHead><TableHead>Signed date</TableHead><TableHead>Status</TableHead></TableRow></TableHeader>
             <TableBody>{plan?.rows.map((r) => {
               const outcome = outcomes.find((o) => o.wixId === r.wixId);
               return <TableRow key={r.wixId}>
@@ -63,6 +77,7 @@ export function WixInvestorImport({ wixFundId, offeringId }: { wixFundId: string
                 <TableCell className="whitespace-nowrap">{r.phone || "Not provided"}</TableCell><TableCell className="min-w-40">{r.address || "Not provided"}</TableCell>
                 <TableCell className="whitespace-nowrap">{usd(r.committedCents)}</TableCell><TableCell className="whitespace-nowrap">{usd(r.receivedCents)}</TableCell>
                 <TableCell className={r.signedDocs ? "whitespace-nowrap" : "whitespace-nowrap text-amber-700"}>{r.signedDocs ? "Yes, will be copied" : "Missing in Wix"}</TableCell>
+                <TableCell className={r.signedDocs && dates[r.wixId] === null ? "whitespace-nowrap text-amber-700" : "whitespace-nowrap"}>{!r.signedDocs ? "None" : dates[r.wixId] === "reading" || !(r.wixId in dates) ? "Reading…" : dates[r.wixId] ? fmt(dates[r.wixId] as string) : "Not found, staff will add"}</TableCell>
                 <TableCell className={outcome && !outcome.ok || r.issue ? "text-destructive" : "text-muted-foreground"}>{outcome?.message || (r.imported ? "Already imported" : r.issue || "Ready to import")}</TableCell>
               </TableRow>;
             })}</TableBody>
