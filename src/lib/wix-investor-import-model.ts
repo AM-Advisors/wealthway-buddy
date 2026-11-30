@@ -3,13 +3,27 @@ import { wixContact, wixName, type WixInv } from "@/lib/wix-contact-sync-model";
 export type WixImportSource = WixInv & { committedCents: number; receivedCents: number };
 
 /** Explicit allowlist: tax identifiers and verification/signature claims never enter the import. */
-export function wixInvestorDraft(w: WixImportSource, offeringId: string) {
-  const raw = wixName(w);
-  if (!raw) throw new Error("Review the investor's first and last name before importing.");
+export const NAME_REVIEW = "Review the investor's first and last name before importing.";
+export type ContactName = { first: string; last: string };
+
+/** Suggests a contact person from an entity name like "ALEX BERNSTEIN HIPPO HEALTH HOLDING"; staff must confirm it. */
+export function suggestContactName(entityName: string | null | undefined): ContactName | null {
+  const words = (entityName ?? "").trim().split(/\s+/).filter((x) => /^[A-Za-z][A-Za-z'.-]*$/.test(x));
+  if (words.length < 2) return null;
+  const tc = (x: string) => x.charAt(0).toUpperCase() + x.slice(1).toLowerCase();
+  return { first: tc(words[0]!), last: tc(words[1]!) };
+}
+
+/** Staff-confirmed contact name, used only when the source row has no name of its own. */
+export function wixInvestorDraft(w: WixImportSource, offeringId: string, contactName?: ContactName) {
+  const source = wixName(w);
+  if (source && contactName) throw new Error("This investor already has a name in the source; import it as is.");
+  const raw = source ?? (contactName && contactName.first.trim() && contactName.last.trim() && w.entityName?.trim() ? { first: contactName.first.trim(), last: contactName.last.trim() } : null);
+  if (!raw) throw new Error(NAME_REVIEW);
   // Wix joint rows put both first names in one field ("Kyle, Jill" + "Tananbaum"): the first person is the contact, the account is joint.
   const firsts = raw.first.split(/\s*(?:,|&|\band\b|\/)\s*/i).map((x) => x.trim()).filter(Boolean);
   const joint = firsts.length === 2;
-  if (firsts.length > 2) throw new Error("Review the investor's first and last name before importing.");
+  if (firsts.length > 2) throw new Error(NAME_REVIEW);
   const name = { first: firsts[0] ?? raw.first, last: raw.last };
   if (!Number.isSafeInteger(w.committedCents) || w.committedCents < 0) throw new Error("Review the committed amount before importing.");
   if (!Number.isSafeInteger(w.receivedCents) || w.receivedCents < 0) throw new Error("Review the received amount before importing.");

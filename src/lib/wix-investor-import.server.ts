@@ -1,6 +1,6 @@
 import { effectiveWixFundId, latestAssociations, type WixAssociation } from "@/lib/wix-association-model";
-import { wixInvestorDraft, wixSignedDocs, wixSignedOn, type WixImportSource } from "@/lib/wix-investor-import-model";
-import { wixContact } from "@/lib/wix-contact-sync-model";
+import { wixInvestorDraft, suggestContactName, NAME_REVIEW, type ContactName, wixSignedDocs, wixSignedOn, type WixImportSource } from "@/lib/wix-investor-import-model";
+import { wixContact, wixName } from "@/lib/wix-contact-sync-model";
 import { formProfileType } from "@/lib/investor-record-model";
 import { syncWixReceipt } from "./wix-receipt.server";
 
@@ -97,9 +97,10 @@ export async function previewInvestorImport(userId: string, input: { wixFundId: 
     let phone = ""; let address = "";
     try { const d = wixInvestorDraft(w, input.offeringId); phone = d.person.phone ?? ""; address = [d.person.addressLine1, d.person.city, d.person.region, d.person.postalCode, d.person.country].filter(Boolean).join(", "); }
     catch (e) { issue = (e as Error).message; }
+    const suggested = issue === NAME_REVIEW && w.entityName?.trim() && !wixName(w) ? suggestContactName(w.entityName) ?? { first: "", last: "" } : null;
     const signedFiles = wixSignedDocs(w.details as Record<string, unknown>);
     return { wixId: w.wixId, name: w.entityName || w.fullName || "Unnamed investor", email: contact.email, secondaryEmail: contact.secondaryEmail || null, phone, address,
-      committedCents: w.committedCents, receivedCents: w.receivedCents, imported: done.has(w.wixId), issue,
+      committedCents: w.committedCents, receivedCents: w.receivedCents, imported: done.has(w.wixId), issue, needsContactName: Boolean(suggested), suggestedContact: suggested,
       ...copiedState(signedFiles, copiedNotes.get(onboardingByWix.get(w.wixId) ?? "") ?? []),
       signedFileNames: signedFiles.map((doc) => doc.fileName),
       signedDocs: signedFiles.length, wixDocStatus: String((w.details as any)?.fundDocumentStatus ?? "") };
@@ -114,7 +115,7 @@ function copiedState(docs: { ugdId: string }[], copies: { note: string; signedOn
 }
 
 /** One investor per call keeps the Worker request bounded. A durable source event protects retries. */
-export async function importInvestor(userId: string, input: { wixFundId: string; offeringId: string; wixId: string; mode?: "import" | "copies" | "receipts" }) {
+export async function importInvestor(userId: string, input: { wixFundId: string; offeringId: string; wixId: string; mode?: "import" | "copies" | "receipts"; contactName?: ContactName }) {
   await (await import("@/lib/investor-onboarding.server")).assertStaff(userId);
   const { withPersonCreationLock } = await import("@/lib/person-resolution.server");
   return withPersonCreationLock({ fullName: `Wix import ${input.offeringId} ${input.wixId}` }, async () => {
@@ -127,7 +128,7 @@ export async function importInvestor(userId: string, input: { wixFundId: string;
       ...(input.mode === "copies" ? { receivedAmountCents: null, receivedAppliedCents: 0, receivedFundingStatus: null } : await syncWixReceipt(db, userId, { ...input, onboardingId: priorId, receivedCents: w.receivedCents })),
       ...(input.mode === "receipts" ? { docsAttached: 0, docsMissing: false, docError: null, signedDate: null } : await attachSignedDocs(db, userId, input.offeringId, priorId, w.details as Record<string, unknown>)) };
     if (input.mode === "copies" || input.mode === "receipts") throw new Error("Import this investor before syncing existing records.");
-    const draft = wixInvestorDraft(w, input.offeringId);
+    const draft = wixInvestorDraft(w, input.offeringId, input.contactName);
     const existing = await existingImportIdentity(db, w, draft);
     const { createInvestor } = await import("@/lib/investor-record.server");
     const created = await createInvestor(userId, { ...draft, personId: existing.personId, profileId: existing.profileId,
@@ -137,6 +138,7 @@ export async function importInvestor(userId: string, input: { wixFundId: string;
     const saved = await db.from("investor_onboarding_events").insert({ onboarding_id: created.onboardingId, offering_id: input.offeringId,
       event: EVENT, actor_user_id: userId, actor_role: "harmonious",
       detail: { wixId: input.wixId, wixFundId: input.wixFundId, commitmentCents: w.committedCents, receivedCents: w.receivedCents, historicalReviewRequired: true,
+        ...(input.contactName ? { contactNameConfirmedByStaff: true } : {}),
         ...(existing.reused ? { existingPersonReused: true, existingProfileReused: Boolean(existing.profileId) } : {}) } });
     if (saved.error) throw new Error("The investor was saved, but the import receipt wasn't. Ask Operations to review before retrying.");
     const readback = await db.from("investor_onboardings").select("id").eq("id", created.onboardingId).eq("offering_id", input.offeringId).maybeSingle();

@@ -59,6 +59,18 @@ export function WixInvestorImport({ wixFundId, offeringId }: { wixFundId: string
       await Promise.all([qc.invalidateQueries({ queryKey: ["wix-fund-staging"] }), invalidateFund(qc, offeringId)]);
     } finally { setBusy(false); }
   };
+  const [names, setNames] = useState<Record<string, { first: string; last: string }>>({});
+  const importNamed = async (wixId: string, contactName: { first: string; last: string }) => {
+    setBusy(true);
+    try {
+      await run({ data: { wixFundId, offeringId, wixId, contactName } });
+      toast.success(`Imported with contact ${contactName.first} ${contactName.last}`);
+      setOutcomes((o) => [...o.filter((x) => x.wixId !== wixId), { wixId, ok: true, message: `Imported with contact ${contactName.first} ${contactName.last}` }]);
+      setPlan((p) => p && { ...p, rows: p.rows.map((r) => r.wixId === wixId ? { ...r, imported: true, issue: null, needsContactName: false } : r) });
+      await Promise.all([qc.invalidateQueries({ queryKey: ["wix-fund-staging"] }), invalidateFund(qc, offeringId)]);
+    } catch (e) { toast.error((e as Error).message); }
+    finally { setBusy(false); }
+  };
   const count = plan?.rows.filter((r) => !r.imported && !r.issue).length ?? 0;
   const copyCount = plan?.rows.filter((r) => r.imported && r.signedDocs && !r.signedCopied).length ?? 0;
   const receiptCount = plan?.rows.filter((r) => r.imported && r.receivedCents > 0 && !r.issue).length ?? 0;
@@ -76,7 +88,15 @@ export function WixInvestorImport({ wixFundId, offeringId }: { wixFundId: string
             <TableBody>{plan?.rows.map((r) => {
               const outcome = outcomes.find((o) => o.wixId === r.wixId);
               return <TableRow key={r.wixId}>
-                <TableCell className="whitespace-nowrap font-medium">{r.name}</TableCell><TableCell className="whitespace-nowrap"><div>{r.email || "Not provided"}</div>{r.secondaryEmail ? <div className="text-sm text-muted-foreground">Also: {r.secondaryEmail}</div> : null}</TableCell>
+                <TableCell className="whitespace-nowrap font-medium"><div>{r.name}</div>
+                  {r.needsContactName && !r.imported ? (() => { const n = names[r.wixId] ?? r.suggestedContact ?? { first: "", last: "" }; const set = (k: "first" | "last", v: string) => setNames((m) => ({ ...m, [r.wixId]: { ...n, [k]: v } }));
+                    return <div className="mt-2 space-y-1 font-normal">
+                      <div className="text-sm text-muted-foreground">Contact person for this entity</div>
+                      <div className="flex gap-1"><input aria-label="Contact first name" className="h-8 w-28 rounded border px-2 text-sm" placeholder="First name" value={n.first} onChange={(e) => set("first", e.target.value)} />
+                        <input aria-label="Contact last name" className="h-8 w-28 rounded border px-2 text-sm" placeholder="Last name" value={n.last} onChange={(e) => set("last", e.target.value)} /></div>
+                      <Button size="sm" variant="outline" disabled={busy || !n.first.trim() || !n.last.trim()} onClick={() => void importNamed(r.wixId, { first: n.first.trim(), last: n.last.trim() })}>Confirm name and import</Button>
+                    </div>; })() : null}
+                </TableCell><TableCell className="whitespace-nowrap"><div>{r.email || "Not provided"}</div>{r.secondaryEmail ? <div className="text-sm text-muted-foreground">Also: {r.secondaryEmail}</div> : null}</TableCell>
                 <TableCell className="whitespace-nowrap">{r.phone || "Not provided"}</TableCell><TableCell className="min-w-40">{r.address || "Not provided"}</TableCell>
                 <TableCell className="whitespace-nowrap">{usd(r.committedCents)}</TableCell><TableCell className="whitespace-nowrap">{usd(r.receivedCents)}</TableCell>
                 <TableCell className="min-w-48 max-w-72">
