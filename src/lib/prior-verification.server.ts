@@ -134,6 +134,12 @@ async function screen(body: Record<string, unknown>) {
   return amlFromResponse(JSON.parse(text));
 }
 
+/** Name screening for a business or trust; returns a screening status only, never a business approval. */
+export async function screenEntityName(name: string, countryOrJurisdiction: string | null) {
+  const nationality = iso2(countryOrJurisdiction);
+  return screen({ full_name: name, entity_type: "company", ...(nationality ? { nationality } : {}) });
+}
+
 /** Start a fresh business screening from canonical saved details; business approval remains human. */
 export async function runAutomaticEntityVerification(userId: string, onboardingId: string) {
   const { row } = await access(userId, onboardingId);

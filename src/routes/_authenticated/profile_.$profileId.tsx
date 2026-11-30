@@ -84,6 +84,12 @@ function ProfileDetailPage() {
       </div>
       <BasicsCard data={data} onSaved={refresh} />
       {data.isEntity ? <OwnersCard data={data} onSaved={refresh} /> : null}
+      {data.isEntity ? (
+        <section className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card p-5">
+          <div><h2 className="text-lg">Business verification</h2><p className="text-sm text-muted-foreground">Details, address, EIN and documents in one application.</p></div>
+          <Button asChild><Link to="/profile/$profileId/verification" params={{ profileId: p.id }}>Open verification</Link></Button>
+        </section>
+      ) : null}
       {data.isEntity ? <FormationCard data={data} onSaved={refresh} /> : null}
       <AccreditationCard data={data} onSaved={refresh} />
       <PowerOfAttorneyCard subject={{ kind: "investment_profile", id: p.id }} />

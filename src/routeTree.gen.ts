@@ -457,6 +457,7 @@ import { Route as AuthenticatedOpsPeopleTestDemoRouteImport } from './routes/_au
 import { Route as AuthenticatedOpsPeriodLinksBatchIdRouteImport } from './routes/_authenticated/ops.period-links.$batchId'
 import { Route as AuthenticatedOpsSyntheticStatementsFundIdRouteImport } from './routes/_authenticated/ops.synthetic-statements.$fundId'
 import { Route as AuthenticatedProfessionalActingDelegationIdRouteImport } from './routes/_authenticated/professional.acting.$delegationId'
+import { Route as AuthenticatedProfileProfileIdVerificationRouteImport } from './routes/_authenticated/profile_.$profileId_.verification'
 import { Route as AuthenticatedSalesDocumentsIdRouteImport } from './routes/_authenticated/sales_.documents_.$id'
 import { Route as AuthenticatedSalesQuotesIdRouteImport } from './routes/_authenticated/sales_.quotes_.$id'
 import { Route as AuthenticatedSalesRepsIdRouteImport } from './routes/_authenticated/sales_.reps.$id'
@@ -3071,6 +3072,12 @@ const AuthenticatedProfessionalActingDelegationIdRoute =
     path: '/acting/$delegationId',
     getParentRoute: () => AuthenticatedProfessionalRoute,
   } as any)
+const AuthenticatedProfileProfileIdVerificationRoute =
+  AuthenticatedProfileProfileIdVerificationRouteImport.update({
+    id: '/profile_/$profileId_/verification',
+    path: '/profile/$profileId/verification',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedSalesDocumentsIdRoute =
   AuthenticatedSalesDocumentsIdRouteImport.update({
     id: '/sales_/documents_/$id',
@@ -3827,6 +3834,7 @@ export interface FileRoutesByFullPath {
   '/ops/period-links/$batchId': typeof AuthenticatedOpsPeriodLinksBatchIdRoute
   '/ops/synthetic-statements/$fundId': typeof AuthenticatedOpsSyntheticStatementsFundIdRoute
   '/professional/acting/$delegationId': typeof AuthenticatedProfessionalActingDelegationIdRoute
+  '/profile/$profileId/verification': typeof AuthenticatedProfileProfileIdVerificationRoute
   '/sales/documents/$id': typeof AuthenticatedSalesDocumentsIdRoute
   '/sales/quotes/$id': typeof AuthenticatedSalesQuotesIdRoute
   '/sales/reps/$id': typeof AuthenticatedSalesRepsIdRoute
@@ -4324,6 +4332,7 @@ export interface FileRoutesByTo {
   '/ops/period-links/$batchId': typeof AuthenticatedOpsPeriodLinksBatchIdRoute
   '/ops/synthetic-statements/$fundId': typeof AuthenticatedOpsSyntheticStatementsFundIdRoute
   '/professional/acting/$delegationId': typeof AuthenticatedProfessionalActingDelegationIdRoute
+  '/profile/$profileId/verification': typeof AuthenticatedProfileProfileIdVerificationRoute
   '/sales/documents/$id': typeof AuthenticatedSalesDocumentsIdRoute
   '/sales/quotes/$id': typeof AuthenticatedSalesQuotesIdRoute
   '/sales/reps/$id': typeof AuthenticatedSalesRepsIdRoute
@@ -4831,6 +4840,7 @@ export interface FileRoutesById {
   '/_authenticated/ops/period-links/$batchId': typeof AuthenticatedOpsPeriodLinksBatchIdRoute
   '/_authenticated/ops/synthetic-statements/$fundId': typeof AuthenticatedOpsSyntheticStatementsFundIdRoute
   '/_authenticated/professional/acting/$delegationId': typeof AuthenticatedProfessionalActingDelegationIdRoute
+  '/_authenticated/profile_/$profileId_/verification': typeof AuthenticatedProfileProfileIdVerificationRoute
   '/_authenticated/sales_/documents_/$id': typeof AuthenticatedSalesDocumentsIdRoute
   '/_authenticated/sales_/quotes_/$id': typeof AuthenticatedSalesQuotesIdRoute
   '/_authenticated/sales_/reps/$id': typeof AuthenticatedSalesRepsIdRoute
@@ -5338,6 +5348,7 @@ export interface FileRouteTypes {
     | '/ops/period-links/$batchId'
     | '/ops/synthetic-statements/$fundId'
     | '/professional/acting/$delegationId'
+    | '/profile/$profileId/verification'
     | '/sales/documents/$id'
     | '/sales/quotes/$id'
     | '/sales/reps/$id'
@@ -5835,6 +5846,7 @@ export interface FileRouteTypes {
     | '/ops/period-links/$batchId'
     | '/ops/synthetic-statements/$fundId'
     | '/professional/acting/$delegationId'
+    | '/profile/$profileId/verification'
     | '/sales/documents/$id'
     | '/sales/quotes/$id'
     | '/sales/reps/$id'
@@ -6341,6 +6353,7 @@ export interface FileRouteTypes {
     | '/_authenticated/ops/period-links/$batchId'
     | '/_authenticated/ops/synthetic-statements/$fundId'
     | '/_authenticated/professional/acting/$delegationId'
+    | '/_authenticated/profile_/$profileId_/verification'
     | '/_authenticated/sales_/documents_/$id'
     | '/_authenticated/sales_/quotes_/$id'
     | '/_authenticated/sales_/reps/$id'
@@ -9643,6 +9656,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedProfessionalActingDelegationIdRouteImport
       parentRoute: typeof AuthenticatedProfessionalRoute
     }
+    '/_authenticated/profile_/$profileId_/verification': {
+      id: '/_authenticated/profile_/$profileId_/verification'
+      path: '/profile/$profileId/verification'
+      fullPath: '/profile/$profileId/verification'
+      preLoaderRoute: typeof AuthenticatedProfileProfileIdVerificationRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/sales_/documents_/$id': {
       id: '/_authenticated/sales_/documents_/$id'
       path: '/sales/documents/$id'
@@ -10636,6 +10656,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedOpsPeopleTestDemoRoute: typeof AuthenticatedOpsPeopleTestDemoRoute
   AuthenticatedOpsPeriodLinksBatchIdRoute: typeof AuthenticatedOpsPeriodLinksBatchIdRoute
   AuthenticatedOpsSyntheticStatementsFundIdRoute: typeof AuthenticatedOpsSyntheticStatementsFundIdRoute
+  AuthenticatedProfileProfileIdVerificationRoute: typeof AuthenticatedProfileProfileIdVerificationRoute
   AuthenticatedSalesDocumentsIdRoute: typeof AuthenticatedSalesDocumentsIdRoute
   AuthenticatedSalesQuotesIdRoute: typeof AuthenticatedSalesQuotesIdRoute
   AuthenticatedSalesRepsIdRoute: typeof AuthenticatedSalesRepsIdRoute
@@ -11038,6 +11059,8 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
     AuthenticatedOpsPeriodLinksBatchIdRoute,
   AuthenticatedOpsSyntheticStatementsFundIdRoute:
     AuthenticatedOpsSyntheticStatementsFundIdRoute,
+  AuthenticatedProfileProfileIdVerificationRoute:
+    AuthenticatedProfileProfileIdVerificationRoute,
   AuthenticatedSalesDocumentsIdRoute: AuthenticatedSalesDocumentsIdRoute,
   AuthenticatedSalesQuotesIdRoute: AuthenticatedSalesQuotesIdRoute,
   AuthenticatedSalesRepsIdRoute: AuthenticatedSalesRepsIdRoute,
