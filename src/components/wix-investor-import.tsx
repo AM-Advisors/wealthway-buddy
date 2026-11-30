@@ -52,7 +52,7 @@ export function WixInvestorImport({ wixFundId, offeringId }: { wixFundId: string
       <DialogContent className="max-h-[85vh] max-w-4xl overflow-y-auto">
         <DialogHeader><DialogTitle>Import investors into {plan?.fundName}</DialogTitle></DialogHeader>
         <p className="text-sm text-muted-foreground">Names, email, phone numbers, addresses and commitments will be saved. Tax IDs are excluded. No invitations are sent.</p>
-        <p className="text-sm text-muted-foreground">Received amounts remain unconfirmed import evidence. Signed agreements in Wix's Signed Fund Documents column are copied to each investor's previously signed documents. Investors missing one need it uploaded by hand. Nobody is marked funded.</p>
+        <p className="text-sm text-muted-foreground">Received amounts remain unconfirmed import evidence. Signed agreements in Wix's Signed Fund Documents column are copied to each investor's previously signed documents and flagged "Signed date needed" so staff add the date shown in each PDF. Investors missing one need it uploaded by hand. Nobody is marked funded.</p>
         <div className="overflow-x-auto">
           <Table>
             <TableHeader><TableRow><TableHead>Investor</TableHead><TableHead>Email</TableHead><TableHead>Phone</TableHead><TableHead>Address</TableHead><TableHead>Committed</TableHead><TableHead>Received in Wix</TableHead><TableHead>Signed agreement</TableHead><TableHead>Status</TableHead></TableRow></TableHeader>

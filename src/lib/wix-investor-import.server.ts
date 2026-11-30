@@ -108,7 +108,7 @@ export async function attachSignedDocs(db: any, userId: string, offeringId: stri
       const up = await db.storage.from("signed-documents").upload(path, bytes, { contentType: "application/pdf", upsert: false });
       if (up.error) throw new Error("storage upload failed");
       await recordPriorDoc(db, userId, { fundId: offeringId, onboardingId, path, fileName: d.fileName, kind: "subscription_agreement",
-        title: "Subscription Agreement (signed in Wix)", signedOn: wixSignedOn(details), note });
+        title: "Subscription Agreement (signed in Wix)", signedOn: wixSignedOn(details), dateUnconfirmed: true, note });
       attached++;
     } catch (e) {
       console.error("wix signed copy skipped", d.ugdId, (e as Error).message);

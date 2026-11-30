@@ -99,7 +99,7 @@ export function PriorSignedDocuments({ fundId, onboardingId }: { fundId: string;
           <div key={d.id} className="flex flex-wrap items-center justify-between gap-2 border-b pb-3">
             <div className="min-w-0">
               <p className="break-words font-medium">{d.title}</p>
-              <p className="text-xs text-muted-foreground">{d.kindLabel !== d.title ? `${d.kindLabel} · ` : ""}{INVESTMENT_KINDS.has(d.kind) ? "Dated" : "Signed"} {d.signedOn} · Loaded by {d.uploadedBy}{outsideDone && d.kind === "subscription_agreement" && !d.replaced && !d.withdrawn ? " · Signed outside the platform" : ""}{d.replaced ? " · Replaced, retained copy" : ""}{d.withdrawn ? " · Undone, retained copy" : ""}</p>
+              <p className="text-xs text-muted-foreground">{d.kindLabel !== d.title ? `${d.kindLabel} · ` : ""}{(d as any).dateNeeded ? <span className="font-medium text-amber-700">Signed date needed: use Replace to add the date shown in the PDF</span> : `${INVESTMENT_KINDS.has(d.kind) ? "Dated" : "Signed"} ${d.signedOn}`} · Loaded by {d.uploadedBy}{outsideDone && d.kind === "subscription_agreement" && !d.replaced && !d.withdrawn ? " · Signed outside the platform" : ""}{d.replaced ? " · Replaced, retained copy" : ""}{d.withdrawn ? " · Undone, retained copy" : ""}</p>
               {d.note && <p className="text-xs text-muted-foreground">{d.note}</p>}
               {d.withdrawn && d.withdrawnReason && <p className="text-xs text-muted-foreground">Undo reason: {d.withdrawnReason}</p>}
               {!d.replaced && !d.withdrawn && <SignatureStatus fundId={fundId} onboardingId={onboardingId} documentId={d.id} kind={d.kind} signature={(d as any).signature} onChanged={() => { void q.refetch(); refreshFund(qc); }} />}

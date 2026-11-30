@@ -1,0 +1,2 @@
+ALTER TABLE public.prior_signed_documents ADD COLUMN signed_on_confirmed boolean NOT NULL DEFAULT true;
+COMMENT ON COLUMN public.prior_signed_documents.signed_on_confirmed IS 'false = signed_on is a placeholder (e.g. Wix import); staff must add the date shown in the PDF';

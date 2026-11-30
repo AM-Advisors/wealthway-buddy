@@ -55,7 +55,7 @@ export async function withdrawnPriorDocIds(db: any, onboardingIds: string[]): Pr
 
 export async function listPriorDocs(db: any, userId: string, input: { fundId: string; onboardingId: string }) {
   await access(db, userId, input.fundId, input.onboardingId);
-  const { data, error } = await db.from("prior_signed_documents").select("id, document_kind, title, signed_on, file_name, note, uploaded_by_role, replaces_id, created_at")
+  const { data, error } = await db.from("prior_signed_documents").select("id, document_kind, title, signed_on, signed_on_confirmed, file_name, note, uploaded_by_role, replaces_id, created_at")
     .eq("onboarding_id", input.onboardingId).order("created_at", { ascending: false });
   if (error) throw new Error("Previously signed documents could not be loaded.");
   const replaced = new Set(((data ?? []) as any[]).map((d) => d.replaces_id).filter(Boolean));
@@ -64,7 +64,7 @@ export async function listPriorDocs(db: any, userId: string, input: { fundId: st
   return ((data ?? []) as any[]).map((d) => ({
     signature: sig.get(d.id) ?? null,
     id: d.id as string, kind: d.document_kind as PriorDocKind, kindLabel: PRIOR_DOC_KINDS[d.document_kind as PriorDocKind] ?? "Document",
-    title: d.title as string, signedOn: d.signed_on as string, fileName: d.file_name as string, note: d.note as string | null,
+    title: d.title as string, signedOn: d.signed_on as string, dateNeeded: d.signed_on_confirmed === false, fileName: d.file_name as string, note: d.note as string | null,
     uploadedBy: d.uploaded_by_role === "harmonious" ? "Harmonious" : "Fund manager", uploadedAt: d.created_at as string, replaced: replaced.has(d.id),
     withdrawn: withdrawn.has(d.id), withdrawnReason: withdrawn.get(d.id)?.reason ?? null, withdrawnAt: withdrawn.get(d.id)?.at ?? null,
   }));
@@ -79,7 +79,7 @@ export async function startPriorUpload(db: any, userId: string, input: { fundId:
   return { path, token: data.token as string, signedUrl: data.signedUrl as string };
 }
 
-export async function recordPriorDoc(db: any, userId: string, input: { fundId: string; onboardingId: string; path: string; fileName: string; kind: PriorDocKind; title: string; signedOn: string; note?: string | null | undefined; replacesId?: string | null | undefined }) {
+export async function recordPriorDoc(db: any, userId: string, input: { fundId: string; onboardingId: string; path: string; fileName: string; kind: PriorDocKind; title: string; signedOn: string; dateUnconfirmed?: boolean; note?: string | null | undefined; replacesId?: string | null | undefined }) {
   const role = await access(db, userId, input.fundId, input.onboardingId);
   const prefix = `prior-imports/${input.fundId}/${input.onboardingId}/`;
   if (!input.path.startsWith(prefix) || input.path.includes("..")) throw new Error("That file isn't for this investor.");
@@ -95,7 +95,7 @@ export async function recordPriorDoc(db: any, userId: string, input: { fundId: s
   }
   const { data, error } = await db.from("prior_signed_documents").insert({
     offering_id: input.fundId, onboarding_id: input.onboardingId, document_kind: input.kind, title: input.title.trim(),
-    signed_on: input.signedOn, storage_path: input.path, file_name: input.fileName, note: input.note?.trim() || null,
+    signed_on: input.signedOn, signed_on_confirmed: !input.dateUnconfirmed, storage_path: input.path, file_name: input.fileName, note: input.note?.trim() || null,
     uploaded_by: userId, uploaded_by_role: role, replaces_id: input.replacesId ?? null,
   }).select("id").single();
   if (error) throw new Error("The document could not be saved.");
