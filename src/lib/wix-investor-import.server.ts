@@ -36,10 +36,16 @@ export async function previewInvestorImport(userId: string, input: { wixFundId: 
   const [own, moved, events] = await Promise.all([
     db.from("wix_investment_staging").select(fields).eq("wix_fund_id", input.wixFundId).order("wix_id").limit(2000),
     movedIds.length ? db.from("wix_investment_staging").select(fields).in("wix_id", movedIds).order("wix_id").limit(2000) : { data: [], error: null },
-    db.from("investor_onboarding_events").select("detail").eq("offering_id", input.offeringId).eq("event", EVENT).order("created_at", { ascending: false }).limit(5000),
+    db.from("investor_onboarding_events").select("detail, onboarding_id").eq("offering_id", input.offeringId).eq("event", EVENT).order("created_at", { ascending: false }).limit(5000),
   ]);
   if (own.error || moved.error || events.error || own.data?.length === 2000 || moved.data?.length === 2000 || events.data?.length === 5000) throw new Error("Couldn't read the complete import list. Try again or ask Operations to review.");
   const done = new Set((events.data ?? []).map((e: any) => e.detail?.wixId));
+  const onboardingByWix = new Map<string, string>((events.data ?? []).map((e: any) => [String(e.detail?.wixId), String(e.onboarding_id)]));
+  const ids = [...new Set(onboardingByWix.values())];
+  const copies = ids.length ? await db.from("prior_signed_documents").select("onboarding_id, note, signed_on").in("onboarding_id", ids) : { data: [], error: null };
+  if (copies.error) throw new Error("Couldn't check signed copies already copied from Wix. Try again.");
+  const copiedNotes = new Map<string, { note: string; signedOn: string | null }[]>();
+  for (const c of (copies.data ?? []) as any[]) copiedNotes.set(c.onboarding_id, [...(copiedNotes.get(c.onboarding_id) ?? []), { note: c.note, signedOn: c.signed_on ?? null }]);
   const unique = new Map<string, any>([...(own.data ?? []), ...(moved.data ?? [])].map((r: any) => [r.wix_id, r]));
   const rows = [...unique.values()].filter((r) => effectiveWixFundId(r.wix_fund_id, assignments.get(r.wix_id)) === input.wixFundId).map((r) => {
     const w = source(r);
@@ -49,9 +55,16 @@ export async function previewInvestorImport(userId: string, input: { wixFundId: 
     catch (e) { issue = (e as Error).message; }
     return { wixId: w.wixId, name: w.entityName || w.fullName || "Unnamed investor", email: w.email, phone, address,
       committedCents: w.committedCents, receivedCents: w.receivedCents, imported: done.has(w.wixId), issue,
+      ...copiedState(wixSignedDocs(w.details as Record<string, unknown>), copiedNotes.get(onboardingByWix.get(w.wixId) ?? "") ?? []),
       signedDocs: wixSignedDocs(w.details as Record<string, unknown>).length, wixDocStatus: String((w.details as any)?.fundDocumentStatus ?? "") };
   });
   return { offeringId: input.offeringId, fundName: name, rows };
+}
+
+/** Which Wix signed files are already copied for this investor, and the signed date recorded on them. */
+function copiedState(docs: { ugdId: string }[], copies: { note: string; signedOn: string | null }[]) {
+  const done = copies.filter((c) => docs.some((d) => c.note === `Copied from Wix (${d.ugdId})`));
+  return { signedCopied: docs.length > 0 && done.length >= docs.length, copiedSignedOn: done.map((c) => c.signedOn).find(Boolean) ?? null };
 }
 
 /** One investor per call keeps the Worker request bounded. A durable source event protects retries. */

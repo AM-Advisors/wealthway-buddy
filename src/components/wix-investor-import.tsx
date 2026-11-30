@@ -42,9 +42,9 @@ export function WixInvestorImport({ wixFundId, offeringId }: { wixFundId: string
     catch (e) { toast.error((e as Error).message); }
     finally { setBusy(false); }
   };
-  const importAll = async () => {
+  const importAll = async (copyOnly = false) => {
     if (!plan || plan.offeringId !== offeringId) return;
-    const ready = plan.rows.filter((r) => !r.imported && !r.issue);
+    const ready = copyOnly ? plan.rows.filter((r) => r.imported && r.signedDocs && !r.signedCopied) : plan.rows.filter((r) => !r.imported && !r.issue);
     setBusy(true); setProgress(0); setOutcomes([]);
     const results: Outcome[] = [];
     try {
@@ -60,6 +60,7 @@ export function WixInvestorImport({ wixFundId, offeringId }: { wixFundId: string
     } finally { setBusy(false); }
   };
   const count = plan?.rows.filter((r) => !r.imported && !r.issue).length ?? 0;
+  const copyCount = plan?.rows.filter((r) => r.imported && r.signedDocs && !r.signedCopied).length ?? 0;
   return <div className="border-t pt-3">
     <Button size="sm" disabled={busy} onClick={() => void load()}>Import Wix investors</Button>
     <Dialog open={open} onOpenChange={(value) => { if (!busy) setOpen(value); }}>
@@ -76,16 +77,17 @@ export function WixInvestorImport({ wixFundId, offeringId }: { wixFundId: string
                 <TableCell className="whitespace-nowrap font-medium">{r.name}</TableCell><TableCell className="whitespace-nowrap">{r.email || "Not provided"}</TableCell>
                 <TableCell className="whitespace-nowrap">{r.phone || "Not provided"}</TableCell><TableCell className="min-w-40">{r.address || "Not provided"}</TableCell>
                 <TableCell className="whitespace-nowrap">{usd(r.committedCents)}</TableCell><TableCell className="whitespace-nowrap">{usd(r.receivedCents)}</TableCell>
-                <TableCell className={r.signedDocs ? "whitespace-nowrap" : "whitespace-nowrap text-amber-700"}>{r.signedDocs ? "Yes, will be copied" : "Missing in Wix"}</TableCell>
-                <TableCell className={r.signedDocs && dates[r.wixId] === null ? "whitespace-nowrap text-amber-700" : "whitespace-nowrap"}>{!r.signedDocs ? "None" : dates[r.wixId] === "reading" || !(r.wixId in dates) ? "Reading…" : dates[r.wixId] ? fmt(dates[r.wixId] as string) : "Not found, staff will add"}</TableCell>
-                <TableCell className={outcome && !outcome.ok || r.issue ? "text-destructive" : "text-muted-foreground"}>{outcome?.message || (r.imported ? "Already imported" : r.issue || "Ready to import")}</TableCell>
+                <TableCell className={r.signedDocs ? "whitespace-nowrap" : "whitespace-nowrap text-amber-700"}>{!r.signedDocs ? "Missing in Wix" : r.signedCopied ? "Copied" : "Yes, will be copied"}</TableCell>
+                <TableCell className={r.signedDocs && dates[r.wixId] === null ? "whitespace-nowrap text-amber-700" : "whitespace-nowrap"}>{!r.signedDocs ? "None" : r.copiedSignedOn ? fmt(r.copiedSignedOn) : dates[r.wixId] === "reading" || !(r.wixId in dates) ? "Reading…" : dates[r.wixId] ? fmt(dates[r.wixId] as string) : "Not found, staff will add"}</TableCell>
+                <TableCell className={outcome && !outcome.ok || r.issue ? "text-destructive" : "text-muted-foreground"}>{outcome?.message || (r.imported ? (r.signedDocs && !r.signedCopied ? "Already imported, signed agreement not copied yet" : "Already imported") : r.issue || "Ready to import")}</TableCell>
               </TableRow>;
             })}</TableBody>
           </Table>
         </div>
-        {finished ? <p role="status" className="text-sm">{outcomes.filter((r) => r.ok).length} imported or already present. {outcomes.filter((r) => !r.ok).length} need review. Signed agreements still missing: {plan?.rows.filter((r) => !r.signedDocs).length ?? 0}.</p> : <p role="status" className="text-sm">{busy ? `Importing ${progress} of ${count}…` : `${count} investors ready to import.`}</p>}
+        {finished ? <p role="status" className="text-sm">{outcomes.filter((r) => r.ok).length} imported or already present. {outcomes.filter((r) => !r.ok).length} need review. Signed agreements still missing: {plan?.rows.filter((r) => !r.signedDocs).length ?? 0}.</p> : <p role="status" className="text-sm">{busy ? `Working on ${progress}…` : `${count} investors ready to import. ${copyCount} already imported investors still need their signed agreement copied.`}</p>}
         <div className="flex flex-wrap justify-end gap-2">
           <Button variant="outline" disabled={busy} onClick={() => setOpen(false)}>{finished ? "Close" : "Cancel"}</Button>
+          {!finished && copyCount > 0 && <Button variant={count ? "outline" : "default"} disabled={busy} onClick={() => void importAll(true)}>{busy ? "Copying…" : `Copy signed agreements for ${copyCount} investor${copyCount === 1 ? "" : "s"}`}</Button>}
           {!finished && <Button disabled={busy || count === 0} onClick={() => void importAll()}>{busy ? "Importing…" : `Import ${count} investors`}</Button>}
         </div>
       </DialogContent>
