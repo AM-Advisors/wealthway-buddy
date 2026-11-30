@@ -13,7 +13,7 @@ export function wixContact(w: WixInv) {
   const d = w.details ?? {};
   const email = String(w.email || d["investorsEmail"] || "").trim();
   const digits = String(d["investorsPhone"] ?? "").replace(/\D/g, "");
-  const phone = digits.length >= 10 ? digits : "";
+  const phone = digits.length >= 7 ? digits : "";
   const raw = String(d["physicalAddress"] || d["mailingAddress"] || "").trim();
   const tokens = raw.split(",").map((t) => t.trim()).filter(Boolean);
   const last = tokens[tokens.length - 1] ?? "";

@@ -9,6 +9,10 @@ describe("wix contact sync", () => {
     const c = wixContact(w({ id: "1", details: { investorsPhone: "7024989986", physicalAddress: "9332 Provence Garden Ln, Las Vegas, NV 89145, USA" } }));
     expect(c).toMatchObject({ phone: "7024989986", line1: "9332 Provence Garden Ln", city: "Las Vegas", region: "NV", postal: "89145", country: "United States" });
   });
+  it("keeps short and international phones of 7+ digits, drops shorter", () => {
+    expect(wixContact(w({ id: "2", details: { investorsPhone: "50-814-0588" } })).phone).toBe("508140588");
+    expect(wixContact(w({ id: "3", details: { investorsPhone: "123-456" } })).phone).toBe("");
+  });
   it("matches by name and fills only blanks", () => {
     const r = planSync([h({ id: "a", first: "Marwan", last: "Takieddine", person: { phone: "111" } })], [w({ id: "x", full: "Marwan Takieddine", email: "m@x.com", details: { investorsPhone: "7024989986" } })]);
     expect(r.rows[0]!.fills.map((f) => f.field)).toEqual(["email"]);
