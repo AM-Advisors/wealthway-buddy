@@ -72,3 +72,14 @@ describe("wix signed file labels", () => {
     expect(wixSignedDocKind("scan123.pdf").kind).toBe("subscription_agreement");
   });
 });
+
+import { wixSignedDateDoc } from "./wix-investor-import-model";
+describe("wixSignedDateDoc", () => {
+  it("reads the subscription agreement even when the operating agreement is listed first", () => {
+    const docs = [{ fileName: "completed-OperatingAgreement-AzoraSPV1.pdf" }, { fileName: "completed-SubscriptionAgreement-AzoraSPV1.pdf" }];
+    expect(wixSignedDateDoc(docs)?.fileName).toBe("completed-SubscriptionAgreement-AzoraSPV1.pdf");
+  });
+  it("gives no date source when only an operating agreement exists", () => {
+    expect(wixSignedDateDoc([{ fileName: "Fund LPA signed.pdf" }])).toBeUndefined();
+  });
+});

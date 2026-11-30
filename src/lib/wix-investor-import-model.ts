@@ -69,3 +69,8 @@ export function wixSignedDocKind(fileName: string): { kind: "subscription_agreem
     return { kind: "operating_agreement", title: "Operating / Partnership Agreement" };
   return { kind: "subscription_agreement", title: "Subscription Agreement" };
 }
+
+/** The document whose signature date counts: the first subscription agreement, never an operating agreement. */
+export function wixSignedDateDoc<T extends { fileName: string }>(docs: T[]): T | undefined {
+  return docs.find((d) => wixSignedDocKind(d.fileName).kind === "subscription_agreement");
+}

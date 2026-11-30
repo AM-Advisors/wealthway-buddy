@@ -172,7 +172,7 @@ export async function previewSignedDate(userId: string, input: { wixFundId: stri
   const { db, assignments } = await linkedFund(input.wixFundId, input.offeringId);
   const r = await stagingRow(db, input.wixId);
   if (r.error || !r.data || effectiveWixFundId(r.data.wix_fund_id, assignments.get(input.wixId)) !== input.wixFundId) throw new Error("This investor is no longer assigned to that fund.");
-  const doc = wixSignedDocs(r0(r))[0];
+  const doc = (await import("@/lib/wix-investor-import-model")).wixSignedDateDoc(wixSignedDocs(r0(r)));
   if (!doc) return { signedDate: null as string | null };
   try { return { signedDate: await (await import("@/lib/wix-signed-date.server")).readSubscriberSignedDate(await fetchWixPdf(doc.url), doc.fileName) }; }
   catch { return { signedDate: null as string | null }; }
