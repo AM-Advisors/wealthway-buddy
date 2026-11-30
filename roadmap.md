@@ -1,5 +1,10 @@
 # Roadmap
 
+## Wix multiple emails and existing-investor linking (2026-11-30)
+- [ ] Parse all valid emails; use the first as primary and retain additional emails on the same canonical person.
+- [ ] Reuse an exact existing person and matching investing profile before creating an investment; never infer identity from names or merge ambiguous people.
+- [ ] Update preview and regressions, then verify import behavior without production writes, invitations, signatures, money movement or publishing.
+
 ## Agreement file names in import preview
 - [x] Show each signed agreement's source file name with its separate copy status; preserve import, storage, signatures and funding behavior.
 - [x] All 23 focused import regressions pass; preview build OK. File-name projection is read-only and omits delivery URLs. Real signed-in table verification remains blocked by isolated QA preflight; no publishing.
