@@ -3,7 +3,7 @@ import { createFileRoute, redirect } from "@tanstack/react-router";
 /** Fund banking now lives inside the manager's fund workspace; keep old links working. */
 export const Route = createFileRoute("/_authenticated/manager/fund-banking/$fundId")({
   beforeLoad: ({ params }) => {
-    throw redirect({ to: "/manager/fund/$fundId/banking", params: { fundId: params.fundId } });
+    throw redirect({ to: "/manager/fund/$fundId/transactions", params: { fundId: params.fundId }, search: { view: "bank" } });
   },
   head: () => ({ meta: [
     { title: "Fund banking | Harmonious" },

@@ -8,7 +8,6 @@ import {
   CalendarDays,
   CheckSquare,
   Inbox,
-  Landmark,
   FileText,
   Settings,
   Link2,
@@ -84,8 +83,7 @@ const groups = [
   ] },
   { label: "Fund records", items: [
     { slug: "assets", label: "Investments", icon: Activity },
-    { slug: "transactions", label: "Capital", icon: WalletCards },
-    { slug: "banking", label: "Banking", icon: Landmark },
+    { slug: "transactions", label: "Money", icon: WalletCards },
     { slug: "documents", label: "Documents", icon: FileText },
     { slug: "side-letters", label: "Side Letters", icon: FileText },
     { slug: "compliance", label: "Compliance", icon: ShieldCheck },
@@ -182,7 +180,7 @@ export function FundWorkspaceLayout({ fundId }: { fundId: string }) {
                 {group.items.map((section) => {
                   const to = section.slug ? `/manager/fund/$fundId/${section.slug}` : "/manager/fund/$fundId";
                   const href = section.slug ? `/manager/fund/${fundId}/${section.slug}` : `/manager/fund/${fundId}`;
-                  const active = section.slug ? pathname === href : pathname === href || pathname === `${href}/`;
+                  const active = section.slug ? pathname === href || (section.slug === "transactions" && pathname === `/manager/fund/${fundId}/banking`) : pathname === href || pathname === `${href}/`;
                   return (
                     <Link
                       key={section.label}
