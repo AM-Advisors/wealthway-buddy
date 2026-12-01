@@ -281,6 +281,10 @@ export function computeReadiness(input: ReadinessInput): ReadinessResult {
       reason = `Signed outside the platform on ${input.outsideSubscription.signedOn}; signed copy on file.`;
     } else if (r.key === "signature" && r.state === "missing" && input.requirements.some(req => req.key === "subscription_documents" && req.state !== "valid" && req.state !== "not_applicable")) {
       m = { status: "not_started", owner: null, action: null };
+    } else if (r.key === "aml" && r.state === "missing" && input.requirements.some((req) => req.key === "identity_verification" && (req.state === "missing" || req.state === "refresh_required"))) {
+      // Screening runs with the identity check; nothing for Harmonious to do until the investor submits it.
+      m = { status: "not_started", owner: null, action: null };
+      reason = "Runs automatically with the identity check.";
     }
     items.push({
       key: r.key,

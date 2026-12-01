@@ -219,3 +219,12 @@ describe("investor signed, only the fund countersignature is left", () => {
     expect(item(computeReadiness(input({}, reqs({ sig: false }))), "signature").owner).toBe("investor");
   });
 });
+
+describe("compliance screening waits for identity", () => {
+  it("is not a Harmonious task before the investor submits identity", () => {
+    const res = computeReadiness(input({}, reqs({ kyc: "not_started", aml: "not_started" })));
+    const aml = res.items.find((i) => i.key === "aml");
+    expect(aml?.owner).not.toBe("harmonious");
+    expect(aml?.status).toBe("not_started");
+  });
+});
