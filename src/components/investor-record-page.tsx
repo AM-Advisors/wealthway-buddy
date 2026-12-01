@@ -232,7 +232,7 @@ export function InvestorRecordPage({ fundId, onboardingId, initial }: { fundId: 
               {!data.overview.removed ? <InvestorPeopleAndContacts embedded onboardingId={onboardingId} onSaved={refresh} /> : null}
             </CardContent></Card>
             <InvestorTaxIdCard onboardingId={onboardingId} last4={(data.profile as any).taxIdLast4} editable={editableProfile} onChanged={refresh} entity={isEntity} trust={data.profile.type === "trust"} taxIdType={data.profile.taxIdType} staff={staff} />
-            <TrustPeopleCard onboardingId={onboardingId} title={isEntity ? `${data.profile.typeLabel} & people` : "People on this investment"} />
+            <TrustPeopleCard onboardingId={onboardingId} canSendIdLink={staff} title={isEntity ? `${data.profile.typeLabel} & people` : "People on this investment"} />
             <Card><CardHeader><CardTitle className="text-base">{isEntity ? "Edit roles, owners and signers" : "Edit other people on this investment"}</CardTitle></CardHeader><CardContent className="grid gap-3 sm:grid-cols-2">
               <RelatedPartiesEditor onboardingId={onboardingId} related={data.related as any} editable={editableProfile} onChanged={refresh} entity={isEntity} />
               <p className="text-xs text-muted-foreground sm:col-span-2">ID images and verification evidence are never shown here.</p>
@@ -246,7 +246,6 @@ export function InvestorRecordPage({ fundId, onboardingId, initial }: { fundId: 
       {tab === "actions" ? <>
       <h3 id="ir-sec-actions" className="scroll-mt-28 pt-2 text-lg font-semibold">Verification &amp; actions</h3>
       <div className="space-y-4">
-      <PersonSections onboardingId={onboardingId} variant="actions" staff={staff} />
       {staff && data.overview.investorUserId ? <AccountIdentityQueue userId={data.overview.investorUserId} investorName={[p?.firstName, p?.middleName, p?.lastName].filter(Boolean).join(" ")} investorEmail={p?.email ?? undefined} /> : null}
       {staff && !data.overview.investorUserId ? <Card><CardHeader><CardTitle className="text-base">Identity & compliance screening</CardTitle></CardHeader><CardContent className="space-y-2 text-sm">
         <div className="flex flex-wrap gap-2">

@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { investmentPartiesFn, inviteCoOwnerFn } from "@/lib/investment-parties.functions";
 import { investmentIdentityFn, personIdCardUrlFn } from "@/lib/person-id-cards.functions";
+import { sendKycLinkFn } from "@/lib/person-records.functions";
 import { mergeTrustPeople } from "@/lib/trust-people-model";
 import { Reveal, UploadId } from "@/components/investment-identity-card";
 
@@ -14,11 +15,12 @@ const STATUS: Record<string, string> = { approved: "Done", review: "In review", 
 
 /** One card per person on the investment: role, contact, SSN status, login, checks, ID cards and activity together.
  * "staff" adds full-number reveal and ID uploads (server still decides); "investor" is read-only. */
-export function TrustPeopleCard({ onboardingId, mode = "staff", title = "People on this investment" }: { onboardingId: string; mode?: "staff" | "investor"; title?: string }) {
+export function TrustPeopleCard({ onboardingId, mode = "staff", title = "People on this investment", canSendIdLink = false }: { onboardingId: string; mode?: "staff" | "investor"; title?: string; canSendIdLink?: boolean }) {
   const list = useServerFn(investmentPartiesFn);
   const ident = useServerFn(investmentIdentityFn);
   const openUrl = useServerFn(personIdCardUrlFn);
   const invite = useServerFn(inviteCoOwnerFn);
+  const sendKyc = useServerFn(sendKycLinkFn);
   const qc = useQueryClient();
   const pKey = ["investment-parties", onboardingId];
   const iKey = ["investment-identity", onboardingId];
@@ -72,12 +74,20 @@ export function TrustPeopleCard({ onboardingId, mode = "staff", title = "People 
                 <ul className="mt-1 space-y-0.5">{p.activity.map((a, i) => <li key={i}>{new Date(a.at).toLocaleString()} · {a.text}</li>)}</ul>
               </details>
             )}
+            {(canSendIdLink && p.kyc !== "approved" && p.email) || (mode === "staff" && p.nextAction === "invite") ? <div className="flex flex-wrap gap-2">
+            {canSendIdLink && p.kyc !== "approved" && p.email ? (
+              <Button size="sm" variant="outline" onClick={async () => {
+                try { await sendKyc({ data: { personId: p.personId } }); toast.success(`ID check link sent to ${p.email}`); qc.invalidateQueries({ queryKey: pKey }); }
+                catch (e: any) { toast.error(e?.message ?? "Couldn't send the ID check link."); }
+              }}>Send ID check link</Button>
+            ) : null}
             {mode === "staff" && p.nextAction === "invite" && (
               <Button size="sm" onClick={async () => {
                 try { const r: any = await invite({ data: { onboardingId, personId: p.personId } }); toast.success(r?.emailSent ? `Done and saved: invite sent to ${p.email}.` : "Saved, but the email didn't send."); qc.invalidateQueries({ queryKey: pKey }); }
                 catch (e: any) { toast.error(e?.message ?? "Couldn't send the invite."); }
               }}>Send sign-up invite</Button>
             )}
+            </div> : null}
             {p.nextAction === "id_check" && <p className="text-sm text-muted-foreground">Next: ID check for {p.name}.</p>}
             {p.nextAction === "sign" && <p className="text-sm text-muted-foreground">Waiting on {p.name} to sign.</p>}
           </div>
