@@ -1,5 +1,5 @@
 /**
- * Fund page tab layout: ten top tabs (Requests and Activity combined) (Close and Compliance on their own), each with at most one row of sub-views,
+ * Fund page tab layout: Requests and Activity combined; Assets, Close and Compliance on their own, each with at most one row of sub-views,
  * so every fund detail is at most two clicks away. Old tab addresses map to
  * their single new home so bookmarks and emailed links keep working.
  * Bank statements and transactions are separate Banking sub-views.
@@ -15,7 +15,8 @@ export const FUND_TOP_TABS: FundTopTab[] = [
   { value: "banking", label: "Banking", group: ["banking", "statements", "transactions"] },
   { value: "closes", label: "Close", group: ["closes"] },
   { value: "regulatory", label: "Compliance", group: ["regulatory"] },
-  { value: "accounting", label: "Accounting", group: ["accounting", "distributions", "assets", "services", "forecasts"] },
+  { value: "assets", label: "Assets", group: ["assets"] },
+  { value: "accounting", label: "Accounting", group: ["accounting", "distributions", "services", "forecasts"] },
   { value: "activity", label: "Activity & requests", group: ["open", "requests", "audit", "calendar", "record"] },
 ];
 
