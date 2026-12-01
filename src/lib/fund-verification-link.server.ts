@@ -7,8 +7,8 @@ import { isEntityProfile } from "@/lib/profile-kind";
  * syncProviderSession; staff "not an investor" decisions are append-only.
  */
 import {
-  canAddFromLink, classifyLinkSession, countLinkStates, needsFollowUp, sessionStatus,
-  type LinkSessionEvent, type LinkSessionState,
+  canAddFromLink, classifyLinkSession, countLinkStates, matchFundPerson, needsFollowUp, sessionStatus,
+  type FundPerson, type LinkSessionEvent, type LinkSessionState,
 } from "@/lib/fund-verification-link-model";
 
 const db = async () => (await import("@/integrations/supabase/client.server")).supabaseAdmin as any;
@@ -25,8 +25,19 @@ export function detailsFrom(decision: any) {
   return {
     firstName: s(id?.first_name), lastName: s(id?.last_name),
     fullName: s(id?.full_name) ?? ([s(id?.first_name), s(id?.last_name)].filter(Boolean).join(" ") || null),
-    email: s(decision?.email?.email)?.toLowerCase() ?? null,
+    email: (s(decision?.email?.email) ?? emailFromChecks(decision))?.toLowerCase() ?? null,
   };
+}
+
+/** Email confirmed in the check itself or typed in its questionnaire, when the top-level field is empty. */
+function emailFromChecks(decision: any): string | null {
+  const ev = Array.isArray(decision?.email_verifications) ? decision.email_verifications : [];
+  for (const e of ev) if (String(e?.status ?? "").toLowerCase() === "approved" && s(e?.email)) return s(e.email);
+  for (const q of Array.isArray(decision?.questionnaire_responses) ? decision.questionnaire_responses : [])
+    for (const sec of Array.isArray(q?.sections) ? q.sections : [])
+      for (const it of Array.isArray(sec?.items) ? sec.items : [])
+        if (it?.element_type === "EMAIL" && s(it?.answer?.value)) return s(it.answer.value);
+  return null;
 }
 
 export async function workflowFor(offeringId: string) {
@@ -64,12 +75,13 @@ export async function loadSessions(offeringId: string, workflowId: string) {
   const { data: ppl } = pids.length ? await d.from("persons").select("id, email, legal_first_name, legal_last_name").in("id", pids) : { data: [] };
   const personById = new Map(((ppl ?? []) as any[]).map((p) => [p.id, p]));
   const onFundPerson = new Map<string, string>();
-  const byEmail = new Map<string, { onboardingId: string; name: string }>();
+  const people: FundPerson[] = [];
   for (const o of (fundPeople ?? []) as any[]) {
     if (o.person_id) onFundPerson.set(o.person_id, o.id);
     const p: any = personById.get(o.person_id);
-    const em = s(p?.email)?.toLowerCase();
-    if (em) byEmail.set(em, { onboardingId: o.id, name: [p?.legal_first_name, p?.legal_last_name].filter(Boolean).join(" ") || em });
+    if (!p) continue;
+    const em = s(p?.email)?.toLowerCase() ?? null;
+    people.push({ onboardingId: o.id, email: em, firstName: s(p.legal_first_name), lastName: s(p.legal_last_name), name: [p?.legal_first_name, p?.legal_last_name].filter(Boolean).join(" ") || em || "Investor" });
   }
   const linked = new Map<string, string>();
   for (const o of (onb ?? []) as any[]) linked.set(o.questionnaire_didit_session_id, o.id);
@@ -82,21 +94,21 @@ export async function loadSessions(offeringId: string, workflowId: string) {
   const { data: appOnb } = onFundApp.size ? await d.from("investor_onboardings").select("id, application_id").eq("offering_id", offeringId).is("removed_at", null).in("application_id", [...onFundApp]) : { data: [] };
   const onbByApp = new Map(((appOnb ?? []) as any[]).map((o) => [o.application_id, o.id]));
   for (const r of (kv ?? []) as any[]) if (onFundApp.has(r.application_id) && !linked.has(r.session_id)) linked.set(r.session_id, onbByApp.get(r.application_id) ?? "");
-  return { by, dismissed, linked, byEmail };
+  return { by, dismissed, linked, people };
 }
 
 export async function fundLinkSessions(userId: string, offeringId: string) {
   if (!(await isStaff(userId))) return { staff: false as const };
   const f = await workflowFor(offeringId);
   if (!f.workflowId) return { staff: true as const, connected: false as const, fundName: f.name };
-  const { by, dismissed, linked, byEmail } = await loadSessions(offeringId, f.workflowId);
+  const { by, dismissed, linked, people } = await loadSessions(offeringId, f.workflowId);
   const now = new Date();
   const rows = [...by.entries()].map(([sessionId, r]) => {
     const state: LinkSessionState = classifyLinkSession({ sessionId, events: r.events, onFund: linked.has(sessionId), dismissed: dismissed.has(sessionId) }, now);
     const det = detailsFrom(r.decision);
     const last = r.events.reduce((m, e) => (e.receivedAt > m ? e.receivedAt : m), "");
     return { sessionId, ref: `••••${sessionId.slice(-6)}`, status: sessionStatus(r.events), state, lastActivity: last, ...det,
-      onboardingId: linked.get(sessionId) || null, possibleMatch: det.email && !linked.has(sessionId) ? (byEmail.get(det.email) ?? null) : null };
+      onboardingId: linked.get(sessionId) || null, possibleMatch: linked.has(sessionId) ? null : (() => { const m = matchFundPerson(det, people); return m ? { onboardingId: m.onboardingId, name: m.name } : null; })() };
   });
   // Unfinished sessions don't carry names in the notice; read up to 10 open ones from the provider.
   const { fetchDiditSessionDecision } = await import("@/lib/didit.server");
@@ -151,6 +163,35 @@ export async function addLinkSessionInvestor(userId: string, input: { offeringId
   const applied = await syncProviderSession(userId, created.onboardingId).catch((e: any) => ({ applied: false, kyc: null, aml: null, error: String(e?.message ?? e) }));
   await closeFollowUp(input.offeringId, input.sessionId);
   return { onboardingId: created.onboardingId, applied: applied.applied, kyc: applied.kyc, aml: applied.aml };
+}
+
+/**
+ * Link a finished link session to the investor already on the fund (same email or name),
+ * then apply it. Never creates a record; refuses when the record already holds another check.
+ */
+export async function linkLinkSessionToInvestor(userId: string, input: { offeringId: string; sessionId: string; onboardingId: string }) {
+  const { assertStaff } = await import("@/lib/investor-onboarding.server");
+  await assertStaff(userId);
+  const f = await workflowFor(input.offeringId);
+  if (!f.workflowId) throw new Error("This fund has no verification link connected.");
+  const { fetchDiditSessionDecision } = await import("@/lib/didit.server");
+  const decision: any = await fetchDiditSessionDecision(input.sessionId);
+  if (!decision) throw new Error("That verification session couldn't be read.");
+  if (s(decision.workflow_id) !== f.workflowId) throw new Error("That session didn't come from this fund's verification link.");
+  if (!needsFollowUp(decision.status)) throw new Error("This identity check isn't finished yet.");
+  const { linked, people } = await loadSessions(input.offeringId, f.workflowId);
+  if (linked.has(input.sessionId)) throw new Error("This check is already linked to an investor on the fund.");
+  const match = matchFundPerson(detailsFrom(decision), people);
+  if (!match || match.onboardingId !== input.onboardingId) throw new Error("That investor's email or name doesn't match this identity check.");
+  const d = await db();
+  const { data: upd, error } = await d.from("investor_onboardings").update({ questionnaire_didit_session_id: input.sessionId })
+    .eq("id", input.onboardingId).eq("offering_id", input.offeringId).is("removed_at", null).is("questionnaire_didit_session_id", null).select("id");
+  if (error) throw new Error(error.message);
+  if (!(upd ?? []).length) throw new Error("That investor's record already has a different identity check. Open their record to review it.");
+  const { syncProviderSession } = await import("@/lib/prior-verification.server");
+  const applied = await syncProviderSession(userId, input.onboardingId).catch((e: any) => ({ applied: false, kyc: null, aml: null, error: String(e?.message ?? e) }));
+  await closeFollowUp(input.offeringId, input.sessionId);
+  return { onboardingId: input.onboardingId, applied: Boolean(applied.applied) };
 }
 
 const norm = (v: unknown) => String(v ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z]/g, "");

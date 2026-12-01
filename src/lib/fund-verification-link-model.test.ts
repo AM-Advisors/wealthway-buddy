@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { classifyLinkSession, countLinkStates, needsFollowUp } from "./fund-verification-link-model";
+import { classifyLinkSession, countLinkStates, matchFundPerson, needsFollowUp } from "./fund-verification-link-model";
 
 const now = new Date("2026-11-18T17:00:00Z");
 const ev = (status: string, receivedAt: string) => ({ sessionId: "s", status, receivedAt });
@@ -27,5 +27,25 @@ describe("fund verification link sessions", () => {
     expect(needsFollowUp("Not Started")).toBe(false);
     expect(needsFollowUp("Expired")).toBe(false);
     expect(countLinkStates(["on_fund", "on_fund", "closed"]).on_fund).toBe(2);
+  });
+
+  describe("matching a check to someone already on the fund", () => {
+    const people = [
+      { onboardingId: "m", name: "Marwan Takiddine", email: "nhe9255@gmail.com", firstName: "Marwan", lastName: "Takiddine" },
+      { onboardingId: "a", name: "Arshi Quadeer", email: "aquadeer@hotmail.com", firstName: "Arshi", lastName: "Quadeer" },
+    ];
+    it("matches by email even when the name is spelled differently", () => {
+      expect(matchFundPerson({ email: "NHE9255@gmail.com", firstName: null, lastName: null }, people)?.onboardingId).toBe("m");
+    });
+    it("matches by last name and first name when there is no email", () => {
+      expect(matchFundPerson({ email: null, firstName: "Arshi Abdul", lastName: "Quadeer" }, people)?.onboardingId).toBe("a");
+    });
+    it("someone not on the fund has no match, so they can be added", () => {
+      expect(matchFundPerson({ email: "new@example.com", firstName: "Kwity", lastName: "Paye" }, people)).toBeNull();
+    });
+    it("two different people with the same name are never guessed", () => {
+      const twins = [...people, { onboardingId: "a2", name: "Arshi Quadeer", email: null, firstName: "Arshi", lastName: "Quadeer" }];
+      expect(matchFundPerson({ email: null, firstName: "Arshi", lastName: "Quadeer" }, twins)).toBeNull();
+    });
   });
 });

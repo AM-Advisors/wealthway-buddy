@@ -63,3 +63,24 @@ export function canAddFromLink(status: string | null | undefined, hasName: boole
   if (needsFollowUp(status)) return true;
   return hasName && String(status ?? "").toLowerCase() === "in progress";
 }
+
+export type FundPerson = { onboardingId: string; name: string; email: string | null; firstName: string | null; lastName: string | null };
+const normName = (v: unknown) => String(v ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z]/g, "");
+
+/**
+ * The person already on the fund that a link session belongs to: same email, or
+ * same last name with a matching first name. Returns null when none or several match,
+ * so staff never link a check to a guessed person.
+ */
+export function matchFundPerson(det: { email: string | null; firstName: string | null; lastName: string | null }, people: FundPerson[]): FundPerson | null {
+  const email = det.email?.trim().toLowerCase();
+  if (email) {
+    const byEmail = people.filter((p) => p.email?.trim().toLowerCase() === email);
+    if (new Set(byEmail.map((p) => p.onboardingId)).size === 1) return byEmail[0]!;
+    if (byEmail.length > 1) return null;
+  }
+  const first = normName(det.firstName), last = normName(det.lastName);
+  if (!first || !last) return null;
+  const byName = people.filter((p) => { const pf = normName(p.firstName), pl = normName(p.lastName); return !!pf && pl === last && first.startsWith(pf); });
+  return new Set(byName.map((p) => p.onboardingId)).size === 1 ? byName[0]! : null;
+}

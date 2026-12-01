@@ -13,7 +13,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { ChevronDown } from "lucide-react";
-import { addLinkSessionInvestorFn, fundLinkSessionsFn, setLinkSessionDismissedFn } from "@/lib/fund-verification-link.functions";
+import { addLinkSessionInvestorFn, fundLinkSessionsFn, linkLinkSessionInvestorFn, setLinkSessionDismissedFn } from "@/lib/fund-verification-link.functions";
 import { LINK_STATE_LABEL, type LinkSessionState } from "@/lib/fund-verification-link-model";
 import { fmtDate } from "@/components/fund-tabs/shared";
 
@@ -27,6 +27,16 @@ export function FundVerificationLinkCard({ fundId }: { fundId: string }) {
   const q = useQuery({ queryKey: ["fund-verification-link", fundId], queryFn: () => list({ data: { offeringId: fundId } }), retry: false });
   const [adding, setAdding] = useState<any | null>(null);
   const [dismissing, setDismissing] = useState<any | null>(null);
+  const link = useServerFn(linkLinkSessionInvestorFn);
+  const [linking, setLinking] = useState<string | null>(null);
+  const linkToRecord = async (r: any) => {
+    setLinking(r.sessionId);
+    try {
+      const res = await link({ data: { offeringId: fundId, sessionId: r.sessionId, onboardingId: r.possibleMatch.onboardingId } });
+      toast.success(res.applied ? `Linked to ${r.possibleMatch.name}'s record and applied.` : `Linked to ${r.possibleMatch.name}'s record. The result applies once it's final.`);
+      void q.refetch();
+    } catch (e) { toast.error((e as Error).message); } finally { setLinking(null); }
+  };
   const d: any = q.data;
   if (!d || !d.staff || !d.connected) return null;
   const rows: any[] = d.rows ?? [];
@@ -52,7 +62,7 @@ export function FundVerificationLinkCard({ fundId }: { fundId: string }) {
           <Badge variant="outline">{c.closed} expired or never started</Badge>
         </div>
         {attention.length === 0 ? <p className="text-sm text-muted-foreground">Nobody is waiting to be added.</p> : (
-          <div className="space-y-2">{attention.map((r) => <Row key={r.sessionId} r={r} onAdd={() => setAdding(r)} onDismiss={() => setDismissing(r)} />)}</div>
+          <div className="space-y-2">{attention.map((r) => <Row key={r.sessionId} r={r} fundId={fundId} onAdd={() => setAdding(r)} onDismiss={() => setDismissing(r)} onLink={() => linkToRecord(r)} linking={linking === r.sessionId} />)}</div>
         )}
         {rest.length > 0 && (
           <Collapsible>
@@ -67,17 +77,19 @@ export function FundVerificationLinkCard({ fundId }: { fundId: string }) {
   );
 }
 
-function Row({ r, fundId, onAdd, onDismiss, onUndo }: { r: any; fundId?: string; onAdd?: () => void; onDismiss?: () => void; onUndo?: () => void }) {
+function Row({ r, fundId, onAdd, onDismiss, onUndo, onLink, linking }: { r: any; fundId?: string; onAdd?: () => void; onDismiss?: () => void; onUndo?: () => void; onLink?: () => void; linking?: boolean }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3">
       <div className="min-w-0">
         <p className="font-medium">{r.fullName ?? "Name not given yet"}</p>
         <p className="text-xs text-muted-foreground">{r.email ?? "No email yet"} · {r.status ?? "Unknown"} · last activity {fmtDate(r.lastActivity)} · {r.ref}</p>
-        {r.possibleMatch ? <p className="text-xs text-muted-foreground">Same email as {r.possibleMatch.name}, already on the fund. Open their record and load this check there instead of adding a new investor.</p> : null}
+        {r.possibleMatch ? <p className="text-xs text-muted-foreground">Already on the fund as {r.possibleMatch.name}, but this check isn't linked to their record yet.</p> : null}
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <Badge variant={TONE[r.state as LinkSessionState]}>{LINK_STATE_LABEL[r.state as LinkSessionState]}</Badge>
+        {r.state === "needs_adding" && r.possibleMatch ? <Badge variant="secondary">On the fund, check not linked</Badge> : <Badge variant={TONE[r.state as LinkSessionState]}>{LINK_STATE_LABEL[r.state as LinkSessionState]}</Badge>}
         {(r.state === "needs_adding" || (r.state === "in_progress" && r.fullName)) && !r.possibleMatch && onAdd ? <Button size="sm" onClick={onAdd}>Add to fund</Button> : null}
+        {r.state === "needs_adding" && r.possibleMatch && onLink ? <Button size="sm" disabled={linking} onClick={onLink}>{linking ? "Linking…" : "Link to their record"}</Button> : null}
+        {r.possibleMatch && fundId ? <Link to="/ops/fund/$fundId/investor/$onboardingId" params={{ fundId, onboardingId: r.possibleMatch.onboardingId }} className="text-xs text-primary hover:underline">Open investor</Link> : null}
         {r.state === "needs_adding" && onDismiss ? <Button size="sm" variant="outline" onClick={onDismiss}>Not an investor</Button> : null}
         {r.state === "not_investor" && onUndo ? <Button size="sm" variant="outline" onClick={onUndo}>Undo</Button> : null}
         {r.state === "on_fund" && r.onboardingId && fundId ? (
