@@ -85,3 +85,21 @@ export const removeFranchiseFeeFn = createServerFn({ method: "POST" }).middlewar
     await (await s.db()).from("fund_franchise_fees").update({ removed_at: new Date().toISOString(), removed_by: context.userId }).eq("id", data.id).eq("offering_id", data.fundId).is("filed_on", null);
     return { ok: true };
   });
+
+/** Blue Sky per-state summary: sold investors (test/merged excluded) grouped by state, with recorded filings. Read-only. */
+export const fundBlueSkySummaryFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth]).validator((v: unknown) => fund.parse(v))
+  .handler(async ({ data, context }) => {
+    const s = await srv(); await s.assertFund(context.userId, data.fundId); const d = await s.db();
+    const t = await import("@/lib/regulatory-tracker.server");
+    const { investmentAmountCents } = await import("@/lib/investment-amounts");
+    const { blueSkySummary } = await import("@/lib/blue-sky-summary");
+    const [sold, recs] = await Promise.all([t.soldInvestors(d, [data.fundId]), t.filingRecords(d, [data.fundId])]);
+    const ids = sold.map((o: any) => o.id);
+    const { data: dates } = ids.length ? await d.from("investor_onboardings").select("id, investment_date, accepted_at, created_at").in("id", ids) : { data: [] as any[] };
+    const dm = new Map(((dates ?? []) as any[]).map((x) => [x.id, x.investment_date ?? x.accepted_at ?? x.created_at]));
+    return blueSkySummary(
+      sold.map((o: any) => ({ id: o.id, name: o.investment_profiles?.legal_name ?? "Investor", region: o.persons?.region ?? null, amountCents: investmentAmountCents(o) ?? 0, joinedOn: dm.get(o.id) ?? null, closedOn: o.closed_at ?? null })),
+      [...recs.close.filter((f: any) => f.filing_type === "blue_sky").map((f: any) => ({ state: f.jurisdiction, status: f.status, filedOn: f.filed_on, confirmation: null })),
+       ...recs.recorded.filter((f: any) => f.filing_type === "blue_sky").map((f: any) => ({ state: f.state, status: "filed", filedOn: f.filing_date, confirmation: null }))],
+    );
+  });
