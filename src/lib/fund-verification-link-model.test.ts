@@ -49,3 +49,24 @@ describe("fund verification link sessions", () => {
     });
   });
 });
+
+import { planAutoLinks } from "./fund-verification-link-model";
+describe("planAutoLinks", () => {
+  const people = [
+    { onboardingId: "o1", name: "Marwan T", email: "m@x.com", firstName: "Marwan", lastName: "Takiddine" },
+    { onboardingId: "o2", name: "Arshi Q", email: null, firstName: "Arshi", lastName: "Quadeer" },
+  ];
+  const s = (sessionId: string, det: any, extra: any = {}) => ({ sessionId, status: "Approved", linked: false, dismissed: false, details: { email: null, firstName: null, lastName: null, ...det }, ...extra });
+  it("links a finished check to the investor added later", () => {
+    expect(planAutoLinks([s("s1", { email: "M@x.com" })], people, new Set(), { onlyOnboardingId: "o1" })).toEqual([{ sessionId: "s1", onboardingId: "o1" }]);
+  });
+  it("skips records that already hold a check", () => {
+    expect(planAutoLinks([s("s1", { email: "m@x.com" })], people, new Set(["o1"]))).toEqual([]);
+  });
+  it("skips when two checks match the same investor", () => {
+    expect(planAutoLinks([s("s1", { firstName: "Arshi", lastName: "Quadeer" }), s("s2", { firstName: "Arshi", lastName: "Quadeer" })], people, new Set())).toEqual([]);
+  });
+  it("skips unfinished, dismissed or unmatched checks", () => {
+    expect(planAutoLinks([s("s1", { email: "m@x.com" }, { status: "In Progress" }), s("s2", { firstName: "Arshi", lastName: "Quadeer" }, { dismissed: true }), s("s3", { email: "new@x.com" })], people, new Set())).toEqual([]);
+  });
+});
