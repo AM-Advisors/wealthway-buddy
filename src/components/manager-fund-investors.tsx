@@ -26,6 +26,7 @@ import { ManagerAddInvestor } from "@/components/manager-add-investor";
 import { FundDriveIntakeButton } from "@/components/fund-drive-intake";
 import { PrepareInvestor } from "@/components/prepare-investor";
 import { copyText, FundOnboardingLinkCard } from "@/components/fund-onboarding-link";
+import { FundVerificationLinkCard } from "@/components/fund-verification-link-card";
 import { getFundInvestorActions, removeFundAccess, removeLegacyApplicationFromFund } from "@/lib/invitations.functions";
 import { fundReadinessFn, managerOnboardingBoardFn } from "@/lib/investor-onboarding.functions";
 import { ResendInviteButton, ResendInviteMenuItem } from "@/components/invite-resend";
@@ -281,6 +282,8 @@ export function ManagerFundInvestors({ fundId, moreSections }: { fundId: string;
             </ul>}
           {isStaff ? <InvestorRecordsSync fundId={fundId} /> : null}
         </div>
+
+      {isStaff ? <FundVerificationLinkCard fundId={fundId} /> : null}
 
       {!readOnly && <Collapsible open={moreOpen} onOpenChange={setMoreOpen} className="rounded-xl border">
         <CollapsibleTrigger className="flex w-full items-center justify-between p-3 text-left font-medium">More for this fund: link, settings and reports<ChevronDown className={`h-4 w-4 transition-transform ${moreOpen ? "rotate-180" : ""}`} /></CollapsibleTrigger>

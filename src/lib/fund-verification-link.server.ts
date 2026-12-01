@@ -201,6 +201,16 @@ export async function noteFundLinkSession(input: { workflowId: string | null; se
       offering_id: f.id, client_id: f.client_id ?? null, responsible_party_type: "HARMONIOUS", responsibility_status: "HARMONIOUS_HANDLING", client_visibility: false,
     });
     if (!error) opened += 1; else console.error("[fund-link] task", error.message);
+    if (!error) {
+      // #operations alert, once per session and fund; carries no name or ID details.
+      const { notifySubmission } = await import("@/lib/ops-slack-notify.server");
+      await notifySubmission({
+        kind: "fund_link_unlinked_verification", once: true, automatic: true,
+        ref: `${f.id}:${input.sessionId}`, offeringId: f.id, clientId: f.client_id ?? null,
+        title: `Someone completed this fund's verification link but isn't on the fund yet (session ••••${input.sessionId.slice(-6)})`,
+        path: `/ops/fund/${f.id}?tab=investors`,
+      });
+    }
   }
   return { opened };
 }
