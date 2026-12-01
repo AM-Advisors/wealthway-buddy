@@ -163,8 +163,7 @@ export function InvestorRecordPage({ fundId, onboardingId, initial }: { fundId: 
       {tab === "overview" ? <>
       <h3 id="ir-sec-overview" className="scroll-mt-28 pt-2 text-lg font-semibold">Overview</h3>
       <div className="grid gap-4 md:grid-cols-2">
-        {!data.overview.removed && <PersonalInvestmentLinkCard onboardingId={onboardingId} email={p?.email ?? undefined} />}
-        {!data.overview.removed && !data.investorHasAccount ? <Card className="md:col-span-2"><CardContent className="pt-6 text-sm text-muted-foreground">Investor has not created an account yet. Send the invite above so they can sign in and complete their steps.</CardContent></Card> : null}
+        {!data.overview.removed && <PersonalInvestmentLinkCard onboardingId={onboardingId} email={p?.email ?? undefined} noAccount={!data.investorHasAccount} />}
         <Card className="md:col-span-2"><CardHeader><CardTitle className="text-base">Status, review & actions</CardTitle></CardHeader><CardContent><InvestorReviewPanel fundId={fundId} id={onboardingId} embedded onOpenItem={openItem} initialAccreditationReview={initial === "accreditation"} /></CardContent></Card>
         {data.profile?.id ? <PowerOfAttorneyCard subject={{ kind: "investment_profile", id: data.profile.id }} /> : null}
         {staff && !data.overview.removed ? <ManualReceiptCard onboardingId={onboardingId} /> : null}

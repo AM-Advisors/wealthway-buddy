@@ -10,7 +10,7 @@ import { createPersonalInvestmentLink, getMyPersonalInvestmentLinks, getPersonal
 import { personalLinkStatus } from "@/lib/personal-investment-link-model";
 
 /** Fund manager / Harmonious: the investor's own personal link for this investment. */
-export function PersonalInvestmentLinkCard({ onboardingId, email }: { onboardingId: string; email?: string | undefined }) {
+export function PersonalInvestmentLinkCard({ onboardingId, email, noAccount }: { onboardingId: string; email?: string | undefined; noAccount?: boolean | undefined }) {
   const load = useServerFn(getPersonalInvestmentLink), create = useServerFn(createPersonalInvestmentLink), send = useServerFn(sendPersonalInvestmentLink), copied = useServerFn(recordPersonalInvestmentLinkCopy), renew = useServerFn(renewPersonalInvestmentLink), qc = useQueryClient();
   const key = ["personal-investment-link", onboardingId];
   const { data, isLoading, error, refetch } = useQuery({ queryKey: key, queryFn: () => load({ data: { onboardingId } }) });
@@ -21,6 +21,7 @@ export function PersonalInvestmentLinkCard({ onboardingId, email }: { onboarding
   const status = personalLinkStatus(data?.link ?? null);
   return (
     <Card className="md:col-span-2"><CardHeader><CardTitle className="text-base">Investor invitation</CardTitle>{email && <p className="break-all text-sm text-muted-foreground">{email}</p>}</CardHeader><CardContent className="space-y-3 text-sm">
+      {noAccount ? <p className="text-muted-foreground">Investor has not created an account yet. Send the invite below so they can sign in and complete their steps.</p> : null}
       {error ? <div><p className="text-destructive">Couldn't check this invitation.</p><Button variant="outline" onClick={() => refetch()}>Check again</Button></div> : isLoading || !data ? <p className="text-muted-foreground">Checking invitation…</p> : data.link ? <>
         <div className="flex flex-wrap items-center gap-2"><Badge variant={data.link.state === "claimed" ? "default" : "secondary"}>{status.label}</Badge>
           <span>{data.link.lastSentAt ? `Last emailed ${new Date(data.link.lastSentAt).toLocaleString()}` : "Not emailed"}</span>
