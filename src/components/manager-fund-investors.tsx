@@ -96,9 +96,13 @@ export function ManagerFundInvestors({ fundId, moreSections }: { fundId: string;
 
   const refresh = () => ["fund-investor-records", "fund-readiness", "fund-investor-progress", "fund-investor-actions", "manager-fund-home"].forEach((k) => qc.invalidateQueries({ queryKey: [k, fundId] }));
   const run = async (fn: () => Promise<unknown>, ok: string) => { try { await fn(); toast.success(ok); refresh(); } catch (e) { toast.error((e as Error).message); } };
+  const [copying, setCopying] = useState(false);
   const copyLink = async () => {
+    if (copying) return;
+    setCopying(true);
     try { const d = await loadLink({ data: { offeringId: fundId } }); if (d.url) await copyText(d.url, "Onboarding link copied"); else toast.message("No active onboarding link yet. Open More for this fund below the list to set one up."); }
     catch (e) { toast.error((e as Error).message); }
+    finally { setCopying(false); }
   };
 
   const readinessRows = ((readiness.data as any)?.rows ?? []) as any[];
@@ -195,7 +199,7 @@ export function ManagerFundInvestors({ fundId, moreSections }: { fundId: string;
         <div><h2 className="text-xl">Investors</h2><p className="mt-1 text-sm text-muted-foreground">{teamMember ? "Everyone investing in this fund. You can add and invite investors; the fund manager changes their details." : readOnly ? "Everyone investing in this fund. You can view this list; the fund manager adds and changes investors." : "Everyone investing in this fund. Click a name to see everything about that investor."}</p></div>
         {canAdd && <div className="flex w-full flex-wrap gap-2 sm:w-auto">
           <Button className="flex-1 sm:flex-none" onClick={() => setChooser(true)}><Plus className="mr-1 h-4 w-4" />Add investor</Button>
-          <Button variant="outline" data-view-safe onClick={copyLink}><LinkIcon className="mr-1 h-4 w-4" />Copy link</Button>
+          <Button variant="outline" data-view-safe onClick={copyLink} disabled={copying}><LinkIcon className="mr-1 h-4 w-4" />Copy link</Button>
           {isStaff && <FundDriveIntakeButton fundId={fundId} onApplied={() => { void qc.invalidateQueries(); }} />}
         </div>}
       </div>
