@@ -80,8 +80,11 @@ export function InvestorRecordPage({ fundId, onboardingId, initial }: { fundId: 
   // (redraws let password managers rescan and move focus or the scroll position).
   const editRef = useRef<Record<string, string>>({});
   const edit = editRef.current;
-  const set = (k: string) => (e: { target: { value: string } }) => { editRef.current[k] = e.target.value; };
-  const clearEdits = () => { for (const k of Object.keys(editRef.current)) delete editRef.current[k]; };
+  // Profile section shows its save button only once a profile field changes (one redraw, not per keystroke).
+  const PROFILE_KEYS = ["legalName", "entity-jurisdiction", "jurisdiction", "entity-phone", "entity-address1", "entity-address2", "entity-city", "entity-region", "entity-postal", "entity-country", "custodianName"];
+  const [profileDirty, setProfileDirty] = useState(false);
+  const set = (k: string) => (e: { target: { value: string } }) => { editRef.current[k] = e.target.value; if (PROFILE_KEYS.includes(k)) setProfileDirty((d) => d || true); };
+  const clearEdits = () => { for (const k of Object.keys(editRef.current)) delete editRef.current[k]; setProfileDirty(false); };
   const refresh = () => { qc.invalidateQueries({ queryKey: ["investor-record", onboardingId] }); qc.invalidateQueries({ queryKey: ["fund-investor-records", fundId] }); for (const queryKey of [["onboarding"], ["onboarding-profiles"], ["profile-detail"], ["investment-profiles"], ["investment-readiness"], ["investor-prefill", onboardingId]]) qc.invalidateQueries({ queryKey }); };
 
   if (isLoading) return <p className="text-sm text-muted-foreground">Loading investor…</p>;
@@ -226,8 +229,8 @@ export function InvestorRecordPage({ fundId, onboardingId, initial }: { fundId: 
                 {field("entity-postal", "Postal code", (data.profile as any).postalCode)}{field("entity-country", "Country", (data.profile as any).country)}
               </> : null}
               {data.profile.type === "ira" ? field("custodianName", "Custodian", (data.profile.details as any).custodianName) : null}
-              <Button className="sm:w-fit" disabled={data.overview.removed} onClick={() => save({ onboardingId, profile: { legalName: edit['legalName'], phone: edit['entity-phone'], addressLine1: edit['entity-address1'], addressLine2: edit['entity-address2'], city: edit['entity-city'], region: edit['entity-region'], postalCode: edit['entity-postal'], country: edit['entity-country'],
-                details: Object.fromEntries([["jurisdiction", edit['entity-jurisdiction'] ?? edit['jurisdiction']], ["custodianName", edit['custodianName']]].filter(([, v]) => v !== undefined)) } })}>Save {isEntity ? "entity details" : "profile"}</Button>
+              {profileDirty ? <Button className="sm:col-span-2 sm:w-fit" disabled={data.overview.removed} onClick={() => save({ onboardingId, profile: { legalName: edit['legalName'], phone: edit['entity-phone'], addressLine1: edit['entity-address1'], addressLine2: edit['entity-address2'], city: edit['entity-city'], region: edit['entity-region'], postalCode: edit['entity-postal'], country: edit['entity-country'],
+                details: Object.fromEntries([["jurisdiction", edit['entity-jurisdiction'] ?? edit['jurisdiction']], ["custodianName", edit['custodianName']]].filter(([, v]) => v !== undefined)) } })}>Save {isEntity ? "entity details" : "profile"}</Button> : null}
               {!data.overview.removed ? <InvestorPeopleAndContacts embedded onboardingId={onboardingId} onSaved={refresh} /> : null}
             </CardContent></Card>
             <InvestorTaxIdCard onboardingId={onboardingId} last4={(data.profile as any).taxIdLast4} editable={editableProfile} onChanged={refresh} entity={isEntity} trust={data.profile.type === "trust"} taxIdType={data.profile.taxIdType} staff={staff} />
