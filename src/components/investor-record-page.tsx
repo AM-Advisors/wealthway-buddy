@@ -214,7 +214,7 @@ export function InvestorRecordPage({ fundId, onboardingId, initial }: { fundId: 
           const isEntity = data.profile.type === "entity" || data.profile.type === "trust";
           const editableProfile = !data.overview.removed && (data as any).profileEditMode === "direct";
           return <>
-            <Card><CardHeader><CardTitle className="text-base">{isEntity ? `Investor details · ${data.profile.typeLabel}` : `Investment Profile · ${data.profile.typeLabel}`}</CardTitle>
+            <Card><CardHeader><CardTitle className="text-base">{isEntity ? `Investor details · ${data.profile.typeLabel}` : `How they're investing · ${data.profile.typeLabel}`}</CardTitle>
               {isEntity ? <p className="text-sm text-muted-foreground">The {data.profile.typeLabel.toLowerCase()} is the investor. Fields marked <span className="text-destructive">*</span> are required.</p> : null}
             </CardHeader><CardContent className="grid gap-3 sm:grid-cols-2">
               {isEntity ? <EntityRequirementsInline onboardingId={onboardingId} legalName={data.profile.legalName} einOnFile={Boolean((data.profile as any).taxIdLast4)} trust={data.profile.type === "trust"} taxIdType={data.profile.taxIdType} related={data.related as any} editable={editableProfile} onChanged={refresh} entity={{ phone: Boolean((data.profile as any).phone), address: Boolean((data.profile as any).addressLine1 && (data.profile as any).city), jurisdiction: Boolean((data.profile.details as any)?.jurisdiction) }} /> : null}
@@ -229,6 +229,7 @@ export function InvestorRecordPage({ fundId, onboardingId, initial }: { fundId: 
               {data.profile.type === "ira" ? field("custodianName", "Custodian", (data.profile.details as any).custodianName) : null}
               <Button className="sm:w-fit" disabled={data.overview.removed} onClick={() => save({ onboardingId, profile: { legalName: edit['legalName'], phone: edit['entity-phone'], addressLine1: edit['entity-address1'], addressLine2: edit['entity-address2'], city: edit['entity-city'], region: edit['entity-region'], postalCode: edit['entity-postal'], country: edit['entity-country'],
                 details: Object.fromEntries([["jurisdiction", edit['entity-jurisdiction'] ?? edit['jurisdiction']], ["custodianName", edit['custodianName']]].filter(([, v]) => v !== undefined)) } })}>Save {isEntity ? "entity details" : "profile"}</Button>
+              {!data.overview.removed ? <InvestorPeopleAndContacts embedded onboardingId={onboardingId} onSaved={refresh} /> : null}
             </CardContent></Card>
             <InvestorTaxIdCard onboardingId={onboardingId} last4={(data.profile as any).taxIdLast4} editable={editableProfile} onChanged={refresh} entity={isEntity} trust={data.profile.type === "trust"} taxIdType={data.profile.taxIdType} staff={staff} />
             <TrustPeopleCard onboardingId={onboardingId} title={isEntity ? `${data.profile.typeLabel} & people` : "People on this investment"} />
@@ -238,7 +239,6 @@ export function InvestorRecordPage({ fundId, onboardingId, initial }: { fundId: 
             </CardContent></Card>
           </>;
         })() : null}
-        {!data.overview.removed ? <InvestorPeopleAndContacts onboardingId={onboardingId} onSaved={refresh} /> : null}
         {!data.overview.removed ? <DistributionBankCard onboardingId={onboardingId} hasAccount={Boolean((data as any).investorHasAccount)} /> : null}
       </div>
       </> : null}

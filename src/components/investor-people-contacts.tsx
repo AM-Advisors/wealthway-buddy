@@ -12,7 +12,7 @@ const ROLES: [string, string][] = [["joint_owner", "Joint owner"], ["authorized_
 type AddForm = { firstName: string; lastName: string; email: string; role: string; title: string; ownership: string; sendKyc: boolean; sendSignature: boolean };
 
 /** Points of contact (joint/entity/trust), changing an individual investment, and adding another person for KYC + signature. */
-export function InvestorPeopleAndContacts({ onboardingId, onSaved }: { onboardingId: string; onSaved?: () => void }) {
+export function InvestorPeopleAndContacts({ onboardingId, onSaved, embedded }: { onboardingId: string; onSaved?: () => void; embedded?: boolean }) {
   const qc = useQueryClient();
   const key = ["investor-participants", onboardingId];
   const listFn = useServerFn(listParticipantsFn);
@@ -54,9 +54,9 @@ export function InvestorPeopleAndContacts({ onboardingId, onSaved }: { onboardin
   const individual = d ? !d.multipleContacts : false;
 
   return (
-    <section className="rounded-lg border p-3 space-y-3">
+    <section className={embedded ? "space-y-3 border-t pt-3 sm:col-span-2" : "rounded-lg border p-3 space-y-3"}>
       <div>
-        <h4 className="font-medium">People on this investment</h4>
+        <h4 className="font-medium">{embedded ? "People and how they're investing" : "People on this investment"}</h4>
         <p className="text-xs text-muted-foreground">Points of contact can follow the investment. Listed trustees, owners and signers on a trust or company can also prepare details. Verification, signatures and funding keep their separate requirements.</p>
       </div>
       {q.isError && <p className="text-xs text-destructive">Couldn't load. <button className="underline" onClick={() => q.refetch()}>Retry</button></p>}
