@@ -4,7 +4,7 @@ import { AccountIdentityQueue } from "@/components/account-identity-queue";
 import { InvestorVerificationCard } from "@/components/investor-verification-card";
 import { PersonalInvestmentLinkCard } from "@/components/personal-investment-link";
 import { InvestorReviewPanel } from "@/components/fund-tabs/investors-tab";
-import { InvestorEmailHistory, InvestorHelpers, InvestorQuickEdit } from "@/components/investor-panel-extras";
+import { InvestorHelpers, InvestorQuickEdit } from "@/components/investor-panel-extras";
 import { InvestorPeopleAndContacts } from "@/components/investor-people-contacts";
 import { InvestorPriorVerification } from "@/components/investor-prior-verification";
 import { UploadForInvestor } from "@/components/upload-for-investor";
@@ -179,7 +179,7 @@ export function InvestorRecordPage({ fundId, onboardingId, initial }: { fundId: 
 
       {tab === "details" ? <>
       <h3 id="ir-sec-details" className="scroll-mt-28 pt-2 text-lg font-semibold">Details</h3>
-      <Card><CardContent className="grid gap-3 pt-6 sm:grid-cols-2">
+      <Card><CardHeader><CardTitle className="text-base">Investment details</CardTitle></CardHeader><CardContent className="grid gap-3 sm:grid-cols-2">
         {field("amount", "Investment amount (USD)", inv.amountCents ? inv.amountCents / 100 : "")}
         {field("commitment", "Commitment amount (USD)", inv.commitmentCents ? inv.commitmentCents / 100 : "")}
         {staff ? field("accepted", "Accepted amount (USD)", inv.acceptedCents ? inv.acceptedCents / 100 : "") : null}
@@ -238,6 +238,7 @@ export function InvestorRecordPage({ fundId, onboardingId, initial }: { fundId: 
             </CardContent></Card>
           </>;
         })() : null}
+        {!data.overview.removed ? <InvestorPeopleAndContacts onboardingId={onboardingId} onSaved={refresh} /> : null}
         {!data.overview.removed ? <DistributionBankCard onboardingId={onboardingId} hasAccount={Boolean((data as any).investorHasAccount)} /> : null}
       </div>
       </> : null}
@@ -265,8 +266,6 @@ export function InvestorRecordPage({ fundId, onboardingId, initial }: { fundId: 
         <InvestorPriorVerification onboardingId={onboardingId} onSaved={refresh} />
         <InvestorQuickEdit onboardingId={onboardingId} onSaved={refresh} />
         <InvestorHelpers onboardingId={onboardingId} />
-        <InvestorEmailHistory onboardingId={onboardingId} />
-        {!data.overview.removed ? <InvestorPeopleAndContacts onboardingId={onboardingId} onSaved={refresh} /> : null}
       </div>
       </> : null}
 
