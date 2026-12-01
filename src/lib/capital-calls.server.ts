@@ -1817,3 +1817,58 @@ export async function fundingAuditTrail(userId: string, onboardingId: string) {
     funding: [...((callEvents ?? []) as any[])],
   };
 }
+
+/**
+ * Read-only preview of a capital call's per-investor amounts before anything is
+ * saved. Same authority gate as prepare; writes nothing.
+ */
+export async function previewCapitalCall(
+  userId: string,
+  input: Parameters<typeof prepareCapitalCall>[1],
+) {
+  const { role } = await roleForOffering(userId, input.offeringId);
+  const gate = canActOnCapitalCall(role, "prepare");
+  if (!gate.allowed) forbid(gate.reason ?? "you cannot prepare capital calls for this fund.");
+  const snapshot = await commitmentSnapshot(input.offeringId);
+  const profileIds = snapshot.map((l) => l.investmentProfileId).filter(Boolean) as string[];
+  const names = new Map<string, string>();
+  if (profileIds.length) {
+    const { data } = await db()
+      .from("investment_profiles")
+      .select("id, legal_name, display_label")
+      .in("id", profileIds);
+    for (const p of (data ?? []) as any[]) names.set(String(p.id), String(p.legal_name || p.display_label || "Investor"));
+  }
+  const named = snapshot.map((l) => ({
+    ...l,
+    displayName: (l.investmentProfileId && names.get(l.investmentProfileId)) || l.displayName,
+  }));
+  const computed = computeCallLines({
+    basis: input.basis,
+    callType: input.callType,
+    percentageBps: input.percentageBps ?? null,
+    fixedAmountCents: input.fixedAmountCents ?? null,
+    totalAmountCents: input.totalAmountCents ?? null,
+    allocationBasis: input.allocationBasis ?? null,
+    confirmedAggregateCents: input.confirmedAggregateCents ?? null,
+    snapshot: named,
+    includeOnly: input.includeOnly ?? null,
+  });
+  return {
+    investors: named.map((l) => ({
+      key: l.positionId ?? l.onboardingId ?? "",
+      name: l.displayName,
+      commitmentCents: l.commitmentCents,
+      unfundedCents: l.unfundedCommitmentCents,
+    })),
+    lines: computed.lines.map((l: any) => ({
+      key: l.positionId ?? l.onboardingId ?? "",
+      name: l.displayName,
+      calledCents: Number(l.calledCents ?? 0),
+      unfundedCents: Number(l.unfundedCommitmentCents ?? 0),
+    })),
+    totalCalledCents: computed.totalCalledCents,
+    problems: computed.problems,
+    role,
+  };
+}

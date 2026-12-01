@@ -54,6 +54,43 @@ export const prepareCapitalCallFn = createServerFn({ method: "POST" })
     }),
   );
 
+export const previewCapitalCallFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator(
+    z.object({
+      offeringId: z.string().min(1),
+      callType: z.enum(["whole_fund", "investor_specific"]),
+      basis: z.enum(["percentage_of_commitment", "fund_total", "fixed_amount_per_investor"]),
+      totalAmountCents: z.number().int().nullish(),
+      allocationBasis: z.enum(["commitment_pro_rata", "remaining_commitment_pro_rata"]).nullish(),
+      confirmedAggregateCents: z.number().int().nullish(),
+      percentageBps: z.number().int().nullish(),
+      fixedAmountCents: z.number().int().nullish(),
+      noticeDate: z.string().nullish(),
+      dueDate: z.string().nullish(),
+      purpose: z.string().nullish(),
+      title: z.string().nullish(),
+      includeOnly: z.array(z.string()).nullish(),
+    }).parse,
+  )
+  .handler(async ({ data, context }) =>
+    (await engine()).previewCapitalCall(context.userId, {
+      offeringId: data.offeringId,
+      callType: data.callType,
+      basis: data.basis,
+      percentageBps: data.percentageBps ?? null,
+      fixedAmountCents: data.fixedAmountCents ?? null,
+      totalAmountCents: data.totalAmountCents ?? null,
+      allocationBasis: data.allocationBasis ?? null,
+      confirmedAggregateCents: data.confirmedAggregateCents ?? null,
+      noticeDate: data.noticeDate ?? null,
+      dueDate: data.dueDate ?? null,
+      purpose: data.purpose ?? null,
+      title: data.title ?? null,
+      includeOnly: data.includeOnly ?? null,
+    }),
+  );
+
 export const requestCapitalCallFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator(callId.parse)

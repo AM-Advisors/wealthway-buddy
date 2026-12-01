@@ -18,6 +18,7 @@ import { fmtDate, toCents, usd } from "./shared";
 import { StatementUpload } from "./statement-upload";
 import { ManualTransactionForm } from "./manual-books-entry";
 import { FundBankingReview } from "@/components/fund-setup-phase3";
+import { CapitalCallsCard } from "./capital-calls-card";
 
 const NONE = "__none";
 
@@ -53,6 +54,7 @@ export function BankingTab({ fundId, staff = false }: { fundId: string; staff?: 
         <CardContent><WireFromBankForm fundId={fundId} allowPrefill={mode === "connect"} /></CardContent>
       </Card>
       <FundBankingReview offeringId={fundId} />
+      <CapitalCallsCard fundId={fundId} staff={staff} />
     </div>
   );
 }

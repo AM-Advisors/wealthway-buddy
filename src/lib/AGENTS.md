@@ -490,3 +490,4 @@
 
 - Unassigned fund deposits are suggested on an investor page only by same-fund name match (deposit-name-match.ts) and still need staff "Match wire" through applyBankActivity — why: statements applied before an investor existed must not stay stranded, and money never counts automatically.
 - The official Form D download is filled by form-d-official-fill.ts, which reads only the FDItem layout from form-d-layout.ts and overlays fixed positions on the bundled SEC PDF (it has no form fields); the blank copy stays on Compliance - why: one data source for the notice and the official form, nothing guessed.
+- Fund capital calls UI (fund-tabs/capital-calls-card.tsx, under Banking) only drives the existing capital-calls engine; previewCapitalCall is read-only with the prepare gate — why: one call engine, managers prepare/request, Harmonious non-preparer reviews/publishes.
