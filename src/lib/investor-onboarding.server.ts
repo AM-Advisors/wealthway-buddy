@@ -2382,6 +2382,23 @@ export async function taggedDepositsFor(userId: string, onboardingId: string) {
     .select("bank_transaction_id")
     .eq("onboarding_id", onboardingId);
   const ids = ((tags ?? []) as any[]).map((t) => String(t.bank_transaction_id));
+  // Deposits nobody assigned yet (e.g. a statement applied before this investor was added) are
+  // suggested by name from the same fund only; matching still needs a click and the normal checks.
+  const suggestedIds = new Set<string>();
+  {
+    const { data: ob } = await db().from("investor_onboardings").select("offering_id, persons(legal_first_name, legal_last_name, preferred_name), investment_profiles(legal_name)").eq("id", onboardingId).maybeSingle();
+    if (ob?.offering_id) {
+      const p: any = (ob as any).persons ?? {};
+      const names = [(ob as any).investment_profiles?.legal_name, p.preferred_name, [p.legal_first_name, p.legal_last_name].filter(Boolean).join(" ")];
+      const [{ data: open }, { data: anyTags }] = await Promise.all([
+        db().from("bank_transactions").select("id, name").eq("offering_id", ob.offering_id).gt("amount_cents", 0).is("matched_application_id", null).limit(500),
+        db().from("fund_transaction_tags").select("bank_transaction_id, onboarding_id").eq("offering_id", ob.offering_id),
+      ]);
+      const taggedElsewhere = new Set(((anyTags ?? []) as any[]).filter((t) => t.onboarding_id).map((t) => String(t.bank_transaction_id)));
+      const { depositNamesInvestor } = await import("@/lib/deposit-name-match");
+      for (const t of (open ?? []) as any[]) if (!taggedElsewhere.has(String(t.id)) && depositNamesInvestor(String(t.name ?? ""), names)) { suggestedIds.add(String(t.id)); ids.push(String(t.id)); }
+    }
+  }
   if (!ids.length) return { deposits: [] as any[] };
   const [{ data: txns }, { data: matched }] = await Promise.all([
     db().from("bank_transactions").select("id, posted_on, amount_cents, name, description").in("id", ids),
@@ -2398,6 +2415,7 @@ export async function taggedDepositsFor(userId: string, onboardingId: string) {
       source: String(t.description ?? ""),
       matched: matchedTo.has(String(t.id)),
       matchedHere: matchedTo.get(String(t.id)) === onboardingId,
+      suggested: suggestedIds.has(String(t.id)),
     }))
     .sort((a, b) => a.postedOn.localeCompare(b.postedOn));
   return { deposits };

@@ -1467,3 +1467,7 @@
 - [x] Fund Investors list, stalled grouping and investor page read it
 - [ ] Remove legacy fallback rules once every live investment has been reconciled
 - [ ] Move entity document references fully onto investor documents (reader already unified)
+
+- Darmen: amount save says "waiting on Harmonious" for managers (investigate)
+- Unmatched statement deposits: suggest investor by name on investor page
+- Fee categories: wire, admin, carried interest

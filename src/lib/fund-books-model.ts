@@ -4,8 +4,8 @@ import { LEDGER_CATEGORIES } from "@/lib/fund-doc-templates";
 export const EXTRA_CATEGORIES = ["Dividend income", "Investment sale", "Short-term gain", "Long-term gain", "Section 1231 gain", "Transfer (not income)"] as const;
 export const STATEMENT_CATEGORIES = [...LEDGER_CATEGORIES, ...EXTRA_CATEGORIES] as string[];
 
-const EXPENSES = new Set(["Management fee", "Legal fees", "Accounting & tax", "Bank fees", "Formation & filing", "Broker/Dealer fee", "Other expense"]);
-const NOT_PNL = new Set(["Capital contribution", "Investment purchase", "Investment sale", "Distribution", "Transfer (not income)"]);
+const EXPENSES = new Set(["Management fee", "Legal fees", "Accounting & tax", "Bank fees", "Formation & filing", "Broker/Dealer fee", "Other expense", "Wire transfer fee", "Administration fee"]);
+const NOT_PNL = new Set(["Capital contribution", "Investment purchase", "Investment sale", "Distribution", "Transfer (not income)", "Carried interest"]);
 
 export type Entry = { entry_date: string; category: string; direction: "in" | "out"; amount_cents: number; onboarding_id?: string | null };
 
@@ -17,7 +17,10 @@ export function ruleCategory(desc: string, dir: "in" | "out"): string | null {
   const d = desc.toLowerCase();
   if (/interest/.test(d)) return dir === "in" ? "Interest income" : "Bank fees";
   if (/dividend/.test(d)) return "Dividend income";
-  if (/(service|wire|monthly|account) fee/.test(d)) return "Bank fees";
+  if (/wire (transfer )?fee|outgoing wire fee|incoming wire fee/.test(d)) return "Wire transfer fee";
+  if (/carried interest|carry (payment|distribution)/.test(d)) return "Carried interest";
+  if (/admin(istration|istrative)? fee/.test(d)) return "Administration fee";
+  if (/(service|monthly|account) fee/.test(d)) return "Bank fees";
   if (/management fee/.test(d)) return "Management fee";
   if (/distribution/.test(d)) return "Distribution";
   return null;
