@@ -82,7 +82,9 @@ export function PriorSignedDocuments({ fundId, onboardingId }: { fundId: string;
   // An active signed Subscription Agreement is changed only through Replace, never loaded a second time.
   const hasActiveSub = (q.data ?? []).some((d) => d.kind === "subscription_agreement" && !d.replaced && !d.withdrawn);
   const outside = useQuery({ queryKey: ["prior-signed-docs", onboardingId, "outside"], queryFn: () => getOutside({ data: { fundId, onboardingId } }) });
-  const outsideDone = !!outside.data?.marked && !!outside.data?.complete;
+  // A complete signed copy (confirmed, or loaded by Harmonious) needs no second confirmation card.
+  const outsideDone = !!outside.data?.complete;
+  const outsideMarked = !!outside.data?.marked;
   const kindOptions = Object.entries(KINDS).filter(([k]) => !(hasActiveSub && !replacesId && k === "subscription_agreement"));
   return (
     <div className="space-y-4">
@@ -110,8 +112,8 @@ export function PriorSignedDocuments({ fundId, onboardingId }: { fundId: string;
                 catch (e) { toast.error(e instanceof Error ? e.message : "The document could not be opened."); }
               }}>Download</Button>
               {!d.replaced && !d.withdrawn && <Button size="sm" variant="ghost" onClick={() => openForm(() => { setReplacesId(d.id); setKind(d.kind as Kind); setTitle(d.title); if (d.signedOn) setSignedOn(d.signedOn); })}>Replace</Button>}
-              {outsideDone && d.kind === "subscription_agreement" && !d.replaced && !d.withdrawn && <UndoOutside fundId={fundId} onboardingId={onboardingId} />}
-              {!d.replaced && !(outsideDone && d.kind === "subscription_agreement" && !d.withdrawn) && <UndoDocument fundId={fundId} onboardingId={onboardingId} documentId={d.id} kind={d.kind} withdrawn={d.withdrawn} blockRestore={d.kind === "subscription_agreement" && hasActiveSub} />}
+              {outsideDone && outsideMarked && d.kind === "subscription_agreement" && !d.replaced && !d.withdrawn && <UndoOutside fundId={fundId} onboardingId={onboardingId} />}
+              {!d.replaced && !(outsideDone && outsideMarked && d.kind === "subscription_agreement" && !d.withdrawn) && <UndoDocument fundId={fundId} onboardingId={onboardingId} documentId={d.id} kind={d.kind} withdrawn={d.withdrawn} blockRestore={d.kind === "subscription_agreement" && hasActiveSub} />}
             </div>
           </div>
         )) : !adding && <p className="text-muted-foreground">No documents loaded.</p>}
