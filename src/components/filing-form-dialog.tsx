@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Copy, Download } from "lucide-react";
@@ -24,6 +25,17 @@ export function FilingFormDialog({ filingId, fileName, open, onOpenChange }: { f
   const q = useQuery({ queryKey: ["filing-form", filingId], queryFn: () => load({ data: { id: filingId } }), enabled: open });
   const form = q.data as FilingForm | undefined;
   const missing = form?.sections.reduce((n, s) => n + s.fields.filter((x) => x.needsEntry).length, 0) ?? 0;
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (!form?.formD) return;
+    let url: string | null = null, live = true;
+    import("@/lib/filing-pdf").then((m) => m.renderFilingPdf(form)).then((bytes) => {
+      if (!live) return;
+      url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: "application/pdf" }));
+      setPreviewUrl(url);
+    }).catch(() => toast.error("Couldn't create the Form D preview."));
+    return () => { live = false; if (url) URL.revokeObjectURL(url); setPreviewUrl(null); };
+  }, [form]);
   const copy = (v: string) => navigator.clipboard.writeText(v).then(() => toast.success("Copied"));
 
   return (
@@ -39,11 +51,15 @@ export function FilingFormDialog({ filingId, fileName, open, onOpenChange }: { f
             <div className="flex flex-wrap items-center justify-between gap-2">
               {missing ? <Badge variant="destructive">{missing} field{missing === 1 ? "" : "s"} need entry</Badge> : <Badge variant="secondary">All fields filled</Badge>}
               {form.kind === "form_d" ? <div className="flex flex-wrap gap-2">
-                <Button size="sm" asChild><a href={officialFormD.url} target="_blank" rel="noreferrer"><Download className="mr-1 h-4 w-4" />Official Form D PDF</a></Button>
+                <Button size="sm" onClick={() => downloadPdf(form, fileName).catch(() => toast.error("Couldn't create the Form D."))}><Download className="mr-1 h-4 w-4" />Download filled Form D</Button>
+                <Button size="sm" variant="outline" asChild><a href={officialFormD.url} target="_blank" rel="noreferrer"><Download className="mr-1 h-4 w-4" />Blank official form</a></Button>
                 <Button size="sm" variant="outline" onClick={() => downloadPdf(form, `worksheet-${fileName}`, true).catch(() => toast.error("Couldn't create the worksheet."))}><Download className="mr-1 h-4 w-4" />Preparation worksheet</Button>
               </div> : <Button size="sm" onClick={() => downloadPdf(form, fileName).catch(() => toast.error("Couldn't create the PDF."))}><Download className="mr-1 h-4 w-4" />Download PDF</Button>}
             </div>
-            {form.kind === "form_d" && <p className="text-sm text-muted-foreground">The official PDF is blank and includes the SEC instructions and continuation pages. The recorded details below are a separate preparation worksheet, not a submitted filing.</p>}
+            {form.kind === "form_d" && <p className="text-sm text-muted-foreground">This Form D is filled from the fund's details. Anything marked "Needs entry" isn't on file yet; add it to the fund and prepare again. Nothing is filed until you submit it on EDGAR.</p>}
+            {form.kind === "form_d" && (previewUrl
+              ? <iframe title="Filled Form D" src={previewUrl} className="h-[60vh] w-full rounded border" />
+              : <p className="text-sm text-muted-foreground">Building the Form D...</p>)}
             {form.sections.map((s) => (
               <div key={s.title} className="rounded border">
                 <p className="bg-muted px-3 py-1.5 text-sm font-medium">{s.title}</p>

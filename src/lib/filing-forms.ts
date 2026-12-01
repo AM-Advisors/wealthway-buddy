@@ -5,14 +5,20 @@
  * nothing is submitted. Staff copy these into EDGAR or EFD and file by hand.
  */
 export type FormField = { label: string; value: string; needsEntry?: boolean };
+import { buildFormDLayout, type FDItem, type FormDInput } from "./form-d-layout";
 export type FormSection = { title: string; fields: FormField[] };
-export type FilingForm = { kind?: "form_d" | "state_notice"; title: string; subtitle: string; where: string; sections: FormSection[]; notices: string[] };
+export type FilingForm = { kind?: "form_d" | "state_notice"; title: string; subtitle: string; where: string; sections: FormSection[]; notices: string[]; formD?: FDItem[] };
 
 export type FormInput = {
   filing: { filing_type: string; jurisdiction: string; is_amendment: boolean; investor_count: number; amount_cents: number; fee_cents: number | null; fee_needs_review: boolean; packet: any };
   offering: any;
   related: { name: string; role: string; address?: string | null }[];
   firstSaleDate: string | null;
+  /** Extra fund facts for the filled Form D layout. */
+  cik?: string | null;
+  signerName?: string | null;
+  relatedPersons?: FormDInput["related"];
+  today?: string;
 };
 
 const usd = (c: number | null | undefined) => (c == null ? "" : `$${(c / 100).toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`);
@@ -29,7 +35,7 @@ const EXEMPTION: Record<string, string> = {
   regaplus: "Not a Form D offering (Regulation A)",
 };
 
-export function buildFormD({ filing, offering: o, related, firstSaleDate }: FormInput): FilingForm {
+export function buildFormD({ filing, offering: o, related, firstSaleDate, cik, signerName, relatedPersons, today }: FormInput): FilingForm {
   const p = filing.packet ?? {};
   const d = p.closeDetails ?? {};
   const year = o?.date_formed ? String(o.date_formed).slice(0, 4) : null;
@@ -95,6 +101,17 @@ export function buildFormD({ filing, offering: o, related, firstSaleDate }: Form
   ];
   return {
     kind: "form_d",
+    formD: buildFormDLayout({
+      cik: cik ?? null, issuerName: o?.legal_entity_name ?? null, entityType: o?.entity_type ?? null, jurisdiction: o?.state_formed ?? null,
+      dateFormed: o?.date_formed ?? null, address: o?.principal_address ?? null, phone: o?.contact_phone ?? null, related: relatedPersons ?? [],
+      fundType: o?.fund_type ?? null, regType: o?.reg_type ?? null, isAmendment: filing.is_amendment, firstSaleDate,
+      moreThanOneYear: !!o?.rolling_closes, minInvestmentCents: o?.min_investment_cents ?? null,
+      brokerDetail: d.brokerDealerFeesCents ? d.brokerDealerFeesDetail ?? null : null, states: p.states ?? [],
+      maxOfferingCents: o?.max_offering_cents ?? null, amountSoldCents: filing.amount_cents, investorCount: filing.investor_count,
+      salesCommissionCents: d.brokerDealerFeesCents ?? 0, proceedsToRelatedCents: d.managementFeeCents ?? 0,
+      signerName: signerName ?? o?.signatory_entity_name ?? null, signerTitle: o?.signatory_title ?? null,
+      signDate: today ?? new Date().toISOString().slice(0, 10), today: today ?? new Date().toISOString().slice(0, 10),
+    }),
     title: `Form D${filing.is_amendment ? "/A" : ""} Notice of Exempt Offering of Securities`,
     subtitle: o?.legal_entity_name ?? o?.name ?? "",
     where: "File on SEC EDGAR (Form D online filing) using the issuer's EDGAR access codes. Due 15 days after the date of first sale.",

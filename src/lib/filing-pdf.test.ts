@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { renderFilingPdf } from "./filing-pdf";
+import { renderFilingPdf, renderOfficialFormDPdf } from "./filing-pdf";
 import type { FilingForm } from "./filing-forms";
 import officialFormD from "@/assets/official-form-d.pdf.asset.json";
 
@@ -10,11 +10,15 @@ describe("official Form D paperwork", () => {
     const original = new Uint8Array([37, 80, 68, 70, 45, 49, 46, 55]);
     const fetcher = vi.fn().mockResolvedValue(new Response(original));
     vi.stubGlobal("fetch", fetcher);
-    expect(await renderFilingPdf(form)).toEqual(original);
+    expect(await renderOfficialFormDPdf()).toEqual(original);
     expect(fetcher).toHaveBeenCalledWith(officialFormD.url);
   });
   it("does not silently substitute a worksheet if the official form is unavailable", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 404 })));
-    await expect(renderFilingPdf(form)).rejects.toThrow("Couldn't load the official Form D.");
+    await expect(renderOfficialFormDPdf()).rejects.toThrow("Couldn't load the official Form D.");
+  });
+  it("legacy forms without fund layout still use the official form", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(new Uint8Array([37]))));
+    expect(await renderFilingPdf(form)).toEqual(new Uint8Array([37]));
   });
 });

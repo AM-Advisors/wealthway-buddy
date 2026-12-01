@@ -1,14 +1,22 @@
 import type { FilingForm } from "./filing-forms";
 import officialFormD from "@/assets/official-form-d.pdf.asset.json";
 
-/** Form D paperwork is the unchanged official form, not our preparation worksheet. */
+/** Prepared Form D: the filled EDGAR-layout notice built from fund records. */
 export async function renderFilingPdf(form: FilingForm): Promise<Uint8Array> {
-  if (form.kind === "form_d") {
+  if (form.kind === "form_d" && form.formD) {
+    const { renderFilledFormDPdf } = await import("./form-d-filled-pdf");
+    return renderFilledFormDPdf(form.formD);
+  }
+  return form.kind === "form_d" ? renderOfficialFormDPdf() : renderFilingWorksheetPdf(form);
+}
+
+/** The unchanged official blank SEC form with its instructions. */
+export async function renderOfficialFormDPdf(): Promise<Uint8Array> {
+  {
     const response = await fetch(officialFormD.url);
     if (!response.ok) throw new Error("Couldn't load the official Form D.");
     return new Uint8Array(await response.arrayBuffer());
   }
-  return renderFilingWorksheetPdf(form);
 }
 
 /** Separate recorded-data worksheet, never represented as a filed SEC form. */
