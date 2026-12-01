@@ -8,11 +8,20 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { getFilingForm } from "@/lib/close-filings.functions";
 import type { FilingForm } from "@/lib/filing-forms";
-import officialFormD from "@/assets/official-form-d.pdf.asset.json";
 
 async function downloadPdf(form: FilingForm, fileName: string, worksheet = false) {
   const { renderFilingPdf, renderFilingWorksheetPdf } = await import("@/lib/filing-pdf");
   const bytes = await (worksheet ? renderFilingWorksheetPdf(form) : renderFilingPdf(form));
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([bytes as BlobPart], { type: "application/pdf" }));
+  a.download = fileName;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+async function downloadOfficial(form: FilingForm, fileName: string) {
+  const { renderOfficialFormDPdf } = await import("@/lib/filing-pdf");
+  const bytes = await renderOfficialFormDPdf(form.formD);
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([bytes as BlobPart], { type: "application/pdf" }));
   a.download = fileName;
@@ -52,7 +61,7 @@ export function FilingFormDialog({ filingId, fileName, open, onOpenChange }: { f
               {missing ? <Badge variant="destructive">{missing} field{missing === 1 ? "" : "s"} need entry</Badge> : <Badge variant="secondary">All fields filled</Badge>}
               {form.kind === "form_d" ? <div className="flex flex-wrap gap-2">
                 <Button size="sm" onClick={() => downloadPdf(form, fileName).catch(() => toast.error("Couldn't create the Form D."))}><Download className="mr-1 h-4 w-4" />Download filled Form D</Button>
-                <Button size="sm" variant="outline" asChild><a href={officialFormD.url} target="_blank" rel="noreferrer"><Download className="mr-1 h-4 w-4" />Blank official form</a></Button>
+                <Button size="sm" variant="outline" onClick={() => downloadOfficial(form, `official-${fileName}`).catch(() => toast.error("Couldn't fill the official Form D."))}><Download className="mr-1 h-4 w-4" />Official Form D (filled)</Button>
                 <Button size="sm" variant="outline" onClick={() => downloadPdf(form, `worksheet-${fileName}`, true).catch(() => toast.error("Couldn't create the worksheet."))}><Download className="mr-1 h-4 w-4" />Preparation worksheet</Button>
               </div> : <Button size="sm" onClick={() => downloadPdf(form, fileName).catch(() => toast.error("Couldn't create the PDF."))}><Download className="mr-1 h-4 w-4" />Download PDF</Button>}
             </div>

@@ -489,3 +489,4 @@
 - Form D prepare: form-d-layout.ts (pure Items 1-16 layout from fund records) + form-d-filled-pdf.ts render the filled notice; renderOfficialFormDPdf keeps the blank official form - why: preparers review the filled form, missing details flagged, never guessed.
 
 - Unassigned fund deposits are suggested on an investor page only by same-fund name match (deposit-name-match.ts) and still need staff "Match wire" through applyBankActivity — why: statements applied before an investor existed must not stay stranded, and money never counts automatically.
+- The official Form D download is filled by form-d-official-fill.ts, which reads only the FDItem layout from form-d-layout.ts and overlays fixed positions on the bundled SEC PDF (it has no form fields); the blank copy stays on Compliance - why: one data source for the notice and the official form, nothing guessed.
