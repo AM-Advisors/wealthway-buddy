@@ -13,7 +13,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { BankFeedPanel } from "@/components/bank-feed-panel";
 import { WireFromBankForm } from "@/components/wire-from-bank-form";
 import { LEDGER_CATEGORIES } from "@/lib/fund-doc-templates";
-import { addLedgerEntryFn, fundBooksFn, tagTransactionFn, voidLedgerEntryFn } from "@/lib/fund-tabs.functions";
+import { STATEMENT_CATEGORIES, ruleCategory } from "@/lib/fund-books-model";
+import { addLedgerEntryFn, categorizeTransactionFn, fundBooksFn, tagTransactionFn, voidLedgerEntryFn } from "@/lib/fund-tabs.functions";
 import { fmtDate, toCents, usd } from "./shared";
 import { StatementUpload } from "./statement-upload";
 import { ManualTransactionForm } from "./manual-books-entry";
@@ -85,6 +86,7 @@ export function BankTransactionsSection({ fundId, staff }: { fundId: string; sta
   return (
     <div className="space-y-5">
       <Transactions fundId={fundId} d={d} />
+      <RepeatCosts d={d} />
       {staff && <ManualTransactionForm fundId={fundId} investors={d.investors ?? []} />}
     </div>
   );
@@ -92,8 +94,16 @@ export function BankTransactionsSection({ fundId, staff }: { fundId: string; sta
 
 export function Transactions({ fundId, d }: { fundId: string; d: any }) {
   const qc = useQueryClient();
-  const [show, setShow] = useState<"all" | "unmatched" | "investor" | "asset">("all");
-  const rows = (d.transactions as any[]).filter((t) => show === "all" ? true : show === "unmatched" ? !t.tag?.onboarding_id && !t.tag?.asset_label && !t.matched_invoice_id && !t.matched_application_id : show === "investor" ? !!t.tag?.onboarding_id : !!t.tag?.asset_label);
+  const [show, setShow] = useState<"all" | "unmatched" | "investor" | "asset" | "uncategorized">("all");
+  const [cat, setCat] = useState<string>("all");
+  const rows = (d.transactions as any[]).filter((t) => show === "all" ? true : show === "uncategorized" ? !t.books : show === "unmatched" ? !t.tag?.onboarding_id && !t.tag?.asset_label && !t.matched_invoice_id && !t.matched_application_id && !t.books : show === "investor" ? !!t.tag?.onboarding_id : !!t.tag?.asset_label)
+    .filter((t) => cat === "all" || t.books?.category === cat);
+  const used = [...new Set((d.transactions as any[]).map((t) => t.books?.category).filter(Boolean))].sort() as string[];
+  const categorize = useServerFn(categorizeTransactionFn);
+  const cm = useMutation({
+    mutationFn: (v: { id: string; category: string | null }) => categorize({ data: { fundId, bankTransactionId: v.id, category: v.category } }),
+    onSuccess: () => { void invalidateFund(qc, fundId); void qc.invalidateQueries({ queryKey: ["fund-books", fundId] }); }, onError: (e: Error) => toast.error(e.message),
+  });
   const tag = useServerFn(tagTransactionFn);
   const m = useMutation({
     mutationFn: (v: { id: string; onboardingId: string | null; assetLabel: string | null }) => tag({ data: { fundId, bankTransactionId: v.id, onboardingId: v.onboardingId, assetLabel: v.assetLabel } }),
@@ -103,26 +113,39 @@ export function Transactions({ fundId, d }: { fundId: string; d: any }) {
     <Card>
       <CardHeader>
         <CardTitle className="text-base">Bank activity</CardTitle>
-        <CardDescription>Assign incoming wires to the investor they came from and outgoing payments to the asset they were for. Harmonious then counts each investor wire toward funding with Match wire on the investor's page.</CardDescription>
+        <CardDescription>Give each line a category (wire fee, Harmonious fees, insurance, legal and more) so it shows in the books. Assign incoming wires to the investor they came from and payments to the asset they were for. Harmonious still counts each investor wire toward funding with Match wire on the investor's page.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
         {d.transactions.length > 0 && (
           <div className="flex flex-wrap gap-1">
-            {([["all", "All"], ["unmatched", "Unmatched"], ["investor", "Matched to an investor"], ["asset", "Matched to an asset"]] as const).map(([v, l]) => (
+            {([["all", "All"], ["uncategorized", "No category yet"], ["unmatched", "Unmatched"], ["investor", "Matched to an investor"], ["asset", "Matched to an asset"]] as const).map(([v, l]) => (
               <Button key={v} size="sm" variant={show === v ? "default" : "outline"} onClick={() => setShow(v)}>{l}</Button>
             ))}
+            {used.length > 0 && (
+              <Select value={cat} onValueChange={setCat}>
+                <SelectTrigger className="h-8 w-56" aria-label="Filter by category"><SelectValue /></SelectTrigger>
+                <SelectContent><SelectItem value="all">Every category</SelectItem>{used.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent>
+              </Select>
+            )}
           </div>
         )}
         {d.transactions.length === 0 ? <p className="py-6 text-center text-sm text-muted-foreground">No transactions yet. Apply a statement or add one below.</p> : rows.length === 0 ? <p className="py-4 text-sm text-muted-foreground">Nothing in this view.</p> : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[760px] text-sm">
-              <thead className="text-left text-xs text-muted-foreground"><tr><th className="py-2">Date</th><th>Description</th><th className="text-right">Amount</th><th>Investor</th><th>Asset</th></tr></thead>
+            <table className="w-full min-w-[960px] text-sm">
+              <thead className="text-left text-xs text-muted-foreground"><tr><th className="py-2">Date</th><th>Description</th><th className="text-right">Amount</th><th>Category</th><th>Investor</th><th>Asset</th></tr></thead>
               <tbody>
                 {rows.map((t: any) => (
                   <tr key={t.id} className="border-t">
                     <td className="py-2 whitespace-nowrap">{fmtDate(t.posted_on)}</td>
                     <td>{t.name || t.description || "-"}</td>
                     <td className="text-right">{t.direction === "out" ? "-" : ""}{usd(Math.abs(Number(t.amount_cents)))}</td>
+                    <td className="w-52">
+                      <Select value={t.books?.category ?? NONE} disabled={cm.isPending} onValueChange={(v) => cm.mutate({ id: t.id, category: v === NONE ? null : v })}>
+                        <SelectTrigger className="h-8" aria-label="Category"><SelectValue placeholder="Pick a category" /></SelectTrigger>
+                        <SelectContent><SelectItem value={NONE}>No category</SelectItem>{STATEMENT_CATEGORIES.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent>
+                      </Select>
+                      {!t.books && (() => { const sug = ruleCategory(String(t.name || t.description || ""), t.direction === "out" ? "out" : "in"); return sug ? <button type="button" className="mt-1 text-xs text-primary underline" onClick={() => cm.mutate({ id: t.id, category: sug })}>Use suggested: {sug}</button> : null; })()}
+                    </td>
                     <td className="w-48">
                       <Select value={t.tag?.onboarding_id ?? NONE} onValueChange={(v) => m.mutate({ id: t.id, onboardingId: v === NONE ? null : v, assetLabel: t.tag?.asset_label ?? null })}>
                         <SelectTrigger className="h-8"><SelectValue /></SelectTrigger>
@@ -135,6 +158,42 @@ export function Transactions({ fundId, d }: { fundId: string; d: any }) {
                         <SelectContent><SelectItem value={NONE}>None</SelectItem>{d.assets.map((a: string) => <SelectItem key={a} value={a}>{a}</SelectItem>)}</SelectContent>
                       </Select>
                     </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+/** Repeat costs found in the bank records: same payee paid more than once. Read-only; nothing is paid or posted. */
+function RepeatCosts({ d }: { d: any }) {
+  const list = (d.repeatCosts ?? []) as any[];
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-base">Repeat costs</CardTitle>
+        <CardDescription>Payments that show up more than once, such as wire fees, Harmonious fees or insurance, with how often they come and when the next one is likely. This is an estimate from past bank activity; nothing is paid or booked automatically.</CardDescription>
+      </CardHeader>
+      <CardContent>
+        {list.length === 0 ? <p className="text-sm text-muted-foreground">No repeat payments found yet.</p> : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[720px] text-sm">
+              <thead className="text-left text-xs text-muted-foreground"><tr><th className="py-2">Paid to</th><th>Category</th><th>How often</th><th className="text-right">Times</th><th className="text-right">Usual amount</th><th className="text-right">Total</th><th>Last paid</th><th>Next likely</th></tr></thead>
+              <tbody>
+                {list.map((r) => (
+                  <tr key={r.payee + r.lastDate} className="border-t">
+                    <td className="py-2">{r.payee}</td>
+                    <td>{r.category ?? <span className="text-muted-foreground">Not set</span>}</td>
+                    <td>{r.cadence === "Irregular" ? "No set pattern" : r.cadence}</td>
+                    <td className="text-right">{r.count}</td>
+                    <td className="text-right">{usd(r.typicalCents)}</td>
+                    <td className="text-right">{usd(r.totalCents)}</td>
+                    <td className="whitespace-nowrap">{fmtDate(r.lastDate)}</td>
+                    <td className="whitespace-nowrap">{r.nextExpected ? fmtDate(r.nextExpected) : "·"}</td>
                   </tr>
                 ))}
               </tbody>

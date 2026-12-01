@@ -379,13 +379,38 @@ export async function books(fundId: string) {
   }
   const income = live.filter((e) => e.direction === "in").reduce((s, e) => s + Number(e.amount_cents), 0);
   const expense = live.filter((e) => e.direction === "out").reduce((s, e) => s + Number(e.amount_cents), 0);
+  const catByTx = new Map<string, { id: string; category: string }>();
+  for (const e of live) if (e.bank_transaction_id) catByTx.set(String(e.bank_transaction_id), { id: String(e.id), category: String(e.category) });
+  const { bankTxDirection } = await import("@/lib/fund-accounting-model");
+  const { findRepeatCosts } = await import("@/lib/recurring-costs");
+  const transactions = ((txns ?? []) as any[]).map((t) => ({ ...t, direction: bankTxDirection(t), tag: tagMap.get(t.id) ?? null, books: catByTx.get(String(t.id)) ?? null }));
   return {
-    transactions: ((txns ?? []) as any[]).map((t) => ({ ...t, tag: tagMap.get(t.id) ?? null })),
+    transactions,
+    repeatCosts: findRepeatCosts(transactions.map((t) => ({ ...t, category: t.books?.category ?? null }))),
     entries: (entries ?? []) as any[],
     report: { income, expense, net: income - expense, byCategory: Object.entries(byCat).map(([category, v]) => ({ category, ...v })) },
     investors: grid.map((g) => ({ id: g.id, name: g.name })),
     assets: [...new Set([...((assets ?? []) as any[]), ...((proposed ?? []) as any[])].map((a) => a.asset_name as string))],
   };
+}
+
+/** Classify one bank record in the books: one live books entry per bank record, at its exact cash amount. Re-classifying voids the old entry (kept in history). */
+export async function categorizeTransaction(uid: string, fundId: string, bankTransactionId: string, category: string | null) {
+  const d = await db();
+  const { data: tx } = await d.from("bank_transactions").select("id, posted_on, amount_cents, name, description, direction").eq("id", bankTransactionId).eq("offering_id", fundId).maybeSingle();
+  if (!tx) throw new Error("That bank transaction is not in this fund.");
+  const { data: cur } = await d.from("fund_ledger_entries").select("id, category").eq("offering_id", fundId).eq("bank_transaction_id", bankTransactionId).is("voided_at", null);
+  const live = (cur ?? []) as any[];
+  if (category && live.length === 1 && live[0].category === category) return { ok: true };
+  for (const e of live) await d.from("fund_ledger_entries").update({ voided_at: new Date().toISOString(), voided_by: uid, void_reason: category ? `Reclassified as ${category}` : "Classification removed" }).eq("id", e.id);
+  if (!category) return { ok: true };
+  const { bankTxDirection } = await import("@/lib/fund-accounting-model");
+  const { error } = await d.from("fund_ledger_entries").insert({
+    offering_id: fundId, entry_date: (tx as any).posted_on, description: String((tx as any).name || (tx as any).description || "Bank activity").slice(0, 300),
+    category, direction: bankTxDirection(tx as any), amount_cents: Math.abs(Number((tx as any).amount_cents)), bank_transaction_id: bankTransactionId, created_by: uid,
+  });
+  if (error) throw new Error("Couldn't save the classification.");
+  return { ok: true };
 }
 
 export async function tagTransaction(uid: string, fundId: string, t: { bankTransactionId: string; onboardingId: string | null; assetLabel: string | null }) {

@@ -139,6 +139,14 @@ export const tagTransactionFn = createServerFn({ method: "POST" }).middleware([r
   .validator(fund.extend({ bankTransactionId: uuid, onboardingId: uuid.nullable(), assetLabel: z.string().max(200).nullable() }).parse)
   .handler(async ({ data, context }) => { const s = await srv(); await s.assertFund(context.userId, data.fundId); return s.tagTransaction(context.userId, data.fundId, data); });
 
+export const categorizeTransactionFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
+  .validator(fund.extend({ bankTransactionId: uuid, category: z.string().max(80).nullable() }).parse)
+  .handler(async ({ data, context }) => {
+    const { STATEMENT_CATEGORIES } = await import("@/lib/fund-books-model");
+    if (data.category && !STATEMENT_CATEGORIES.includes(data.category)) throw new Error("Pick a category from the list.");
+    const s = await srv(); await s.assertFund(context.userId, data.fundId); return s.categorizeTransaction(context.userId, data.fundId, data.bankTransactionId, data.category);
+  });
+
 export const addLedgerEntryFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
   .validator(fund.extend({ entryDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), description: z.string().trim().min(2).max(300), category: z.string().max(80), direction: z.enum(["in", "out"]), amountCents: z.number().int().positive().max(1e13), bankTransactionId: uuid.nullable() }).parse)
   .handler(async ({ data, context }) => { const s = await srv(); await s.assertFund(context.userId, data.fundId); return s.addEntry(context.userId, data.fundId, data); });

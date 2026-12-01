@@ -134,4 +134,5 @@ export const LEDGER_CATEGORIES = [
   "Capital contribution", "Investment purchase", "Management fee", "Legal fees", "Accounting & tax", "Bank fees",
   "Formation & filing", "Broker/Dealer fee", "Distribution", "Interest income", "Other income", "Other expense",
   "Wire transfer fee", "Administration fee", "Carried interest",
+  "Harmonious fees", "Insurance", "Software & subscriptions", "Taxes & franchise fees", "Registered agent", "Audit fees", "Travel & meetings", "Refund",
 ];
