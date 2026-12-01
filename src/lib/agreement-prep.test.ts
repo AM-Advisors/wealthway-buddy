@@ -272,8 +272,9 @@ describe("versions are locked and executed agreements are final", () => {
 /* --------------------------------------------------------------- the send */
 
 const tables: Record<string, any[]> = {
+  offering_document_versions: [{ offering_document_id: DOC_A, version: 1, created_by: "author" }],
   offering_documents: [
-    { id: DOC_A, offering_id: FUND_A, title: "Limited Partnership Agreement", body: "…", doc_type: "lpa", requires_signature: true, file_path: null, created_by: "author" },
+    { id: DOC_A, offering_id: FUND_A, title: "Limited Partnership Agreement", body: "…", doc_type: "lpa", requires_signature: true, file_path: null, active_version: 1 },
   ],
   investor_applications: [
     { id: APP_A, offering_id: FUND_A, user_id: "investor-1" },

@@ -3200,6 +3200,20 @@
       "when": 1796074563938,
       "tag": "0456_wix_historical_receipt_atomic",
       "breakpoints": true
+    },
+    {
+      "idx": 457,
+      "version": "7",
+      "when": 1796074563939,
+      "tag": "0457_entity_verification_evidence",
+      "breakpoints": true
+    },
+    {
+      "idx": 458,
+      "version": "7",
+      "when": 1796147930445,
+      "tag": "0458_apply_pending_0457_noop",
+      "breakpoints": true
     }
   ]
 }

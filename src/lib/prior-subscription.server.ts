@@ -152,7 +152,7 @@ async function reconcile(onboardingId: string, userId: string) {
 async function sendExistingOnboarding(userId: string, offeringId: string, investors: Awaited<ReturnType<typeof launchFlow>>["investors"], ids: string[]) {
   const db = await admin();
   const { data: off } = await db.from("offerings").select("name").eq("id", offeringId).maybeSingle();
-  const { data: prof } = await db.from("profiles").select("full_name").eq("id", userId).maybeSingle();
+  const { data: prof } = await db.from("profiles").select("full_name:legal_name").eq("user_id", userId).maybeSingle();
   const inv = await import("@/lib/invitations.functions");
   const { ensureAccount } = await import("@/lib/account-invite.server");
   const results: { onboardingId: string; ok: boolean; message?: string }[] = [];

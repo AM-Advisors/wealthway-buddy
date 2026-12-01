@@ -57,7 +57,7 @@ export async function listTemplates(userId: string) {
   const sealedV = await (await import("./sealed-records.server")).sealedIds(db(), "document_template_versions");
   const v = ((vAll ?? []) as any[]).filter((x) => !sealedV.has(x.id));
   const people = [...new Set([...(v ?? []).map((x: any) => x.created_by), ...(v ?? []).map((x: any) => x.decided_by)].filter(Boolean))];
-  const { data: profiles } = people.length ? await db().from("profiles").select("id, full_name").in("id", people) : { data: [] };
+  const { data: profiles } = people.length ? await db().from("profiles").select("id:user_id, full_name:legal_name").in("user_id", people) : { data: [] };
   const who = new Map(((profiles ?? []) as any[]).map((p) => [p.id, p.full_name as string]));
   const fundName = new Map(((funds ?? []) as any[]).map((f) => [f.id, f.name as string]));
   return {

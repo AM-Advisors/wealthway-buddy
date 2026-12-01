@@ -18138,6 +18138,7 @@ export type Database = {
       }
       entity_verifications: {
         Row: {
+          preparation_actor_id: string | null
           address_line1: string | null
           address_line2: string | null
           beneficial_ownership: Json
@@ -18168,6 +18169,7 @@ export type Database = {
           verified_at: string | null
         }
         Insert: {
+          preparation_actor_id?: string | null
           address_line1?: string | null
           address_line2?: string | null
           beneficial_ownership?: Json
@@ -18198,6 +18200,7 @@ export type Database = {
           verified_at?: string | null
         }
         Update: {
+          preparation_actor_id?: string | null
           address_line1?: string | null
           address_line2?: string | null
           beneficial_ownership?: Json
@@ -53537,6 +53540,10 @@ export type Database = {
       }
     }
     Functions: {
+      commit_entity_review: {
+        Args: { p_id: string; p_expected: string; p_actor: string; p_action: string; p_clear: boolean; p_note: string | null }
+        Returns: string[]
+      }
       accept_service_quote: {
         Args: {
           _request_id: string

@@ -121,8 +121,8 @@ export async function saveFormation(userId: string, d: FormationInput) {
   const { error } = await db.from("entity_verifications").update({
     legal_name: d.legal_name.trim(), entity_type: blank(d.entity_type), formation_jurisdiction: blank(d.formation_jurisdiction),
     formation_date: blank(d.formation_date), trust_type: blank(d.trust_type), trust_date: blank(d.trust_date),
-    kyb_status: "review", submitted_at: new Date().toISOString(), updated_at: new Date().toISOString(),
-  }).eq("id", kyb.id);
+    preparation_actor_id: userId, kyb_status: "review", submitted_at: new Date().toISOString(), updated_at: new Date().toISOString(),
+  }).eq("id", kyb.id).eq("updated_at", kyb.updated_at).select("id").single();
   if (error) throw new Error(error.message);
   // The investment profile holds the entity's legal name; keep it in step with the formation record.
   const synced = await db.from("investment_profiles").update({ legal_name: d.legal_name.trim() }).eq("id", d.profileId);

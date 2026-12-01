@@ -119,7 +119,7 @@ export const accountBookFn = createServerFn({ method: "GET" })
     const amIds = [...new Set(rows.map((r) => r.user_id))];
     const [{ data: clients }, { data: offers }, { data: profs }, { data: ams }] = await Promise.all([
       clientIds.length ? db.from("clients").select("id, name").in("id", clientIds) : { data: [] },
-      clientIds.length ? db.from("offerings").select("id, client_id, status, updated_at").in("client_id", clientIds) : { data: [] },
+      clientIds.length ? db.from("offerings").select("id, client_id, status:lifecycle_status, updated_at").in("client_id", clientIds) : { data: [] },
       amIds.length ? db.from("profiles").select("user_id, email, legal_name").in("user_id", amIds) : { data: [] },
       team ? db.from("user_roles").select("user_id").eq("role", "account_manager") : { data: [] },
     ]);

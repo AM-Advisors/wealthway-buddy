@@ -295,6 +295,7 @@ export const submitEntityVerification = createServerFn({ method: "POST" })
       trust_date: blank(data.trust_date),
       ...(taxId ? { tax_id_reference: taxId, tax_id_last4: taxId.slice(-4) } : {}),
       // Submitted for review - never approved from the browser.
+      preparation_actor_id: context.userId,
       kyb_status: "review" as const,
       submitted_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
@@ -302,12 +303,13 @@ export const submitEntityVerification = createServerFn({ method: "POST" })
 
     const existing = await db
       .from("entity_verifications")
-      .select("id")
+      .select("id, updated_at, kyb_status")
       .eq("profile_id", data.profile_id)
       .maybeSingle();
 
+    if (existing.error || existing.data?.kyb_status === "approved") throw new Error("These verification details could not be changed.");
     const { error } = existing.data
-      ? await db.from("entity_verifications").update(payload).eq("id", existing.data.id)
+      ? await db.from("entity_verifications").update(payload).eq("id", existing.data.id).eq("updated_at", existing.data.updated_at).select("id").single()
       : await db.from("entity_verifications").insert(payload);
     if (error) throw new Error(error.message);
 

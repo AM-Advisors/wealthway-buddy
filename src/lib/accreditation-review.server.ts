@@ -238,8 +238,10 @@ export async function setStatus(userId: string, input: { onboardingId: string; c
   const { ACCREDITATION_QUESTION_KEY, basisFromAnswer, accreditationSetGuard } = await import("@/lib/accreditation-step");
   const basis = basisFromAnswer(category);
   if (!basis) throw new Error("That category doesn't map to an accreditation basis.");
-  const { data: offering } = await d.from("offerings").select("reg_type, accreditation_required").eq("id", ob.offering_id).maybeSingle();
-  if (offering && offering.accreditation_required === false) throw new Error("This fund doesn't require accreditation.");
+  const { currentOfferingRequirements } = await import("@/lib/investor-onboarding.server");
+  const { requirements, regType } = await currentOfferingRequirements(ob.offering_id);
+  if (!regType) throw new Error("The fund exemption could not be verified.");
+  if (!requirements.accreditationRequired) throw new Error("This fund doesn't require accreditation.");
   const profileId = ob.investment_profile_id as string | null;
   const { data: existingAcc } = profileId
     ? await d.from("profile_accreditations").select("id, status, evidence").eq("profile_id", profileId).eq("offering_id", ob.offering_id).maybeSingle()
@@ -279,7 +281,7 @@ export async function setStatus(userId: string, input: { onboardingId: string; c
   }
   if (ob.application_id) {
     const payload = {
-      application_id: ob.application_id, reg_type: (offering?.reg_type ?? "506b") as string, method: basis,
+      application_id: ob.application_id, reg_type: regType, method: basis,
       questionnaire: { source: "harmonious_selection", category, set_at: now },
       status, reviewer_id: userId, review_notes: input.notes || null,
       verified_at: input.decision === "approved" ? now : null, updated_at: now,

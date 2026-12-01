@@ -122,7 +122,7 @@ export const getMyDesk = createServerFn({ method: "GET" })
         .order("placed_at", { ascending: true }),
       context.supabase
         .from("offerings")
-        .select("id, name, client_id, status, reg_type")
+        .select("id, name, client_id, status:lifecycle_status, reg_type")
         .in("client_id", ids),
       context.supabase
         .from("client_sows")

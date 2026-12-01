@@ -175,9 +175,9 @@ export async function runAutomaticEntityVerification(userId: string, onboardingI
     postal_code: ent.ev?.postal_code ?? ent.profile.postal_code ?? null,
     country,
   };
-  const patch = { ...saved, ...automaticEntityPatch(ent.ev, entityAml, now) };
+  const patch = { ...saved, preparation_actor_id: userId, ...automaticEntityPatch(ent.ev, entityAml, now) };
   const result = ent.ev
-    ? await d.from("entity_verifications").update(patch).eq("id", ent.ev.id)
+    ? await d.from("entity_verifications").update(patch).eq("id", ent.ev.id).eq("updated_at", ent.ev.updated_at).select("id").single()
     : await d.from("entity_verifications").insert({ profile_id: ent.profile.id, ...patch });
   if (result.error) throw new Error("The screening finished, but the result could not be saved. Please try again.");
 
@@ -205,21 +205,22 @@ export async function decideEntityVerification(userId: string, input: { onboardi
   const ent = await entityProfile(d, row.investment_profile_id);
   if (!ent?.ev) throw new Error("This investment has no business check to decide.");
   // Everyone who ran the automatic check or submitted the application for this profile.
-  const { data: runs } = await d.from("investor_onboarding_events").select("actor_user_id, onboarding_id, investor_onboardings!inner(investment_profile_id)")
+  const { data: runs, error: runError } = await d.from("investor_onboarding_events").select("actor_user_id, onboarding_id, investor_onboardings!inner(investment_profile_id)")
     .eq("event", "automatic_entity_verification_run").eq("investor_onboardings.investment_profile_id", ent.profile.id);
-  const { data: subs } = await d.from("investment_profile_events").select("actor_id").eq("profile_id", ent.profile.id).in("event", ["entity_application_submitted", "entity_details_submitted"]);
+  const { data: subs, error: submissionError } = await d.from("investment_profile_events").select("actor_id").eq("profile_id", ent.profile.id).in("event", ["entity_application_submitted", "entity_details_submitted"]);
+  if (runError || submissionError || !runs || !subs) throw new Error("Preparation history could not be verified. Retry before deciding this check.");
   const preparerIds = [...((runs ?? []) as any[]).map((r) => r.actor_user_id), ...((subs ?? []) as any[]).map((r) => r.actor_id)].filter(Boolean).map(String);
-  const { entityDecisionError, entityDecisionPatch } = await import("@/lib/entity-decision-model");
+  const { entityDecisionError } = await import("@/lib/entity-decision-model");
   const facts = { action: input.action, kybStatus: ent.ev.kyb_status, amlStatus: ent.ev.entity_aml_status, screeningCleared: input.screeningCleared, deciderId: userId, preparerIds, note: input.note };
   const err = entityDecisionError(facts);
   if (err) throw new Error(err);
-  const at = new Date().toISOString();
-  const upd = await d.from("entity_verifications").update(entityDecisionPatch(facts, at)).eq("id", ent.ev.id).eq("kyb_status", "review").select("id");
-  if (upd.error || !(upd.data ?? []).length) throw new Error("This check was already decided. Refresh to see the latest status.");
-  await d.from("investment_profile_events").insert({ profile_id: ent.profile.id, actor_id: userId, event: `entity_verification_${input.action === "approve" ? "approved" : "declined"}`, detail: { screening_cleared: input.screeningCleared && ent.ev.entity_aml_status === "review" } });
-  const { data: obs } = await d.from("investor_onboardings").select("id").eq("investment_profile_id", ent.profile.id).not("stage", "in", "(declined,cancelled)");
+  const { data: ids, error } = await d.rpc("commit_entity_review", {
+    p_id: ent.ev.id, p_expected: ent.ev.updated_at, p_actor: userId,
+    p_action: input.action, p_clear: input.screeningCleared, p_note: input.note,
+  });
+  if (error) throw new Error(error.message);
   const { reconcileAfter } = await import("@/lib/investor-onboarding.server");
-  await reconcileAfter(((obs ?? []) as any[]).map((o) => o.id), { actorUserId: userId, trigger: `entity_verification_${input.action}` });
+  await reconcileAfter(ids ?? [], { actorUserId: userId, trigger: `entity_verification_${input.action}` });
   return { ok: true, status: input.action === "approve" ? "approved" : "declined" };
 }
 
@@ -254,11 +255,11 @@ export async function loadPriorVerification(userId: string, input: PriorInput) {
     if (ent.ev?.kyb_status === "approved") out.warnings.push("The business is already verified, so its details weren't changed.");
     else {
       const allowed = ["legal_name", "entity_type", "formation_jurisdiction", "formation_date", "address_line1", "address_line2", "city", "region", "postal_code", "country"];
-      const patch: Record<string, unknown> = { updated_at: new Date().toISOString() };
+      const patch: Record<string, unknown> = { updated_at: new Date().toISOString(), preparation_actor_id: userId };
       for (const k of allowed) if (e[k]?.trim()) patch[k] = e[k].trim();
       if (patch["formation_date"] && !/^\d{4}-\d{2}-\d{2}$/.test(String(patch["formation_date"]))) throw new Error("Use YYYY-MM-DD for the formation date.");
       const res = ent.ev
-        ? await d.from("entity_verifications").update(patch).eq("id", ent.ev.id)
+        ? await d.from("entity_verifications").update(patch).eq("id", ent.ev.id).eq("updated_at", ent.ev.updated_at).select("id").single()
         : await d.from("entity_verifications").insert({ profile_id: ent.profile.id, ...patch });
       if (res.error) throw new Error(res.error.message);
       out.saved += allowed.filter((k) => patch[k]).length;
@@ -311,9 +312,11 @@ export async function loadPriorVerification(userId: string, input: PriorInput) {
       else {
         const nat = iso2(fresh.ev?.country ?? fresh.ev?.formation_jurisdiction);
         const st = await screen({ full_name: name, entity_type: "company", ...(nat ? { nationality: nat } : {}) });
-        const patch = automaticEntityPatch(fresh.ev, st, now);
-        if (fresh.ev) await d.from("entity_verifications").update(patch).eq("id", fresh.ev.id);
-        else await d.from("entity_verifications").insert({ profile_id: fresh.profile.id, legal_name: name, ...patch });
+        const patch = { ...automaticEntityPatch(fresh.ev, st, new Date().toISOString()), preparation_actor_id: userId };
+        const saved = fresh.ev
+          ? await d.from("entity_verifications").update(patch).eq("id", fresh.ev.id).eq("updated_at", fresh.ev.updated_at).select("id").single()
+          : await d.from("entity_verifications").insert({ profile_id: fresh.profile.id, legal_name: name, ...patch });
+        if (saved.error) throw new Error("The screening could not be saved. Refresh before retrying.");
         out.entityAml = st; out.kyb = fresh.ev?.kyb_status === "approved" ? "approved" : "review";
       }
     }

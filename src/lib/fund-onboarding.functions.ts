@@ -66,13 +66,15 @@ export const getFundOnboardingSettings = createServerFn({ method: "POST" })
           .select("offering_document_id, signer_role, block_type")
           .in("offering_document_id", docIds)
       : { data: [] };
-    const { data: banking } = setup?.id
+    const { data: banking, error: bankError } = setup?.id
       ? await db
           .from("fund_banking_setups")
-          .select("status, investor_instructions_released, bank_name, account_number, updated_at")
+          .select("status, investor_instructions_released, bank_name, account_reference, updated_at")
           .eq("setup_id", setup.id)
           .maybeSingle()
-      : { data: null };
+      : { data: null, error: null };
+    if (bankError) throw new Error("Bank setup could not be loaded.");
+    const release = await (await import("@/lib/wire-release.server")).wireReleaseState(data.offeringId);
 
     const reg = String(offering?.reg_type ?? "").toLowerCase();
     return {
@@ -106,14 +108,12 @@ export const getFundOnboardingSettings = createServerFn({ method: "POST" })
             : { ready: true, missing: [] },
         };
       }),
-      funding: banking
-        ? {
-            released: (await (await import("@/lib/wire-release.server")).wireReleaseState(data.offeringId).catch(() => ({ available: false }))).available,
-            bankName: banking.bank_name ?? null,
-            accountMasked: mask(banking.account_number),
-            version: banking.updated_at ?? null,
-          }
-        : { released: false, bankName: null, accountMasked: "", version: null },
+      funding: {
+        released: release.available,
+        bankName: banking?.bank_name ?? null,
+        accountMasked: mask(banking?.account_reference),
+        version: banking?.updated_at ?? null,
+      },
     };
   });
 

@@ -338,7 +338,7 @@ export async function scheduledPayments(userId: string) {
   const repIds = [...new Set(qs.map((q) => q.owner_user_id).filter(Boolean))];
   const [{ data: clients }, { data: profiles }] = await Promise.all([
     clientIds.length ? db.from("clients").select("id, legal_name, name").in("id", clientIds) : { data: [] },
-    repIds.length ? db.from("profiles").select("id, full_name").in("id", repIds) : { data: [] },
+    repIds.length ? db.from("profiles").select("id:user_id, full_name:legal_name").in("user_id", repIds) : { data: [] },
   ]);
   return { items: ((sched ?? []) as any[]).map((s) => {
     const sow = ((sows ?? []) as any[]).find((x) => x.id === s.sow_id);

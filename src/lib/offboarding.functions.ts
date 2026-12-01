@@ -818,13 +818,13 @@ export const exportClientData = createServerFn({ method: "POST" })
       .from("clients")
       .select("*")
       .eq("id", data.clientId)
-      .maybeSingle();
+      .maybeSingle().throwOnError();
     if (!client) throw new Error("That client's records are not available to you.");
 
     const { data: funds } = await context.supabase
       .from("offerings")
       .select("id, name, reg_type, is_open, target_raise_cents, created_at")
-      .eq("client_id", data.clientId);
+      .eq("client_id", data.clientId).throwOnError();
     const fundIds = ((funds ?? []) as any[]).map((f) => f.id);
     const fundName = new Map(((funds ?? []) as any[]).map((f) => [f.id, f.name]));
 
@@ -835,14 +835,14 @@ export const exportClientData = createServerFn({ method: "POST" })
             .select(
               "id, offering_id, user_id, status, kyc_status, aml_status, accreditation_status, documents_status, funding_status, commitment_cents, created_at",
             )
-            .in("offering_id", fundIds)
+            .in("offering_id", fundIds).throwOnError()
         : Promise.resolve({ data: [] }),
       context.supabase
         .from("contract_audit_events")
         .select("created_at, area, action, target, actor_role")
         .eq("client_id", data.clientId)
         .order("created_at", { ascending: false })
-        .limit(2000),
+        .limit(2000).throwOnError(),
     ]);
 
     const appIds = ((apps ?? []) as any[]).map((a) => a.id);
@@ -850,14 +850,14 @@ export const exportClientData = createServerFn({ method: "POST" })
       appIds.length
         ? context.supabase
             .from("payments")
-            .select("application_id, method, amount_cents, status, confirmed_on, created_at")
-            .in("application_id", appIds)
+            .select("application_id, method, amount_cents, status, confirmed_on:confirmed_at, created_at")
+            .in("application_id", appIds).throwOnError()
         : Promise.resolve({ data: [] }),
       appIds.length
         ? context.supabase
             .from("investor_documents")
-            .select("application_id, kind, status, created_at")
-            .in("application_id", appIds)
+            .select("application_id, kind:doc_kind, status:review_status, created_at:uploaded_at")
+            .in("application_id", appIds).throwOnError()
         : Promise.resolve({ data: [] }),
     ]);
 

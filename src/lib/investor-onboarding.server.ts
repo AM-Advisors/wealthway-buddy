@@ -286,29 +286,31 @@ const REQ_TTL = 60_000;
 export async function offeringRequirements(offeringId: string): Promise<OfferingRequirements> {
   const hit = REQ_CACHE.get(offeringId);
   if (hit && Date.now() - hit.at < REQ_TTL) return hit.v;
-  const v = await loadOfferingRequirements(offeringId);
+  const { requirements: v } = await currentOfferingRequirements(offeringId);
   REQ_CACHE.set(offeringId, { at: Date.now(), v });
   return v;
 }
 
-async function loadOfferingRequirements(offeringId: string): Promise<OfferingRequirements> {
-  const [{ data: offering }, { data: req }, { data: setup }] = await Promise.all([
+export async function currentOfferingRequirements(offeringId: string) {
+  const [{ data: offering, error: offeringError }, { data: req, error: reqError }, { data: setup, error: setupError }] = await Promise.all([
     db().from("offerings").select("*").eq("id", offeringId).maybeSingle(),
     db().from("offering_requirements").select("*").eq("offering_id", offeringId).maybeSingle(),
     db().from("fund_setups").select("*").eq("offering_id", offeringId).maybeSingle(),
   ]);
+  if (offeringError || reqError || setupError || !offering) fail("Fund requirements could not be verified.");
   let rules: Record<string, any> = {};
   if (setup?.id) {
-    const { data: configs } = await db()
+    const { data: configs, error } = await db()
       .from("fund_eligibility_configs")
       .select("*")
       .eq("setup_id", setup.id)
       .eq("status", "approved")
       .order("version", { ascending: false })
       .limit(1);
+    if (error) fail("Fund eligibility settings could not be verified.");
     rules = ((configs ?? [])[0]?.rules ?? {}) as Record<string, any>;
   }
-  return requirementsFrom(offering, req, setup, rules);
+  return { regType: offering.reg_type, requirements: requirementsFrom(offering, req, setup, rules) };
 }
 
 /** Pure: offering requirements from already-read rows. Shared by single and batch readiness. */

@@ -125,18 +125,20 @@ export async function refreshTaxYearReadiness(userId: string, taxYearId: string)
   const year = await rowOrFail("tax_years", taxYearId, "Tax year");
   await assertFundTaxAccess(userId, year.offering_id);
 
+  const start = year.period_start ?? `${year.tax_year}-01-01`;
+  const asOf = year.period_end ?? `${year.tax_year}-12-31`;
   const [periods, reports, nav, capital, allocations, valuations, documents] = await Promise.all([
-    db().from("accounting_periods").select("id, status").eq("offering_id", year.offering_id),
-    db().from("financial_reports").select("id, status").eq("offering_id", year.offering_id),
-    db().from("nav_versions").select("id, status").eq("offering_id", year.offering_id),
+    db().from("accounting_periods").select("id, status, ledger_books!inner(offering_id)").eq("ledger_books.offering_id", year.offering_id).lte("period_start", asOf).gte("period_end", start),
+    db().from("financial_reports").select("id, status").eq("offering_id", year.offering_id).gte("period_end", start).lte("period_end", asOf),
+    db().from("nav_versions").select("id, status").eq("offering_id", year.offering_id).gte("as_of_date", start).lte("as_of_date", asOf),
     db().from("capital_accounts").select("id, status").eq("offering_id", year.offering_id),
     db().from("allocation_runs").select("id, status").eq("offering_id", year.offering_id),
     db().from("asset_valuations").select("id, status").eq("offering_id", year.offering_id),
     db().from("tax_document_records").select("*").eq("offering_id", year.offering_id),
   ]);
 
+  if ([periods, reports, nav, capital, allocations, valuations, documents].some((r) => r.error)) throw new Error("Tax readiness records could not be verified.");
   const rows = (r: any) => (r?.data ?? []) as any[];
-  const asOf = year.period_end ?? `${year.tax_year}-12-31`;
   const outstanding = rows(documents).filter(
     (d) => documentValidityAsOf({ validation_status: d.validation_status, expires_on: d.expires_on }, asOf) !== "valid",
   ).length;

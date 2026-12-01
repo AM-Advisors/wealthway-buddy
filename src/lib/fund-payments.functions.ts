@@ -185,7 +185,7 @@ export const markFundPaymentReceived = createServerFn({ method: "POST" })
         const { data: u } = await db.auth.admin.getUserById(full.created_by);
         const email = u?.user?.email;
         if (email) {
-          const { data: prof } = await (db as any).from("profiles").select("full_name").eq("id", full.created_by).maybeSingle();
+          const { data: prof } = await (db as any).from("profiles").select("full_name:legal_name").eq("user_id", full.created_by).maybeSingle();
           const { sendTemplateEmail } = await import("@/lib/email-templates/send-email");
           const r = await sendTemplateEmail("payment-received", email, {
             idempotencyKey: `payment-received-${full.id}`,

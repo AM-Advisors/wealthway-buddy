@@ -66,7 +66,7 @@ export const getIntakeOptions = createServerFn({ method: "GET" })
     ]);
     const staffIds = Array.from(new Set(((roles ?? []) as any[]).filter((r) => r.role !== "investor" && r.role !== "fund_manager" && r.role !== "user").map((r) => r.user_id)));
     const { data: people } = staffIds.length
-      ? await db.from("profiles").select("id, full_name, email").in("id", staffIds)
+      ? await db.from("profiles").select("id:user_id, full_name:legal_name, email").in("user_id", staffIds)
       : { data: [] };
     return {
       clientTypes: CLIENT_TYPES,

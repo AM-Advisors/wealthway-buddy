@@ -1165,6 +1165,23 @@ function evidenceFrom(status: string | null | undefined): EvidenceState {
   return "unknown";
 }
 
+async function activeLineHolds(line: any, batch: any): Promise<{ scope: string; reason: string }[]> {
+  const { data, error } = await db()
+    .from("compliance_holds")
+    .select("scope, reason")
+    .eq("status", "active")
+    .or(
+      [
+        `offering_id.eq.${batch.offering_id}`,
+        line.investor_user_id ? `subject_user_id.eq.${line.investor_user_id}` : null,
+      ]
+        .filter(Boolean)
+        .join(","),
+    );
+  if (error || !data) fail("Compliance holds could not be verified. Retry before continuing.");
+  return data;
+}
+
 /**
  * Reads the authoritative identity, AML, sanctions and tax records for one
  * line. Anything that has no authoritative record comes back "unknown", which
@@ -1195,15 +1212,9 @@ async function identityEvidenceForLine(line: any, batch: any) {
       out.sanctions = out.aml;
     }
   }
-  const { data: sanctionHolds } = await db()
-    .from("compliance_holds")
-    .select("id, kind")
-    .eq("status", "active")
-    .in("kind", ["sanctions_concern", "aml_concern"])
-    .or([`offering_id.eq.${batch.offering_id}`, line.investor_user_id ? `subject_user_id.eq.${line.investor_user_id}` : null].filter(Boolean).join(","));
-  for (const h of (sanctionHolds ?? []) as any[]) {
-    if (String(h.kind) === "sanctions_concern") out.sanctions = "blocked";
-    if (String(h.kind) === "aml_concern") out.aml = "blocked";
+  for (const hold of await activeLineHolds(line, batch)) {
+    if (hold.reason === "sanctions_concern") out.sanctions = "blocked";
+    if (hold.reason === "aml_concern") out.aml = "blocked";
   }
   let taxQuery = db().from("investor_tax_profiles").select("documentation_status, documentation_expires_on").order("updated_at", { ascending: false }).limit(1);
   taxQuery = line.investment_profile_id ? taxQuery.eq("investment_profile_id", line.investment_profile_id) : taxQuery.eq("investor_user_id", line.investor_user_id ?? "00000000-0000-0000-0000-000000000000");
@@ -1743,19 +1754,9 @@ async function executionFactsForLine(line: any, batch: any) {
       ).data
     : null;
 
-  const { data: holds } = await db()
-    .from("compliance_holds")
-    .select("scope, reason")
-    .eq("status", "active")
-    .in("scope", ["distributions", "account_activity", "service_delivery"])
-    .or(
-      [
-        `offering_id.eq.${batch.offering_id}`,
-        line.investor_user_id ? `subject_user_id.eq.${line.investor_user_id}` : null,
-      ]
-        .filter(Boolean)
-        .join(","),
-    );
+  const holds = (await activeLineHolds(line, batch)).filter((hold) =>
+    ["distributions", "account_activity", "service_delivery"].includes(hold.scope),
+  );
 
   const { data: withholdings } = await db()
     .from("distribution_withholdings")

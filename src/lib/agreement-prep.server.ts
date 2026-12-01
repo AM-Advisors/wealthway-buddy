@@ -322,16 +322,21 @@ export async function sendPreparedAgreement(
   actor: PreparerActor,
   input: SendPreparedInput,
 ): Promise<{ signatureId: string; signRequestId: string; signerCount: number }> {
-  const { data: doc } = await admin
+  const { data: doc, error: docError } = await admin
     .from("offering_documents")
-    .select("id, offering_id, title, body, doc_type, requires_signature, file_path, created_by")
+    .select("id, offering_id, title, body, doc_type, requires_signature, file_path, active_version")
     .eq("id", input.offeringDocumentId)
     .maybeSingle();
+  if (docError) refuse("The agreement could not be loaded.");
   if (!doc) refuse("That agreement no longer exists.");
   if (!doc.requires_signature) refuse("That document does not require a signature.");
 
   // Authority comes from the fund the document actually belongs to.
   assertCanPrepare(actor, { scope: "fund", offeringId: String(doc.offering_id) });
+
+  const version = doc.active_version == null ? null : await admin.from("offering_document_versions").select("created_by").eq("offering_document_id", doc.id).eq("version", doc.active_version).maybeSingle();
+  if (version?.error) refuse("The agreement version could not be verified.");
+  const documentAuthor = version?.data?.created_by ?? null;
 
   const { data: application } = await admin
     .from("investor_applications")
@@ -467,7 +472,7 @@ export async function sendPreparedAgreement(
     cancelled_at: null,
     signed_at: now,
     // Four distinct parties, all preserved.
-    document_author: doc.created_by ?? null,
+    document_author: documentAuthor,
     prepared_by: actor.userId,
     prepared_at: now,
     sent_by: actor.userId,
@@ -537,7 +542,7 @@ export async function sendPreparedAgreement(
       box_file_id: fileId,
       box_file_version_id: detail.sourceFileVersionId ?? versionId,
       template_version_id: input.templateVersionId ?? null,
-      document_author: doc.created_by ?? null,
+      document_author: documentAuthor,
       prepared_by: actor.userId,
       sent_by: actor.userId,
       signers: ordered.map((s) => ({ role: s.roleKey, order: s.order, capacity: capacityForRole(s.roleKey) })),

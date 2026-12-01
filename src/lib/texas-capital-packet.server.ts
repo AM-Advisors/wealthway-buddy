@@ -23,10 +23,10 @@ export async function logPacket(db: any, packetId: string, event: string, actorI
 }
 
 /** Facts already on the account. Never includes personal tax IDs or birth dates. */
-export async function recordFacts(db: any, offeringId: string): Promise<Partial<PacketAnswers>> {
+export async function recordFacts(db: any, supabase: any, offeringId: string): Promise<Partial<PacketAnswers>> {
   const [{ data: o }, { data: det }, { data: team }] = await Promise.all([
     db.from("offerings").select("name, legal_entity_name, entity_type, state_formed, date_formed, principal_address, contact_phone, summary").eq("id", offeringId).maybeSingle(),
-    db.from("offering_entity_details").select("ein").eq("offering_id", offeringId).maybeSingle(),
+    supabase.rpc("get_offering_entity_details", { p_offering_id: offeringId }).select("ein").maybeSingle().throwOnError(),
     db.from("fund_team_members").select("full_name, email, phone, team_role").eq("offering_id", offeringId).is("removed_at", null).in("team_role", ["gp", "manager"]),
   ]);
   const people = ((team ?? []) as any[]).filter((t) => t.full_name).map((t, i) => ({

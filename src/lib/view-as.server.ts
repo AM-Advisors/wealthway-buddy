@@ -344,7 +344,7 @@ export async function viewAsPage(staffUserId: string, authSessionId: string | nu
         const { exactManagerFundIds, fundAccessDb } = await import("@/lib/fund-access.server");
         ids = [...new Set([off, ...(await exactManagerFundIds(await fundAccessDb(), p!.subjectUserId))])];
       }
-      const { data } = await d.from("offerings").select("name, status, created_at").in("id", ids);
+      const { data } = await d.from("offerings").select("name, status:lifecycle_status, created_at").in("id", ids);
       return { items: ((data ?? []) as any[]).map((o) => ({ title: o.name, date: o.created_at, badge: human(o.status) })) };
     }
     case "/manager/investors": {

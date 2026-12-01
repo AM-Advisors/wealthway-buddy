@@ -44,7 +44,7 @@ export const getTexasCapitalPacket = createServerFn({ method: "POST" }).middlewa
     if (!auth.authorized) throw new Error("You can't work on packages for this fund.");
     const db = await adminDb();
     const { data: p } = await db.from("texas_capital_packets").select("*").eq("offering_id", data.offeringId).neq("status", "cancelled").order("created_at", { ascending: false }).limit(1).maybeSingle();
-    const facts = await recordFacts(db, data.offeringId);
+    const facts = await recordFacts(db, context.supabase, data.offeringId);
     if (!p) return { packet: null, prefill: mergeAnswers({}, facts), suggestedKind: entityKindFrom(facts.entityType) as EntityKind, recipients: [...TEXAS_CAPITAL_RECIPIENTS], cc: TEXAS_CAPITAL_CC };
     const a = mergeAnswers(p.answers ?? {}, facts);
     const docs = (p.documents ?? {}) as Record<string, { path?: string; onFile?: boolean }>;
@@ -107,7 +107,7 @@ export const markTexasCapitalReady = createServerFn({ method: "POST" }).middlewa
     const { db, p } = await load(context, data.id);
     if (p.status !== "draft") throw new Error("Only a draft can be sent for review.");
     const { recordFacts, mergeAnswers, logPacket } = await import("@/lib/texas-capital-packet.server");
-    const a = mergeAnswers(p.answers ?? {}, await recordFacts(db, p.offering_id));
+    const a = mergeAnswers(p.answers ?? {}, await recordFacts(db, context.supabase, p.offering_id));
     const flags = Object.fromEntries(Object.entries(p.documents ?? {}).map(([k, v]: any) => [k, !!(v?.path || v?.onFile)]));
     const missing = missingForReview(a, flags, p.entity_kind);
     if (missing.length) throw new Error(`Still needed: ${missing.join(", ")}.`);

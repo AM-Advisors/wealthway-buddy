@@ -325,8 +325,9 @@ export async function transitionPilot(userId: string, input: { pilotId: string; 
   if (input.to === "parallel_closed") {
     const key = String(p.period_label ?? "");
     const { data: sheet } = await db().from("close_sheets").select("id").eq("offering_id", p.offering_id).eq("kind", "month_end").eq("sheet_key", key).maybeSingle();
-    const { data: dec } = sheet ? await db().from("close_sheet_decisions").select("decision").eq("sheet_id", sheet.id).eq("decision", "approved").limit(1) : { data: [] };
-    if (!(dec ?? []).length) fail("The Harmonious month-end close sheet for the parallel period must be approved first.");
+    const { data: version } = sheet ? await db().from("close_sheet_versions").select("close_sheet_decisions(decision)").eq("sheet_id", sheet.id).order("version", { ascending: false }).limit(1).maybeSingle() : { data: null };
+    const decision = Array.isArray(version?.close_sheet_decisions) ? version.close_sheet_decisions[0] : version?.close_sheet_decisions;
+    if (decision?.decision !== "approved") fail("The Harmonious month-end close sheet for the parallel period must be approved first.");
   }
   if (input.to === "parallel_passed") {
     const [{ data: s }, { data: v }] = await Promise.all([

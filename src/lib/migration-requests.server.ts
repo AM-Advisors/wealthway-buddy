@@ -66,7 +66,8 @@ export async function approveRequest(userId: string, input: { id: string; note?:
   if (!r) throw new Error("Request not found.");
   if (r.status !== "pending") throw new Error("This request was already decided.");
   if (r.requested_by === userId) {
-    const { data: sa } = await db.rpc("has_role", { _user_id: userId, _role: "super_admin" });
+    const { data: sa, error } = await db.from("user_roles").select("role").eq("user_id", userId).eq("role", "super_admin").maybeSingle();
+    if (error) throw new Error("Approval authority could not be verified.");
     if (!sa || !(input.note ?? "").trim()) throw new Error("A different staff member must approve this. Super Admins may approve their own with a written reason.");
   }
 

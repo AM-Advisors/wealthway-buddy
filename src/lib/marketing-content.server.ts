@@ -30,9 +30,9 @@ async function sourceMaterial(db: any, item: any) {
   const { data: cites } = await db.from("marketing_content_citations").select("*").eq("item_id", item.id);
   const urls = [...new Set([...(item.source_urls ?? []), ...((cites ?? []) as any[]).map((c) => c.source_url).filter(Boolean)])] as string[];
   const { data: stories } = urls.length
-    ? await db.from("marketing_research_stories").select("headline, publisher, url, primary_source_url, summary, facts, numbers, published_at").or(urls.map((u) => `url.eq.${u}`).join(",")).limit(20)
+    ? await db.from("marketing_research_stories").select("headline, publisher, url, primary_source_urls, summary, facts, numbers, published_at").or(urls.map((u) => `url.eq.${u}`).join(",")).limit(20)
     : { data: [] };
-  const primary = ((stories ?? []) as any[]).map((s) => s.primary_source_url).filter(Boolean);
+  const primary = ((stories ?? []) as any[]).flatMap((s) => s.primary_source_urls ?? []).filter(Boolean);
   const allowed = [...new Set([...urls, ...primary])];
   const factText = [
     ...((stories ?? []) as any[]).flatMap((s) => [s.summary ?? "", ...(s.facts ?? []).map((f: any) => typeof f === "string" ? f : JSON.stringify(f)), ...(s.numbers ?? []).map((n: any) => typeof n === "string" ? n : JSON.stringify(n))]),
@@ -152,7 +152,7 @@ export async function generate(userId: string, itemId: string, guidance: string 
     guidance ? `EDITOR GUIDANCE: ${guidance}` : "",
     `SOURCES:\n${src.allowed.join("\n")}`,
     `INTERNAL PAGES:\n${internal.join("\n")}`,
-    `SOURCE MATERIAL:\n${src.stories.map((s: any) => `- ${s.headline} (${s.publisher}, ${s.url}${s.primary_source_url ? `, primary ${s.primary_source_url}` : ""})\n  ${s.summary ?? ""}\n  Facts: ${JSON.stringify(s.facts ?? [])}\n  Numbers: ${JSON.stringify(s.numbers ?? [])}`).join("\n")}\n${src.cites.map((c: any) => `- [${c.claim_kind}/${c.verification}] ${c.claim} (${c.source_url ?? "no source"})`).join("\n")}`,
+    `SOURCE MATERIAL:\n${src.stories.map((s: any) => `- ${s.headline} (${s.publisher}, ${s.url}${s.primary_source_urls?.length ? `, primary ${s.primary_source_urls.join(", ")}` : ""})\n  ${s.summary ?? ""}\n  Facts: ${JSON.stringify(s.facts ?? [])}\n  Numbers: ${JSON.stringify(s.numbers ?? [])}`).join("\n")}\n${src.cites.map((c: any) => `- [${c.claim_kind}/${c.verification}] ${c.claim} (${c.source_url ?? "no source"})`).join("\n")}`,
   ].filter(Boolean).join("\n\n");
   const raw = (await aiJson(instructions, input, "content_package", SCHEMA)) as ContentPackage;
   const clean = sanitizePackage(raw, src.allowed, internal, src.factText);

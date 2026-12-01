@@ -18,12 +18,13 @@ export const getBillingPipeline = createServerFn({ method: "GET" })
       throw new Error("Forbidden: this area is for the Harmonious team.");
     }
     const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
-    const { data: quotes } = await (db as any)
+    const { data: quotes, error: quoteError } = await (db as any)
       .from("sales_quotes")
       .select("id, quote_number, version, title, client_id, sow_id, total_cents, signed_at, status")
       .eq("status", "signed")
       .order("signed_at", { ascending: false })
       .limit(500);
+    if (quoteError) throw new Error("Signed quotes could not be loaded.");
     const qs = (quotes ?? []) as any[];
     const sowIds = [...new Set(qs.map((q) => q.sow_id).filter(Boolean))];
     const clientIds = [...new Set(qs.map((q) => q.client_id).filter(Boolean))];
@@ -40,10 +41,11 @@ export const getBillingPipeline = createServerFn({ method: "GET" })
         .in("sow_id", sowIds.length ? sowIds : none),
       (db as any)
         .from("invoices")
-        .select("id, sow_id, number, status, approval_status, total_cents, issued_on, due_date, paid_at, period_start, period_end, generated_by_schedule")
+        .select("id, sow_id, number, status, approval_status, total_cents, issued_on:issue_date, due_date, paid_at:paid_on, period_start, period_end, generated_by_schedule")
         .in("sow_id", sowIds.length ? sowIds : none)
         .order("created_at", { ascending: false }),
     ]);
+    if ([clients, sows, schedules, invoices].some((result) => result.error)) throw new Error("The billing overview could not be loaded completely.");
     const clientName = new Map(((clients.data ?? []) as any[]).map((c) => [c.id, c.name]));
     const sowById = new Map(((sows.data ?? []) as any[]).map((s) => [s.id, s]));
     const by = <T extends { sow_id: string }>(rows: T[]) => {

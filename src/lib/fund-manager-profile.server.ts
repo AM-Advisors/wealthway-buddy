@@ -77,7 +77,7 @@ export async function managerProfile(fundId: string, key: string | null) {
   if (userId) for (const r of ((await d.from("fund_managers").select("offering_id").eq("user_id", userId)).data ?? []) as any[]) fundIds.add(r.offering_id);
   if (m.email) for (const r of ((await d.from("fund_team_members").select("offering_id").ilike("email", m.email).is("removed_at", null)).data ?? []) as any[]) fundIds.add(r.offering_id);
   if (m.source === "client_contact" && base.fund.clientId) for (const r of ((await d.from("offerings").select("id").eq("client_id", base.fund.clientId)).data ?? []) as any[]) fundIds.add(r.id);
-  const { data: offs } = await d.from("offerings").select("id, name, status, client_id").in("id", [...fundIds]).order("name");
+  const { data: offs } = await d.from("offerings").select("id, name, status:lifecycle_status, client_id").in("id", [...fundIds]).order("name");
 
   // Inbox: conversations this person started, or that Harmonious addressed to them.
   const clientIds = [...new Set(((offs ?? []) as any[]).map((o) => o.client_id).filter(Boolean))] as string[];

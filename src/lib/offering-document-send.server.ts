@@ -108,7 +108,7 @@ export async function sendDocumentsToInvestors(userId: string, input: { offering
   const roster = (await loadRoster(input.offeringId)).filter((r) => input.onboardingIds.includes(r.onboardingId));
   if (roster.length !== new Set(input.onboardingIds).size) forbid("one of those investors isn't in this fund.");
   const { data: fund } = await db().from("offerings").select("name").eq("id", input.offeringId).maybeSingle();
-  const { data: sender } = await db().from("profiles").select("full_name").eq("id", userId).maybeSingle();
+  const { data: sender } = await db().from("profiles").select("full_name:legal_name").eq("user_id", userId).maybeSingle();
   const { sendTemplateEmail } = await import("@/lib/email-templates/send-email");
 
   const results: { onboardingId: string; name: string; documents: number; emailed: boolean; skipped?: string | undefined }[] = [];

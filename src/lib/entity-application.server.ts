@@ -205,7 +205,7 @@ export async function submitApplication(userId: string, profileId: string) {
   } catch (e) { console.error("[entity-application] screening deferred", (e as Error).message); }
 
   const { error } = await db.from("entity_verifications").update({
-    kyb_status: "review", submitted_at: now, updated_at: now,
+    preparation_actor_id: userId, kyb_status: "review", submitted_at: now, updated_at: now,
     ...(screening !== (ev.entity_aml_status ?? "not_started") ? { entity_aml_status: screening, screened_at: now } : {}),
     address_line1: profile.address_line1, address_line2: profile.address_line2, city: profile.city,
     region: profile.region, postal_code: profile.postal_code, country: profile.country,
@@ -216,7 +216,7 @@ export async function submitApplication(userId: string, profileId: string) {
       ...existing.filter((r) => !(ev.formation_documents ?? []).some((x: any) => x.path === r.storage_path))
         .map((r) => ({ name: r.file_name, path: r.storage_path, uploaded_at: r.uploaded_at, source_document_id: r.id })),
     ],
-  }).eq("id", ev.id).neq("kyb_status", "approved");
+  }).eq("id", ev.id).eq("updated_at", ev.updated_at).neq("kyb_status", "approved").select("id").single();
   if (error) throw new Error("The application couldn't be submitted. Please try again.");
   await log(db, profileId, userId, "entity_application_submitted", { screening });
   const { notifyVerificationConfirmation } = await import("@/lib/ops-slack-notify.server");
