@@ -35,7 +35,7 @@ import {
   setInvestmentAmountFn,
   startInvestmentVerificationFn,
 } from "@/lib/investor-onboarding.functions";
-import { investorHomeSummary, nextJourneyStep, openableStep, minutesLeft, STEP_MINUTES, type JourneyStep, type JourneyStepView } from "@/lib/investor-journey-model";
+import { investorHomeAction, investorHomeSummary, nextJourneyStep, openableStep, minutesLeft, STEP_MINUTES, type JourneyStep, type JourneyStepView } from "@/lib/investor-journey-model";
 import { kycFieldsFor } from "@/lib/kyc-fields";
 import { DealReview } from "@/components/deal-review";
 import { Badge } from "@/components/ui/badge";
@@ -129,7 +129,16 @@ export function InvestorOnboardingJourney({
   const amount = d.acceptedAmountCents ?? d.requestedAmountCents;
   const complete = isReconciledFunding(d.fundingStatus);
 
-  const h = investorHomeSummary(steps);
+  const summary = investorHomeSummary(steps);
+  const home = investorHomeAction(steps, d.readinessNextAction ?? null);
+  const h = {
+    ...summary,
+    nextAction: home.nextAction,
+    caughtUp: !home.nextAction,
+    waitingOn: home.waitingOn === "fund_manager" ? "Waiting for the Fund Manager."
+      : home.waitingOn === "harmonious" ? "Harmonious is reviewing your information."
+        : summary.waitingOn,
+  };
   const showTopContinue = !!h.nextStep && h.nextStep !== current && h.nextStep !== next;
 
   return (

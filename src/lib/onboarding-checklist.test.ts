@@ -15,12 +15,16 @@ describe("onboarding checklist", () => {
   ];
   const list = onboardingChecklist(base);
   it("groups canonical items into Answer, Provide, Sign, Fund", () =>
-    expect(checklistSteps(list).map((s) => [s.step, s.state])).toEqual([["answer", "done"], ["provide", "todo"], ["sign", "todo"], ["fund", "todo"]]));
+    expect(checklistSteps(list).map((s) => [s.step, s.state])).toEqual([["answer", "done"], ["provide", "todo"], ["sign", "waiting"], ["fund", "waiting"]]));
   it("never lists optional items", () => expect(list.some((i) => i.key === "optional_note")).toBe(false));
   it("says who an item waits on", () => expect(list.find((i) => i.key === "aml")?.waitingOn).toBe("harmonious"));
   it("points Next at the first open investor item in step order", () => expect(nextItem(list)?.key).toBe("identity_verification"));
   it("flags money received while paperwork is still open", () =>
     expect(moneyBeforePaperwork(onboardingChecklist([...base.slice(0, 4), item("funding", "funding", "complete")]))).toBe(true));
   it("projects the same answer for back-office step columns", () =>
-    expect(toStepStatuses(list).map((s) => s.state)).toEqual(["complete", "in_progress", "in_progress", "in_progress"]));
+    expect(toStepStatuses(list).map((s) => s.state)).toEqual(["complete", "in_progress", "not_started", "not_started"]));
+  it("keeps an unstarted item without an owner open and unassigned", () => {
+    const funding = list.find((i) => i.key === "funding");
+    expect(funding).toMatchObject({ state: "waiting", status: "not_started", waitingOn: null });
+  });
 });

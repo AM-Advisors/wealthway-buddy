@@ -25,14 +25,14 @@ import {
 import { revealWireInstructionsFn } from "@/lib/fund-onboarding.functions";
 import { fundStepState, WIRE_FRAUD_WARNING } from "@/lib/fund-onboarding-model";
 import type { PortalStep, PortalStepView, PortalView } from "@/lib/onboard-portal-model";
-import { identityCheckState, portalProgressPercent } from "@/lib/onboard-portal-model";
+import { identityCheckState } from "@/lib/onboard-portal-model";
 import { cn } from "@/lib/utils";
 import { kycFieldsFor } from "@/lib/kyc-fields";
 import { ConfirmYourInformation, ReviewPreparedDocuments } from "@/components/prepared-investor-review";
 import { EligibilityPanel, FinancialBackgroundPanel, TaxAndCompliancePanel } from "@/components/onboard-compliance-panels";
 import { OnboardingUploadsCard } from "@/components/investor-onboarding-extras";
 import { AccreditationStep as PortalAccreditationStep, Sign } from "@/components/investor-onboarding-journey";
-import { investorHomeSummary, minutesLeft, type JourneyStepView } from "@/lib/investor-journey-model";
+import { investorHomeAction, investorHomeSummary, minutesLeft, type JourneyStepView } from "@/lib/investor-journey-model";
 import { isReconciledFunding } from "@/lib/funding-status";
 
 const money = (cents: number | null | undefined) =>
@@ -137,8 +137,17 @@ export function OnboardPortal({ onboardingId }: { onboardingId: string }) {
       : d.resume;
   // Same progress, time estimate and next action as the portal page: both read the server's journey steps.
   const journey: JourneyStepView[] = d.journey ?? [];
-  const h = investorHomeSummary(journey);
-  const progress = portalProgressPercent(steps, isReconciledFunding(d.fundingStatus));
+  const summary = investorHomeSummary(journey);
+  const home = investorHomeAction(journey, d.readinessNextAction ?? null);
+  const h = {
+    ...summary,
+    nextAction: home.nextAction,
+    caughtUp: !home.nextAction,
+    waitingOn: home.waitingOn === "fund_manager" ? "Waiting for the Fund Manager."
+      : home.waitingOn === "harmonious" ? "Harmonious is reviewing your information."
+        : summary.waitingOn,
+  };
+  const progress = h.progressPercent;
   const left = minutesLeft(journey);
 
   return (

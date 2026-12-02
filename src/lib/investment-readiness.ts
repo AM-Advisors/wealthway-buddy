@@ -209,7 +209,7 @@ function fromRequirement(r: RequirementResult): Pick<ReadinessItem, "status" | "
     entity_verification: "Complete entity verification",
     beneficial_owners: "Provide owners and signers",
     accreditation: "Provide accreditation information",
-    tax_documentation: "Complete tax form",
+    tax_documentation: "Complete your tax form.",
     tax_classification: "Complete tax questions",
     signature: "Sign subscription documents",
     investment_amount: "Enter investment amount",

@@ -1,5 +1,11 @@
 # Roadmap
 
+## One canonical investor and Operations status
+- [x] Derive investor journey steps, progress, next action, Home, manager preview and progress events from the same canonical readiness result as Operations.
+- [x] Keep unstarted items without an owner visibly not started, never complete or assigned to Harmonious by fallback.
+- [x] Use canonical readiness progress on the direct onboarding link as well as the main investor page; remove the old separate progress calculator.
+- [x] Add focused cross-surface regressions and run related tests and type checks. Fictional fixture tests pass, but the sandbox's fictional screen read did not render and signed-in production verification remains pending.
+
 ## Investor tax and signing status consistency
 - [x] Keep the IRS tax form open after outside subscription signing until certified tax evidence exists; keep submission blocked.
 - [x] When signed documents leave only the tax form open, make the progress and next action say "Complete your tax form."

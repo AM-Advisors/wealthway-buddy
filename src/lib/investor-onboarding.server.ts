@@ -35,7 +35,7 @@ import {
   invitationRecipientError,
   isAuthoritativeSignature,
   investorHomeSummary,
-  journeySteps,
+  journeyFromReadiness,
   managerInvestorStatus,
   nextJourneyStep,
   verificationSummary,
@@ -1518,12 +1518,14 @@ export async function investorFundStatus(userId: string, offeringId: string) {
   const row = all.find((r) => r.stage !== "cancelled" && r.stage !== "declined" && !r.merged_into_onboarding_id) ?? all[0];
   if (!row) return null;
 
-  const facts = await gatherFacts(row);
+  const { result: readiness, facts } = await computeReadinessFor(row);
   const earlyFunding = !row.approved_to_fund_at && facts.countersignTiming !== "pause"
     && canInvestorFund({ stage: row.stage, requirements: facts.requirements, approvedToFundAt: null, countersignTiming: facts.countersignTiming, openBlockingExceptions: (await openExceptions(row.id)).filter((e) => e.severity === "blocking").length }).allowed;
-  const steps = journeySteps(facts.requirements, {
+  const fundingUnlocked = canInvestorFund({ stage: row.stage, requirements: facts.requirements, approvedToFundAt: row.approved_to_fund_at, countersignTiming: facts.countersignTiming, openBlockingExceptions: (await openExceptions(row.id)).filter((e) => e.severity === "blocking").length }).allowed || earlyFunding;
+  const steps = journeyFromReadiness(readiness, facts.requirements, {
     stage: row.stage,
-    approvedToFund: canInvestorFund({ stage: row.stage, requirements: facts.requirements, approvedToFundAt: row.approved_to_fund_at, countersignTiming: facts.countersignTiming, openBlockingExceptions: (await openExceptions(row.id)).filter((e) => e.severity === "blocking").length }).allowed || earlyFunding,
+    approvedToFund: Boolean(row.approved_to_fund_at),
+    fundingUnlocked,
     fundingStatus: row.funding_status,
     investorReportsSent: Boolean(row.investor_reports_sent_at),
   });
@@ -1572,7 +1574,7 @@ export async function investorSideSignedDocuments(row: any): Promise<Set<string>
 
 export async function onboardingDetail(userId: string, onboardingId: string): Promise<any> {
   const { actor, row, role } = await assertOnboardingAccess(userId, onboardingId);
-  const facts = await gatherFacts(row);
+  const { result: readiness, facts } = await computeReadinessFor(row);
   const exceptions = await openExceptions(row.id);
   const fundingGate = canInvestorFund({
     stage: row.stage,
@@ -1593,9 +1595,10 @@ export async function onboardingDetail(userId: string, onboardingId: string): Pr
   const questionnaire = await publishedQuestionnaire(row.offering_id, row.created_at ?? null);
   const locks = questionnaire ? await subscriptionLocks(row, (questionnaire.questions ?? []) as Question[]) : null;
   const { fillMissingInvestorAnswers } = await import("@/lib/subscription-prefill");
-  const journey = journeySteps(facts.requirements, {
+  const journey = journeyFromReadiness(readiness, facts.requirements, {
     stage: row.stage,
-    approvedToFund: fundingGate.allowed,
+    approvedToFund: Boolean(row.approved_to_fund_at),
+    fundingUnlocked: fundingGate.allowed,
     fundingStatus: row.funding_status,
     investorReportsSent: Boolean(row.investor_reports_sent_at),
   });
@@ -1621,7 +1624,8 @@ export async function onboardingDetail(userId: string, onboardingId: string): Pr
     profileType: (facts.profile?.profile_type ?? null) as string | null,
     requirements: facts.requirements,
     checklist: progressChecklist(facts.requirements, Boolean(row.approved_to_fund_at)),
-    onboardingChecklist: await computeReadinessFor(row).then(({ result }) => onboardingChecklist(result.items), () => null),
+    onboardingChecklist: onboardingChecklist(readiness.items),
+    readinessNextAction: readiness.nextAction ? { label: readiness.nextAction.label, owner: readiness.nextAction.owner } : null,
     approvedToFund: Boolean(row.approved_to_fund_at),
     fundingUnlocked: fundingGate.allowed,
     fundingBlockedReasons: fundingGate.reasons,
@@ -2922,8 +2926,9 @@ export async function onboardPortalDetail(userId: string, onboardingId: string) 
     fundingStatus: (detail.fundingStatus ?? null) as string | null,
     investorReportsSent: Boolean(detail.investorReportsSent),
     signing: await portalSigningStages(row),
-    // The portal page's four steps, so the direct link shows the same progress and next action.
+    // The direct link uses the same canonical progress and next action as the investment page and Operations.
     journey: detail.journey ?? [],
+    readinessNextAction: detail.readinessNextAction ?? null,
     steps,
     resume: portalResumeStep(steps),
     complete: portalComplete(steps),
@@ -3279,7 +3284,7 @@ export async function reconcileInvestmentReadiness(onboardingId: string, ctx: { 
   }
   try {
     const { captureProgress } = await import("@/lib/investor-progress-email.server");
-    await captureProgress(row, journeySteps(facts.requirements, {
+    await captureProgress(row, journeyFromReadiness(result, facts.requirements, {
       stage: row.stage, approvedToFund: Boolean(row.approved_to_fund_at),
       fundingStatus: row.funding_status, investorReportsSent: Boolean(row.investor_reports_sent_at),
     }), initial);

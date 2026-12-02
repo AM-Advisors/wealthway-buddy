@@ -7,7 +7,7 @@
  * It never decides completion itself: every item's state comes from the
  * readiness item it wraps, so every screen reading this agrees by construction.
  */
-import type { ReadinessItem } from "./investment-readiness";
+import type { ReadinessItem, ReadinessStatus } from "./investment-readiness";
 import type { StepStatus, StepKey, StepState as LegacyStepState } from "./investor-step-status";
 
 export const CHECKLIST_STEPS = ["answer", "provide", "sign", "fund"] as const;
@@ -16,16 +16,16 @@ export const CHECKLIST_STEP_LABELS: Record<ChecklistStep, string> = { answer: "A
 
 export type ItemState = "done" | "todo" | "waiting" | "blocked";
 export type WaitingOn = "investor" | "manager" | "harmonious" | null;
-export type ChecklistItem = { key: string; step: ChecklistStep; label: string; state: ItemState; waitingOn: WaitingOn; reason: string | null };
+export type ChecklistItem = { key: string; step: ChecklistStep; label: string; state: ItemState; status: ReadinessStatus; waitingOn: WaitingOn; reason: string | null };
 export type ChecklistStepView = { step: ChecklistStep; label: string; state: "done" | "todo" | "waiting" | "blocked" | "empty"; open: ChecklistItem[]; total: number };
 
 const STEP_OF: Record<string, ChecklistStep> = {
   account: "answer", investment_profile: "answer", investment_amount: "answer", beneficial_owners: "answer",
-  eligibility: "answer", bad_actor: "answer", bsa_aml: "answer", tax_classification: "answer", tax_documentation: "answer",
-  subscription_questionnaire: "answer", certifications: "answer",
-  identity_verification: "provide", entity_verification: "provide", aml: "provide", accreditation: "provide",
-  subscription_documents: "sign", signature: "sign", manager_approval: "sign", acceptance: "sign",
-  approved_to_fund: "fund", funding: "fund", close_amount: "fund", closed: "fund",
+  identity_verification: "provide", entity_verification: "provide", aml: "provide", eligibility: "provide", accreditation: "provide",
+  bad_actor: "sign", bsa_aml: "sign", tax_classification: "sign",
+  subscription_questionnaire: "sign", certifications: "sign", tax_documentation: "sign",
+  subscription_documents: "sign", signature: "sign",
+  manager_approval: "fund", acceptance: "fund", approved_to_fund: "fund", funding: "fund", close_amount: "fund", closed: "fund",
 };
 const STAGE_FALLBACK: Record<string, ChecklistStep> = {
   investment_profile: "answer", identity: "provide", eligibility: "answer", tax: "answer", subscription: "sign", funding: "fund", close_readiness: "fund", closed: "fund",
@@ -37,6 +37,7 @@ export function stepFor(item: Pick<ReadinessItem, "key" | "stage">): ChecklistSt
 
 function waitingOn(item: Pick<ReadinessItem, "status" | "owner">): WaitingOn {
   switch (item.status) {
+    case "not_started": return null;
     case "needs_investor": return "investor";
     case "needs_fund_manager": return "manager";
     case "needs_harmonious": case "under_review": return "harmonious";
@@ -52,10 +53,13 @@ function stateOf(item: Pick<ReadinessItem, "status" | "owner">): ItemState {
 
 /** Required items only; optional or informational readiness rows never show as to-dos. */
 export function onboardingChecklist(items: ReadinessItem[]): ChecklistItem[] {
-  return items.filter((i) => i.required && i.status !== "not_applicable").map((i) => ({
-    key: i.key, step: stepFor(i), label: i.label, state: stateOf(i), waitingOn: stateOf(i) === "done" ? null : waitingOn(i),
-    reason: i.reason ?? i.action ?? null,
-  }));
+  return items.filter((i) => i.required && i.status !== "not_applicable").map((i) => {
+    const state = stateOf(i);
+    return {
+      key: i.key, step: stepFor(i), label: i.label, state, status: i.status, waitingOn: state === "done" ? null : waitingOn(i),
+      reason: i.reason ?? i.action ?? null,
+    };
+  });
 }
 
 export function checklistSteps(list: ChecklistItem[]): ChecklistStepView[] {
@@ -72,12 +76,14 @@ export function checklistSteps(list: ChecklistItem[]): ChecklistStepView[] {
 
 /** The first open item, in step order; the single "Next" for every screen. */
 export function nextItem(list: ChecklistItem[]): ChecklistItem | null {
+  let later: ChecklistItem | null = null;
   for (const step of CHECKLIST_STEPS) {
     const open = list.filter((i) => i.step === step && i.state !== "done");
-    const pick = open.find((i) => i.state === "blocked") ?? open.find((i) => i.state === "todo") ?? open[0];
+    const pick = open.find((i) => i.state === "blocked") ?? open.find((i) => i.state === "todo") ?? open.find((i) => i.waitingOn !== null);
     if (pick) return pick;
+    later ??= open[0] ?? null;
   }
-  return null;
+  return later;
 }
 
 /** Paperwork is never excused by money: funding done with earlier steps open is flagged. */
@@ -87,7 +93,7 @@ export function moneyBeforePaperwork(list: ChecklistItem[]) {
 }
 
 const WAIT_LABEL: Record<Exclude<WaitingOn, null>, string> = { investor: "Waiting on investor", manager: "With fund manager", harmonious: "With Harmonious" };
-export function waitingLabel(w: WaitingOn) { return w ? WAIT_LABEL[w] : "Complete"; }
+export function waitingLabel(w: WaitingOn) { return w ? WAIT_LABEL[w] : "Not started"; }
 
 /** Project onto the step-status shape older back-office screens render, so they read the same checklist. */
 export function toStepStatuses(list: ChecklistItem[]): StepStatus[] {
@@ -97,6 +103,7 @@ export function toStepStatuses(list: ChecklistItem[]): StepStatus[] {
     const state: LegacyStepState = s.state === "done" || s.state === "empty" ? "complete"
       : s.state === "blocked" ? "blocked"
       : s.state === "todo" ? "in_progress"
+      : s.open.every((item) => item.status === "not_started") ? "not_started"
       : first?.waitingOn === "manager" ? "waiting_manager" : "waiting_harmonious";
     const detail = s.state === "done" || s.state === "empty" ? "Complete"
       : `${first?.label ?? ""}${s.open.length > 1 ? ` (+${s.open.length - 1} more)` : ""}`;
