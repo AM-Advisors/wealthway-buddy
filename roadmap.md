@@ -1,5 +1,16 @@
 # Roadmap
 
+## Reliable linked verification write-back (2026-12-01)
+- [x] Use fully signed delivered decisions before remote reads; retain fully signed, tax-redacted evidence for retries. Simple status signatures and legacy evidence require an authoritative provider read; exact recorded links and existing name matching remain unchanged.
+- [x] Retry incomplete manual write-back without portal login, record safe callback failure categories, retry failed duplicate deliveries, and recover pending no-application approvals through the existing secret-protected five-minute scheduled tick. Bounded event batches/timeouts retain unresolved links for later attempts; newer reviews do not inherit older approvals. Fund follow-up stays open when write-back fails.
+- [x] Offline fictional approval/read-back, missed delivery, failed-write retry, late linking, readiness retry, signature validation, duplicate delivery and screening regressions pass; preview build passes. No production writes, authentication changes, external sends, or publishing.
+- [ ] Durable authenticated callback-to-investor-list verification remains blocked by the project's reviewed isolated-QA/session preflight. Hans's actual production repair and production verification remain pending; no actual investor record was repaired in this draft.
+
+## Verification-link row clarity
+- [x] Add separate provider decision badges, subtle finished tones and evidence-based extra-check labels; preserve separate sessions and existing authority.
+- [x] All 19 focused display/session regressions pass; preview build OK. No records, decisions or invitations changed; no publishing.
+- [ ] Signed-in visual verification remains blocked until reviewed isolated QA evidence and synthetic sessions are available.
+
 ## Wix received amounts on import
 - [x] Apply cumulative historical received totals through an atomic, source-referenced receipt, preserving existing receipts and funding/admission controls. Partial/excess received amounts display without being treated as fully funded; nonmatching bank deposits stop for review when imported receipts remain unconfirmed.
 - [x] Add an explicit sync action for previously imported investors, including 1836 and Clear Matrix. Copy-only actions remain document-only. No production records changed or publishing performed.

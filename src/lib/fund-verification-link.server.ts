@@ -163,7 +163,7 @@ export async function addLinkSessionInvestor(userId: string, input: { offeringId
   await d.from("investor_onboardings").update({ questionnaire_didit_session_id: input.sessionId }).eq("id", created.onboardingId).is("questionnaire_didit_session_id", null);
   const { syncProviderSession } = await import("@/lib/prior-verification.server");
   const applied = await syncProviderSession(userId, created.onboardingId).catch((e: any) => ({ applied: false, kyc: null, aml: null, error: String(e?.message ?? e) }));
-  await closeFollowUp(input.offeringId, input.sessionId);
+  if (applied.applied) await closeFollowUp(input.offeringId, input.sessionId);
   return { onboardingId: created.onboardingId, applied: applied.applied, kyc: applied.kyc, aml: applied.aml };
 }
 
@@ -192,7 +192,7 @@ export async function linkLinkSessionToInvestor(userId: string, input: { offerin
   if (!(upd ?? []).length) throw new Error("That investor's record already has a different identity check. Open their record to review it.");
   const { syncProviderSession } = await import("@/lib/prior-verification.server");
   const applied = await syncProviderSession(userId, input.onboardingId).catch((e: any) => ({ applied: false, kyc: null, aml: null, error: String(e?.message ?? e) }));
-  await closeFollowUp(input.offeringId, input.sessionId);
+  if (applied.applied) await closeFollowUp(input.offeringId, input.sessionId);
   return { onboardingId: input.onboardingId, applied: Boolean(applied.applied) };
 }
 
@@ -282,8 +282,9 @@ export async function autoLinkFundSessions(offeringId: string, opts: { onlyOnboa
       if (!(upd ?? []).length) continue;
       count += 1;
       const { autoApplyDiditForOnboarding } = await import("@/lib/didit-auto-apply.server");
-      await autoApplyDiditForOnboarding(p.onboardingId, opts.actorUserId ?? null).catch((e: any) => console.error("[fund-link] auto apply", e?.message ?? e));
-      await closeFollowUp(offeringId, p.sessionId);
+      const applied = await autoApplyDiditForOnboarding(p.onboardingId, opts.actorUserId ?? null)
+        .catch(() => ({ applied: false }));
+      if (applied.applied) await closeFollowUp(offeringId, p.sessionId);
       await d.from("investor_onboarding_events").insert({ onboarding_id: p.onboardingId, offering_id: offeringId, event: "verification_link_auto_linked", actor_user_id: opts.actorUserId ?? null, actor_role: "system", detail: { session_ref: `••••${p.sessionId.slice(-6)}` } })
         .then(({ error }: any) => { if (error) console.error("[fund-link] event", error.message); });
     }

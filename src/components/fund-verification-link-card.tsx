@@ -15,10 +15,18 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { ChevronDown } from "lucide-react";
 import { addLinkSessionInvestorFn, fundLinkSessionsFn, linkLinkSessionInvestorFn, setLinkSessionDismissedFn } from "@/lib/fund-verification-link.functions";
 import { LINK_STATE_LABEL, type LinkSessionState } from "@/lib/fund-verification-link-model";
+import { relatedSessionEvidence, sessionDecisionKind, type VerificationDisplayRow } from "@/lib/fund-verification-link-display";
 import { fmtDate } from "@/components/fund-tabs/shared";
 
 const TONE: Record<LinkSessionState, "default" | "secondary" | "outline" | "destructive"> = {
-  needs_adding: "destructive", in_progress: "secondary", on_fund: "default", not_investor: "outline", closed: "outline",
+  needs_adding: "secondary", in_progress: "secondary", on_fund: "secondary", not_investor: "outline", closed: "outline",
+};
+
+const DECISION_TONE = {
+  approved: "border-success/20 bg-success/10 text-success",
+  review: "border-warning/20 bg-warning/10 text-warning",
+  declined: "border-destructive/20 bg-destructive/10 text-destructive",
+  neutral: "border-border bg-muted text-muted-foreground",
 };
 
 /** Staff only: everyone who used this fund's own verification link, and whether they're on the fund. */
@@ -55,19 +63,19 @@ export function FundVerificationLinkCard({ fundId }: { fundId: string }) {
       </CardHeader>
       <CardContent className="space-y-3">
         <div className="flex flex-wrap gap-2 text-sm">
-          <Badge variant={c.needs_adding ? "destructive" : "outline"}>{c.needs_adding} finished, not on the fund</Badge>
+          <Badge variant="secondary">{c.needs_adding} finished, not linked to the fund</Badge>
           <Badge variant="secondary">{c.in_progress} opened, not finished</Badge>
           <Badge>{c.on_fund} on the fund</Badge>
           {c.not_investor ? <Badge variant="outline">{c.not_investor} not an investor</Badge> : null}
           <Badge variant="outline">{c.closed} expired or never started</Badge>
         </div>
         {attention.length === 0 ? <p className="text-sm text-muted-foreground">Nobody is waiting to be added.</p> : (
-          <div className="space-y-2">{attention.map((r) => <Row key={r.sessionId} r={r} fundId={fundId} onAdd={() => setAdding(r)} onDismiss={() => setDismissing(r)} onLink={() => linkToRecord(r)} linking={linking === r.sessionId} />)}</div>
+          <div className="space-y-2">{attention.map((r) => <Row key={r.sessionId} r={r} rows={rows} fundId={fundId} onAdd={() => setAdding(r)} onDismiss={() => setDismissing(r)} onLink={() => linkToRecord(r)} linking={linking === r.sessionId} />)}</div>
         )}
         {rest.length > 0 && (
           <Collapsible>
             <CollapsibleTrigger asChild><Button variant="ghost" size="sm" className="gap-1 px-0"><ChevronDown className="h-4 w-4" />Show all {rows.length} sessions</Button></CollapsibleTrigger>
-            <CollapsibleContent className="space-y-2 pt-2">{rest.map((r) => <Row key={r.sessionId} r={r} fundId={fundId} onUndo={() => setDismissing({ ...r, undo: true })} />)}</CollapsibleContent>
+            <CollapsibleContent className="space-y-2 pt-2">{rest.map((r) => <Row key={r.sessionId} r={r} rows={rows} fundId={fundId} onUndo={() => setDismissing({ ...r, undo: true })} />)}</CollapsibleContent>
           </Collapsible>
         )}
       </CardContent>
@@ -77,18 +85,25 @@ export function FundVerificationLinkCard({ fundId }: { fundId: string }) {
   );
 }
 
-function Row({ r, fundId, onAdd, onDismiss, onUndo, onLink, linking }: { r: any; fundId?: string; onAdd?: () => void; onDismiss?: () => void; onUndo?: () => void; onLink?: () => void; linking?: boolean }) {
+function Row({ r, rows, fundId, onAdd, onDismiss, onUndo, onLink, linking }: { r: any; rows: VerificationDisplayRow[]; fundId?: string; onAdd?: () => void; onDismiss?: () => void; onUndo?: () => void; onLink?: () => void; linking?: boolean }) {
+  const evidence = relatedSessionEvidence(r, rows);
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3">
-      <div className="min-w-0">
-        <p className="font-medium">{r.fullName ?? "Name not given yet"}</p>
-        <p className="text-xs text-muted-foreground">{r.email ?? "No email yet"} · {r.status ?? "Unknown"} · last activity {fmtDate(r.lastActivity)} · {r.ref}</p>
-        {r.possibleMatch ? <p className="text-xs text-muted-foreground">Already on the fund as {r.possibleMatch.name}, but this check isn't linked to their record yet.</p> : null}
+      <div className="min-w-0 flex-1 basis-64 space-y-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="break-words font-medium">{r.fullName ?? "Name not given yet"}</p>
+          <Badge variant="outline" className={DECISION_TONE[sessionDecisionKind(r.status)]} aria-label={`Verification decision: ${r.status ?? "Unknown"}`}>{r.status ?? "Unknown"}</Badge>
+        </div>
+        <p className="break-words text-xs text-muted-foreground">{r.email ?? "No email yet"} · last activity {fmtDate(r.lastActivity)} · {r.ref}</p>
+        {r.possibleMatch ? <p className="break-words text-sm text-muted-foreground">{evidence.extra
+          ? `Extra check for ${r.possibleMatch.name}. ${evidence.linkedApproved ? "Another linked check is approved." : "Another check is already linked to this investor."}`
+          : `Already on the fund as ${r.possibleMatch.name}, but this check isn't linked to their record yet.`}</p> : null}
+        {evidence.otherCount > 0 ? <p className="text-xs text-muted-foreground">{evidence.otherCount + 1} checks for this fund investor · each result shown separately</p> : null}
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        {r.state === "needs_adding" && r.possibleMatch ? <Badge variant="secondary">On the fund, check not linked</Badge> : <Badge variant={TONE[r.state as LinkSessionState]}>{LINK_STATE_LABEL[r.state as LinkSessionState]}</Badge>}
+        {r.possibleMatch ? <Badge variant="secondary">{evidence.extra ? "Extra check" : "On the fund, check not linked"}</Badge> : <Badge variant={TONE[r.state as LinkSessionState]}>{LINK_STATE_LABEL[r.state as LinkSessionState]}</Badge>}
         {(r.state === "needs_adding" || (r.state === "in_progress" && r.fullName)) && !r.possibleMatch && onAdd ? <Button size="sm" onClick={onAdd}>Add to fund</Button> : null}
-        {r.state === "needs_adding" && r.possibleMatch && onLink ? <Button size="sm" disabled={linking} onClick={onLink}>{linking ? "Linking…" : "Link to their record"}</Button> : null}
+        {r.state === "needs_adding" && r.possibleMatch && !evidence.extra && onLink ? <Button size="sm" disabled={linking} onClick={onLink}>{linking ? "Linking…" : "Link to their record"}</Button> : null}
         {r.possibleMatch && fundId ? <Link to="/ops/fund/$fundId/investor/$onboardingId" params={{ fundId, onboardingId: r.possibleMatch.onboardingId }} className="text-xs text-primary hover:underline">Open investor</Link> : null}
         {r.state === "needs_adding" && onDismiss ? <Button size="sm" variant="outline" onClick={onDismiss}>Not an investor</Button> : null}
         {r.state === "not_investor" && onUndo ? <Button size="sm" variant="outline" onClick={onUndo}>Undo</Button> : null}

@@ -494,3 +494,4 @@
 - Fund money: bank_transactions is the only cash record, bank_statement_lines count only via applied_tx_id, fund_ledger_entries reference bank_transaction_id — why: banking and books never disagree or double-count.
 - Manager fund menu has one Money item (transactions route; old /banking redirects to view=bank); bank direction rule is bankTxDirection in fund-accounting-model.ts, shared by Books and Bank activity — why: one place for money, no drifting rules.
 - Bank activity categories are fund_ledger_entries linked by bank_transaction_id (one live entry per bank record; reclassify voids old); repeat costs are computed by recurring-costs.ts, display-only — why: one books record per cash line, no auto-posting.
+- Linked In Review Didit sessions move untouched person kyc/aml status to 'review' via pendingReviewStatusUpdate (never approval, never downgrade, no identity facts) — why: records show In review instead of Not started.

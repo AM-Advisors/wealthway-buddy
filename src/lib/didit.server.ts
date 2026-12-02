@@ -169,7 +169,7 @@ export async function fetchDiditSessionDecision(
   try {
     const res = await fetch(
       `https://verification.didit.me/v2/session/${encodeURIComponent(sessionId)}/decision/`,
-      { headers: { "x-api-key": apiKey, accept: "application/json" } },
+      { headers: { "x-api-key": apiKey, accept: "application/json" }, signal: AbortSignal.timeout(8000) },
     );
     if (!res.ok) {
       console.error("[didit] decision fetch failed", sessionId, res.status);
