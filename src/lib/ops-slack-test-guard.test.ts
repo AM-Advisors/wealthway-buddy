@@ -13,6 +13,6 @@ describe("Slack is never contacted during tests", () => {
     process.env["LOVABLE_API_KEY"] ||= "x"; process.env["SLACK_API_KEY"] ||= "x";
     const f = vi.spyOn(globalThis, "fetch");
     await notifyComplianceClear({ personId: "p", personName: "Test" }).catch(() => null);
-    expect(f.mock.calls.some(([u]) => String(u).includes("slack"))).toBe(false);
+    expect(f.mock.calls.some(([u]) => String(u).includes("connector-gateway"))).toBe(false);
   });
 });
