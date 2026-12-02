@@ -1503,3 +1503,6 @@
 - [x] Add a clear owner filter and assignment control using existing staff task ownership and authorization, without creating a second work queue.
 - [ ] Remove Jason Dang's remaining staff roles and seven client team assignments; waiting on Alyssa's choice between the staff account only or both separate accounts. Staff login was already globally revoked on November 24; no open assigned tasks were found. Retain immutable historical attribution.
 - [x] Run 103 focused tests, type checks and preview build checks. Signed-in visual verification is blocked by the second sign-in step, which was not bypassed.
+
+## Jason Dang removal (2026-12-02)
+- [x] Both accounts blocked; roles, client and fund team entries removed with a restorable snapshot; history kept. One old sales deal still names him as owner because a deal must have one.
