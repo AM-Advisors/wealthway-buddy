@@ -58,6 +58,38 @@ describe("one readiness result for investor and Operations", () => {
     expect(journeySteps(signedRequirements(), facts)).toEqual(journey);
   });
 
+  it("does not confuse released wiring instructions with subscription acceptance", () => {
+    const requirements = signedRequirements();
+    const approvedFacts: JourneyFacts = { ...facts, stage: "approved_to_fund", approvedToFund: true, fundingUnlocked: true };
+    const readiness = computeReadiness({
+      requirements,
+      stage: approvedFacts.stage,
+      fundingStatus: "not_funded",
+      approvedToFundAt: "2026-12-02T17:00:00Z",
+      acceptedAt: null,
+      acceptedAmountCents: null,
+      closedAt: null,
+      exceptions: [],
+    });
+    const fund = journeyFromReadiness(readiness, requirements, approvedFacts).find((step) => step.key === "fund");
+    expect(fund?.state).toBe("action_required");
+    expect(fund?.message).toBe("Wiring instructions are available. You can now view them securely.");
+    expect(fund?.message).not.toMatch(/accepted/i);
+
+    const acceptedReadiness = computeReadiness({
+      requirements,
+      stage: "accepted",
+      fundingStatus: "not_funded",
+      approvedToFundAt: "2026-12-02T17:00:00Z",
+      acceptedAt: "2026-12-02T17:05:00Z",
+      acceptedAmountCents: 50_000,
+      closedAt: null,
+      exceptions: [],
+    });
+    const acceptedFund = journeyFromReadiness(acceptedReadiness, requirements, { ...approvedFacts, stage: "accepted", acceptedAt: "2026-12-02T17:05:00Z" }).find((step) => step.key === "fund");
+    expect(acceptedFund?.message).toBe("Your subscription has been accepted. You can now view secure wiring instructions.");
+  });
+
   it("uses the canonical next investor action and item-based progress", () => {
     const requirements = signedRequirements("missing");
     const readiness = readinessFor(requirements);

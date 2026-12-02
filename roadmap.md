@@ -5,6 +5,9 @@
 - [x] Keep unstarted items without an owner visibly not started, never complete or assigned to Harmonious by fallback.
 - [x] Use canonical readiness progress on the direct onboarding link as well as the main investor page; remove the old separate progress calculator.
 - [x] Add focused cross-surface regressions and run related tests and type checks. Fictional fixture tests pass, but the sandbox's fictional screen read did not render and signed-in production verification remains pending.
+- [x] Replace the direct onboarding link's separate three-step display with the canonical About You, Verification, Sign and Fund journey while retaining its existing authorized panels.
+- [x] Say funding instructions are available without claiming subscription acceptance until canonical acceptance is complete.
+- [x] Add direct-link navigation and acceptance-wording regressions; 138 related tests pass and the preview build is clean. Mark's signed-in production screen was not rechecked.
 
 ## Investor tax and signing status consistency
 - [x] Keep the IRS tax form open after outside subscription signing until certified tax evidence exists; keep submission blocked.

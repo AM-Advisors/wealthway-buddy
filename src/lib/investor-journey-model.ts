@@ -120,6 +120,7 @@ export function journeyFromReadiness(
 
   const funding = readiness.items.find((item) => item.key === "funding");
   const approval = readiness.items.find((item) => item.key === "approved_to_fund");
+  const accepted = readiness.items.find((item) => item.key === "acceptance")?.status === "complete";
   const fundingOpen = facts.fundingUnlocked ?? (facts.approvedToFund || approval?.status === "complete");
   let fund: StepState = "locked";
   let fundMessage = "Funding opens after the required review and approval.";
@@ -132,7 +133,9 @@ export function journeyFromReadiness(
   } else if (fundingOpen && verify === "complete") {
     if (funding?.status === "needs_investor") {
       fund = "action_required";
-      fundMessage = "Your subscription has been accepted. You can now view secure wiring instructions.";
+      fundMessage = accepted
+        ? "Your subscription has been accepted. You can now view secure wiring instructions."
+        : "Wiring instructions are available. You can now view them securely.";
     } else {
       fund = "in_progress";
       fundMessage = funding?.reason ?? "Thanks, we'll confirm as soon as your bank transfer is received and matched.";

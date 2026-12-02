@@ -2,12 +2,14 @@
  * /onboard - the lightweight investor onboarding presentation (on the client address).
  *
  * Pure projection of the authoritative requirement results for ONE
- * investment into three investor-facing steps. Nothing here stores progress:
- * every state is derived from records evaluated on the server.
+ * investment into the existing form panels. The visible step grid, resume
+ * destination and progress come from the canonical investor journey.
+ * Nothing here stores progress: every state is derived on the server.
  */
 import { CLIENT_ORIGIN_DEFAULT } from "@/lib/app-origins";
 import type { RequirementKey, RequirementResult } from "@/lib/investor-onboarding-model";
 import { verificationAllowsSigning, signingRequirementSatisfied } from "@/lib/investor-onboarding-model";
+import type { JourneyStep } from "@/lib/investor-journey-model";
 
 /** Investor onboarding lives on the client address so one sign-in covers every step. */
 export const ONBOARD_ORIGIN = CLIENT_ORIGIN_DEFAULT;
@@ -91,6 +93,18 @@ export function portalSteps(requirements: RequirementResult[]): PortalStepView[]
 }
 
 export type PortalView = PortalStep | "completed";
+
+/** Canonical journey navigation opens the existing authorized portal panel for that step. */
+export function portalViewForJourneyStep(step: JourneyStep, steps: PortalStepView[]): PortalView {
+  if (step === "sign") return "documents";
+  if (step === "fund") return "completed";
+  if (step === "about") return "verification";
+  const verification = steps.find((s) => s.key === "verification");
+  const accreditation = steps.find((s) => s.key === "accreditation");
+  const verificationFinished = verification?.state === "complete" || verification?.state === "not_applicable" || verification?.state === "in_review";
+  if (verificationFinished && accreditation && (accreditation.state === "action_required" || accreditation.state === "in_review")) return "accreditation";
+  return "verification";
+}
 
 /** Where a returning investor lands: the first step still needing them. */
 export function portalResumeStep(steps: PortalStepView[]): PortalView {

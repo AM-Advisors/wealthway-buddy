@@ -9,6 +9,7 @@ import {
   managerPortalStatus,
   onboardInvitationUrl,
   portalComplete,
+  portalViewForJourneyStep,
   portalResumeStep,
   portalSteps,
   safeOnboardReturnPath,
@@ -63,6 +64,20 @@ describe("portal steps derive from authoritative requirements", () => {
   });
   it("documents stay locked until verification and accreditation are done or in review", () => {
     expect(portalSteps(base())[2]!.state).toBe("locked");
+  });
+});
+
+describe("canonical journey navigation uses the existing portal panels", () => {
+  it("maps all four shared steps without a separate step model", () => {
+    const steps = portalSteps(base({ identity_verification: "valid", aml: "valid" }));
+    expect(portalViewForJourneyStep("about", steps)).toBe("verification");
+    expect(portalViewForJourneyStep("verify", steps)).toBe("accreditation");
+    expect(portalViewForJourneyStep("sign", steps)).toBe("documents");
+    expect(portalViewForJourneyStep("fund", steps)).toBe("completed");
+  });
+
+  it("keeps verification selected while identity still needs the investor", () => {
+    expect(portalViewForJourneyStep("verify", portalSteps(base()))).toBe("verification");
   });
 });
 

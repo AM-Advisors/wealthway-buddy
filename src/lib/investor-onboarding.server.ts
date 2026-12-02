@@ -2893,7 +2893,7 @@ export async function onboardingViewerHome(userId: string, onboardingId: string)
 export async function onboardPortalDetail(userId: string, onboardingId: string) {
   const { row } = await assertInvestorOwns(userId, onboardingId);
   const detail: any = await onboardingDetail(userId, onboardingId);
-  const { portalSteps, portalResumeStep, portalComplete } = await import("@/lib/onboard-portal-model");
+  const { portalSteps, portalViewForJourneyStep, portalComplete } = await import("@/lib/onboard-portal-model");
   const steps = portalSteps(detail.requirements ?? []);
   const accreditation = (detail.requirements ?? []).find((r: any) => r.key === "accreditation");
   return {
@@ -2930,7 +2930,7 @@ export async function onboardPortalDetail(userId: string, onboardingId: string) 
     journey: detail.journey ?? [],
     readinessNextAction: detail.readinessNextAction ?? null,
     steps,
-    resume: portalResumeStep(steps),
+    resume: portalViewForJourneyStep(nextJourneyStep(detail.journey ?? []), steps),
     complete: portalComplete(steps),
   };
 }

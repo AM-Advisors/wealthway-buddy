@@ -25,7 +25,7 @@ import {
 import { revealWireInstructionsFn } from "@/lib/fund-onboarding.functions";
 import { fundStepState, WIRE_FRAUD_WARNING } from "@/lib/fund-onboarding-model";
 import type { PortalStep, PortalStepView, PortalView } from "@/lib/onboard-portal-model";
-import { identityCheckState } from "@/lib/onboard-portal-model";
+import { identityCheckState, portalViewForJourneyStep } from "@/lib/onboard-portal-model";
 import { cn } from "@/lib/utils";
 import { kycFieldsFor } from "@/lib/kyc-fields";
 import { ConfirmYourInformation, ReviewPreparedDocuments } from "@/components/prepared-investor-review";
@@ -170,18 +170,19 @@ export function OnboardPortal({ onboardingId }: { onboardingId: string }) {
           </div>
 
           <ol className="grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label="Steps">
-            {steps.map((s, i) => {
-              const done = s.state === "complete" || s.state === "not_applicable";
+            {journey.map((s, i) => {
+              const target = portalViewForJourneyStep(s.key, steps);
+              const done = s.state === "complete";
               return (
                 <li key={s.key}>
                   <button
                     type="button"
-                    disabled={s.state === "locked" || d.complete}
-                    onClick={() => setChosen(s.key)}
-                    aria-current={view === s.key ? "step" : undefined}
+                    disabled={s.state === "locked"}
+                    onClick={() => setChosen(target)}
+                    aria-current={view === target ? "step" : undefined}
                     className={cn(
                       "flex h-full w-full flex-col rounded-md border p-3 text-left text-sm transition-colors disabled:opacity-50",
-                      view === s.key ? "border-primary bg-primary/5" : "hover:bg-muted/50",
+                      view === target ? "border-primary bg-primary/5" : "hover:bg-muted/50",
                     )}
                   >
                     <span className="flex items-center gap-2 font-medium">
@@ -189,21 +190,12 @@ export function OnboardPortal({ onboardingId }: { onboardingId: string }) {
                       {s.label}
                     </span>
                     <span className="mt-1 text-xs text-muted-foreground">
-                      {s.state === "not_applicable" ? "Not needed" : done ? "Done" : s.state === "in_review" ? (s.waitingOnFund ? "Waiting on fund" : "In review") : s.state === "locked" ? "Later" : "To do"}
+                      {done ? "Done" : s.state === "action_required" ? "To do" : s.state === "locked" ? "Later" : "In progress"}
                     </span>
                   </button>
                 </li>
               );
             })}
-            <li>
-              <div className={cn("flex h-full w-full flex-col rounded-md border p-3 text-left text-sm", d.complete ? "border-primary bg-primary/5" : "opacity-50")}>
-                <span className="flex items-center gap-2 font-medium">
-                  {isReconciledFunding(d.fundingStatus) ? <Check className="h-4 w-4 text-primary" /> : d.complete ? <span className="text-muted-foreground">{steps.length + 1}.</span> : <Lock className="h-4 w-4 text-muted-foreground" />}
-                  Fund
-                </span>
-                <span className="mt-1 text-xs text-muted-foreground">{isReconciledFunding(d.fundingStatus) ? "Received" : d.complete ? "To do" : "Later"}</span>
-              </div>
-            </li>
           </ol>
 
           {h.complete ? null : (
@@ -234,7 +226,7 @@ export function OnboardPortal({ onboardingId }: { onboardingId: string }) {
       {view === "documents" ? <SharedReviewAndSign onboardingId={onboardingId} onChanged={refresh} /> : null}
       <OnboardingUploadsCard onboardingId={onboardingId} />
       {view === "completed" ? <FundStep d={d} onboardingId={onboardingId} done={refresh} /> : null}
-      {view === "completed" ? <Completed d={d} /> : null}
+      {view === "completed" && d.complete ? <Completed d={d} /> : null}
     </div>
   );
 }
@@ -461,7 +453,9 @@ function FundStep({ d, onboardingId, done }: { d: any; onboardingId: string; don
   const [codeSent, setCodeSent] = useState(false);
   const [wire, setWire] = useState<any>(null);
   const [busy, setBusy] = useState(false);
-  const state = fundStepState({ onboardingComplete: d.complete, fundingUnlocked: d.fundingUnlocked, fundingStatus: d.fundingStatus, investorReportsSent: d.investorReportsSent });
+  // The server's funding gate is authoritative; countersignature may still be pending when wiring instructions open.
+  const state = fundStepState({ onboardingComplete: d.complete || d.fundingUnlocked, fundingUnlocked: d.fundingUnlocked, fundingStatus: d.fundingStatus, investorReportsSent: d.investorReportsSent });
+  const instructionsOpen = state === "available" || state === "investor_sent";
 
   const reveal = async () => {
     const r: any = await revealFn({ data: { onboardingId } });
@@ -506,16 +500,19 @@ function FundStep({ d, onboardingId, done }: { d: any; onboardingId: string; don
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4 text-sm">
-        {state === "not_ready" ? (
-          <p className="text-muted-foreground">Harmonious is reviewing your information. Wire instructions will appear here once your investment is approved to fund.</p>
+        {state === "locked" ? (
+          <p className="text-muted-foreground">Complete your required details and documents before funding.</p>
         ) : null}
-        {state !== "not_ready" ? (
+        {state === "not_ready" ? (
+          <p className="text-muted-foreground">Wire instructions will appear here once your investment is approved to fund.</p>
+        ) : null}
+        {instructionsOpen ? (
           <div className="rounded-md border border-destructive/40 bg-destructive/5 p-3">
             <p className="font-medium">Protect against wire fraud</p>
             <p className="text-muted-foreground">{WIRE_FRAUD_WARNING}</p>
           </div>
         ) : null}
-        {state !== "not_ready" && !wire ? (
+        {instructionsOpen && !wire ? (
           <div className="space-y-3 rounded-md border p-4">
             <p>To view wire instructions, confirm it's you.</p>
             <Label htmlFor="ob-pw">Password</Label>
