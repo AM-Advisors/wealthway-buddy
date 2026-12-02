@@ -239,7 +239,7 @@ function VerificationStep({ d, onboardingId, done }: { d: any; onboardingId: str
     onError: (e) => toast.error(errText(e)),
   });
   // Canonical journey and readiness items, the same ones Operations reads.
-  const stepDone = journeyStepDone(d.journey ?? [], "verification");
+  const stepDone = journeyStepDone(d.journey ?? [], "verify");
   // The card reflects the identity check only; questions in the same step have their own panels.
   const state = identityCheckFromReadiness(d.readinessItems ?? []);
   const needsOwners = ownersNeededFromReadiness(d.readinessItems ?? []);
@@ -430,8 +430,8 @@ function Completed({ d }: { d: any }) {
         <ul className="space-y-1">
           {journey.filter((s) => s.key !== "fund").map((s) => (
             <li key={s.key} className="flex items-center gap-2">
-              {s.state === "complete" || s.state === "not_applicable" ? <Check className="h-4 w-4 text-primary" /> : <Circle className="h-4 w-4 text-muted-foreground" />}
-              {s.label}{s.state === "not_applicable" ? ": not required" : ""}
+              {s.state === "complete" ? <Check className="h-4 w-4 text-primary" /> : <Circle className="h-4 w-4 text-muted-foreground" />}
+              {s.label}
             </li>
           ))}
           <li className="flex items-center gap-2">

@@ -96,7 +96,7 @@ export function journeyStepDone(journey: { key: JourneyStep; state: string }[], 
 
 /** Onboarding complete (About You, Verification and Sign done) from the canonical journey; funding is separate. */
 export function portalCompleteFromJourney(journey: { key: JourneyStep; state: string }[]): boolean {
-  return journey.length > 0 && (["about", "verification", "sign"] as const).every((k) => journeyStepDone(journey, k));
+  return journey.length > 0 && (["about", "verify", "sign"] as const).every((k) => journeyStepDone(journey, k));
 }
 
 export const identityCheckDone = (requirements: RequirementResult[]) => done(identityCheckState(requirements));

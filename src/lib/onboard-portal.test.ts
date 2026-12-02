@@ -180,7 +180,7 @@ describe("direct portal cards read canonical readiness", () => {
     expect(ownersNeededFromReadiness([it2("beneficial_owners", "complete")])).toBe(false);
   });
   it("onboarding complete needs About You, Verification and Sign done, not funding", () => {
-    const j = (sign: string) => [{ key: "about" as const, state: "complete" }, { key: "verification" as const, state: "complete" }, { key: "sign" as const, state: sign }, { key: "fund" as const, state: "action_required" }];
+    const j = (sign: string) => [{ key: "about" as const, state: "complete" }, { key: "verify" as const, state: "complete" }, { key: "sign" as const, state: sign }, { key: "fund" as const, state: "action_required" }];
     expect(portalCompleteFromJourney(j("complete"))).toBe(true);
     expect(portalCompleteFromJourney(j("in_progress"))).toBe(false);
   });
