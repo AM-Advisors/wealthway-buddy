@@ -12,8 +12,10 @@ export type InboxItem = {
   requiredAction: string;
   fundId?: string | null;
   fundName?: string | null;
+  clientId?: string | null;
   clientName?: string | null;
   investorName?: string | null;
+  assignedToName?: string | null;
   at?: string | null;
 };
 
@@ -36,7 +38,7 @@ export function isStalledApproval(at: string | null | undefined, now: Date = new
 export function matchesSearch(i: InboxItem, q: string) {
   const needle = q.trim().toLowerCase();
   if (!needle) return true;
-  return [i.title, i.fundName, i.clientName, i.investorName].some((v) => String(v ?? "").toLowerCase().includes(needle));
+  return [i.title, i.fundName, i.clientName, i.investorName, i.assignedToName].some((v) => String(v ?? "").toLowerCase().includes(needle));
 }
 
 /** Oldest first, so nothing sits at the bottom forgotten. */

@@ -2077,6 +2077,14 @@ export async function setOnboardingStage(userId: string, input: { onboardingId: 
 
 export async function assignOnboarding(userId: string, input: { onboardingId: string; assignee: string | null }) {
   const actor = await assertStaff(userId);
+  if (input.assignee) {
+    const { viewerScope } = await import("@/lib/staff-directory.server");
+    const { mayOwnOnboarding } = await import("@/lib/ops-work-items");
+    const scope = await viewerScope(userId);
+    if (!scope.staff.has(input.assignee) || !mayOwnOnboarding(scope.staff.get(input.assignee) ?? [])) {
+      fail("Choose an active staff member who can handle investor work.");
+    }
+  }
   await touch(input.onboardingId, { assigned_to: input.assignee });
   await recordEvent({
     onboardingId: input.onboardingId,

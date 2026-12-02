@@ -6,6 +6,7 @@
  */
 import { viewerScope, isLeader, STAFF_ROLE_SET, TEAMS } from "@/lib/staff-directory.server";
 import { canViewTask, actionAlertTarget } from "@/lib/team-work-model";
+import { testStaffTask } from "@/lib/staff-task-queue";
 
 export const TASK_STATUSES = ["open", "in_progress", "blocked", "done", "cancelled"] as const;
 export const TASK_PRIORITIES = ["low", "normal", "high", "urgent"] as const;
@@ -46,18 +47,32 @@ export async function listTasks(viewer: string) {
   const rows = all.filter((t) => taskVisible(t, viewer, scope));
   const nm = await names(db, [...staff.keys(), ...rows.map((r) => r.created_by), ...rows.map((r) => r.handoff_to_user_id), ...rows.map((r) => r.handoff_from_user_id)]);
   const clientIds = [...new Set(rows.map((r) => r.client_id).filter(Boolean))];
-  const { data: cl } = clientIds.length ? await db.from("clients").select("id, name").in("id", clientIds) : { data: [] };
+  const { data: cl } = clientIds.length ? await db.from("clients").select("id, name, is_test_demo").in("id", clientIds) : { data: [] };
   const cm = new Map(((cl ?? []) as any[]).map((c) => [c.id, c.name]));
   const fundIds = [...new Set(rows.map((r) => r.offering_id).filter(Boolean))];
   const invIds = [...new Set(rows.map((r) => r.related_investor_id).filter(Boolean))];
   const [{ data: funds }, { data: engs }, { data: invs }] = await Promise.all([
-    fundIds.length ? db.from("offerings").select("id, name").in("id", fundIds) : Promise.resolve({ data: [] }),
+    fundIds.length ? db.from("offerings").select("id, name, is_demo").in("id", fundIds) : Promise.resolve({ data: [] }),
     fundIds.length ? db.from("service_engagements").select("fund_id, service_level, primary_administrator_user_id, relationship_lead_user_id, service_status").in("fund_id", fundIds).not("service_status", "in", "(CANCELLED,EXPIRED)") : Promise.resolve({ data: [] }),
     invIds.length ? db.from("investment_profiles").select("id, legal_name").in("id", invIds) : Promise.resolve({ data: [] }),
   ]);
   const fm = new Map(((funds ?? []) as any[]).map((f) => [f.id, f.name]));
+  const demoFunds = new Set(((funds ?? []) as any[]).filter((f) => f.is_demo).map((f) => f.id));
   const em = new Map<string, any>(); for (const e of (engs ?? []) as any[]) if (!em.has(e.fund_id)) em.set(e.fund_id, e);
   const im = new Map(((invs ?? []) as any[]).map((i) => [i.id, i.legal_name]));
+  const lockIds = [...new Set(rows.filter((r) => r.related_workflow_type === "locked_edit").map((r) => r.related_workflow_id).filter(Boolean))];
+  const submissionIds = [...new Set(rows.filter((r) => r.related_workflow_type === "fund_manager_submission").map((r) => r.related_workflow_id).filter(Boolean))];
+  const [{ data: lockRows }, { data: submissionRows }] = await Promise.all([
+    lockIds.length ? db.from("locked_edit_requests").select("id, status").in("id", lockIds) : Promise.resolve({ data: [] }),
+    submissionIds.length ? db.from("fund_manager_submissions").select("id, status").in("id", submissionIds) : Promise.resolve({ data: [] }),
+  ]);
+  const lockStatus = new Map(((lockRows ?? []) as any[]).map((r) => [r.id, String(r.status)]));
+  const submissionStatus = new Map(((submissionRows ?? []) as any[]).map((r) => [r.id, String(r.status)]));
+  const sourceOpen = (t: any): boolean | null => {
+    if (t.related_workflow_type === "locked_edit") return ["pending", "failed"].includes(lockStatus.get(t.related_workflow_id) ?? "");
+    if (t.related_workflow_type === "fund_manager_submission") return submissionStatus.get(t.related_workflow_id) === "submitted";
+    return null;
+  };
   return {
     viewer, canWrite, seeAll, partial: (open.data ?? []).length >= 2000 || (closed.data ?? []).length >= 500,
     staff: [...staff.keys()].map((id) => ({ id, name: nm.get(id) ?? "Staff member" })).sort((a, b) => a.name.localeCompare(b.name)),
@@ -66,7 +81,9 @@ export async function listTasks(viewer: string) {
       serviceLevel: t.offering_id ? em.get(t.offering_id)?.service_level ?? null : null,
       primaryAdministratorId: t.offering_id ? em.get(t.offering_id)?.primary_administrator_user_id ?? null : null,
       relationshipLeadId: t.offering_id ? em.get(t.offering_id)?.relationship_lead_user_id ?? null : null,
-      investorName: t.related_investor_id ? im.get(t.related_investor_id) ?? null : null })),
+      investorName: t.related_investor_id ? im.get(t.related_investor_id) ?? null : null,
+      sourceOpen: sourceOpen(t),
+      isTestDemo: testStaffTask({ title: t.title, isTestDemo: Boolean(t.offering_id && demoFunds.has(t.offering_id)) || Boolean(t.client_id && (cl ?? []).find((c: any) => c.id === t.client_id)?.is_test_demo) }) })),
   };
 }
 

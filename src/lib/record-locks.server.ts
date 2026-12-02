@@ -1,9 +1,10 @@
 /**
- * Saved-information locks. The first save of a section applies and locks it;
- * every later edit becomes a locked_edit_request that a different Harmonious
- * staff member must approve, which then replays the edit through the same
- * canonical save function under the approver's authority.
+ * Saved-information locks. Routine fund setup corrections use one authorized
+ * save. Protected investor, client, EIN and other sensitive changes still use
+ * a locked_edit_request reviewed through the canonical save function.
  */
+import { routineLockedEditAllowed } from "@/lib/routine-approval-policy";
+
 const admin = async () => (await import("@/integrations/supabase/client.server")).supabaseAdmin as any;
 
 export class PendingApproval extends Error {
@@ -40,7 +41,7 @@ export async function investorWindowOpen(db: any, onboardingId: unknown): Promis
   return (await import("@/lib/manager-edit-window.server")).investorEditWindow(row);
 }
 
-/** Apply when unlocked (then lock); otherwise queue an approval request and throw PendingApproval. */
+/** Apply unlocked or routine authorized changes directly; queue only protected changes. */
 export async function lockedSave<T>(actionKey: keyof typeof LOCKED_ACTIONS, ctx: Ctx, payload: any, apply: () => Promise<T>): Promise<T> {
   const a = LOCKED_ACTIONS[actionKey]!;
   const key = a.key(payload);
@@ -54,12 +55,14 @@ export async function lockedSave<T>(actionKey: keyof typeof LOCKED_ACTIONS, ctx:
     await db.from("record_locks").upsert({ resource_key: key, locked_by: ctx.userId }, { onConflict: "resource_key", ignoreDuplicates: true });
     return r;
   }
+  if (routineLockedEditAllowed(String(actionKey))) return apply();
   const sa = await import("@/lib/self-approval.server");
   if (await sa.isSuperAdmin(ctx.userId) && await sa.selfApprove(ctx.userId, `locked_save_${String(actionKey)}`, [payload?.offeringId, payload?.onboardingId, payload?.clientId])) {
     return apply();
   }
-  await db.from("locked_edit_requests").update({ status: "withdrawn", decided_at: new Date().toISOString(), note: "Replaced by a newer request" })
-    .eq("resource_key", key).eq("action", actionKey).eq("requested_by", ctx.userId).eq("status", "pending");
+  const { data: replaced } = await db.from("locked_edit_requests").update({ status: "withdrawn", decided_at: new Date().toISOString(), note: "Replaced by a newer request" })
+    .eq("resource_key", key).eq("action", actionKey).eq("requested_by", ctx.userId).eq("status", "pending").select("id");
+  await closeLockedEditTasks(db, ((replaced ?? []) as any[]).map((r) => r.id), ctx.userId, "cancelled", "Replaced by a newer request");
   const { data: req, error } = await db.from("locked_edit_requests")
     .insert({ resource_key: key, action: actionKey, summary: summarize(payload), payload, requested_by: ctx.userId })
     .select("id").single();
@@ -67,11 +70,26 @@ export async function lockedSave<T>(actionKey: keyof typeof LOCKED_ACTIONS, ctx:
   await db.from("staff_tasks").insert({
     title: `Approve locked edit: ${a.label}`,
     description: `A change to locked ${a.label.toLowerCase()} needs approval from a Harmonious staff member other than the requester. Review it in Operations → Locked edits. Request ${req.id}.`,
-    priority: "high", team: "operations", responsibility_status: "HARMONIOUS_HANDLING", related_workflow_type: "locked_edit", related_workflow_id: req.id, source: "workflow", offering_id: a.offering?.(payload) ?? null, client_id: payload?.clientId ?? null,
+    priority: "high", team: "operations", responsibility_status: "HARMONIOUS_HANDLING", related_workflow_type: "locked_edit", related_workflow_id: req.id, source: "workflow", source_ref: `locked_edit:${req.id}`, created_by: ctx.userId, offering_id: a.offering?.(payload) ?? null, client_id: payload?.clientId ?? null,
   });
   const off = a.offering?.(payload);
   if (off) await (await import("@/lib/fund-change-notify.server")).notifyFundChange({ fundId: off, ref: req.id, title: "Saved fund information", status: "requested", actorId: ctx.userId });
   throw new PendingApproval(req.id);
+}
+
+async function closeLockedEditTasks(db: any, requestIds: string[], actorId: string, status: "done" | "cancelled", note: string) {
+  if (!requestIds.length) return;
+  const { data: tasks } = await db.from("staff_tasks").select("id, status")
+    .eq("related_workflow_type", "locked_edit").in("related_workflow_id", requestIds).not("status", "in", "(done,cancelled)");
+  const open = (tasks ?? []) as any[];
+  if (!open.length) return;
+  const now = new Date().toISOString();
+  await db.from("staff_tasks").update({ status, completed_at: now, completion_note: note.slice(0, 500), updated_at: now })
+    .in("id", open.map((t) => t.id));
+  await db.from("staff_task_events").insert(open.map((t) => ({
+    task_id: t.id, actor_user_id: actorId, kind: "source_closed",
+    detail: { source: "locked_edit", status, note: note.slice(0, 500) },
+  })));
 }
 
 async function assertApprover(userId: string) {
@@ -102,6 +120,7 @@ export async function listLockedEdits(userId: string) {
     const prof = Array.isArray(o?.investment_profiles) ? o.investment_profiles[0] : o?.investment_profiles;
     return {
       ...r, label: LOCKED_ACTIONS[r.action]?.label ?? r.action, requester: names.get(r.requested_by) ?? "Unknown", mine: r.requested_by === userId, payload: undefined,
+      routine: routineLockedEditAllowed(String(r.action)),
       investorName: prof?.display_label || prof?.legal_name || null,
       fundName: offMap.get(r.payload?.offeringId ?? o?.offering_id) ?? null,
       clientName: cliMap.get(r.payload?.clientId) ?? null,
@@ -114,11 +133,12 @@ export async function decideLockedEdit(ctx: Ctx, input: { requestId: string; dec
   await assertApprover(ctx.userId);
   const db = await admin();
   const { data: req } = await db.from("locked_edit_requests").select("*").eq("id", input.requestId).maybeSingle();
-  if (!req || req.status !== "pending") throw new Error("This request is no longer pending.");
-  if (req.requested_by === ctx.userId && !(await (await import("@/lib/self-approval.server")).selfApprove(ctx.userId, "locked_edit", [req.id]))) throw new Error("Someone other than the requester must approve this change.");
+  if (!req || !["pending", "failed"].includes(req.status)) throw new Error("This request is no longer waiting for review.");
+  if (req.requested_by === ctx.userId && !routineLockedEditAllowed(String(req.action)) && !(await (await import("@/lib/self-approval.server")).selfApprove(ctx.userId, "locked_edit", [req.id]))) throw new Error("Someone other than the requester must approve this protected change.");
   const now = new Date().toISOString();
   if (input.decision === "reject") {
-    await db.from("locked_edit_requests").update({ status: "rejected", decided_by: ctx.userId, decided_at: now, note: input.note ?? null }).eq("id", req.id).eq("status", "pending");
+    await db.from("locked_edit_requests").update({ status: "rejected", decided_by: ctx.userId, decided_at: now, note: input.note ?? null }).eq("id", req.id).in("status", ["pending", "failed"]);
+    await closeLockedEditTasks(db, [req.id], ctx.userId, "cancelled", input.note ?? "Change request rejected");
     const off = LOCKED_ACTIONS[req.action]?.offering?.(req.payload);
     if (off) await (await import("@/lib/fund-change-notify.server")).notifyFundChange({ fundId: off, ref: req.id, title: "Saved fund information", status: "rejected", actorId: ctx.userId });
     return { ok: true };
@@ -132,6 +152,7 @@ export async function decideLockedEdit(ctx: Ctx, input: { requestId: string; dec
     throw e;
   }
   await db.from("locked_edit_requests").update({ status: "approved", decided_by: ctx.userId, decided_at: now, note: input.note ?? null }).eq("id", req.id);
+  await closeLockedEditTasks(db, [req.id], ctx.userId, "done", input.note ?? "Change approved and saved");
   await db.from("record_locks").upsert({ resource_key: req.resource_key, locked_by: ctx.userId }, { onConflict: "resource_key", ignoreDuplicates: true });
   const off = a.offering?.(req.payload);
   if (off) await (await import("@/lib/fund-setup-extras.server")).autoCompleteAfterSave({ offeringId: off });

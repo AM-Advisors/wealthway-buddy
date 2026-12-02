@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { LoadError } from "@/components/load-error";
 import { PartialResultsNotice } from "@/components/partial-results-notice";
 import { assignedToViewer, taskNeedsNext, taskFollowUpDue } from "@/lib/team-work-model";
+import { actionableStaffTask, closedStaffTask, importedStaffReference, testStaffTask } from "@/lib/staff-task-queue";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
@@ -49,7 +50,7 @@ function FilterSelect({ label, value, onChange, options }: { label: string; valu
     </Select>
   );
 }
-type Tab = "mine" | "created" | "unassigned" | "all" | "done" | "needs_next" | "follow_up";
+type Tab = "mine" | "created" | "unassigned" | "all" | "done" | "needs_next" | "follow_up" | "imported";
 /** Open tasks with no recorded next step, usually made before handoffs existed. Owner is the assignee, or the creator when unassigned. */
 const needsNext = taskNeedsNext;
 
@@ -57,21 +58,21 @@ export function TasksPage() {
   const { task: selectedTask } = Route.useSearch();
   const load = useServerFn(getTasks);
   const q = useQuery({ queryKey: ["staff-tasks"], queryFn: () => load(), retry: false, refetchInterval: 60_000 });
-  const [tab, setTab] = useState<Tab>("mine");
+  const [tab, setTab] = useState<Tab>("all");
   const [search, setSearch] = useState("");
   const [showNew, setShowNew] = useState(false);
   const [showFilters, setShowFilters] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const [resp, setResp] = useState<ResponsibilityStatus | "ALL">("ALL");
-  const [f, setF] = useState({ fund: ALL, level: ALL, admin: ALL, lead: ALL, team: ALL, due: ALL });
+  const [f, setF] = useState({ fund: ALL, level: ALL, admin: ALL, lead: ALL, team: ALL, due: ALL, owner: ALL });
   const d = q.data;
   const today = new Date().toLocaleDateString("en-CA");
   useEffect(() => {
     if (!selectedTask || !d) return;
     const selected = d.rows.find((t: any) => t.id === selectedTask);
-    setTab(selected && ["done", "cancelled"].includes(selected.status) ? "done" : "all");
+    setTab(selected && closedStaffTask(selected) ? "done" : "all");
     setSearch(""); setResp("ALL");
-    setF({ fund: ALL, level: ALL, admin: ALL, lead: ALL, team: ALL, due: ALL });
+    setF({ fund: ALL, level: ALL, admin: ALL, lead: ALL, team: ALL, due: ALL, owner: ALL });
     setOpenId(selectedTask);
   }, [selectedTask, Boolean(d)]);
   useEffect(() => { if (selectedTask && openId === selectedTask) document.getElementById(`task-${selectedTask}`)?.scrollIntoView({ block: "center" }); }, [selectedTask, openId, tab]);
@@ -81,8 +82,10 @@ export function TasksPage() {
     if (!d) return [];
     const s = search.toLowerCase();
     return d.rows.filter((t: any) => {
-      const closed = t.status === "done" || t.status === "cancelled";
+      if (testStaffTask(t)) return false;
+      const closed = closedStaffTask(t);
       if (tab === "done" ? !closed : closed) return false;
+      if (tab === "imported" ? !importedStaffReference(t) : importedStaffReference(t)) return false;
       if (tab === "needs_next" && !needsNext(t, d.viewer)) return false;
       if (tab === "follow_up" && !taskFollowUpDue(t, d.viewer, today)) return false;
       if (tab === "mine" && !assignedToViewer(t, d.viewer)) return false;
@@ -94,17 +97,20 @@ export function TasksPage() {
       if (f.admin !== ALL && t.primaryAdministratorId !== f.admin) return false;
       if (f.lead !== ALL && t.relationshipLeadId !== f.lead) return false;
       if (f.team !== ALL && t.team !== f.team) return false;
+      if (f.owner === UNASSIGNED && t.assignee_user_id) return false;
+      if (![ALL, UNASSIGNED].includes(f.owner) && t.assignee_user_id !== f.owner) return false;
       if (f.due === "overdue" && !daysOverdue(t)) return false;
       if (f.due === "week" && !(t.due_date && t.due_date <= new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10))) return false;
       if (f.due === "none" && t.due_date) return false;
       return !s || `${t.title} ${t.fundName ?? ""} ${t.waiting_on_name ?? ""} ${t.investorName ?? ""} ${t.description ?? ""} ${t.assigneeName ?? ""} ${t.clientName ?? ""}`.toLowerCase().includes(s);
     });
   }, [d, tab, search, resp, f, today]);
-  const counts = useMemo(() => responsibilityCounts((d?.rows ?? []).filter((t: any) => tab === "done" || !["done", "cancelled"].includes(t.status))), [d, tab]);
-  const count = (f: (t: any) => boolean) => d?.rows.filter((t: any) => !["done", "cancelled"].includes(t.status) && f(t)).length ?? 0;
+  const counts = useMemo(() => responsibilityCounts((d?.rows ?? []).filter((t: any) => tab === "done" ? closedStaffTask(t) : actionableStaffTask(t))), [d, tab]);
+  const count = (f: (t: any) => boolean) => d?.rows.filter((t: any) => actionableStaffTask(t) && f(t)).length ?? 0;
+  const importedCount = d?.rows.filter((t: any) => !closedStaffTask(t) && !testStaffTask(t) && importedStaffReference(t)).length ?? 0;
 
   return (
-    <AmPage title="Tasks" intro="">
+    <AmPage title="Tasks" intro="Live work appears here. Imported notices stay under Imported until someone owns or schedules them.">
       {q.isLoading && <p className="text-sm text-muted-foreground">Loading…</p>}
       {q.error && <LoadError error={q.error} what="Tasks" onRetry={() => q.refetch()} />}
       {d && (<>
@@ -114,14 +120,15 @@ export function TasksPage() {
         <div className="flex flex-wrap gap-2">
           {d.canWrite && <Button size="sm" onClick={() => setShowNew((v) => !v)}>{showNew ? "Close new task" : "New task"}</Button>}
           <Button size="sm" variant="outline" aria-expanded={showFilters} onClick={() => setShowFilters((v) => !v)}>Filters</Button>
-          {(resp !== "ALL" || Object.values(f).some((v) => v !== ALL)) && <Button size="sm" variant="ghost" onClick={() => { setResp("ALL"); setF({ fund: ALL, level: ALL, admin: ALL, lead: ALL, team: ALL, due: ALL }); }}>Clear filters</Button>}
+          {(resp !== "ALL" || Object.values(f).some((v) => v !== ALL)) && <Button size="sm" variant="ghost" onClick={() => { setResp("ALL"); setF({ fund: ALL, level: ALL, admin: ALL, lead: ALL, team: ALL, due: ALL, owner: ALL }); }}>Clear filters</Button>}
         </div>
         {d.canWrite && showNew && <NewTask staff={d.staff} />}
         <div className="flex flex-wrap items-center gap-2">
-          {([["mine", `My work (${count((t) => assignedToViewer(t, d.viewer))})`], ["follow_up", `Follow up due (${count((t) => taskFollowUpDue(t, d.viewer, today))})`], ["needs_next", `Needs next step (${count((t) => needsNext(t, d.viewer))})`], ["created", `I created (${count((t) => t.created_by === d.viewer)})`], ["unassigned", `Unassigned (${count((t) => !t.assignee_user_id)})`], ["all", `All open (${count(() => true)})`], ["done", "Done"]] as const).map(([k, l]) => (
+          {([["mine", `My work (${count((t) => assignedToViewer(t, d.viewer))})`], ["follow_up", `Follow up due (${count((t) => taskFollowUpDue(t, d.viewer, today))})`], ["needs_next", `Needs next step (${count((t) => needsNext(t, d.viewer))})`], ["created", `I created (${count((t) => t.created_by === d.viewer)})`], ["unassigned", `Unassigned (${count((t) => !t.assignee_user_id)})`], ["all", `All open (${count(() => true)})`], ["imported", `Imported (${importedCount})`], ["done", "Done"]] as const).map(([k, l]) => (
             <Button key={k} size="sm" variant={tab === k ? "default" : "outline"} onClick={() => setTab(k)}>{l}</Button>
           ))}
           <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search tasks" aria-label="Search tasks" className="ml-auto max-w-xs" />
+          <FilterSelect label="Owner" value={f.owner} onChange={(v) => setF({ ...f, owner: v })} options={[[UNASSIGNED, "Unassigned"], ...d.staff.map((s) => [s.id, s.name] as [string, string])]} />
         </div>
         {showFilters && <><ResponsibilityFilter value={resp} onChange={setResp} counts={counts} />
         <div className="flex flex-wrap gap-2">
@@ -133,6 +140,7 @@ export function TasksPage() {
           <FilterSelect label="Due date" value={f.due} onChange={(v) => setF({ ...f, due: v })} options={[["overdue", "Overdue"], ["week", "Due within 7 days"], ["none", "No due date"]]} />
         </div></>}
         <div className="rounded-lg border bg-card">
+          {tab === "imported" && <p className="border-b p-3 text-sm text-muted-foreground">Imported history is not active work. Assign an owner or due date to move an item into the open queue.</p>}
           {tab === "needs_next" && <p className="border-b p-3 text-sm text-muted-foreground">These open tasks you own have no next action yet. Add one and a follow-up date so anyone can see what happens next.</p>}
           {tab === "needs_next" ? (rows.length ? rows.map((t: any) => <NextStepQuickForm key={t.id} t={t} />) : <p className="p-4 text-sm text-muted-foreground">{search || resp !== "ALL" || Object.values(f).some((v) => v !== ALL) ? "No tasks match these filters." : "No tasks needing a next step in this view."}</p>) :
           rows.length ? rows.map((t: any) => (

@@ -1496,3 +1496,10 @@
 - Darmen: amount save says "waiting on Harmonious" for managers (investigate)
 - Unmatched statement deposits: suggest investor by name on investor page
 - Fee categories: wire, admin, carried interest
+
+## Work and approvals cleanup (2026-12-02)
+- [x] Review approval inbox, work queue, stalled items, client approvals and requests; show only actionable items and remove duplicate queue entries.
+- [x] Keep one explicit authorized approval for routine work while retaining protected identity, money, access, contractual signature and other required maker-checker controls.
+- [x] Add a clear owner filter and assignment control using existing staff task ownership and authorization, without creating a second work queue.
+- [ ] Remove Jason Dang's remaining staff roles and seven client team assignments; waiting on Alyssa's choice between the staff account only or both separate accounts. Staff login was already globally revoked on November 24; no open assigned tasks were found. Retain immutable historical attribution.
+- [x] Run 103 focused tests, type checks and preview build checks. Signed-in visual verification is blocked by the second sign-in step, which was not bypassed.

@@ -19,7 +19,7 @@
  */
 
 import type { OpsAction, OpsArea, OpsCapability } from "@/lib/ops-capabilities";
-import { can } from "@/lib/ops-capabilities";
+import { can, capabilitiesFor } from "@/lib/ops-capabilities";
 import { isRestrictedField, recordPath, type OpsRecordType } from "@/lib/ops-records";
 
 export const WORK_SECTIONS = [
@@ -317,6 +317,12 @@ export const ASSIGNMENT_SOURCES: Record<string, string> = {
 /** Whether the item's workflow records an owner at all. */
 export function isAssignable(item: Pick<WorkItem, "source">): boolean {
   return Object.prototype.hasOwnProperty.call(ASSIGNMENT_SOURCES, item.source);
+}
+
+/** Owner eligibility is separate from visibility and never grants access by itself. */
+export function mayOwnOnboarding(roles: readonly string[]): boolean {
+  const capabilities = capabilitiesFor([...roles]);
+  return can(capabilities, "onboarding", "prepare") || can(capabilities, "onboarding", "review");
 }
 
 /** Workflows with no owner field anywhere. Reported, not filled in. */

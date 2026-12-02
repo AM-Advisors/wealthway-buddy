@@ -3207,6 +3207,13 @@
       "when": 1796241235144,
       "tag": "0457_capital_call_exact_amounts_and_fees",
       "breakpoints": true
+    },
+    {
+      "idx": 458,
+      "version": "7",
+      "when": 1796247897662,
+      "tag": "0458_fix_sales_handoff_guard_null_source",
+      "breakpoints": true
     }
   ]
 }

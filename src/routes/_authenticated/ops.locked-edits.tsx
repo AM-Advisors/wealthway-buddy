@@ -15,7 +15,7 @@ export const Route = createFileRoute("/_authenticated/ops/locked-edits")({
       { title: "Locked edit approvals | Harmonious operations" },
       { name: "description", content: "Approve or reject changes to locked fund, investor and client information." },
       { property: "og:title", content: "Locked edit approvals | Harmonious operations" },
-      { property: "og:description", content: "Second-person approval for edits to saved information." },
+      { property: "og:description", content: "Review protected edits to saved information." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
       { name: "robots", content: "noindex" },
@@ -46,7 +46,7 @@ function LockedEditsPage() {
     <div className="mx-auto max-w-5xl space-y-4 p-6">
       <div>
         <h1 className="text-2xl font-semibold">Locked edit approvals</h1>
-        <p className="text-sm text-muted-foreground">Saved fund, investor and client information is locked. Changes wait here until someone other than the requester approves them.</p>
+        <p className="text-sm text-muted-foreground">Routine fund setup corrections save once with an authorized employee. Protected investor, client and EIN changes wait here for another reviewer.</p>
       </div>
       <div className="flex gap-2">
         <Button size="sm" variant={tab === "pending" ? "default" : "outline"} onClick={() => setTab("pending")}>Waiting</Button>
@@ -83,8 +83,8 @@ function LockedEditsPage() {
               <p className="text-sm text-muted-foreground">No change details recorded.</p>
             )}
             {r.note && <p className="text-xs text-muted-foreground">Note: {r.note}</p>}
-            {r.status === "pending" && (r.mine && !isSuper ? (
-              <p className="text-xs text-muted-foreground">You requested this change, so another person must approve it.</p>
+            {["pending", "failed"].includes(r.status) && (r.mine && !isSuper && !r.routine ? (
+              <p className="text-xs text-muted-foreground">You requested this protected change, so another person must approve it.</p>
             ) : (
               <div className="flex gap-2">
                 <Button size="sm" onClick={() => act(r.id, "approve")}>Approve & save</Button>

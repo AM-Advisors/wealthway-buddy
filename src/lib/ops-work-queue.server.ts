@@ -1307,6 +1307,7 @@ export async function workQueue(context: Ctx, input: WorkQueueInput = {}) {
   ) as Record<WorkSection, number>;
 
   return {
+    viewerId: context.userId,
     roles,
     capabilities,
     items: page.rows.map((item) => ({ ...item, destination: destinationFor(item), section: sectionOf(item, now), assignable: isAssignable(item) })),
@@ -1342,13 +1343,14 @@ export async function approvalsInbox(context: Ctx) {
   return {
     ...done,
     partial: done.partial || capped,
+    viewerId: context.userId,
     total: all.length,
     shown: items.length,
-    stalled: items.filter((i) => isStalledApproval(i.at, now)).length,
+    stalled: all.filter((i) => isStalledApproval(i.at, now)).length,
     items: items.map((i) => ({
       id: i.id, source: i.source, title: i.title, reason: i.reason, requiredAction: i.requiredAction,
-      fundId: i.fundId ?? null, fundName: i.fundName ?? null, clientName: i.clientName ?? null,
-      investorName: i.investorName ?? null, assignedToName: i.assignedToName ?? null, at: i.at ?? null,
+      fundId: i.fundId ?? null, fundName: i.fundName ?? null, clientId: i.clientId ?? null, clientName: i.clientName ?? null,
+      investorName: i.investorName ?? null, assignedTo: i.assignedTo ?? null, assignedToName: i.assignedToName ?? null, at: i.at ?? null,
       days: waitingDays(i.at, now), stalled: isStalledApproval(i.at, now), destination: destinationFor(i),
     })),
   };
@@ -1383,6 +1385,25 @@ export async function recentOperationsActivity(context: Ctx, limit = 20) {
   };
 }
 
+export async function workOwnerOptions(context: Ctx) {
+  await requireOperations(context);
+  const { viewerScope } = await import("@/lib/staff-directory.server");
+  const { mayOwnOnboarding } = await import("@/lib/ops-work-items");
+  const scope = await viewerScope(context.userId);
+  const ids = [...scope.staff.keys()];
+  const { data: profiles } = ids.length
+    ? await scope.db.from("profiles").select("user_id, legal_name, email").in("user_id", ids)
+    : { data: [] };
+  const names = new Map(((profiles ?? []) as any[]).map((p) => [p.user_id, p.legal_name || p.email || "Staff member"]));
+  return ids.map((id) => {
+    return {
+      id,
+      name: names.get(id) ?? "Staff member",
+      canOnboard: mayOwnOnboarding(scope.staff.get(id) ?? []),
+    };
+  }).sort((a, b) => a.name.localeCompare(b.name));
+}
+
 export type { OpsCapability };
 
 /**
@@ -1405,7 +1426,7 @@ export async function stalledWork(context: Ctx) {
 
 async function stalledWorkItems(context: Ctx) {
   const { capabilities } = await requireOperations(context);
-  const { INVESTOR_STALL_DAYS, investorStageAction, daysWaiting } = await import("@/lib/stalled-items");
+  const { INVESTOR_STALL_DAYS, investorStageAction, daysWaiting, dedupeStalledWork } = await import("@/lib/stalled-items");
   const s = context.supabase;
   const now = new Date();
   const lookup = await lookups(s);
@@ -1431,5 +1452,5 @@ async function stalledWorkItems(context: Ctx) {
       out.push({ id: `investor:${o.id}`, kind: "investor", fundId: o.offering_id, fundName: lookup.funds.get(o.offering_id)?.name ?? null, investorName: name.get(o.person_id) || "Unnamed investor", action: step.action, owner: step.owner, days: daysWaiting(since, now), href: `/ops/fund/${o.offering_id}/investor/${o.id}` });
     }
   }
-  return out.filter((i) => !isDemoItem({ fundId: i.fundId, clientId: lookup.funds.get(i.fundId)?.clientId ?? null }, lookup.demo)).sort((a, b) => (b.days ?? 0) - (a.days ?? 0));
+  return dedupeStalledWork(out.filter((i) => !isDemoItem({ fundId: i.fundId, clientId: lookup.funds.get(i.fundId)?.clientId ?? null }, lookup.demo))).sort((a, b) => (b.days ?? 0) - (a.days ?? 0));
 }

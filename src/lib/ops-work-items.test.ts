@@ -10,6 +10,7 @@ import {
   groupBySection,
   isUnconfigured,
   mayReceive,
+  mayOwnOnboarding,
   paginate,
   priorityFor,
   requiredCapability,
@@ -177,6 +178,18 @@ describe("areas without authoritative workflow say so", () => {
     expect(isUnconfigured("tax")).toBe(true);
     expect(isUnconfigured("onboarding")).toBe(false);
     for (const entry of UNCONFIGURED_AREAS) expect(entry.message).toMatch(/not been configured/);
+  });
+});
+
+describe("onboarding owner eligibility", () => {
+  it("allows staff who can prepare or review investor work", () => {
+    expect(mayOwnOnboarding(["operations"])).toBe(true);
+    expect(mayOwnOnboarding(["admin"])).toBe(true);
+  });
+  it("does not allow investors, view-only leaders or unrelated teams", () => {
+    expect(mayOwnOnboarding(["investor"])).toBe(false);
+    expect(mayOwnOnboarding(["executive"])).toBe(false);
+    expect(mayOwnOnboarding(["marketing_manager"])).toBe(false);
   });
 });
 

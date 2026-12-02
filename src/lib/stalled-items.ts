@@ -37,3 +37,28 @@ export const INVESTOR_STALL_DAYS = 7;
 export function investorStageAction(stage: string | null | undefined) {
   return STAGE_ACTION[String(stage ?? "")] ?? null;
 }
+
+export type StalledWorkEntry = {
+  id: string;
+  kind: "fund" | "investor";
+  fundId: string;
+  investorName: string | null;
+  action: string;
+  days: number | null;
+};
+
+/** One visible row per fund or investor, retaining every distinct open action. */
+export function dedupeStalledWork<T extends StalledWorkEntry>(items: readonly T[]): T[] {
+  const grouped = new Map<string, T>();
+  for (const item of items) {
+    const key = `${item.kind}:${item.fundId}:${item.investorName ?? ""}`;
+    const prior = grouped.get(key);
+    if (!prior) {
+      grouped.set(key, { ...item });
+      continue;
+    }
+    prior.action = [...new Set([prior.action, item.action])].join("; ");
+    if (item.days !== null) prior.days = Math.max(prior.days ?? 0, item.days);
+  }
+  return [...grouped.values()];
+}
