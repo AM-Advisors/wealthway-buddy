@@ -3200,6 +3200,13 @@
       "when": 1796074563938,
       "tag": "0456_wix_historical_receipt_atomic",
       "breakpoints": true
+    },
+    {
+      "idx": 457,
+      "version": "7",
+      "when": 1796241235144,
+      "tag": "0457_capital_call_exact_amounts_and_fees",
+      "breakpoints": true
     }
   ]
 }

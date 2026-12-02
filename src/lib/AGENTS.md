@@ -497,3 +497,4 @@
 - Linked In Review Didit sessions move untouched person kyc/aml status to 'review' via pendingReviewStatusUpdate (never approval, never downgrade, no identity facts) — why: records show In review instead of Not started.
 
 - Slack sends are disabled whenever VITEST/NODE_ENV=test (slackSendingDisabled in ops-slack-notify.server.ts) — why: test runs once posted fictional alerts to #operations.
+- Capital calls: exact_per_investor basis, excluded investors stored as participating=false waived lines (never in commitment_events/expected_fundings), and fees computed by computeCallFees (fixed/percentage/pro_rata/custom, integer cents) added on top; expected_fundings use total_due_cents = called + fees — why: odd amounts and opt-outs without changing approval or money paths. Fee portion of a matched receipt is not yet split from capital in the books.

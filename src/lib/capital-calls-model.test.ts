@@ -7,6 +7,7 @@ import {
   capitalCallTransitionError,
   closingBucket,
   computeCallLines,
+  computeCallFees,
   deriveLifecycleStage,
   expectedFundingStatus,
   instructionChangeInvalidatesRelease,
@@ -413,5 +414,51 @@ describe("capital call shortfall alerts", () => {
     const open = [{ id: "p", kind: "partial_funding" }, { id: "o", kind: "overfunding" }, { id: "r", kind: "returned_wire" }];
     expect(shortfallExceptionsToClose("received", open)).toEqual(["p"]);
     expect(shortfallExceptionsToClose("partially_received", open)).toEqual([]);
+  });
+});
+
+describe("capital calls: exact amounts, opt-outs and fees", () => {
+  const snap = [
+    { positionId: "a", onboardingId: null, investorUserId: "u1", investmentProfileId: null, displayName: "A", commitmentCents: 10_000_000, contributedCents: 0, unfundedCommitmentCents: 10_000_000 },
+    { positionId: "b", onboardingId: null, investorUserId: "u2", investmentProfileId: null, displayName: "B", commitmentCents: 5_000_000, contributedCents: 0, unfundedCommitmentCents: 5_000_000 },
+    { positionId: "c", onboardingId: null, investorUserId: "u3", investmentProfileId: null, displayName: "C", commitmentCents: 5_000_000, contributedCents: 0, unfundedCommitmentCents: 5_000_000 },
+  ];
+  it("keeps exact per-investor amounts to the cent", () => {
+    const r = computeCallLines({ basis: "exact_per_investor", callType: "whole_fund", snapshot: snap, exactAmounts: { a: 1_234_567, b: 1, c: 99 } });
+    expect(r.problems).toEqual([]);
+    expect(r.lines.map((l) => l.calledCents)).toEqual([1_234_567, 1, 99]);
+    expect(r.totalCalledCents).toBe(1_234_667);
+  });
+  it("an investor not taking part owes nothing and is recorded", () => {
+    const r = computeCallLines({ basis: "percentage_of_commitment", callType: "whole_fund", percentageBps: 1000, snapshot: snap, excluded: ["b"] });
+    expect(r.lines.map((l) => l.positionId)).toEqual(["a", "c"]);
+    expect(r.nonParticipants.map((l) => l.positionId)).toEqual(["b"]);
+    expect(r.totalCalledCents).toBe(1_500_000);
+  });
+  it("refuses an exact amount above what the investor still owes", () => {
+    const r = computeCallLines({ basis: "exact_per_investor", callType: "whole_fund", snapshot: snap, exactAmounts: { b: 5_000_001 } });
+    expect(r.problems[0]).toMatch(/more than what they still owe/);
+  });
+  const lines = [
+    { key: "a", calledCents: 100_001, commitmentCents: 1 },
+    { key: "b", calledCents: 50_000, commitmentCents: 1 },
+    { key: "c", calledCents: 50_000, commitmentCents: 1 },
+  ];
+  it("fixed fee is the same per investor", () => {
+    expect(computeCallFees(lines, [{ label: "Wire", method: "fixed", fixedCents: 2_550 }]).totalFeesCents).toBe(7_650);
+  });
+  it("percentage fee is a percent of each investor's capital, rounded to the cent", () => {
+    const r = computeCallFees(lines, [{ label: "Mgmt", method: "percentage", percentageBps: 125 }]);
+    expect(r.feeCentsByLine).toEqual({ a: 1_250, b: 625, c: 625 });
+  });
+  it("pro rata fee sums exactly to its total", () => {
+    const r = computeCallFees(lines, [{ label: "Admin", method: "pro_rata", totalCents: 100 }]);
+    expect(r.totalFeesCents).toBe(100);
+    expect(Object.values(r.feeCentsByLine).sort()).toEqual([33, 33, 34]);
+  });
+  it("custom fee uses each typed amount and final amount is capital plus fees", () => {
+    const r = computeCallFees(lines, [{ label: "Legal", method: "custom", customCents: { a: 1_999, c: 1 } }, { label: "Wire", method: "fixed", fixedCents: 100 }]);
+    expect(r.feeCentsByLine).toEqual({ a: 2_099, b: 100, c: 101 });
+    expect(lines[0]!.calledCents + r.feeCentsByLine["a"]!).toBe(102_100);
   });
 });

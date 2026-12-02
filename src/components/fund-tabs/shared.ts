@@ -1,6 +1,10 @@
 export const usd = (c: number | null | undefined) =>
   typeof c === "number" ? (c / 100).toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }) : "-";
 
+/** Dollars with cents, for amounts that must be exact (capital calls, fees). */
+export const usdc = (c: number | null | undefined) =>
+  typeof c === "number" ? (c / 100).toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "-";
+
 export const fmtDate = (d: string | null | undefined) =>
   d ? new Date(/^\d{4}-\d{2}-\d{2}$/.test(d) ? `${d}T12:00:00` : d).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "Not recorded";
 

@@ -19,9 +19,11 @@ import {
   requestCapitalCallFn,
   reviewCapitalCallFn,
 } from "@/lib/capital-calls.functions";
-import { fmtDate, toCents, toPct, usd } from "./shared";
+import { fmtDate, toCents, toPct, usdc as usd } from "./shared";
 
-type Basis = "percentage_of_commitment" | "fund_total" | "fixed_amount_per_investor";
+type Basis = "percentage_of_commitment" | "fund_total" | "fixed_amount_per_investor" | "exact_per_investor";
+type FeeMethod = "fixed" | "percentage" | "pro_rata" | "custom";
+type FeeDraft = { id: number; label: string; method: FeeMethod; value: string; custom: Record<string, string> };
 
 const STATUS_LABEL: Record<string, string> = {
   draft: "Draft",
@@ -87,7 +89,7 @@ export function CapitalCallsCard({ fundId, staff = false }: { fundId: string; st
                   <div className="min-w-0">
                     <p className="truncate font-medium">{c.title || `Capital call ${c.callNumber}`}{c.version > 1 ? ` (version ${c.version})` : ""}</p>
                     <p className="text-xs text-muted-foreground">
-                      {c.investors} investor{c.investors === 1 ? "" : "s"} · {usd(c.calledCents)} called · {usd(c.receivedCents)} received · due {fmtDate(c.dueDate)}
+                      {c.investors} investor{c.investors === 1 ? "" : "s"}{c.notTakingPart ? ` (${c.notTakingPart} not taking part)` : ""} · {usd(c.calledCents)} called{c.feeCents ? ` + ${usd(c.feeCents)} fees` : ""} · {usd(c.receivedCents)} received · due {fmtDate(c.dueDate)}
                     </p>
                     {c.purpose && <p className="text-xs text-muted-foreground">{c.purpose}</p>}
                   </div>
@@ -117,8 +119,9 @@ function NewCallForm({ fundId, onDone, onCancel }: { fundId: string; onDone: () 
   const [basis, setBasis] = useState<Basis>("percentage_of_commitment");
   const [amount, setAmount] = useState("");
   const [allocation, setAllocation] = useState<"commitment_pro_rata" | "remaining_commitment_pro_rata">("commitment_pro_rata");
-  const [everyone, setEveryone] = useState(true);
-  const [chosen, setChosen] = useState<string[]>([]);
+  const [excluded, setExcluded] = useState<string[]>([]);
+  const [exact, setExact] = useState<Record<string, string>>({});
+  const [fees, setFees] = useState<FeeDraft[]>([]);
   const [title, setTitle] = useState("");
   const [purpose, setPurpose] = useState("");
   const [noticeDate, setNoticeDate] = useState(new Date().toISOString().slice(0, 10));
@@ -129,15 +132,29 @@ function NewCallForm({ fundId, onDone, onCancel }: { fundId: string; onDone: () 
 
   const pct = basis === "percentage_of_commitment" ? toPct(amount) : null;
   const cents = basis !== "percentage_of_commitment" ? toCents(amount) : null;
+  const exactAmounts =
+    basis === "exact_per_investor"
+      ? Object.fromEntries(Object.entries(exact).map(([k, v]) => [k, toCents(v) ?? 0]).filter(([k]) => !excluded.includes(k as string)))
+      : null;
+  const feePayload = fees.map((f) => ({
+    label: f.label.trim() || "Fee",
+    method: f.method,
+    fixedCents: f.method === "fixed" ? toCents(f.value) : null,
+    percentageBps: f.method === "percentage" ? (toPct(f.value) != null ? Math.round(toPct(f.value)! * 100) : null) : null,
+    totalCents: f.method === "pro_rata" ? toCents(f.value) : null,
+    customCents: f.method === "custom" ? Object.fromEntries(Object.entries(f.custom).map(([k, v]) => [k, toCents(v) ?? 0])) : null,
+  }));
   const payload = {
     offeringId: fundId,
-    callType: (everyone ? "whole_fund" : "investor_specific") as "whole_fund" | "investor_specific",
+    callType: "whole_fund" as const,
     basis,
     percentageBps: pct != null ? Math.round(pct * 100) : null,
     totalAmountCents: basis === "fund_total" ? cents : null,
     allocationBasis: basis === "fund_total" ? allocation : null,
     fixedAmountCents: basis === "fixed_amount_per_investor" ? cents : null,
-    includeOnly: everyone ? null : chosen,
+    exactAmounts,
+    excluded: excluded.length ? excluded : null,
+    fees: feePayload.length ? feePayload : null,
     noticeDate: noticeDate || null,
     dueDate: dueDate || null,
     title: title.trim() || null,
@@ -159,8 +176,12 @@ function NewCallForm({ fundId, onDone, onCancel }: { fundId: string; onDone: () 
     onError: (e) => toast.error(errText(e)),
   });
 
+  const hasAmount = basis === "exact_per_investor" ? Object.values(exact).some((v) => v.trim()) : !!amount.trim();
   const amountLabel = basis === "percentage_of_commitment" ? "Percent of each commitment" : basis === "fund_total" ? "Total amount for the fund ($)" : "Amount per investor ($)";
   const canSave = !!p && p.problems.length === 0 && p.lines.length > 0 && !!dueDate && !save.isPending;
+  const lineByKey = new Map((p?.lines ?? []).map((l) => [l.key, l]));
+  const customFees = fees.filter((f) => f.method === "custom");
+  const updateFee = (id: number, patch: Partial<FeeDraft>) => setFees((list) => list.map((f) => (f.id === id ? { ...f, ...patch } : f)));
 
   return (
     <div className="space-y-4 rounded-md border bg-muted/30 p-4">
@@ -177,13 +198,16 @@ function NewCallForm({ fundId, onDone, onCancel }: { fundId: string; onDone: () 
               <SelectItem value="percentage_of_commitment">A percent of each investor's commitment</SelectItem>
               <SelectItem value="fund_total">A fund total, split by commitment</SelectItem>
               <SelectItem value="fixed_amount_per_investor">The same amount from each investor</SelectItem>
+              <SelectItem value="exact_per_investor">An exact amount for each investor</SelectItem>
             </SelectContent>
           </Select>
         </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="cc-amount">{amountLabel}</Label>
-          <Input id="cc-amount" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
-        </div>
+        {basis !== "exact_per_investor" && (
+          <div className="space-y-1.5">
+            <Label htmlFor="cc-amount">{amountLabel}</Label>
+            <Input id="cc-amount" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
+          </div>
+        )}
         {basis === "fund_total" && (
           <div className="space-y-1.5">
             <Label>Split by</Label>
@@ -211,52 +235,113 @@ function NewCallForm({ fundId, onDone, onCancel }: { fundId: string; onDone: () 
       </div>
 
       <div className="space-y-2">
-        <Label>Who it's for</Label>
-        <div className="flex flex-wrap gap-2">
-          <Button type="button" size="sm" variant={everyone ? "default" : "outline"} onClick={() => setEveryone(true)}>All investors</Button>
-          <Button type="button" size="sm" variant={!everyone ? "default" : "outline"} onClick={() => setEveryone(false)}>Chosen investors</Button>
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
+          <p className="min-w-0 text-sm font-medium">Fees (optional)</p>
+          <Button type="button" size="sm" variant="outline" className="shrink-0"
+            onClick={() => setFees((l) => [...l, { id: Date.now(), label: "", method: "fixed", value: "", custom: {} }])}>
+            Add a fee
+          </Button>
         </div>
-        {!everyone && (
-          <div className="grid gap-2 sm:grid-cols-2">
-            {(p?.investors ?? []).map((i) => (
-              <label key={i.key} className="flex items-center gap-2 text-sm">
-                <Checkbox
-                  checked={chosen.includes(i.key)}
-                  onCheckedChange={(v) => setChosen((c) => (v ? [...c, i.key] : c.filter((k) => k !== i.key)))}
-                />
-                <span className="min-w-0 truncate">{i.name}</span>
-                <span className="shrink-0 text-xs text-muted-foreground">{usd(i.commitmentCents)}</span>
-              </label>
-            ))}
+        <p className="text-xs text-muted-foreground">Fees are added on top of each investor's capital amount.</p>
+        {fees.map((f) => (
+          <div key={f.id} className="grid gap-2 rounded-md border bg-background p-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_10rem_auto] sm:items-end">
+            <div className="space-y-1">
+              <Label htmlFor={`fee-name-${f.id}`}>Fee name</Label>
+              <Input id={`fee-name-${f.id}`} value={f.label} placeholder="Management fee" onChange={(e) => updateFee(f.id, { label: e.target.value })} />
+            </div>
+            <div className="space-y-1">
+              <Label>How it's worked out</Label>
+              <Select value={f.method} onValueChange={(v) => updateFee(f.id, { method: v as FeeMethod, value: "" })}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="fixed">Fixed: same amount per investor</SelectItem>
+                  <SelectItem value="percentage">Percentage of each investor's capital</SelectItem>
+                  <SelectItem value="pro_rata">Pro rata: one total split by commitment</SelectItem>
+                  <SelectItem value="custom">Custom: type each investor's fee</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            {f.method !== "custom" ? (
+              <div className="space-y-1">
+                <Label htmlFor={`fee-val-${f.id}`}>{f.method === "percentage" ? "Percent" : f.method === "pro_rata" ? "Total fee ($)" : "Per investor ($)"}</Label>
+                <Input id={`fee-val-${f.id}`} inputMode="decimal" value={f.value} onChange={(e) => updateFee(f.id, { value: e.target.value })} />
+              </div>
+            ) : (
+              <p className="text-xs text-muted-foreground sm:pb-2">Enter amounts in the table below.</p>
+            )}
+            <Button type="button" size="sm" variant="ghost" onClick={() => setFees((l) => l.filter((x) => x.id !== f.id))}>Remove</Button>
           </div>
-        )}
+        ))}
       </div>
 
       <div className="space-y-2">
         <p className="text-sm font-medium">Each investor's amount</p>
+        <p className="text-xs text-muted-foreground">Untick "Taking part" for anyone who isn't joining this call. They owe nothing on it, and the call records that they were left out.</p>
         {previewQ.isLoading ? (
           <p className="text-sm text-muted-foreground">Working out amounts…</p>
         ) : previewQ.isError ? (
           <p className="text-sm text-destructive">{errText(previewQ.error)}</p>
-        ) : p && p.problems.length > 0 && amount.trim() ? (
-          <p className="text-sm text-amber-700">{p.problems[0]}</p>
-        ) : p && p.lines.length > 0 && amount.trim() ? (
-          <div className="divide-y rounded-md border bg-background text-sm">
-            {p.lines.map((l) => (
-              <div key={l.key} className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 px-3 py-2">
-                <span className="truncate">{l.name}</span>
-                <span className="font-medium">{usd(l.calledCents)}</span>
-              </div>
-            ))}
-            <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 px-3 py-2 font-semibold">
-              <span>Total</span><span>{usd(p.totalCalledCents)}</span>
-            </div>
-          </div>
         ) : p && p.investors.length === 0 ? (
           <p className="text-sm text-muted-foreground">This fund has no accepted investors with a commitment yet.</p>
-        ) : (
-          <p className="text-sm text-muted-foreground">Enter an amount to see each investor's share.</p>
-        )}
+        ) : p ? (
+          <div className="overflow-x-auto rounded-md border bg-background">
+            <table className="w-full text-sm">
+              <thead className="text-left text-xs text-muted-foreground">
+                <tr className="border-b">
+                  <th className="px-3 py-2">Taking part</th>
+                  <th className="px-3 py-2">Investor</th>
+                  <th className="px-3 py-2 text-right">Capital</th>
+                  {customFees.map((f) => <th key={f.id} className="px-3 py-2 text-right">{f.label || "Fee"}</th>)}
+                  <th className="px-3 py-2 text-right">Fees</th>
+                  <th className="px-3 py-2 text-right">Total due</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y">
+                {p.investors.map((i) => {
+                  const out = excluded.includes(i.key);
+                  const line = lineByKey.get(i.key);
+                  return (
+                    <tr key={i.key} className={out ? "text-muted-foreground" : ""}>
+                      <td className="px-3 py-2">
+                        <Checkbox aria-label={`${i.name} taking part`} checked={!out}
+                          onCheckedChange={(v) => setExcluded((c) => (v ? c.filter((k) => k !== i.key) : [...c, i.key]))} />
+                      </td>
+                      <td className="px-3 py-2">
+                        <span className="block max-w-56 truncate">{i.name}</span>
+                        <span className="text-xs text-muted-foreground">Still owes {usd(i.unfundedCents)}</span>
+                      </td>
+                      <td className="px-3 py-2 text-right">
+                        {basis === "exact_per_investor" && !out ? (
+                          <Input aria-label={`${i.name} amount`} inputMode="decimal" className="ml-auto w-32 text-right" placeholder="0.00"
+                            value={exact[i.key] ?? ""} onChange={(e) => setExact((m) => ({ ...m, [i.key]: e.target.value }))} />
+                        ) : out ? "Not taking part" : hasAmount ? usd(line?.calledCents ?? 0) : "-"}
+                      </td>
+                      {customFees.map((f) => (
+                        <td key={f.id} className="px-3 py-2 text-right">
+                          {out ? "-" : (
+                            <Input aria-label={`${i.name} ${f.label || "fee"}`} inputMode="decimal" className="ml-auto w-28 text-right" placeholder="0.00"
+                              value={f.custom[i.key] ?? ""} onChange={(e) => updateFee(f.id, { custom: { ...f.custom, [i.key]: e.target.value } })} />
+                          )}
+                        </td>
+                      ))}
+                      <td className="px-3 py-2 text-right">{out || !line ? "-" : usd(line.feeCents)}</td>
+                      <td className="px-3 py-2 text-right font-medium">{out || !line ? "-" : usd(line.totalDueCents)}</td>
+                    </tr>
+                  );
+                })}
+                <tr className="font-semibold">
+                  <td className="px-3 py-2" />
+                  <td className="px-3 py-2">Total</td>
+                  <td className="px-3 py-2 text-right">{usd(p.totalCalledCents)}</td>
+                  {customFees.map((f) => <td key={f.id} />)}
+                  <td className="px-3 py-2 text-right">{usd(p.totalFeesCents)}</td>
+                  <td className="px-3 py-2 text-right">{usd(p.totalDueCents)}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        ) : null}
+        {p && p.problems.length > 0 && hasAmount && <p className="text-sm text-amber-700">{p.problems[0]}</p>}
       </div>
 
       <div className="flex flex-wrap justify-end gap-2">

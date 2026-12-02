@@ -19,7 +19,7 @@ import { capitalCallDetailFn, reportTransferInitiatedFn } from "@/lib/capital-ca
 
 function usd(cents: number | null | undefined) {
   if (cents == null) return "-";
-  return `$${(Number(cents) / 100).toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
+  return `$${(Number(cents) / 100).toLocaleString("en-US", { minimumFractionDigits: Number(cents) % 100 ? 2 : 0, maximumFractionDigits: 2 })}`;
 }
 
 function dt(value: string | null | undefined) {
@@ -153,7 +153,9 @@ export function FundCapitalCallsPanel({ offeringId }: { offeringId: string }) {
               </div>
               <CardDescription>
                 {c.dueDate ? `Due ${dt(c.dueDate)} · ` : ""}
-                Called {usd(c.calledCents)} · Remaining {usd(c.amountDueCents)}
+                {c.feeCents > 0
+                  ? `Capital ${usd(c.calledCents)} · Fees ${usd(c.feeCents)} · Total due ${usd(c.totalDueCents)} · Remaining ${usd(c.totalRemainingCents)}`
+                  : `Called ${usd(c.calledCents)} · Remaining ${usd(c.amountDueCents)}`}
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -209,7 +211,16 @@ function CallPayPanel(props: { lineId: string; onClose: () => void; detail: any;
         {dq.isLoading ? <p className="text-muted-foreground">Loading…</p> :
          dq.error ? <p className="text-destructive">{(dq.error as Error).message}</p> : (
           <>
-            <p className="text-2xl font-semibold">{usd(d?.amountDueCents ?? 0)} remaining on this call</p>
+            <p className="text-2xl font-semibold">{usd(d?.totalRemainingCents ?? d?.amountDueCents ?? 0)} remaining on this call</p>
+            {d?.feeCents > 0 ? (
+              <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1 rounded-md border p-3">
+                <dt>Capital</dt><dd className="text-right">{usd(d.calledCents)}</dd>
+                {(d.fees as { label: string; cents: number }[]).map((f, i) => (
+                  <div key={i} className="contents"><dt>{f.label}</dt><dd className="text-right">{usd(f.cents)}</dd></div>
+                ))}
+                <dt className="font-semibold">Total due</dt><dd className="text-right font-semibold">{usd(d.totalDueCents)}</dd>
+              </dl>
+            ) : null}
             {funding?.unlocked && funding.instructions ? (
               <>
                 <dl className="grid grid-cols-[8rem_1fr] gap-x-3 gap-y-1 rounded-md border p-3">
