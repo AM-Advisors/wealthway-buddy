@@ -222,6 +222,8 @@ export function computeCallLines(input: {
   basis: CallBasis;
   callType: CallType;
   percentageBps?: number | null;
+  /** Exact percent × 1,000,000 (23.7024% = 23702400); wins over percentageBps. */
+  percentageMicro?: number | null;
   fixedAmountCents?: number | null;
   /** Required for fund_total. */
   totalAmountCents?: number | null;
@@ -256,7 +258,7 @@ export function computeCallLines(input: {
   const allocationBasis: CallAllocationBasis | null =
     input.basis === "fund_total" ? (input.allocationBasis ?? null) : null;
   if (input.basis === "percentage_of_commitment") {
-    const bps = Number(input.percentageBps ?? 0);
+    const bps = input.percentageMicro != null ? Number(input.percentageMicro) / 10000 : Number(input.percentageBps ?? 0);
     if (!Number.isFinite(bps) || bps <= 0) problems.push("Set a percentage greater than zero.");
     if (bps > 10000) problems.push("A single call cannot exceed 100% of commitment.");
   } else if (input.basis === "fund_total") {
@@ -295,7 +297,9 @@ export function computeCallLines(input: {
   } else {
     raws = scoped.map((line) =>
       input.basis === "percentage_of_commitment"
-        ? Math.round((Number(line.commitmentCents) * Number(input.percentageBps ?? 0)) / 10000)
+        ? input.percentageMicro != null
+          ? Math.round((Number(line.commitmentCents) * Number(input.percentageMicro)) / 100_000_000)
+          : Math.round((Number(line.commitmentCents) * Number(input.percentageBps ?? 0)) / 10000)
         : Number(input.fixedAmountCents ?? 0),
     );
   }

@@ -1506,3 +1506,6 @@
 
 ## Jason Dang removal (2026-12-02)
 - [x] Both accounts blocked; roles, client and fund team entries removed with a restorable snapshot; history kept. One old sales deal still names him as owner because a deal must have one.
+
+## Capital call fixes (2026-12-02)
+- [x] Exact percent (6 decimals), no "null" investor IDs on save, Send for review hint. Signed-in check pending.

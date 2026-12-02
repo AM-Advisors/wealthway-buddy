@@ -240,7 +240,7 @@ export async function commitmentSnapshot(offeringId: string): Promise<Commitment
     lines.push({
       positionId: row.position_id ? String(row.position_id) : null,
       onboardingId: String(row.id),
-      investorUserId: String(row.investor_user_id),
+      investorUserId: row.investor_user_id ? String(row.investor_user_id) : null,
       investmentProfileId: row.investment_profile_id ? String(row.investment_profile_id) : null,
       displayName: "Investor",
       commitmentCents: commitment,
@@ -260,6 +260,7 @@ export async function prepareCapitalCall(
     callType: CallType;
     basis: CallBasis;
     percentageBps?: number | null;
+    percentageMicro?: number | null;
     fixedAmountCents?: number | null;
     totalAmountCents?: number | null;
     allocationBasis?: "commitment_pro_rata" | "remaining_commitment_pro_rata" | null;
@@ -283,6 +284,7 @@ export async function prepareCapitalCall(
     basis: input.basis,
     callType: input.callType,
     percentageBps: input.percentageBps ?? null,
+    percentageMicro: input.percentageMicro ?? null,
     fixedAmountCents: input.fixedAmountCents ?? null,
     totalAmountCents: input.totalAmountCents ?? null,
     allocationBasis: input.allocationBasis ?? null,
@@ -323,7 +325,8 @@ export async function prepareCapitalCall(
       purpose: input.purpose ?? null,
       call_type: input.callType,
       basis: input.basis,
-      percentage_bps: input.percentageBps ?? null,
+      percentage_bps: input.percentageMicro != null ? Math.round(input.percentageMicro / 10000) : (input.percentageBps ?? null),
+      percentage_micro: input.percentageMicro ?? null,
       fixed_amount_cents: input.fixedAmountCents ?? null,
       notice_date: input.noticeDate ?? today(),
       due_date: input.dueDate ?? null,
@@ -563,6 +566,7 @@ export async function superseteCapitalCall(userId: string, callId: string, reaso
       call_type: call.call_type,
       basis: call.basis,
       percentage_bps: call.percentage_bps,
+      percentage_micro: call.percentage_micro ?? null,
       fixed_amount_cents: call.fixed_amount_cents,
       allocation_basis: call.allocation_basis ?? null,
       requested_total_cents: call.requested_total_cents ?? null,
@@ -1908,6 +1912,7 @@ export async function previewCapitalCall(
     basis: input.basis,
     callType: input.callType,
     percentageBps: input.percentageBps ?? null,
+    percentageMicro: input.percentageMicro ?? null,
     fixedAmountCents: input.fixedAmountCents ?? null,
     totalAmountCents: input.totalAmountCents ?? null,
     allocationBasis: input.allocationBasis ?? null,

@@ -149,6 +149,7 @@ function NewCallForm({ fundId, onDone, onCancel }: { fundId: string; onDone: () 
     callType: "whole_fund" as const,
     basis,
     percentageBps: pct != null ? Math.round(pct * 100) : null,
+    percentageMicro: pct != null ? Math.round(pct * 1_000_000) : null,
     totalAmountCents: basis === "fund_total" ? cents : null,
     allocationBasis: basis === "fund_total" ? allocation : null,
     fixedAmountCents: basis === "fixed_amount_per_investor" ? cents : null,
@@ -349,6 +350,7 @@ function NewCallForm({ fundId, onDone, onCancel }: { fundId: string; onDone: () 
         <Button disabled={!canSave} onClick={() => save.mutate()}>{save.isPending ? "Saving…" : "Save draft"}</Button>
       </div>
       {!dueDate && <p className="text-right text-xs text-muted-foreground">Add a due date to save.</p>}
+      <p className="text-right text-xs text-muted-foreground">After saving, use Send for review to send it for approval.</p>
     </div>
   );
 }

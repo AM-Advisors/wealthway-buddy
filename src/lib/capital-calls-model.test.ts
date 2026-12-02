@@ -462,3 +462,20 @@ describe("capital calls: exact amounts, opt-outs and fees", () => {
     expect(lines[0]!.calledCents + r.feeCentsByLine["a"]!).toBe(102_100);
   });
 });
+
+describe("exact percent of commitment (Jenner's 23.7024%)", () => {
+  const mk = (id: string, c: number, userId: string | null = id): CommitmentSnapshotLine => ({
+    positionId: id, onboardingId: null, investorUserId: userId, investmentProfileId: null, displayName: id,
+    commitmentCents: c, contributedCents: 0, unfundedCommitmentCents: c,
+  });
+  it("keeps every decimal of the percent and rounds only to the cent", () => {
+    const r = computeCallLines({
+      basis: "percentage_of_commitment", callType: "whole_fund", percentageMicro: 23_702_400,
+      snapshot: [mk("darren", 25_000_00), mk("randi", 100_000_00), mk("larry", 250_000_00, null)],
+    });
+    expect(r.problems).toEqual([]);
+    expect(r.lines.map((l) => l.calledCents)).toEqual([5_925_60, 23_702_40, 59_256_00]);
+    expect(r.totalCalledCents).toBe(88_884_00);
+    expect(r.lines[2]!.investorUserId).toBeNull();
+  });
+});

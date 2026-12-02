@@ -5523,6 +5523,7 @@ export type Database = {
           notice_document_path: string | null
           offering_id: string
           percentage_bps: number | null
+          percentage_micro: number | null
           prepared_by: string | null
           published_at: string | null
           published_by: string | null
@@ -5564,6 +5565,7 @@ export type Database = {
           notice_document_path?: string | null
           offering_id: string
           percentage_bps?: number | null
+          percentage_micro?: number | null
           prepared_by?: string | null
           published_at?: string | null
           published_by?: string | null
@@ -5604,6 +5606,7 @@ export type Database = {
           notice_document_path?: string | null
           offering_id?: string
           percentage_bps?: number | null
+          percentage_micro?: number | null
           prepared_by?: string | null
           published_at?: string | null
           published_by?: string | null
