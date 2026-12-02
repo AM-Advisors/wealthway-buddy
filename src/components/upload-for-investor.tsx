@@ -8,8 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { uploadOnboardingDocForFn, managerUploadReviewsFn, managerUploadUrlFn, managerReviewUploadFn, completeTaxFormOutsideFn, completeVerificationOutsideFn } from '@/lib/investor-extras.functions';
 import { Badge } from '@/components/ui/badge';
 import { Textarea } from '@/components/ui/textarea';
-
-const KINDS = [['identification', 'Government ID'], ['proof_of_address', 'Proof of address'], ['accreditation_proof', 'Accreditation proof'], ['entity_formation', 'Entity formation documents'], ['operating_agreement', 'Operating or trust agreement'], ['ownership_list', 'Owner list'], ['tax_form', 'Signed W-9 or W-8']] as const;
+import { INVESTOR_DOCUMENT_TYPES as KINDS, investorDocumentTypeLabel } from '@/components/investor-document-types';
 
 /** Manager/Harmonious upload on the investor's behalf. Uploading never verifies anyone. */
 export function UploadForInvestor({ onboardingId }: { onboardingId: string }) {
@@ -44,7 +43,7 @@ export function UploadForInvestor({ onboardingId }: { onboardingId: string }) {
         {q.isPending && <p className="text-sm text-muted-foreground">Loading documents…</p>}
         {q.isError && <p role="alert" className="text-sm text-destructive">Documents could not be loaded.</p>}
         <ul className="divide-y">{q.data?.map((row: { id: string; fileName: string; kind: string; status: string; note: string | null; canReview: boolean }) => <li key={row.id} className="space-y-2 py-3">
-          <div className="flex flex-wrap items-center justify-between gap-2"><p className="min-w-0 break-all text-base font-medium">{row.fileName}</p><Badge variant="outline">{row.status === 'completed_outside' ? 'Approved' : row.status === 'accepted' ? 'Approved copy' : row.status === 'needs_followup' ? 'More information needed' : 'Awaiting review'}</Badge></div>
+          <div className="flex flex-wrap items-center justify-between gap-2"><p className="min-w-0 flex-1 basis-64 break-all text-base font-medium">{row.fileName}</p><div className="flex max-w-full flex-wrap items-center gap-2"><Badge variant="secondary" className="whitespace-normal text-left">{investorDocumentTypeLabel(row.kind)}</Badge><Badge variant="outline">{row.status === 'completed_outside' ? 'Approved' : row.status === 'accepted' ? 'Approved copy' : row.status === 'needs_followup' ? 'More information needed' : 'Awaiting review'}</Badge></div></div>
           {row.note && <p className="text-sm text-muted-foreground">{row.note}</p>}
           <div className="flex flex-wrap gap-2"><Button size="sm" variant="outline" disabled={busy} onClick={async () => {
             const tab = window.open('about:blank', '_blank');

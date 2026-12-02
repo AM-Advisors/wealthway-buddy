@@ -97,8 +97,8 @@ export function PriorSignedDocuments({ fundId, onboardingId }: { fundId: string;
       <p className="text-xs text-muted-foreground">Upload documents this investor already completed elsewhere. They are kept permanently for the record and don't change the investor's steps. Loaded one by mistake? Use Undo: the copy stays on file but no longer counts.</p>
       {q.isError ? <p className="text-destructive">{(q.error as Error).message} <Button size="sm" variant="link" onClick={() => q.refetch()}>Retry</Button></p>
         : q.isLoading ? <p className="text-muted-foreground">Loading…</p>
-        : (q.data ?? []).length ? (q.data ?? []).map((d) => (
-          <div key={d.id} className="flex flex-wrap items-center justify-between gap-2 border-b pb-3">
+        : (q.data ?? []).length ? (q.data ?? []).map((d, index) => (
+          <div key={d.id} className={`flex flex-wrap items-center justify-between gap-2 pb-3${index < (q.data ?? []).length - 1 ? " border-b" : ""}`}>
             <div className="min-w-0">
               <p className="break-words font-medium">{d.title}</p>
               <p className="text-xs text-muted-foreground">{d.kindLabel !== d.title ? `${d.kindLabel} · ` : ""}{(d as any).dateNeeded ? <span className="font-medium text-amber-700">Signed date needed: use Replace to add the date shown in the PDF</span> : `${INVESTMENT_KINDS.has(d.kind) ? "Dated" : "Signed"} ${d.signedOn}`} · Loaded by {d.uploadedBy}{outsideDone && d.kind === "subscription_agreement" && !d.replaced && !d.withdrawn ? " · Signed outside the platform" : ""}{d.replaced ? " · Replaced, retained copy" : ""}{d.withdrawn ? " · Undone, retained copy" : ""}</p>

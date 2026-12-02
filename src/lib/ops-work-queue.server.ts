@@ -798,22 +798,42 @@ async function reportingItems(s: any, lookup: Lookup, now: Date, fundId?: string
 async function documentItems(s: any, lookup: Lookup, now: Date, fundId?: string) {
   let q = s
     .from("investor_documents")
-    .select("id, user_id, uploaded_by, offering_id, doc_kind, review_status, uploaded_at")
+    .select("id, user_id, uploaded_by, prepared_for_person_id, offering_id, doc_kind, review_status, uploaded_at")
     // Uploads arrive as "new"; "pending" is kept for older rows.
     .in("review_status", ["new", "pending"])
     .limit(SOURCE_LIMIT);
   if (fundId) q = q.eq("offering_id", fundId);
   const docs = await safely(async () => rows(await q));
-  await fillPeople(s, lookup, (docs as any[]).map((d) => d.user_id));
-  return (docs as any[]).map((d) =>
-    build(lookup, now, {
+  await fillPeople(s, lookup, (docs as any[]).flatMap((d) => [d.user_id, d.uploaded_by]));
+  // Files uploaded on someone's behalf name the investor, never the uploader.
+  const personIds = [...new Set((docs as any[]).map((d) => d.prepared_for_person_id).filter(Boolean))];
+  const personNames = new Map<string, string>();
+  if (personIds.length) {
+    const persons = await safely(async () =>
+      rows(await s.from("persons").select("id, legal_first_name, legal_last_name, email").in("id", personIds)),
+    );
+    for (const p of persons as any[]) {
+      const name = [p.legal_first_name, p.legal_last_name].filter(Boolean).join(" ").trim();
+      personNames.set(p.id, name || p.email || "Investor");
+    }
+  }
+  return (docs as any[]).map((d) => {
+    const investorName =
+      (d.prepared_for_person_id && personNames.get(d.prepared_for_person_id)) ||
+      (d.user_id && d.user_id !== d.uploaded_by ? lookup.people.get(d.user_id) : null) ||
+      (!d.prepared_for_person_id ? lookup.people.get(d.user_id) : null) ||
+      "Investor";
+    const uploader = d.uploaded_by ? lookup.people.get(d.uploaded_by) : null;
+    const onBehalf = uploader && uploader !== investorName;
+    const kind = d.doc_kind === "accreditation_proof" ? "accreditation proof" : String(d.doc_kind ?? "document").replace(/_/g, " ");
+    return build(lookup, now, {
       id: `investor-document:${d.id}`,
       source: "documents.review",
       area: "documents",
       recordType: "investor",
       recordId: d.user_id,
       recordTab: "documents",
-      title: `${lookup.people.get(d.user_id) ?? "Investor"} | ${d.doc_kind === "accreditation_proof" ? "accreditation proof" : String(d.doc_kind ?? "document").replace(/_/g, " ")}`,
+      title: `${investorName} | ${kind}${onBehalf ? ` · uploaded by ${uploader}` : ""}`,
       reason: d.doc_kind === "accreditation_proof" ? "Accreditation proof uploaded; review it before funding" : "Uploaded document is waiting for review",
       workflowState: String(d.review_status),
       requiredAction: "review",
@@ -821,8 +841,8 @@ async function documentItems(s: any, lookup: Lookup, now: Date, fundId?: string)
       investorUserId: d.user_id,
       submittedBy: d.uploaded_by ?? d.user_id ?? null,
       at: d.uploaded_at ?? null,
-    }),
-  );
+    });
+  });
 }
 
 /** Contract ingestion alerts - derived per document, so never duplicated. */

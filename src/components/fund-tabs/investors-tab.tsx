@@ -1,4 +1,5 @@
 import { versionLabel } from "@/lib/version-label";
+import { investorDocumentTypeLabel } from "@/components/investor-document-types";
 import { openTargetFor } from "@/lib/readiness-open-target";
 import { useInvestorRecordRoute } from "@/lib/use-investor-record-route";
 import { InvestorEconomicsCard } from "@/components/fund-tabs/investor-economics";
@@ -360,7 +361,6 @@ export function InvestorReviewPanel({ fundId, id, embedded = false, onOpenItem, 
   // Uploaded documents sit above the questionnaire, and only when there are any.
   const uploadedDocs = d?.documents?.length ? (
     <section aria-label="Uploaded documents">
-      <h4 className="mb-1 font-medium">Documents</h4>
       <div>{d.documents.map((x: any) => <UploadedDocRow key={x.id} doc={x} onboardingId={id} />)}</div>
     </section>
   ) : null;
@@ -681,13 +681,13 @@ const UPLOAD_STATUS: Record<string, string> = { new: "Waiting for review", accep
 function UploadedDocRow({ doc, onboardingId }: { doc: { id: string; file_name: string; doc_kind: string; uploaded_at: string | null; review_status: string | null; onboarding_id?: string | null }; onboardingId: string | null | undefined }) {
   const open = useServerFn(managerUploadUrlFn);
   const [busy, setBusy] = useState(false);
-  const kind = String(doc.doc_kind).replace(/_/g, " ");
+  const kind = investorDocumentTypeLabel(doc.doc_kind);
   const status = UPLOAD_STATUS[doc.review_status ?? "new"];
   const canOpen = !!onboardingId && doc.onboarding_id === onboardingId;
   return <div className="flex flex-wrap items-center justify-between gap-2 border-b py-3">
     <div className="min-w-0">
       <p className="break-words font-medium">{doc.file_name}</p>
-      <p className="text-xs text-muted-foreground"><span className="capitalize">{kind}</span>{doc.uploaded_at ? ` · Uploaded ${fmtDate(doc.uploaded_at)}` : ""}{status ? ` · ${status}` : ""}</p>
+      <p className="text-xs text-muted-foreground">{kind}{doc.uploaded_at ? ` · Uploaded ${fmtDate(doc.uploaded_at)}` : ""}{status ? ` · ${status}` : ""}</p>
     </div>
     {canOpen && <Button size="sm" variant="outline" disabled={busy} onClick={async () => {
       setBusy(true);

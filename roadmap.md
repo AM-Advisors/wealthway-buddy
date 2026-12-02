@@ -1509,3 +1509,8 @@
 
 ## Capital call fixes (2026-12-02)
 - [x] Exact percent (6 decimals), no "null" investor IDs on save, Send for review hint. Signed-in check pending.
+
+## Selected investor document types
+- [x] Share upload dropdown labels with saved document rows; show the selected type beside the review badge and in the fund review subtitle, without inferring from filenames.
+- [x] Remove the repeated Documents heading and the divider after the last previously signed document. Existing 23 document-review/signed-copy tests pass; preview build OK.
+- [ ] Visual saved-document readback is blocked because the fictional sandbox rejects its document server calls as unmodeled; real investor screens were not accessed.

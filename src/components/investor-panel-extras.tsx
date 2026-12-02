@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { assignParticipantFn, checkEmailDeliveryFn, investorEmailHistoryFn, listParticipantsFn, removeParticipantFn } from "@/lib/investor-helpers.functions";
-import { updateInvestorRecordFn } from "@/lib/investor-record.functions";
+import { investorRecordDetailFn, updateInvestorRecordFn } from "@/lib/investor-record.functions";
 import { InvestorPerspectiveButton } from "@/components/investor-perspective";
 
 const KIND: Record<string, string> = { invitation: "Invitation", reminder: "Reminder", message: "Message", preparer_invite: "Preparer invitation", signer_invite: "Signer notice" };
@@ -119,9 +119,27 @@ export function InvestorQuickEdit({ onboardingId, onSaved }: { onboardingId: str
   const save = useServerFn(updateInvestorRecordFn);
   const [open, setOpen] = useState(false);
   const [f, setF] = useState<Record<string, string>>({});
+  const [init, setInit] = useState<Record<string, string>>({});
+  const loadFn = useServerFn(investorRecordDetailFn);
+  const current = useQuery({ queryKey: ["investor-quick-edit", onboardingId], queryFn: () => loadFn({ data: { onboardingId } }), enabled: open, staleTime: 0 });
+  const [loadedAt, setLoadedAt] = useState(0);
+  if (open && current.data && current.dataUpdatedAt !== loadedAt) {
+    const d: any = current.data; const p = d.person ?? {}; const pr = d.profile ?? {};
+    const cents = d.investment?.commitmentCents ?? d.investment?.amountCents;
+    const s = (x: unknown) => (x == null ? "" : String(x));
+    const vals: Record<string, string> = {
+      firstName: s(p.firstName), middleName: s(p.middleName), lastName: s(p.lastName), email: s(p.email), phone: s(p.phone),
+      dateOfBirth: s(p.dateOfBirth), citizenship: s(p.citizenship), addressLine1: s(p.addressLine1), addressLine2: s(p.addressLine2),
+      city: s(p.city), region: s(p.region), postalCode: s(p.postalCode), country: s(p.country),
+      legalName: pr.type && pr.type !== "individual" ? s(pr.legalName) : "", jurisdiction: s(pr.details?.jurisdiction),
+      amount: cents == null ? "" : String(cents / 100),
+    };
+    setLoadedAt(current.dataUpdatedAt); setInit(vals); setF(vals);
+  }
   const m = useMutation({
     mutationFn: () => {
-      const v = (k: string) => (f[k] ?? "").trim();
+      // Only fields the user actually changed are sent; untouched saved values stay as they are.
+      const v = (k: string) => { const x = (f[k] ?? "").trim(); return x && x !== (init[k] ?? "").trim() ? x : ""; };
       const person: Record<string, string> = {}; for (const x of FIELDS.filter((x) => x.group === "person")) if (v(x.k)) person[x.k] = v(x.k);
       const details: Record<string, string> = {}; if (v("jurisdiction")) details['jurisdiction'] = v("jurisdiction");
       const amount = v("amount") ? Math.round(Number(v("amount").replace(/[$,]/g, "")) * 100) : null;
@@ -133,18 +151,19 @@ export function InvestorQuickEdit({ onboardingId, onSaved }: { onboardingId: str
         ...(amount !== null ? { investment: { amountCents: amount, commitmentCents: amount } } : {}),
       } });
     },
-    onSuccess: (r: any) => { toast.success(r?.suggested ? `Saved ${r.changed} change(s); ${r.suggested} sent to Harmonious to review.` : `Saved ${r?.changed ?? 0} change(s).`); if (r?.invitationSent === true) toast.success("Their invitation was emailed to the new address."); else if (r?.invitationSent === false) toast.warning("Their invitation could not be sent. Open their record to resend it."); setF({}); setOpen(false); onSaved?.(); },
+    onSuccess: (r: any) => { toast.success(r?.suggested ? `Saved ${r.changed} change(s); ${r.suggested} sent to Harmonious to review.` : `Saved ${r?.changed ?? 0} change(s).`); if (r?.invitationSent === true) toast.success("Their invitation was emailed to the new address."); else if (r?.invitationSent === false) toast.warning("Their invitation could not be sent. Open their record to resend it."); setF({}); setInit({}); setLoadedAt(0); setOpen(false); onSaved?.(); },
     onError: (e) => toast.error((e as Error).message),
   });
   if (!open) return <Button size="sm" variant="outline" onClick={() => setOpen(true)}>Edit details</Button>;
   return (
     <section className="rounded-lg border p-3">
       <h4 className="font-medium">Edit details</h4>
-      <p className="mb-2 text-xs text-muted-foreground">Fill in only what you know; blank fields stay as they are. Changes apply directly before signing or funding and are recorded in History. Tax ID, owners and signers have their own sections.</p>
+      <p className="mb-2 text-xs text-muted-foreground">Saved details are filled in below. Change what needs correcting; blank fields stay as they are. Changes apply directly before signing or funding and are recorded in History. Tax ID, owners and signers have their own sections.</p>
+      {current.isLoading ? <p className="mb-2 text-xs text-muted-foreground">Loading saved details…</p> : current.isError ? <p className="mb-2 text-xs text-destructive">Saved details couldn't be loaded. <button className="underline" onClick={() => current.refetch()}>Retry</button></p> : null}
       <div className="grid gap-2 sm:grid-cols-2">
         {FIELDS.map((x) => <div key={x.k} className="space-y-1"><Label htmlFor={`qe-${x.k}`}>{x.label}</Label><Input id={`qe-${x.k}`} value={f[x.k] ?? ""} inputMode={x.k === "amount" ? "decimal" : undefined} onChange={(e) => setF({ ...f, [x.k]: e.target.value })} /></div>)}
       </div>
-      <div className="mt-3 flex gap-2"><Button size="sm" disabled={m.isPending} onClick={() => m.mutate()}>{m.isPending ? "Saving…" : "Save"}</Button><Button size="sm" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button></div>
+      <div className="mt-3 flex gap-2"><Button size="sm" disabled={m.isPending || current.isLoading} onClick={() => m.mutate()}>{m.isPending ? "Saving…" : "Save"}</Button><Button size="sm" variant="ghost" onClick={() => { setOpen(false); setF({}); setInit({}); setLoadedAt(0); }}>Cancel</Button></div>
     </section>
   );
 }
