@@ -83,6 +83,8 @@ export function journeySteps(requirements: RequirementResult[], facts: JourneyFa
   const refresh = pick("verify").some((r) => r.state === "refresh_required");
 
   let sign: StepState = "locked";
+  const signOpen = pick("sign").filter((r) => r.state !== "valid" && r.state !== "not_applicable");
+  const onlyTaxOpen = signOpen.length === 1 && signOpen[0]?.key === "tax_documentation";
   // Investor signed; only the fund's countersignature is left. Nothing for the investor to do.
   const awaitingFund = pick("sign").some((r) => r.key === "signature" && (r as { awaitingCountersign?: boolean }).awaitingCountersign === true);
   if (hasProfile && verificationAllowsSigning(requirements) && about === "complete") {
@@ -158,7 +160,9 @@ export function journeySteps(requirements: RequirementResult[], facts: JourneyFa
             ? (about !== "complete" && hasProfile ? "Available after About You and verification." : "Available after verification.")
             : sign === "in_progress"
               ? "Waiting for signing to finish."
-              : "Review and sign your documents.",
+              : onlyTaxOpen
+                ? "Complete your tax form."
+                : "Review and sign your documents.",
     },
     { key: "fund", label: JOURNEY_STEP_LABELS.fund, state: fund, message: fundMessage },
   ];

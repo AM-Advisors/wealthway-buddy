@@ -1,5 +1,10 @@
 # Roadmap
 
+## Investor tax and signing status consistency
+- [x] Keep the IRS tax form open after outside subscription signing until certified tax evidence exists; keep submission blocked.
+- [x] When signed documents leave only the tax form open, make the progress and next action say "Complete your tax form."
+- [x] Run focused regressions and check the preview build; signed-in production verification remains pending.
+
 ## Reliable linked verification write-back (2026-12-01)
 - [x] Use fully signed delivered decisions before remote reads; retain fully signed, tax-redacted evidence for retries. Simple status signatures and legacy evidence require an authoritative provider read; exact recorded links and existing name matching remain unchanged.
 - [x] Retry incomplete manual write-back without portal login, record safe callback failure categories, retry failed duplicate deliveries, and recover pending no-application approvals through the existing secret-protected five-minute scheduled tick. Bounded event batches/timeouts retain unresolved links for later attempts; newer reviews do not inherit older approvals. Fund follow-up stays open when write-back fails.

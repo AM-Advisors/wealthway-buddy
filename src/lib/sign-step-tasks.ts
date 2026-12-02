@@ -52,7 +52,9 @@ export function buildSignTasks(input: {
   const questionnaire = q === "todo" || financial === "todo" ? "todo" : q === "review" || financial === "review" ? "review" : q ?? financial;
   add("subscription_questionnaire", questionnaire);
   add("accreditation", fromReq(req("accreditation")));
-  const tax = signed ? (req("tax_documentation") ? "complete" : null) : fromReq(req("tax_documentation"));
+  // A signed subscription never certifies the separate tax form. Keep the
+  // canonical tax requirement visible until its own evidence is valid.
+  const tax = fromReq(req("tax_documentation"));
   add("tax_documentation", tax === "todo" && !done(q) ? "locked" : tax, tax === "todo" && !done(q) ? "Finish the questionnaire first" : undefined);
   add("certifications", fromReq(req("certifications")));
   if (input.feesRequired) add("fees", input.feesAccepted ? "complete" : "todo");
