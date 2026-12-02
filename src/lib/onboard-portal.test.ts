@@ -165,3 +165,23 @@ describe("identity card reflects the identity check only", () => {
     expect(identityCheckState(base({ identity_verification: "review_required", aml: "valid" }))).toBe("in_review");
   });
 });
+
+import { identityCheckFromReadiness, ownersNeededFromReadiness, portalCompleteFromJourney } from "./onboard-portal-model";
+describe("direct portal cards read canonical readiness", () => {
+  const it2 = (key: string, status: string) => ({ key, label: key, status });
+  it("identity card is done when canonical identity items are complete", () => {
+    expect(identityCheckFromReadiness([it2("identity_verification", "complete"), it2("aml", "not_applicable"), it2("tax_documentation", "needs_investor")])).toBe("complete");
+  });
+  it("identity card asks the investor when not started", () => {
+    expect(identityCheckFromReadiness([it2("identity_verification", "not_started")])).toBe("action_required");
+  });
+  it("owners needed only when canonical item is open with the investor", () => {
+    expect(ownersNeededFromReadiness([it2("beneficial_owners", "needs_investor")])).toBe(true);
+    expect(ownersNeededFromReadiness([it2("beneficial_owners", "complete")])).toBe(false);
+  });
+  it("onboarding complete needs About You, Verification and Sign done, not funding", () => {
+    const j = (sign: string) => [{ key: "about" as const, state: "complete" }, { key: "verification" as const, state: "complete" }, { key: "sign" as const, state: sign }, { key: "fund" as const, state: "action_required" }];
+    expect(portalCompleteFromJourney(j("complete"))).toBe(true);
+    expect(portalCompleteFromJourney(j("in_progress"))).toBe(false);
+  });
+});

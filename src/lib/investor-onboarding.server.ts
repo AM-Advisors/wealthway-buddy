@@ -1626,6 +1626,7 @@ export async function onboardingDetail(userId: string, onboardingId: string): Pr
     checklist: progressChecklist(facts.requirements, Boolean(row.approved_to_fund_at)),
     onboardingChecklist: onboardingChecklist(readiness.items),
     readinessNextAction: readiness.nextAction ? { label: readiness.nextAction.label, owner: readiness.nextAction.owner } : null,
+    readinessItems: readiness.items.map((i) => ({ key: i.key, label: i.label, status: i.status })),
     approvedToFund: Boolean(row.approved_to_fund_at),
     fundingUnlocked: fundingGate.allowed,
     fundingBlockedReasons: fundingGate.reasons,
@@ -2893,7 +2894,7 @@ export async function onboardingViewerHome(userId: string, onboardingId: string)
 export async function onboardPortalDetail(userId: string, onboardingId: string) {
   const { row } = await assertInvestorOwns(userId, onboardingId);
   const detail: any = await onboardingDetail(userId, onboardingId);
-  const { portalSteps, portalViewForJourneyStep, portalComplete } = await import("@/lib/onboard-portal-model");
+  const { portalSteps, portalViewForJourneyStep, portalCompleteFromJourney } = await import("@/lib/onboard-portal-model");
   const steps = portalSteps(detail.requirements ?? []);
   const accreditation = (detail.requirements ?? []).find((r: any) => r.key === "accreditation");
   return {
@@ -2929,9 +2930,10 @@ export async function onboardPortalDetail(userId: string, onboardingId: string) 
     // The direct link uses the same canonical progress and next action as the investment page and Operations.
     journey: detail.journey ?? [],
     readinessNextAction: detail.readinessNextAction ?? null,
+    readinessItems: (detail as any).readinessItems ?? [],
     steps,
     resume: portalViewForJourneyStep(nextJourneyStep(detail.journey ?? []), steps),
-    complete: portalComplete(steps),
+    complete: portalCompleteFromJourney(detail.journey ?? []),
   };
 }
 

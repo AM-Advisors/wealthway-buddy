@@ -25,7 +25,7 @@ import {
 import { revealWireInstructionsFn } from "@/lib/fund-onboarding.functions";
 import { fundStepState, WIRE_FRAUD_WARNING } from "@/lib/fund-onboarding-model";
 import type { PortalStep, PortalStepView, PortalView } from "@/lib/onboard-portal-model";
-import { identityCheckState, portalViewForJourneyStep } from "@/lib/onboard-portal-model";
+import { identityCheckFromReadiness, journeyStepDone, ownersNeededFromReadiness, portalViewForJourneyStep } from "@/lib/onboard-portal-model";
 import { cn } from "@/lib/utils";
 import { kycFieldsFor } from "@/lib/kyc-fields";
 import { ConfirmYourInformation, ReviewPreparedDocuments } from "@/components/prepared-investor-review";
@@ -224,15 +224,11 @@ export function OnboardPortal({ onboardingId }: { onboardingId: string }) {
       {view === "accreditation" ? <EligibilityPanel onboardingId={onboardingId} done={refresh} /> : null}
       {view === "documents" ? <ReviewPreparedDocuments onboardingId={onboardingId} /> : null}
       {view === "documents" ? <SharedReviewAndSign onboardingId={onboardingId} onChanged={refresh} /> : null}
-      <OnboardingUploadsCard onboardingId={onboardingId} />
+      {view === "verification" || view === "accreditation" || view === "documents" ? <OnboardingUploadsCard onboardingId={onboardingId} /> : null}
       {view === "completed" ? <FundStep d={d} onboardingId={onboardingId} done={refresh} /> : null}
       {view === "completed" && d.complete ? <Completed d={d} /> : null}
     </div>
   );
-}
-
-function stepState(d: any, key: PortalStep) {
-  return (d.steps as PortalStepView[]).find((s) => s.key === key)?.state;
 }
 
 function VerificationStep({ d, onboardingId, done }: { d: any; onboardingId: string; done: () => void }) {
@@ -242,11 +238,11 @@ function VerificationStep({ d, onboardingId, done }: { d: any; onboardingId: str
     onSuccess: (r: any) => { if (r?.url) window.location.assign(r.url); },
     onError: (e) => toast.error(errText(e)),
   });
-  const stepDone = ["complete", "not_applicable"].includes(String(stepState(d, "verification")));
+  // Canonical journey and readiness items, the same ones Operations reads.
+  const stepDone = journeyStepDone(d.journey ?? [], "verification");
   // The card reflects the identity check only; questions in the same step have their own panels.
-  const state = identityCheckState((d.requirements ?? []) as any[]);
-  const owners = (d.requirements as any[]).find((r) => r.key === "beneficial_owners");
-  const needsOwners = owners && (owners.state === "missing" || owners.state === "refresh_required");
+  const state = identityCheckFromReadiness(d.readinessItems ?? []);
+  const needsOwners = ownersNeededFromReadiness(d.readinessItems ?? []);
 
   if (!d.hasProfile) return <ProfileChooser onboardingId={onboardingId} done={done} />;
   return (
@@ -368,7 +364,7 @@ function ProfileChooser({ onboardingId, done }: { onboardingId: string; done: ()
 function AccreditationStep({ d, onboardingId, onChanged }: { d: any; onboardingId: string; onChanged: () => void }) {
   const qc = useQueryClient();
   const fullFn = useServerFn(onboardingDetailFn);
-  const state = stepState(d, "accreditation");
+  const state = ((d.readinessItems ?? []) as { key: string; status: string }[]).find((i) => i.key === "accreditation")?.status ?? "not_started";
   const full = useQuery({
     queryKey: ["onboarding", onboardingId],
     queryFn: () => fullFn({ data: { onboardingId } }),
@@ -420,7 +416,10 @@ function SharedReviewAndSign({ onboardingId, onChanged }: { onboardingId: string
 }
 
 function Completed({ d }: { d: any }) {
-  const acc = stepState(d, "accreditation");
+  // Canonical journey steps and funding item; nothing assumed here.
+  const journey: JourneyStepView[] = d.journey ?? [];
+  const funding = ((d.readinessItems ?? []) as { key: string; status: string }[]).find((i) => i.key === "funding");
+  const funded = funding?.status === "complete" || isReconciledFunding(d.fundingStatus);
   return (
     <Card>
       <CardHeader>
@@ -429,17 +428,18 @@ function Completed({ d }: { d: any }) {
       </CardHeader>
       <CardContent className="space-y-4 text-sm">
         <ul className="space-y-1">
-          <li className="flex items-center gap-2"><Check className="h-4 w-4 text-primary" /> Verification complete</li>
-          <li className="flex items-center gap-2"><Check className="h-4 w-4 text-primary" /> {acc === "not_applicable" ? "Accreditation not required" : "Accreditation complete"}</li>
-          <li className="flex items-center gap-2"><Check className="h-4 w-4 text-primary" /> Documents fully executed</li>
+          {journey.filter((s) => s.key !== "fund").map((s) => (
+            <li key={s.key} className="flex items-center gap-2">
+              {s.state === "complete" || s.state === "not_applicable" ? <Check className="h-4 w-4 text-primary" /> : <Circle className="h-4 w-4 text-muted-foreground" />}
+              {s.label}{s.state === "not_applicable" ? ": not required" : ""}
+            </li>
+          ))}
           <li className="flex items-center gap-2">
-            {isReconciledFunding(d.fundingStatus) ? <Check className="h-4 w-4 text-primary" /> : <Circle className="h-4 w-4 text-muted-foreground" />}
-            {isReconciledFunding(d.fundingStatus) ? "Funding received" : "Funding not yet received"}
+            {funded ? <Check className="h-4 w-4 text-primary" /> : <Circle className="h-4 w-4 text-muted-foreground" />}
+            {funded ? "Funding received" : "Funding not yet received"}
           </li>
         </ul>
-        <p className="text-muted-foreground">
-          Harmonious will review your information and the fund manager will be able to see that your onboarding is complete.
-        </p>
+        {d.readinessNextAction?.label ? <p className="text-muted-foreground">Next: {d.readinessNextAction.label}</p> : null}
       </CardContent>
     </Card>
   );

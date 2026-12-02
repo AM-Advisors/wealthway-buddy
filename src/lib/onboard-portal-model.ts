@@ -65,6 +65,40 @@ export function identityCheckState(requirements: RequirementResult[]): PortalSte
   return stateOf(requirements.filter((r) => IDENTITY_CHECK_KEYS.includes(r.key)));
 }
 
+/** Canonical readiness item, as the server sends it to the portal. */
+export type PortalReadinessItem = { key: string; label: string; status: string };
+
+/**
+ * State of the "Verify Your Identity" card from the canonical readiness items
+ * (the same items Operations shows), limited to the identity check itself.
+ */
+export function identityCheckFromReadiness(items: PortalReadinessItem[]): PortalStepState {
+  const relevant = items.filter((i) => (IDENTITY_CHECK_KEYS as readonly string[]).includes(i.key));
+  const open = relevant.filter((i) => i.status !== "not_applicable");
+  if (open.length === 0) return "not_applicable";
+  if (open.every((i) => i.status === "complete")) return "complete";
+  if (open.some((i) => i.status === "not_started" || i.status === "needs_investor" || i.status === "blocked")) return "action_required";
+  return "in_review";
+}
+
+/** Entity investors still need to list owners/controllers/signers (canonical readiness). */
+export function ownersNeededFromReadiness(items: PortalReadinessItem[]): boolean {
+  const o = items.find((i) => i.key === "beneficial_owners");
+  return Boolean(o && (o.status === "not_started" || o.status === "needs_investor"));
+}
+
+const journeyDone = (s: string | undefined) => s === "complete" || s === "not_applicable";
+
+/** A canonical journey step is finished. */
+export function journeyStepDone(journey: { key: JourneyStep; state: string }[], key: JourneyStep): boolean {
+  return journeyDone(journey.find((s) => s.key === key)?.state);
+}
+
+/** Onboarding complete (About You, Verification and Sign done) from the canonical journey; funding is separate. */
+export function portalCompleteFromJourney(journey: { key: JourneyStep; state: string }[]): boolean {
+  return journey.length > 0 && (["about", "verification", "sign"] as const).every((k) => journeyStepDone(journey, k));
+}
+
 export const identityCheckDone = (requirements: RequirementResult[]) => done(identityCheckState(requirements));
 
 /**
