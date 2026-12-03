@@ -46,7 +46,15 @@ export function providersComplete(p: Providers) {
 
 export async function getExtras(userId: string, offeringId: string) {
   const a = await assertRead(userId, offeringId);
-  const { data: s } = await db().from("fund_setups").select("id, service_providers").eq("offering_id", offeringId).maybeSingle();
+  let { data: s } = await db().from("fund_setups").select("id, service_providers").eq("offering_id", offeringId).maybeSingle();
+  // Staff opening a fund with no setup record get the standard one created, so formation and EIN uploads work right away.
+  if (!s && a.isStaff) {
+    const { data: o } = await db().from("offerings").select("fund_type").eq("id", offeringId).maybeSingle();
+    try {
+      const created: any = await (await import("@/lib/fund-setup-canonical.server")).ensureSetup(userId, offeringId, o?.fund_type ?? null);
+      s = { id: created.id, service_providers: created.service_providers ?? {} } as any;
+    } catch (e) { console.error("setup auto-create failed", offeringId, e); }
+  }
   const evidence: Record<EvidenceKind, { present: boolean; version: number | null; uploadedAt: string | null }> = {
     formation: { present: false, version: null, uploadedAt: null },
     certificate: { present: false, version: null, uploadedAt: null },

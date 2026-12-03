@@ -230,7 +230,7 @@ const OFFERING_FIELDS: Record<string, string> = {
   driveLinks: "drive_links",
 };
 
-async function ensureSetup(userId: string, offeringId: string, fundType: string | null) {
+export async function ensureSetup(userId: string, offeringId: string, fundType: string | null) {
   const { data: existing } = await db().from("fund_setups").select("*").eq("offering_id", offeringId).maybeSingle();
   if (existing) return existing;
   const { data: o } = await db().from("offerings").select("client_id, name").eq("id", offeringId).maybeSingle();

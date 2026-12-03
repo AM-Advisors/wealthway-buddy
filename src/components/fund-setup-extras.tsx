@@ -85,7 +85,7 @@ export function ServiceProvidersSection({ offeringId }: { offeringId: string }) 
           <div className="space-y-1"><Label className="text-xs">Tax preparer name</Label><Input placeholder="CPA firm" {...bind("taxPreparer")} /></div>
         )}
       </div>
-      {!data.hasSetup && <p className="text-xs text-muted-foreground">Save the Fund Details first so a setup record exists.</p>}
+      {!data.hasSetup && <p className="text-xs text-muted-foreground">This fund has no setup record yet. A Harmonious team member opening this page creates it automatically.</p>}
       {can && <Button size="sm" variant="outline" disabled={busy} onClick={submit}>Save service providers</Button>}
     </section>
   );
@@ -128,7 +128,7 @@ export function FormationEvidenceSection({ offeringId, kinds }: { offeringId: st
               <span className="flex items-center gap-2 text-sm">
                 {ev.present ? <CheckCircle2 className="h-4 w-4 text-primary" /> : <Circle className="h-4 w-4 text-muted-foreground" />}
                 {e.label}
-                {ev.present ? <Badge variant="secondary">On file{ev.version ? ` · v${ev.version}` : ""}</Badge> : <Badge variant="outline">Upload below</Badge>}
+                {ev.present ? <Badge variant="secondary">On file{ev.version ? ` · v${ev.version}` : ""}</Badge> : <Badge variant="outline">{data.canUploadEvidence && data.hasSetup ? "Upload below" : !data.hasSetup ? "No setup record yet" : "Not on file"}</Badge>}
               </span>
               {data.canUploadEvidence && data.hasSetup && (
                 <Label className="inline-flex cursor-pointer items-center rounded-md border px-3 py-1.5 text-xs">
