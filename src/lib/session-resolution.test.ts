@@ -15,6 +15,7 @@ import {
   defaultWorkspace,
   emptyFacts,
   hasOperationsAccess,
+  managerOnlyHomeDestination,
   operationsAccessFromEmail,
   resolveDestination,
   setupProgress,
@@ -142,6 +143,23 @@ describe("workspaces", () => {
   it("lands staff with no client relationships in Operations", () => {
     const facts = { ...emptyFacts(), staff: { active: true, roles: ["operations"] } };
     expect(defaultWorkspace(facts)?.id).toBe("operations");
+  });
+});
+
+describe("manager-only Home routing", () => {
+  it("sends a fund manager without investments to Fund Management", () => {
+    const facts = { ...emptyFacts(), managedFundIds: ["fund-1"] };
+    expect(managerOnlyHomeDestination(availableWorkspaces(facts))).toBe("/manager");
+  });
+
+  it("keeps Home for someone who both manages a fund and invests", () => {
+    const facts = { ...emptyFacts(), managedFundIds: ["fund-1"], investmentProfileIds: ["profile-1"] };
+    expect(managerOnlyHomeDestination(availableWorkspaces(facts))).toBeNull();
+  });
+
+  it("does not send an investor without manager access to Fund Management", () => {
+    const facts = { ...emptyFacts(), investmentProfileIds: ["profile-1"] };
+    expect(managerOnlyHomeDestination(availableWorkspaces(facts))).toBeNull();
   });
 });
 

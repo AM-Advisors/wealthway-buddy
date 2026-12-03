@@ -1,5 +1,10 @@
 # Roadmap
 
+## Manager-only Home routing
+- [x] Redirect manager-only accounts from Home to Fund Management before investor data loads; preserve Home for investors who also manage funds.
+- [x] Use the resolved workspace after password setup and for the manager sidebar brand link.
+- [x] All 97 focused routing regressions pass; a disposable verified manager in this draft reached Fund Management through Home and password completion, with the correct brand link and no page-load error. No production records, publishing or real-account authentication changes.
+
 ## One canonical investor and Operations status
 - [x] Derive investor journey steps, progress, next action, Home, manager preview and progress events from the same canonical readiness result as Operations.
 - [x] Keep unstarted items without an owner visibly not started, never complete or assigned to Harmonious by fallback.

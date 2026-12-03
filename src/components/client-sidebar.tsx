@@ -90,7 +90,7 @@ export function ClientSidebar({ onSignOut }: { onSignOut: () => void }) {
   const collapsed = state === "collapsed";
   const pathname = useRouterState({ select: (r) => r.location.pathname });
   const previewPage = useRouterState({ select: (r) => r.location.search as { page?: string } });
-  const { session, options, activeId, applicationSurface } = useClientWorkspace();
+  const { session, options, activeId, activeKind, applicationSurface } = useClientWorkspace();
   const preview = useActiveViewAs(session?.operations === true);
   const inClientView = usesClientPerspectiveMenu(pathname, session?.operations === true, preview.data);
   const previewMenuFn = useServerFn(clientPerspectiveMenuFn);
@@ -142,7 +142,7 @@ export function ClientSidebar({ onSignOut }: { onSignOut: () => void }) {
   return (
     <Sidebar collapsible="icon" data-testid="client-sidebar">
       <SidebarHeader>
-        <Link to="/home" aria-label="Harmonious home" data-testid="brand-logo" className="flex items-center px-2 py-1">
+        <Link to={activeKind === "fund_manager" ? "/manager" : "/home"} aria-label="Harmonious home" data-testid="brand-logo" className="flex items-center px-2 py-1">
           <ClientBrandStyles brand={brand} />
           {brand?.logo_path ? (
             <img src={brand.logo_path} alt="Company logo" className={collapsed ? "h-6 w-6 object-contain object-left" : "h-7 w-auto max-w-[160px] object-contain object-left"} />

@@ -134,6 +134,16 @@ export function availableWorkspaces(facts: RelationshipFacts): Workspace[] {
   return list;
 }
 
+/**
+ * A manager without an investor relationship uses their manager workspace for
+ * Home. Someone who both manages and invests keeps the shared investor Home.
+ */
+export function managerOnlyHomeDestination(workspaces: readonly Workspace[]): "/manager" | null {
+  const manages = workspaces.some((workspace) => workspace.kind === "fund_manager");
+  const invests = workspaces.some((workspace) => workspace.kind === "investor");
+  return manages && !invests ? "/manager" : null;
+}
+
 /** The first thing a person should be shown when they arrive with nothing pending. */
 export function defaultWorkspace(facts: RelationshipFacts): Workspace | null {
   const list = availableWorkspaces(facts);

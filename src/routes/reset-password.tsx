@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useRecoveryCode } from "@/lib/account-security.functions";
 import { cleanAuthenticatorCode, isSecondStepRequiredError, resetSecondStep } from "@/lib/reset-password-mfa";
+import { destinationAfterSignIn } from "@/lib/post-signin";
 
 export const Route = createFileRoute("/reset-password")({
   head: () => ({
@@ -155,8 +156,11 @@ function ResetPasswordPage() {
       toast.success("Your password is updated.");
       const next = safeInternalPath(sessionStorage.getItem("harmonious_next"), "");
       sessionStorage.removeItem("harmonious_next");
-      if (next) { window.location.assign(next); return; }
-      navigate({ to: "/home" });
+      const { data } = await supabase.auth.getSession();
+      // With no explicit destination, enter through role-aware Home so a
+      // manager-only account reaches Fund Management, not investor onboarding.
+      const to = await destinationAfterSignIn(data.session?.user.id ?? "", next || "/home");
+      navigate({ to: to as never, replace: true });
     } catch (err) {
       toast.error(
         err instanceof Error

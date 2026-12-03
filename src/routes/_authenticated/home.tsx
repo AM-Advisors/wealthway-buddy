@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import {
@@ -14,6 +14,8 @@ import {
 } from "lucide-react";
 
 import { getRoleOverview } from "@/lib/role-overview.functions";
+import { resolveSession } from "@/lib/session.functions";
+import { managerOnlyHomeDestination } from "@/lib/session-resolution";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -35,6 +37,17 @@ function subscriptionTone(status: string) {
 }
 
 export const Route = createFileRoute("/_authenticated/home")({
+  beforeLoad: async ({ context }) => {
+    // Reuse the canonical session read warmed by the signed-in layout. A
+    // manager-only account never starts the investor Home queries at all.
+    const session = await context.queryClient.ensureQueryData({
+      queryKey: ["client-session"],
+      queryFn: () => resolveSession({ data: {} }),
+      staleTime: 60_000,
+    });
+    const to = managerOnlyHomeDestination(session.workspaces);
+    if (to) throw redirect({ to, replace: true });
+  },
   head: () => ({
     meta: [
       { title: "Your Harmonious Home" },
