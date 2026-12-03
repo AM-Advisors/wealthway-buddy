@@ -1,0 +1,2 @@
+ALTER TABLE public.capital_calls ADD COLUMN IF NOT EXISTS percentage_micro bigint;
+UPDATE public.capital_calls SET percentage_micro = percentage_bps::bigint * 10000 WHERE percentage_bps IS NOT NULL AND percentage_micro IS NULL;

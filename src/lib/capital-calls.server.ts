@@ -31,6 +31,8 @@ import {
   capitalCallTransitionError,
   closingBucket,
   computeCallLines,
+  computeCallFees,
+  type CallFeeInput,
   deriveLifecycleStage,
   expectedFundingStatus,
   instructionChangeInvalidatesRelease,
@@ -238,7 +240,7 @@ export async function commitmentSnapshot(offeringId: string): Promise<Commitment
     lines.push({
       positionId: row.position_id ? String(row.position_id) : null,
       onboardingId: String(row.id),
-      investorUserId: String(row.investor_user_id),
+      investorUserId: row.investor_user_id ? String(row.investor_user_id) : null,
       investmentProfileId: row.investment_profile_id ? String(row.investment_profile_id) : null,
       displayName: "Investor",
       commitmentCents: commitment,
@@ -258,6 +260,7 @@ export async function prepareCapitalCall(
     callType: CallType;
     basis: CallBasis;
     percentageBps?: number | null;
+    percentageMicro?: number | null;
     fixedAmountCents?: number | null;
     totalAmountCents?: number | null;
     allocationBasis?: "commitment_pro_rata" | "remaining_commitment_pro_rata" | null;
@@ -267,6 +270,9 @@ export async function prepareCapitalCall(
     purpose?: string | null;
     title?: string | null;
     includeOnly?: string[] | null;
+    exactAmounts?: Record<string, number> | null;
+    excluded?: string[] | null;
+    fees?: CallFeeInput[] | null;
   },
 ) {
   const { actor, role } = await roleForOffering(userId, input.offeringId);
@@ -278,14 +284,22 @@ export async function prepareCapitalCall(
     basis: input.basis,
     callType: input.callType,
     percentageBps: input.percentageBps ?? null,
+    percentageMicro: input.percentageMicro ?? null,
     fixedAmountCents: input.fixedAmountCents ?? null,
     totalAmountCents: input.totalAmountCents ?? null,
     allocationBasis: input.allocationBasis ?? null,
     confirmedAggregateCents: input.confirmedAggregateCents ?? null,
     snapshot,
     includeOnly: input.includeOnly ?? null,
+    exactAmounts: input.exactAmounts ?? null,
+    excluded: input.excluded ?? null,
   });
   if (computed.problems.length > 0) fail(computed.problems[0]!);
+  const feeCalc = computeCallFees(
+    computed.lines.map((l) => ({ key: l.positionId ?? l.onboardingId ?? "", calledCents: l.calledCents, commitmentCents: l.commitmentCents })),
+    input.fees ?? [],
+  );
+  if (feeCalc.problems.length > 0) fail(feeCalc.problems[0]!);
   // Run 3: any confirmed aggregate supplied must equal what the call will actually request.
   const computedTotal = computed.lines.reduce((t: number, l: any) => t + Number(l.calledCents ?? l.called_cents ?? 0), 0);
   if (input.confirmedAggregateCents != null && Math.round(input.confirmedAggregateCents) !== computedTotal) {
@@ -311,13 +325,16 @@ export async function prepareCapitalCall(
       purpose: input.purpose ?? null,
       call_type: input.callType,
       basis: input.basis,
-      percentage_bps: input.percentageBps ?? null,
+      percentage_bps: input.percentageMicro != null ? Math.round(input.percentageMicro / 10000) : (input.percentageBps ?? null),
+      percentage_micro: input.percentageMicro ?? null,
       fixed_amount_cents: input.fixedAmountCents ?? null,
       notice_date: input.noticeDate ?? today(),
       due_date: input.dueDate ?? null,
       status: "draft",
       commitment_snapshot: { takenAt: nowIso(), lines: snapshot },
       total_called_cents: computed.totalCalledCents,
+      fees: input.fees ?? [],
+      total_fees_cents: feeCalc.totalFeesCents,
       allocation_basis: computed.allocationBasis,
       requested_total_cents: computed.requestedTotalCents,
       allocation_variance_cents: computed.varianceCents,
@@ -340,8 +357,32 @@ export async function prepareCapitalCall(
     commitment_cents: line.commitmentCents,
     previously_contributed_cents: line.contributedCents,
     called_cents: line.calledCents,
+    fee_cents: feeCalc.feeCentsByLine[line.positionId ?? line.onboardingId ?? ""] ?? 0,
+    fee_detail: feeCalc.perLine[line.positionId ?? line.onboardingId ?? ""] ?? [],
+    total_due_cents: line.calledCents + (feeCalc.feeCentsByLine[line.positionId ?? line.onboardingId ?? ""] ?? 0),
+    participating: true,
     due_date: input.dueDate ?? null,
   }));
+  for (const line of computed.nonParticipants) {
+    lineRows.push({
+      capital_call_id: call.id,
+      offering_id: input.offeringId,
+      position_id: line.positionId,
+      onboarding_id: line.onboardingId,
+      investment_profile_id: line.investmentProfileId,
+      investor_user_id: line.investorUserId,
+      display_name: line.displayName,
+      commitment_cents: line.commitmentCents,
+      previously_contributed_cents: line.contributedCents,
+      called_cents: 0,
+      fee_cents: 0,
+      fee_detail: [],
+      total_due_cents: 0,
+      participating: false,
+      status: "waived",
+      due_date: input.dueDate ?? null,
+    } as any);
+  }
   const { error: lineError } = await db().from("capital_call_lines").insert(lineRows);
   if (lineError) fail(lineError.message);
 
@@ -350,7 +391,7 @@ export async function prepareCapitalCall(
     capitalCallId: call.id,
     event: "capital_call_prepared",
     toStatus: "draft",
-    detail: { totalCalledCents: computed.totalCalledCents, investors: lineRows.length, basis: input.basis, allocationBasis: computed.allocationBasis, requestedTotalCents: computed.requestedTotalCents, varianceCents: computed.varianceCents },
+    detail: { totalCalledCents: computed.totalCalledCents, totalFeesCents: feeCalc.totalFeesCents, notTakingPart: computed.nonParticipants.length, investors: lineRows.length, basis: input.basis, allocationBasis: computed.allocationBasis, requestedTotalCents: computed.requestedTotalCents, varianceCents: computed.varianceCents },
     actorUserId: actor.userId,
     actorRole: role,
   });
@@ -408,6 +449,12 @@ async function assertCallTotals(callId: string) {
   if (call.basis === "fund_total" && Number(call.requested_total_cents ?? -1) !== sum) {
     fail("Investor allocations do not equal the requested fund total. The variance must be $0.");
   }
+  const { data: feeLines } = await db().from("capital_call_lines").select("fee_cents, called_cents, total_due_cents").eq("capital_call_id", callId);
+  const feeSum = ((feeLines ?? []) as any[]).reduce((t, l) => t + Number(l.fee_cents ?? 0), 0);
+  if (feeSum !== Number(call.total_fees_cents ?? 0)) fail("Investor fees do not add up to the call's fee total.");
+  if (((feeLines ?? []) as any[]).some((l) => l.total_due_cents != null && Number(l.total_due_cents) !== Number(l.called_cents) + Number(l.fee_cents ?? 0))) {
+    fail("An investor's final amount does not equal their capital plus fees.");
+  }
   if (call.basis === "fund_total" && !call.allocation_basis) fail("This call has no allocation basis.");
   if (call.basis === "fixed_amount_per_investor" && !call.aggregate_confirmed_by) fail("The per-investor aggregate was never confirmed.");
 }
@@ -455,6 +502,7 @@ export async function publishCapitalCall(userId: string, callId: string) {
 
   const { data: lines } = await db().from("capital_call_lines").select("*").eq("capital_call_id", callId);
   for (const line of (lines ?? []) as any[]) {
+    if (line.participating === false || Number(line.called_cents) + Number(line.fee_cents ?? 0) <= 0) continue;
     // Authoritative called amount lives in the commitment ledger.
     if (line.position_id) {
       await db().from("commitment_events").insert({
@@ -479,7 +527,7 @@ export async function publishCapitalCall(userId: string, callId: string) {
       position_id: line.position_id,
       investment_profile_id: line.investment_profile_id,
       investor_user_id: line.investor_user_id,
-      expected_amount_cents: line.called_cents,
+      expected_amount_cents: Number(line.total_due_cents ?? Number(line.called_cents) + Number(line.fee_cents ?? 0)),
       reference_code: reference,
       funding_instruction_version_id: released.id,
       expected_by: call.due_date,
@@ -518,6 +566,7 @@ export async function superseteCapitalCall(userId: string, callId: string, reaso
       call_type: call.call_type,
       basis: call.basis,
       percentage_bps: call.percentage_bps,
+      percentage_micro: call.percentage_micro ?? null,
       fixed_amount_cents: call.fixed_amount_cents,
       allocation_basis: call.allocation_basis ?? null,
       requested_total_cents: call.requested_total_cents ?? null,
@@ -764,6 +813,18 @@ async function postedForLine(line: any) {
   return { postedForThisCall: mine, postedTotal: all };
 }
 
+/** Fees sit on top of capital called; the final amount due is capital plus fees, to the cent. */
+function feeView(line: any, capitalRemainingCents: number, postedCents: number) {
+  const feeCents = Number(line.fee_cents ?? 0);
+  const calledCents = Number(line.called_cents ?? 0);
+  return {
+    feeCents,
+    fees: (Array.isArray(line.fee_detail) ? line.fee_detail : []) as { label: string; cents: number }[],
+    totalDueCents: Number(line.total_due_cents ?? calledCents + feeCents),
+    totalRemainingCents: capitalRemainingCents + (postedCents > 0 ? 0 : feeCents),
+  };
+}
+
 export async function myCapitalCalls(userId: string) {
   const actor = await actorFor(userId);
   const { data } = await db()
@@ -773,7 +834,7 @@ export async function myCapitalCalls(userId: string) {
     .in("capital_calls.status", ["published", "closed"])
     .order("created_at", { ascending: false });
 
-  const rows = (data ?? []) as any[];
+  const rows = ((data ?? []) as any[]).filter((l) => l.participating !== false);
   const out = [] as any[];
   for (const line of rows) {
     const { postedForThisCall } = await postedForLine(line);
@@ -792,6 +853,7 @@ export async function myCapitalCalls(userId: string) {
       dueDate: line.due_date ?? line.capital_calls?.due_date,
       noticeDate: line.capital_calls?.notice_date,
       ...summary,
+      ...feeView(line, summary.amountDueCents, postedForThisCall),
     });
   }
   return out;
@@ -840,6 +902,7 @@ export async function capitalCallForInvestor(userId: string, lineId: string) {
     profile: profile ? { id: profile.id, label: profile.display_label, type: profile.profile_type } : null,
     ...summary,
     lineStatus: summary.status,
+    ...feeView(line, summary.amountDueCents, postedForThisCall),
     contributedToDateCents: summary.contributedToDateCents,
     postedContributionsCents: postedTotal,
     notice: call.notice_document_path
@@ -865,7 +928,7 @@ export async function capitalCallForInvestor(userId: string, lineId: string) {
   if (role === "manager") return managerSafeFunding({ ...base, actorRole: role });
 
   const instructions = role === "investor" || role === "harmonious"
-    ? await investorFundingInstructions(line.offering_id, expected ?? null, summary.amountDueCents)
+    ? await investorFundingInstructions(line.offering_id, expected ?? null, feeView(line, summary.amountDueCents, postedForThisCall).totalRemainingCents)
     : { unlocked: false, reasons: ["Not available."], instructions: null };
 
   return { ...base, actorRole: role, funding: instructions };
@@ -1629,7 +1692,7 @@ export async function capitalCallBoard(userId: string, offeringId?: string | nul
   for (const call of (data ?? []) as any[]) {
     const { data: lines } = await db()
       .from("capital_call_lines")
-      .select("called_cents, received_cents, status")
+      .select("called_cents, received_cents, status, participating, fee_cents")
       .eq("capital_call_id", call.id);
     const rows = (lines ?? []) as any[];
     calls.push({
@@ -1644,8 +1707,10 @@ export async function capitalCallBoard(userId: string, offeringId?: string | nul
       callType: call.call_type,
       noticeDate: call.notice_date,
       dueDate: call.due_date,
-      investors: rows.length,
+      investors: rows.filter((r) => r.participating !== false).length,
+      notTakingPart: rows.filter((r) => r.participating === false).length,
       calledCents: rows.reduce((s, r) => s + Number(r.called_cents), 0),
+      feeCents: rows.reduce((s, r) => s + Number(r.fee_cents ?? 0), 0),
       receivedCents: rows.reduce((s, r) => s + Number(r.received_cents ?? 0), 0),
       preparedBy: actor.isStaff ? call.prepared_by : null,
     });
@@ -1815,5 +1880,72 @@ export async function fundingAuditTrail(userId: string, onboardingId: string) {
   return {
     onboarding: [...((onboardingEvents ?? []) as any[])],
     funding: [...((callEvents ?? []) as any[])],
+  };
+}
+
+/**
+ * Read-only preview of a capital call's per-investor amounts before anything is
+ * saved. Same authority gate as prepare; writes nothing.
+ */
+export async function previewCapitalCall(
+  userId: string,
+  input: Parameters<typeof prepareCapitalCall>[1],
+) {
+  const { role } = await roleForOffering(userId, input.offeringId);
+  const gate = canActOnCapitalCall(role, "prepare");
+  if (!gate.allowed) forbid(gate.reason ?? "you cannot prepare capital calls for this fund.");
+  const snapshot = await commitmentSnapshot(input.offeringId);
+  const profileIds = snapshot.map((l) => l.investmentProfileId).filter(Boolean) as string[];
+  const names = new Map<string, string>();
+  if (profileIds.length) {
+    const { data } = await db()
+      .from("investment_profiles")
+      .select("id, legal_name, display_label")
+      .in("id", profileIds);
+    for (const p of (data ?? []) as any[]) names.set(String(p.id), String(p.legal_name || p.display_label || "Investor"));
+  }
+  const named = snapshot.map((l) => ({
+    ...l,
+    displayName: (l.investmentProfileId && names.get(l.investmentProfileId)) || l.displayName,
+  }));
+  const computed = computeCallLines({
+    basis: input.basis,
+    callType: input.callType,
+    percentageBps: input.percentageBps ?? null,
+    percentageMicro: input.percentageMicro ?? null,
+    fixedAmountCents: input.fixedAmountCents ?? null,
+    totalAmountCents: input.totalAmountCents ?? null,
+    allocationBasis: input.allocationBasis ?? null,
+    confirmedAggregateCents: input.confirmedAggregateCents ?? null,
+    snapshot: named,
+    includeOnly: input.includeOnly ?? null,
+    exactAmounts: input.exactAmounts ?? null,
+    excluded: input.excluded ?? null,
+  });
+  const feeCalc = computeCallFees(
+    computed.lines.map((l) => ({ key: l.positionId ?? l.onboardingId ?? "", calledCents: l.calledCents, commitmentCents: l.commitmentCents })),
+    input.fees ?? [],
+  );
+  return {
+    investors: named.map((l) => ({
+      key: l.positionId ?? l.onboardingId ?? "",
+      name: l.displayName,
+      commitmentCents: l.commitmentCents,
+      unfundedCents: l.unfundedCommitmentCents,
+    })),
+    lines: computed.lines.map((l: any) => ({
+      key: l.positionId ?? l.onboardingId ?? "",
+      name: l.displayName,
+      calledCents: Number(l.calledCents ?? 0),
+      unfundedCents: Number(l.unfundedCommitmentCents ?? 0),
+      fees: feeCalc.perLine[l.positionId ?? l.onboardingId ?? ""] ?? [],
+      feeCents: feeCalc.feeCentsByLine[l.positionId ?? l.onboardingId ?? ""] ?? 0,
+      totalDueCents: Number(l.calledCents ?? 0) + (feeCalc.feeCentsByLine[l.positionId ?? l.onboardingId ?? ""] ?? 0),
+    })),
+    totalCalledCents: computed.totalCalledCents,
+    totalFeesCents: feeCalc.totalFeesCents,
+    totalDueCents: computed.totalCalledCents + feeCalc.totalFeesCents,
+    problems: [...computed.problems, ...feeCalc.problems],
+    role,
   };
 }

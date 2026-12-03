@@ -7,3 +7,13 @@ export function routineApprovalAllowed(action: string, authorizedApprover: boole
 export function routineApprovalType(type: string, amount?: unknown): boolean {
   return amount == null && (type === "SERVICE_CHANGE" || type === "ENTITY_ACTION");
 }
+
+/**
+ * Routine fund setup corrections need one authorized save, not a second staff
+ * handoff. Investor, client, EIN and other identity or money-adjacent records
+ * deliberately stay outside this list.
+ */
+export const ROUTINE_LOCKED_EDIT_ACTIONS = ["fund_fields", "legal_name", "economics", "administration"] as const;
+export function routineLockedEditAllowed(action: string): boolean {
+  return ROUTINE_LOCKED_EDIT_ACTIONS.some((candidate) => candidate === action);
+}

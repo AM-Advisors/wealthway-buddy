@@ -3,9 +3,9 @@
  *
  *   About You → Verification → Sign → Fund
  *
- * Every step is a read over the authoritative requirement results produced by
- * `determineOnboardingRequirements` plus the onboarding row. Nothing here
- * creates a second onboarding status; it only groups what already exists.
+ * Every step is a read over the canonical readiness result used by Operations.
+ * Nothing here creates a second onboarding status; it only adds navigation and
+ * plain-language wording to the shared checklist items.
  */
 import type {
   OfferingRequirements,
@@ -14,6 +14,8 @@ import type {
 } from "@/lib/investor-onboarding-model";
 import { isReconciledFunding } from "@/lib/funding-status";
 import { verificationAllowsSigning } from "@/lib/investor-onboarding-model";
+import { computeReadiness, type ReadinessResult } from "@/lib/investment-readiness";
+import { onboardingChecklist, stepFor, type ChecklistItem, type ChecklistStep } from "@/lib/onboarding-checklist";
 
 export const JOURNEY_STEPS = ["about", "verify", "sign", "fund"] as const;
 export type JourneyStep = (typeof JOURNEY_STEPS)[number];
@@ -33,14 +35,12 @@ export function minutesLeft(steps: { key: JourneyStep; state: StepState }[]): nu
   return steps.filter((s) => s.state === "action_required" || s.state === "locked").reduce((n, s) => n + STEP_MINUTES[s.key], 0);
 }
 
-/** Which internal requirements sit underneath each investor-facing step. */
-export const STEP_REQUIREMENTS: Record<JourneyStep, readonly RequirementKey[]> = {
-  about: ["account", "investment_profile", "beneficial_owners", "investment_amount"],
-  verify: ["identity_verification", "entity_verification", "aml", "eligibility", "accreditation"],
-  // The tax form comes from the tax questions answered in Sign, so it is completed there (never a Verification blocker).
-  sign: ["subscription_questionnaire", "tax_documentation", "subscription_documents", "signature"],
-  fund: ["funding"],
-};
+const JOURNEY_STEP: Record<ChecklistStep, JourneyStep> = { answer: "about", provide: "verify", sign: "sign", fund: "fund" };
+
+/** Every investor surface uses the checklist's canonical requirement grouping. */
+export function journeyStepForRequirement(key: RequirementKey): JourneyStep {
+  return JOURNEY_STEP[stepFor({ key, stage: "investment_profile" })];
+}
 
 export type StepState = "complete" | "action_required" | "in_progress" | "locked";
 
@@ -48,6 +48,8 @@ export type JourneyStepView = {
   key: JourneyStep;
   label: string;
   state: StepState;
+  /** Canonical required-item progress, identical to Operations. */
+  progressPercent?: number;
   /** Plain-language line. Never a provider response or internal term. */
   message: string;
 };
@@ -55,113 +57,158 @@ export type JourneyStepView = {
 export type JourneyFacts = {
   stage: string;
   approvedToFund: boolean;
+  /** The existing funding gate may open early without changing recorded approval. */
+  fundingUnlocked?: boolean;
   fundingStatus: string | null;
   investorReportsSent: boolean;
   openInvestorExceptions?: number;
+  approvedToFundAt?: string | null;
+  acceptedAt?: string | null;
+  acceptedAmountCents?: number | null;
+  closedAt?: string | null;
+  exceptions?: { severity: string; owner: string | null; type?: string | null; detail?: string | null }[];
+  priorSubscription?: { fundedCents: number; signedOn: string } | null;
+  outsideSubscription?: { signedOn: string } | null;
 };
 
-function stateFor(results: RequirementResult[]): StepState {
-  const relevant = results.filter((r) => r.state !== "not_applicable");
-  if (relevant.length === 0 || relevant.every((r) => r.state === "valid")) return "complete";
-  if (relevant.some((r) => r.state === "missing" || r.state === "refresh_required")) return "action_required";
+function canonicalStepState(items: ChecklistItem[]): StepState {
+  const open = items.filter((item) => item.state !== "done");
+  if (!open.length) return "complete";
+  if (open.every((item) => item.status === "not_started")) return "locked";
+  if (open.some((item) => item.state === "todo" || (item.state === "blocked" && item.waitingOn === "investor"))) return "action_required";
   return "in_progress";
 }
 
-export function journeySteps(requirements: RequirementResult[], facts: JourneyFacts): JourneyStepView[] {
-  const pick = (step: JourneyStep) => requirements.filter((r) => STEP_REQUIREMENTS[step].includes(r.key));
+/**
+ * Four investor steps projected from the exact readiness result Operations renders.
+ * Navigation and wording live here; completion, ownership and progress do not.
+ */
+export function journeyFromReadiness(
+  readiness: ReadinessResult,
+  requirements: RequirementResult[],
+  facts: JourneyFacts,
+): JourneyStepView[] {
+  const list = onboardingChecklist(readiness.items);
+  const pick = (step: ChecklistStep) => list.filter((item) => item.step === step);
+  const open = (items: ChecklistItem[]) => items.filter((item) => item.state !== "done");
+  const firstOpen = (items: ChecklistItem[]) => open(items)[0];
 
-  // About You is incomplete until a profile exists; later steps stay locked.
-  const hasProfile = requirements.some((r) => r.key === "investment_profile" && r.state === "valid");
-  const about = hasProfile ? stateFor(pick("about")) : "action_required";
+  const aboutItems = pick("answer");
+  const verifyItems = pick("provide");
+  const signItems = pick("sign");
+  const hasProfile = readiness.items.some((item) => item.key === "investment_profile" && item.status === "complete");
 
-  let verify: StepState = hasProfile ? stateFor(pick("verify")) : "locked";
-  const verifyOpen = pick("verify").filter((r) => r.state !== "valid" && r.state !== "not_applicable");
-  const onlyAccreditation = verifyOpen.length > 0 && verifyOpen.every((r) => r.key === "accreditation");
-  // Identity check finished; only eligibility questions (and maybe accreditation) remain.
-  const onlyQuestions = verifyOpen.length > 0 && verifyOpen.every((r) => r.key === "accreditation" || r.key === "eligibility");
-  const aboutReason = pick("about").find((r) => r.state !== "valid" && r.state !== "not_applicable")?.reason;
-  const refresh = pick("verify").some((r) => r.state === "refresh_required");
+  const about: StepState = hasProfile ? canonicalStepState(aboutItems) : "action_required";
+  let verify: StepState = hasProfile ? canonicalStepState(verifyItems) : "locked";
+  const verifyOpen = open(verifyItems);
+  const onlyAccreditation = verifyOpen.length > 0 && verifyOpen.every((item) => item.key === "accreditation");
+  const onlyQuestions = verifyOpen.length > 0 && verifyOpen.every((item) => item.key === "accreditation" || item.key === "eligibility");
+  const refresh = verifyOpen.some((item) => item.status === "needs_investor" && item.reason?.toLowerCase().includes("expired"));
 
-  let sign: StepState = "locked";
-  // Investor signed; only the fund's countersignature is left. Nothing for the investor to do.
-  const awaitingFund = pick("sign").some((r) => r.key === "signature" && (r as { awaitingCountersign?: boolean }).awaitingCountersign === true);
-  if (hasProfile && verificationAllowsSigning(requirements) && about === "complete") {
-    sign = stateFor(pick("sign"));
-    // Signed but still with Harmonious: that is review, not investor action.
-    if (sign === "complete" && !facts.approvedToFund) sign = "complete";
-  } else if (pick("sign").find((r) => r.key === "signature")?.state === "valid") {
-    sign = "complete";
-  }
-  if (awaitingFund && sign !== "locked") sign = "complete";
+  let sign = canonicalStepState(signItems);
+  const signOpen = open(signItems);
+  const investorSignItems = signOpen.filter((item) => item.waitingOn === "investor");
+  const onlyTaxOpen = investorSignItems.length === 1 && investorSignItems[0]?.key === "tax_documentation";
+  const signature = readiness.items.find((item) => item.key === "signature");
+  const awaitingFund = signature?.status === "needs_fund_manager";
+  const signatureDone = signature?.status === "complete";
+  const investorSignOpen = investorSignItems.length > 0;
+  // A recorded investor signature stays complete while the fund countersigns or accepts.
+  if ((awaitingFund || signatureDone) && !investorSignOpen) sign = "complete";
+  else if (!hasProfile || about !== "complete" || !verificationAllowsSigning(requirements)) sign = "locked";
   if (verify === "locked" && sign === "complete") verify = "in_progress";
 
+  const funding = readiness.items.find((item) => item.key === "funding");
+  const approval = readiness.items.find((item) => item.key === "approved_to_fund");
+  const accepted = readiness.items.find((item) => item.key === "acceptance")?.status === "complete";
+  const fundingOpen = facts.fundingUnlocked ?? (facts.approvedToFund || approval?.status === "complete");
   let fund: StepState = "locked";
-  let fundMessage = "Funding opens once Harmonious has reviewed and accepted your subscription.";
-  if (isReconciledFunding(facts.fundingStatus)) {
+  let fundMessage = "Funding opens after the required review and approval.";
+  if (funding?.status === "complete" || isReconciledFunding(facts.fundingStatus)) {
     fund = "complete";
-    // Money received never waives paperwork: details and signing are still required.
     const paperworkOpen = about !== "complete" || verify !== "complete" || sign !== "complete";
     fundMessage = paperworkOpen
       ? "Received. Your paperwork is still required before your investment is complete."
       : "Received. Your investment is complete.";
-  } else if (facts.approvedToFund && verify === "complete") {
-    if (facts.investorReportsSent || ["bank_transaction_detected", "reconciliation_pending", "partially_funded"].includes(String(facts.fundingStatus))) {
-      fund = "in_progress";
-      fundMessage = "Thanks, we'll confirm as soon as your bank transfer is received and matched.";
-    } else {
+  } else if (fundingOpen && verify === "complete") {
+    if (funding?.status === "needs_investor") {
       fund = "action_required";
-      fundMessage = "Your subscription has been accepted. You can now view secure wiring instructions.";
+      fundMessage = accepted
+        ? "Your subscription has been accepted. You can now view secure wiring instructions."
+        : "Wiring instructions are available. You can now view them securely.";
+    } else {
+      fund = "in_progress";
+      fundMessage = funding?.reason ?? "Thanks, we'll confirm as soon as your bank transfer is received and matched.";
     }
+  } else if (approval?.status === "needs_fund_manager") {
+    fundMessage = "The fund manager needs to approve your subscription before funding opens.";
   } else if (verify !== "complete" && sign !== "locked") {
     fundMessage = "Funding remains locked until verification and compliance screening are approved.";
   } else if (sign === "complete") {
-    fundMessage = "Harmonious is reviewing your subscription.";
+    fundMessage = "The fund manager is reviewing your subscription.";
   }
 
-  return [
+  const steps: JourneyStepView[] = [
     {
       key: "about",
       label: JOURNEY_STEP_LABELS.about,
       state: about,
-      message:
-        about === "complete"
-          ? "Done."
-          : hasProfile
-            ? (aboutReason ?? "A few details are still needed about who is investing.")
-            : "Tell us who is making this investment.",
+      message: about === "complete"
+        ? "Done."
+        : hasProfile
+          ? (firstOpen(aboutItems)?.reason ?? "A few details are still needed about who is investing.")
+          : "Tell us who is making this investment.",
     },
     {
       key: "verify",
       label: JOURNEY_STEP_LABELS.verify,
       state: verify,
-      message:
-        verify === "complete"
-          ? "Verification complete."
-          : verify === "locked"
-            ? "Available after About You."
-            : refresh
-              ? "Some verification has expired and needs to be renewed."
-              : verify === "action_required"
-                ? (onlyAccreditation ? "Identity verified. Confirm your accreditation to continue." : onlyQuestions ? "Identity verified. Answer the eligibility questions to continue." : "Start verification to continue.")
-                : verificationAllowsSigning(requirements)
-                  ? "Identity approved. Compliance screening is pending; you can continue to Sign."
-                  : "Verification in progress.",
+      message: verify === "complete"
+        ? "Verification complete."
+        : verify === "locked"
+          ? "Available after About You."
+          : refresh
+            ? "Some verification has expired and needs to be renewed."
+            : verify === "action_required"
+              ? (onlyAccreditation ? "Identity verified. Confirm your accreditation to continue." : onlyQuestions ? "Identity verified. Answer the eligibility questions to continue." : "Start verification to continue.")
+              : verificationAllowsSigning(requirements)
+                ? "Identity approved. Compliance screening is pending; you can continue to Sign."
+                : "Verification in progress.",
     },
     {
       key: "sign",
       label: JOURNEY_STEP_LABELS.sign,
       state: sign,
-      message:
-        sign === "complete"
-          ? (awaitingFund ? "You signed. Waiting on the fund's countersignature." : "Documents signed.")
-          : sign === "locked"
-            ? (about !== "complete" && hasProfile ? "Available after About You and verification." : "Available after verification.")
+      message: sign === "complete"
+        ? (awaitingFund ? "You signed. Waiting on the fund's countersignature." : "Documents signed.")
+        : sign === "locked"
+          ? (about !== "complete" && hasProfile ? "Available after About You and verification." : "Available after verification.")
+          : onlyTaxOpen
+            ? "Complete your tax form."
             : sign === "in_progress"
-              ? "Waiting for signing to finish."
+              ? (firstOpen(signItems)?.reason ?? "Waiting for signing to finish.")
               : "Review and sign your documents.",
     },
     { key: "fund", label: JOURNEY_STEP_LABELS.fund, state: fund, message: fundMessage },
   ];
+  return steps.map((step) => ({ ...step, progressPercent: readiness.percentComplete }));
+}
+
+/** Compatibility input for pure callers; production readers pass their existing canonical result directly. */
+export function journeySteps(requirements: RequirementResult[], facts: JourneyFacts): JourneyStepView[] {
+  const readiness = computeReadiness({
+    requirements,
+    stage: facts.stage ?? "",
+    fundingStatus: facts.fundingStatus,
+    approvedToFundAt: facts.approvedToFundAt ?? (facts.approvedToFund ? "approved" : null),
+    acceptedAt: facts.acceptedAt ?? null,
+    acceptedAmountCents: facts.acceptedAmountCents ?? null,
+    closedAt: facts.closedAt ?? null,
+    exceptions: facts.exceptions ?? [],
+    priorSubscription: facts.priorSubscription ?? null,
+    outsideSubscription: facts.outsideSubscription ?? null,
+  });
+  return journeyFromReadiness(readiness, requirements, facts);
 }
 
 /** The first step the investor can act on or is waiting on. Resume goes here. */
@@ -203,13 +250,14 @@ export type InvestorHomeSummary = {
 export function investorHomeSummary(steps: JourneyStepView[], facts: { waitingOnManager?: boolean } = {}): InvestorHomeSummary {
   const total = steps.length || 1;
   const done = steps.filter((s) => s.state === "complete").length;
+  const progressPercent = steps[0]?.progressPercent ?? Math.round((done / total) * 100);
   const complete = steps.length > 0 && done === steps.length;
   const action = steps.find((s) => s.state === "action_required");
   if (complete) return { progressPercent: 100, caughtUp: true, complete, nextAction: null, nextStep: null, waitingOn: null };
-  if (action) return { progressPercent: Math.round((done / total) * 100), caughtUp: false, complete, nextAction: action.message, nextStep: action.key, waitingOn: null };
+  if (action) return { progressPercent, caughtUp: false, complete, nextAction: action.message, nextStep: action.key, waitingOn: null };
   return {
-    progressPercent: Math.round((done / total) * 100), caughtUp: true, complete, nextAction: null, nextStep: null,
-    waitingOn: facts.waitingOnManager ? "Waiting for the Fund Manager." : "Harmonious is reviewing your information.",
+    progressPercent, caughtUp: true, complete, nextAction: null, nextStep: null,
+    waitingOn: facts.waitingOnManager ? "Waiting for the Fund Manager." : "Waiting for the next step to become available.",
   };
 }
 
@@ -223,8 +271,9 @@ export function investorHomeAction(
   readinessNext: { label: string; owner: string | null } | null,
 ): { nextAction: string | null; waitingOn: string | null } {
   const s = investorHomeSummary(steps);
-  if (s.nextAction) return { nextAction: s.nextAction, waitingOn: null };
+  // The canonical actionable item wins; a review elsewhere must not hide signing the investor can already do.
   if (readinessNext?.owner === "investor") return { nextAction: readinessNext.label, waitingOn: null };
+  if (s.nextAction) return { nextAction: s.nextAction, waitingOn: null };
   return { nextAction: null, waitingOn: s.complete ? null : (readinessNext?.owner ?? null) };
 }
 
@@ -335,7 +384,7 @@ export function managerInvestorStatus(input: {
 
 /** Aggregate verification wording for the investor. No provider detail. */
 export function verificationSummary(requirements: RequirementResult[]): "complete" | "in_progress" | "action_required" | "not_started" {
-  const v = requirements.filter((r) => STEP_REQUIREMENTS.verify.includes(r.key) && r.state !== "not_applicable");
+  const v = requirements.filter((r) => journeyStepForRequirement(r.key) === "verify" && r.state !== "not_applicable");
   if (v.length === 0 || v.every((r) => r.state === "valid")) return "complete";
   if (v.some((r) => r.state === "refresh_required")) return "action_required";
   if (v.every((r) => r.state === "missing")) return "not_started";

@@ -1,5 +1,30 @@
 # Roadmap
 
+## One canonical investor and Operations status
+- [x] Derive investor journey steps, progress, next action, Home, manager preview and progress events from the same canonical readiness result as Operations.
+- [x] Keep unstarted items without an owner visibly not started, never complete or assigned to Harmonious by fallback.
+- [x] Use canonical readiness progress on the direct onboarding link as well as the main investor page; remove the old separate progress calculator.
+- [x] Add focused cross-surface regressions and run related tests and type checks. Fictional fixture tests pass, but the sandbox's fictional screen read did not render and signed-in production verification remains pending.
+- [x] Replace the direct onboarding link's separate three-step display with the canonical About You, Verification, Sign and Fund journey while retaining its existing authorized panels.
+- [x] Say funding instructions are available without claiming subscription acceptance until canonical acceptance is complete.
+- [x] Add direct-link navigation and acceptance-wording regressions; 138 related tests pass and the preview build is clean. Mark's signed-in production screen was not rechecked.
+
+## Investor tax and signing status consistency
+- [x] Keep the IRS tax form open after outside subscription signing until certified tax evidence exists; keep submission blocked.
+- [x] When signed documents leave only the tax form open, make the progress and next action say "Complete your tax form."
+- [x] Run focused regressions and check the preview build; signed-in production verification remains pending.
+
+## Reliable linked verification write-back (2026-12-01)
+- [x] Use fully signed delivered decisions before remote reads; retain fully signed, tax-redacted evidence for retries. Simple status signatures and legacy evidence require an authoritative provider read; exact recorded links and existing name matching remain unchanged.
+- [x] Retry incomplete manual write-back without portal login, record safe callback failure categories, retry failed duplicate deliveries, and recover pending no-application approvals through the existing secret-protected five-minute scheduled tick. Bounded event batches/timeouts retain unresolved links for later attempts; newer reviews do not inherit older approvals. Fund follow-up stays open when write-back fails.
+- [x] Offline fictional approval/read-back, missed delivery, failed-write retry, late linking, readiness retry, signature validation, duplicate delivery and screening regressions pass; preview build passes. No production writes, authentication changes, external sends, or publishing.
+- [ ] Durable authenticated callback-to-investor-list verification remains blocked by the project's reviewed isolated-QA/session preflight. Hans's actual production repair and production verification remain pending; no actual investor record was repaired in this draft.
+
+## Verification-link row clarity
+- [x] Add separate provider decision badges, subtle finished tones and evidence-based extra-check labels; preserve separate sessions and existing authority.
+- [x] All 19 focused display/session regressions pass; preview build OK. No records, decisions or invitations changed; no publishing.
+- [ ] Signed-in visual verification remains blocked until reviewed isolated QA evidence and synthetic sessions are available.
+
 ## Wix received amounts on import
 - [x] Apply cumulative historical received totals through an atomic, source-referenced receipt, preserving existing receipts and funding/admission controls. Partial/excess received amounts display without being treated as fully funded; nonmatching bank deposits stop for review when imported receipts remain unconfirmed.
 - [x] Add an explicit sync action for previously imported investors, including 1836 and Clear Matrix. Copy-only actions remain document-only. No production records changed or publishing performed.
@@ -1467,3 +1492,25 @@
 - [x] Fund Investors list, stalled grouping and investor page read it
 - [ ] Remove legacy fallback rules once every live investment has been reconciled
 - [ ] Move entity document references fully onto investor documents (reader already unified)
+
+- Darmen: amount save says "waiting on Harmonious" for managers (investigate)
+- Unmatched statement deposits: suggest investor by name on investor page
+- Fee categories: wire, admin, carried interest
+
+## Work and approvals cleanup (2026-12-02)
+- [x] Review approval inbox, work queue, stalled items, client approvals and requests; show only actionable items and remove duplicate queue entries.
+- [x] Keep one explicit authorized approval for routine work while retaining protected identity, money, access, contractual signature and other required maker-checker controls.
+- [x] Add a clear owner filter and assignment control using existing staff task ownership and authorization, without creating a second work queue.
+- [ ] Remove Jason Dang's remaining staff roles and seven client team assignments; waiting on Alyssa's choice between the staff account only or both separate accounts. Staff login was already globally revoked on November 24; no open assigned tasks were found. Retain immutable historical attribution.
+- [x] Run 103 focused tests, type checks and preview build checks. Signed-in visual verification is blocked by the second sign-in step, which was not bypassed.
+
+## Jason Dang removal (2026-12-02)
+- [x] Both accounts blocked; roles, client and fund team entries removed with a restorable snapshot; history kept. One old sales deal still names him as owner because a deal must have one.
+
+## Capital call fixes (2026-12-02)
+- [x] Exact percent (6 decimals), no "null" investor IDs on save, Send for review hint. Signed-in check pending.
+
+## Selected investor document types
+- [x] Share upload dropdown labels with saved document rows; show the selected type beside the review badge and in the fund review subtitle, without inferring from filenames.
+- [x] Remove the repeated Documents heading and the divider after the last previously signed document. Existing 23 document-review/signed-copy tests pass; preview build OK.
+- [ ] Visual saved-document readback is blocked because the fictional sandbox rejects its document server calls as unmodeled; real investor screens were not accessed.

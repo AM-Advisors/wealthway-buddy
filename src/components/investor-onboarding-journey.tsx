@@ -35,7 +35,7 @@ import {
   setInvestmentAmountFn,
   startInvestmentVerificationFn,
 } from "@/lib/investor-onboarding.functions";
-import { investorHomeSummary, nextJourneyStep, openableStep, minutesLeft, STEP_MINUTES, type JourneyStep, type JourneyStepView } from "@/lib/investor-journey-model";
+import { investorHomeAction, investorHomeSummary, nextJourneyStep, openableStep, minutesLeft, STEP_MINUTES, type JourneyStep, type JourneyStepView } from "@/lib/investor-journey-model";
 import { kycFieldsFor } from "@/lib/kyc-fields";
 import { DealReview } from "@/components/deal-review";
 import { Badge } from "@/components/ui/badge";
@@ -129,7 +129,16 @@ export function InvestorOnboardingJourney({
   const amount = d.acceptedAmountCents ?? d.requestedAmountCents;
   const complete = isReconciledFunding(d.fundingStatus);
 
-  const h = investorHomeSummary(steps);
+  const summary = investorHomeSummary(steps);
+  const home = investorHomeAction(steps, d.readinessNextAction ?? null);
+  const h = {
+    ...summary,
+    nextAction: home.nextAction,
+    caughtUp: !home.nextAction,
+    waitingOn: home.waitingOn === "fund_manager" ? "Waiting for the Fund Manager."
+      : home.waitingOn === "harmonious" ? "Harmonious is reviewing your information."
+        : summary.waitingOn,
+  };
   const showTopContinue = !!h.nextStep && h.nextStep !== current && h.nextStep !== next;
 
   return (
@@ -394,6 +403,10 @@ function Verify({ d, onboardingId }: { d: any; onboardingId: string }) {
   const identityDone = open.length > 0 && open.every((r) => r.key === "accreditation" || r.key === "eligibility");
   const eligibilityOpen = open.some((r) => r.key === "eligibility");
   const accreditationOpen = open.some((r) => r.key === "accreditation");
+  // An entity check is finished on the entity's own verification page, never by re-running the personal ID check.
+  const entityOpen = open.some((r) => r.key === "entity_verification");
+  const personalOpen = open.some((r) => r.key === "identity_verification" || r.key === "aml");
+  const entityProfileId: string | null = entityOpen ? (d.investmentProfileId ?? null) : null;
   return (
     <Card>
       <CardHeader>
@@ -434,9 +447,20 @@ function Verify({ d, onboardingId }: { d: any; onboardingId: string }) {
                     <p className="text-xs text-muted-foreground">Tips: use good light, a valid ID that isn't expired, and make sure your name matches your ID. Still stuck? Reply to your invitation email and the fund team will help.</p>
                   </div>
                 ) : null}
-                <Button onClick={() => start.mutate()} disabled={start.isPending}>
-                  {start.isPending ? "Opening…" : "Start Verification"}
-                </Button>
+                <div className="flex flex-wrap gap-2">
+                  {entityProfileId ? (
+                    <Button asChild>
+                      <Link to="/profile/$profileId/verification" params={{ profileId: entityProfileId }}>
+                        {personalOpen ? "Verify your entity" : "Start Verification"}
+                      </Link>
+                    </Button>
+                  ) : null}
+                  {!entityProfileId || personalOpen ? (
+                    <Button variant={entityProfileId ? "outline" : "default"} onClick={() => start.mutate()} disabled={start.isPending}>
+                      {start.isPending ? "Opening…" : entityProfileId ? "Verify your identity" : "Start Verification"}
+                    </Button>
+                  ) : null}
+                </div>
               </>
             )}
           </>
@@ -1066,7 +1090,7 @@ function FundingLedger({ onboardingId }: { onboardingId: string }) {
 
 const VERIFY_HELP: Record<string, { title: string; fix: string }> = {
   identity_verification: { title: "ID check", fix: "Tap Start Verification and retake photos of your ID and a selfie. Your ID must be unexpired and fully in frame." },
-  entity_verification: { title: "Entity check", fix: "Tap Start Verification and upload your entity's formation documents and the people who own or control it." },
+  entity_verification: { title: "Entity check", fix: "Tap Start Verification to open your entity's page, then upload its formation documents and the people who own or control it." },
   aml: { title: "Compliance screening", fix: "Nothing for you to do right now. The fund team is reviewing it and will contact you if anything is needed." },
   eligibility: { title: "Eligibility", fix: "Tap Start Verification to confirm your country and investor details." },
   accreditation: { title: "Accredited investor proof", fix: "After verification, confirm accreditation and upload proof. You can keep signing while it's reviewed." },

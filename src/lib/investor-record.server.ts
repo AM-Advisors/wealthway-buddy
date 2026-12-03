@@ -367,6 +367,8 @@ export async function createInvestor(userId: string, input: {
   const connect = await import("@/lib/account-connect.server");
   if (input.taxId && profileId) await connect.recordProfileTin(profileId, input.taxId, { offeringId: input.offeringId, onboardingId }).catch((e) => console.error("[investor-record] tax ID match skipped", (e as Error).message));
   if (!person.user_id && person.email) await connect.connectEmail(person.email);
+  // A check they already finished from the fund's verification link links itself (unambiguous matches only).
+  if (input.source !== "provider") { const { autoLinkFundSessions } = await import("@/lib/fund-verification-link.server"); await autoLinkFundSessions(input.offeringId, { onlyOnboardingId: onboardingId!, actorUserId: actor.userId }); }
   return { onboardingId: onboardingId!, personId: person.id as string, profileId: profileId! };
 }
 
@@ -500,6 +502,7 @@ export async function ensureInvitedInvestment(input: {
     await logChanges(changes);
     await onbEvent(onboardingId, input.offeringId, "investor_record_created", input.actor as OnboardingActor, { source, via: "invitation" });
     await reconcileAfter([onboardingId], { actorUserId: input.actor.userId, trigger: "investor_invited" });
+    { const { autoLinkFundSessions } = await import("@/lib/fund-verification-link.server"); await autoLinkFundSessions(input.offeringId, { onlyOnboardingId: onboardingId, actorUserId: input.actor.userId }); }
     return { onboardingId, created: true };
   });
 }

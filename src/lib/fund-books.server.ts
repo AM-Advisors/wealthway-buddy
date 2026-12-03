@@ -1,3 +1,4 @@
+import { bankTxDirection } from "./fund-accounting-model";
 // Server-only: bank statement ingestion, asset marks, and books-derived figures for one fund.
 // Records history only - never moves money, never files anything.
 import { assertFund, db, isStaff } from "@/lib/fund-tabs.server";
@@ -85,7 +86,7 @@ export async function uploadStatement(uid: string, fundId: string, f: { fileName
   // Existing bank lines for duplicate detection (Plaid or earlier statements).
   const { data: existing } = await d.from("bank_transactions").select("id, posted_on, amount_cents, direction, name").eq("offering_id", fundId).limit(5000);
   const seen = new Map(((existing ?? []) as any[]).map((t) => {
-    const dir = t.direction === "inflow" || t.direction === "in" ? "in" : t.direction ? "out" : Number(t.amount_cents) >= 0 ? "in" : "out";
+    const dir = bankTxDirection(t);
     return [dedupeKey(String(t.posted_on), Math.abs(Number(t.amount_cents)), dir, String(t.name ?? "")), String(t.id)];
   }));
   const seenLoose = new Map(((existing ?? []) as any[]).map((t) => [`${t.posted_on}|${Math.abs(Number(t.amount_cents))}`, String(t.id)]));
@@ -434,7 +435,7 @@ export async function addManualLine(uid: string, fundId: string, l: { uploadId: 
   const { data: last } = await d.from("bank_statement_lines").select("line_no").eq("upload_id", l.uploadId).order("line_no", { ascending: false }).limit(1);
   const { data: existing } = await d.from("bank_transactions").select("id, posted_on, amount_cents, direction, name").eq("offering_id", fundId).eq("posted_on", l.postedOn);
   const key = dedupeKey(l.postedOn, l.amountCents, l.direction, l.description);
-  const dup = ((existing ?? []) as any[]).find((t) => dedupeKey(String(t.posted_on), Math.abs(Number(t.amount_cents)), t.direction === "inflow" || t.direction === "in" ? "in" : "out", String(t.name ?? "")) === key);
+  const dup = ((existing ?? []) as any[]).find((t) => dedupeKey(String(t.posted_on), Math.abs(Number(t.amount_cents)), bankTxDirection(t), String(t.name ?? "")) === key);
   const { error } = await d.from("bank_statement_lines").insert({
     upload_id: l.uploadId, offering_id: fundId, line_no: Number(((last ?? [])[0] as any)?.line_no ?? 0) + 1, posted_on: l.postedOn, description: l.description.trim().slice(0, 500),
     amount_cents: l.amountCents, direction: l.direction, suggested_category: l.category ?? ruleCategory(l.description, l.direction), confirmed_category: l.category, duplicate_of: dup?.id ?? null, skip: !!dup,

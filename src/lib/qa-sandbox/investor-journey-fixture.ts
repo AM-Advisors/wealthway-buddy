@@ -4,7 +4,9 @@
  * in-memory state; the step model is the same pure code the server uses.
  * Nothing here reaches the backend, sends email or moves money.
  */
-import { journeySteps, verificationSummary, investorHomeAction, nextJourneyStep } from "@/lib/investor-journey-model";
+import { journeyFromReadiness, verificationSummary, investorHomeAction, nextJourneyStep } from "@/lib/investor-journey-model";
+import { computeReadiness } from "@/lib/investment-readiness";
+import { onboardingChecklist } from "@/lib/onboarding-checklist";
 import { investorOutstandingTasks } from "@/lib/investor-outstanding-tasks";
 import { REQUIREMENT_LABELS, type RequirementKey, type RequirementResult, type RequirementState } from "@/lib/investor-onboarding-model";
 import { QA_FUND_ID, QA_FUND_NAME } from "./fictional-data";
@@ -70,7 +72,8 @@ export function qaJourneyRequirements(j: QaJourney): RequirementResult[] {
     r("aml", verified ? "valid" : j.identity),
     r("accreditation", j.accreditation),
     r("subscription_questionnaire", "valid"),
-    r("subscription_documents", allSigned(j) && j.ppmAcknowledged ? "valid" : "missing"),
+    // The fictional documents are prepared; signatures and acknowledgment remain separate requirements.
+    r("subscription_documents", "valid"),
     r("signature", j.submitted ? "valid" : "missing"),
     r("funding", j.received ? "valid" : "missing"),
   ];
@@ -78,7 +81,18 @@ export function qaJourneyRequirements(j: QaJourney): RequirementResult[] {
 
 export function qaJourneyDetail(j: QaJourney) {
   const requirements = qaJourneyRequirements(j);
-  const journey = journeySteps(requirements, { stage: j.submitted ? "funding" : "signature", approvedToFund: j.approvedToFund, fundingStatus: fundingStatus(j), investorReportsSent: !!j.reportedSent });
+  const facts = { stage: j.submitted ? "funding" : "signature", approvedToFund: j.approvedToFund, fundingStatus: fundingStatus(j), investorReportsSent: !!j.reportedSent };
+  const readiness = computeReadiness({
+    requirements,
+    stage: facts.stage,
+    fundingStatus: facts.fundingStatus,
+    approvedToFundAt: j.approvedToFund ? "2026-11-11" : null,
+    acceptedAt: null,
+    acceptedAmountCents: j.submitted ? j.amountCents : null,
+    closedAt: null,
+    exceptions: [],
+  });
+  const journey = journeyFromReadiness(readiness, requirements, facts);
   return {
     offering: { id: QA_FUND_ID, slug: QA_FUND_ID, name: QA_FUND_NAME, minInvestmentCents: QA_JOURNEY_MINIMUM_CENTS },
     stage: journey.find((s) => s.key === "verify")?.state === "in_progress" ? "verification" : "signature",
@@ -99,6 +113,8 @@ export function qaJourneyDetail(j: QaJourney) {
     questionnaire: { questions: [{ key: "investing_experience", label: "Years of investing experience", type: "number", required: true }] },
     questionnaireResponses: { investing_experience: "8", name_of_subscriber: j.profile?.name ?? "" },
     requirements,
+    onboardingChecklist: onboardingChecklist(readiness.items),
+    readinessNextAction: readiness.nextAction ? { label: readiness.nextAction.label, owner: readiness.nextAction.owner } : null,
     journey,
   };
 }

@@ -51,7 +51,7 @@ export function AcceptCloseCard({ onboardingId }: { onboardingId: string }) {
   const funded = o.funding_status === "funded";
   const accepted = Boolean(o.accepted_at) || o.stage === "accepted";
   const closed = o.stage === "closed";
-  const deposits = ((dq.data as any)?.deposits ?? []) as { bankTransactionId: string; postedOn: string; amountCents: number; description: string; source: string; matched: boolean; matchedHere: boolean }[];
+  const deposits = ((dq.data as any)?.deposits ?? []) as { bankTransactionId: string; postedOn: string; amountCents: number; description: string; source: string; matched: boolean; matchedHere: boolean; suggested?: boolean }[];
   const unmatched = deposits.filter((d) => !d.matched);
 
   return (
@@ -75,6 +75,7 @@ export function AcceptCloseCard({ onboardingId }: { onboardingId: string }) {
                   <div className="min-w-0">
                     <p className="font-medium">{money(d.amountCents)} · {d.postedOn}</p>
                     <p className="truncate text-muted-foreground">{d.description}{d.source ? ` · ${d.source}` : ""}</p>
+                    {d.suggested ? <p className="text-xs text-muted-foreground">Not assigned to anyone yet. The name on the deposit matches this investor.</p> : null}
                   </div>
                   {d.matchedHere ? <Badge>Counted toward funding</Badge> : d.matched ? <Badge variant="outline">Matched to another investment</Badge> : (
                     <Button size="sm" disabled={match.isPending} onClick={() => { if (window.confirm(`Count this ${money(d.amountCents)} wire toward this investor's funding?`)) match.mutate(d.bankTransactionId); }}>

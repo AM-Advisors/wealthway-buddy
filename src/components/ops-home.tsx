@@ -12,6 +12,7 @@ import { useState } from "react";
 import { MyActionAlerts } from "@/components/my-action-alerts";
 import { PartialResultsNotice } from "@/components/partial-results-notice";
 import { LoadError } from "@/components/load-error";
+import { ANY_OWNER, NO_OWNER, useOpsWorkOwners, WorkOwnerFilter, WorkOwnerSelect } from "@/components/work-owner";
 
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
@@ -65,13 +66,14 @@ function when(value?: string | null) {
 export function OperationsWorkHome() {
   const loadQueue = useServerFn(getOpsWorkQueue);
   const loadActivity = useServerFn(getOpsRecentActivity);
+  const ownersQuery = useOpsWorkOwners();
 
   const [section, setSection] = useState<WorkSection | "">("");
   const [fundId, setFundId] = useState("");
   const [clientId, setClientId] = useState("");
   const [area, setArea] = useState("");
   const [priority, setPriority] = useState("");
-  const [scope, setScope] = useState<"mine" | "all">("all");
+  const [owner, setOwner] = useState(ANY_OWNER);
   const [page, setPage] = useState(1);
 
   const filters = {
@@ -80,7 +82,7 @@ export function OperationsWorkHome() {
     ...(clientId ? { clientId } : {}),
     ...(area ? { area: area as never } : {}),
     ...(priority ? { priority: priority as WorkPriority } : {}),
-    ...(scope === "mine" ? { scope: "mine" as const } : {}),
+    ...(owner === "mine" ? { scope: "mine" as const } : owner === NO_OWNER ? { unassigned: true } : owner !== ANY_OWNER ? { assignedTo: owner } : {}),
   };
 
   const queue = useQuery({
@@ -137,18 +139,7 @@ export function OperationsWorkHome() {
           </div>
 
           <div className="mt-4 flex flex-wrap items-center gap-2">
-            <Select
-              value={scope}
-              onValueChange={(v) => reset(() => setScope(v as "mine" | "all"))}
-            >
-              <SelectTrigger className="w-[190px]">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All work I may act on</SelectItem>
-                <SelectItem value="mine">Assigned to me ({data.mine})</SelectItem>
-              </SelectContent>
-            </Select>
+            <WorkOwnerFilter value={owner} onChange={(v) => reset(() => setOwner(v))} owners={ownersQuery.data ?? []} viewerId={data.viewerId} />
 
             <Select
               value={clientId || ANY}
@@ -256,11 +247,14 @@ export function OperationsWorkHome() {
                         .join(" · ")}
                     </p>
                   </div>
-                  <Button asChild size="sm" variant="outline">
-                    <Link to={item.destination as never}>
-                      {item.requiredAction === "prepare" ? "Open" : "Review"}
-                    </Link>
-                  </Button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <WorkOwnerSelect item={item} owners={ownersQuery.data ?? []} />
+                    <Button asChild size="sm" variant="outline">
+                      <Link to={item.destination as never}>
+                        {item.requiredAction === "prepare" ? "Open" : "Review"}
+                      </Link>
+                    </Button>
+                  </div>
                 </div>
               ))}
               {data.items.length === 0 && (

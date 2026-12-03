@@ -13,6 +13,7 @@ import { fundRegulatoryFn, saveFranchiseFeeFn, removeFranchiseFeeFn } from "@/li
 import { usd, fmtDate, toCents } from "./shared";
 import { FundFilingStatusCard } from "@/components/fund-filing-status";
 import { StateFilingsCard } from "./state-filings-card";
+import { BlueSkyFilingsCard } from "./blue-sky-filings-card";
 import { SecComplianceCards } from "./sec-compliance-cards";
 import officialFormD from "@/assets/official-form-d.pdf.asset.json";
 import { Download } from "lucide-react";
@@ -54,6 +55,7 @@ export function RegulatoryTab({ fundId }: { fundId: string }) {
           <CardContent><FundFilingStatusCard fundId={fundId} overview={filingStatus} staff={staff} onChanged={() => { refresh(); void qc.invalidateQueries({ queryKey: ["ops-regulatory-tracker"] }); }} /></CardContent>
         </Card>
       )}
+      <BlueSkyFilingsCard fundId={fundId} />
       <StateFilingsCard fundId={fundId} />
       <Card>
         <CardHeader><CardTitle>Regulatory calendar</CardTitle><CardDescription>Upcoming and past deadlines for this fund. Dates are estimates; Harmonious confirms each one.</CardDescription></CardHeader>

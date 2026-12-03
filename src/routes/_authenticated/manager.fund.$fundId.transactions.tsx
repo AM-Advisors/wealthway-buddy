@@ -1,11 +1,11 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { FundOperations } from "@/components/fund-operations";
 import { ManagerWireBoard } from "@/components/manager-wire-board";
+import { FundBanking } from "@/components/fund-banking";
 import { ClosingDesk } from "@/components/manager-closing-desk";
-import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
-const VIEWS = ["activity", "wires", "closing"] as const;
+const VIEWS = ["activity", "bank", "wires", "closing"] as const;
 type View = (typeof VIEWS)[number];
 
 export const Route = createFileRoute("/_authenticated/manager/fund/$fundId/transactions")({
@@ -25,16 +25,17 @@ function Page() {
   const navigate = Route.useNavigate();
   return <section className="space-y-4">
     <div className="flex flex-wrap items-end justify-between gap-3">
-      <div><h2 className="text-xl">Capital</h2><p className="mt-1 text-sm text-muted-foreground">Incoming capital, wire approvals and closings for this fund.</p></div>
-      <Button asChild size="sm" variant="outline"><Link to="/manager/fund/$fundId/banking" params={{ fundId }}>Banking</Link></Button>
+      <div><h2 className="text-xl">Money</h2><p className="mt-1 text-sm text-muted-foreground">Capital, bank accounts and activity, wire approvals and closings, from the same bank records.</p></div>
     </div>
     <Tabs value={view} onValueChange={(v) => navigate({ search: { view: v === "activity" ? undefined : (v as View) }, resetScroll: false })}>
       <TabsList>
         <TabsTrigger value="activity">Capital activity</TabsTrigger>
+        <TabsTrigger value="bank">Bank & accounts</TabsTrigger>
         <TabsTrigger value="wires">Wire approvals</TabsTrigger>
         <TabsTrigger value="closing">Closing desk</TabsTrigger>
       </TabsList>
       <TabsContent value="activity" className="mt-4"><FundOperations offeringId={fundId} /></TabsContent>
+      <TabsContent value="bank" className="mt-4"><FundBanking fundId={fundId} backTo="manager" embedded /></TabsContent>
       <TabsContent value="wires" className="mt-4"><ManagerWireBoard fundId={fundId} /></TabsContent>
       <TabsContent value="closing" className="mt-4"><ClosingDesk fundId={fundId} /></TabsContent>
     </Tabs>

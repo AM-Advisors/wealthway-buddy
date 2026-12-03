@@ -332,7 +332,7 @@ function WireInstructionsCard({ fundId }: { fundId: string }) {
           </p>
         </div>
         <Button asChild variant="outline" size="sm">
-          <Link to="/manager/fund/$fundId/banking" params={{ fundId }}>{d.hasAny ? "View in Banking" : "Add in Banking"}</Link>
+          <Link to="/manager/fund/$fundId/transactions" params={{ fundId }} search={{ view: "bank" }}>{d.hasAny ? "View in Money" : "Add in Money"}</Link>
         </Button>
       </div>
       {d.hasAny ? (

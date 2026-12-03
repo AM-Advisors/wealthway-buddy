@@ -26,7 +26,7 @@ export const Route = createFileRoute("/_authenticated/ops/stalled")({
 function StalledPage() {
   const load = useServerFn(getStalledWork);
   const q = useQuery({ queryKey: ["ops-stalled"], queryFn: () => load() });
-  const [owner, setOwner] = useState<"all" | "Investor" | "Fund manager">("all");
+  const [owner, setOwner] = useState<"all" | "Investor" | "Fund manager" | "Harmonious">("all");
   const [fund, setFund] = useState("all");
   const items = q.data?.items ?? [];
   const funds = useMemo(() => [...new Map(items.map((i) => [i.fundId, i.fundName ?? "Fund"])).entries()].sort((a, b) => a[1].localeCompare(b[1])), [items]);
@@ -35,11 +35,11 @@ function StalledPage() {
     <div className="mx-auto max-w-5xl space-y-4 p-4">
       <div>
         <h1 className="text-2xl">Stalled items</h1>
-        <p className="text-base text-muted-foreground">Fund managers own this work. This page shows where it is stuck so Harmonious can follow up. Nothing here changes a record.</p>
+        <p className="text-base text-muted-foreground">One row per fund or investor shows who needs to act. Open the record to follow up. Nothing here changes a record.</p>
       </div>
       <div className="flex flex-wrap gap-2">
         <select aria-label="Who it waits on" className="min-h-11 rounded-md border bg-background px-3 text-base" value={owner} onChange={(e) => setOwner(e.target.value as any)}>
-          <option value="all">Everyone</option><option value="Fund manager">Waiting on fund manager</option><option value="Investor">Waiting on investor</option>
+          <option value="all">Everyone</option><option value="Fund manager">Waiting on fund manager</option><option value="Investor">Waiting on investor</option><option value="Harmonious">Waiting on Harmonious</option>
         </select>
         <select aria-label="Fund" className="min-h-11 rounded-md border bg-background px-3 text-base" value={fund} onChange={(e) => setFund(e.target.value)}>
           <option value="all">All funds</option>{funds.map(([id, n]) => <option key={id} value={id}>{n}</option>)}
@@ -57,7 +57,7 @@ function StalledPage() {
                   <p className="text-base font-medium">{i.action}</p>
                   <p className="text-sm text-muted-foreground">{i.fundName ?? "Fund"}{i.investorName ? ` · ${i.investorName}` : ""}</p>
                   <div className="flex flex-wrap gap-2">
-                    <Badge variant="outline">Waiting on {i.owner === "Investor" ? "investor" : "fund manager"}</Badge>
+                    <Badge variant="outline">Waiting on {i.owner === "Investor" ? "investor" : i.owner === "Fund manager" ? "fund manager" : "Harmonious"}</Badge>
                     {i.days !== null && <Badge variant="secondary">{i.days} day{i.days === 1 ? "" : "s"}</Badge>}
                   </div>
                 </div>

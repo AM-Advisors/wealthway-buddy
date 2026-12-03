@@ -6,10 +6,24 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { fetchDiditSessionDecision } from "@/lib/didit.server";
 import { mergeVerifiedPersonFields } from "@/lib/kyc-person-backfill";
 import { unresolvedAmlHits } from "@/lib/aml-match-model";
+import { deliveredDiditDecision, pendingReviewStatusUpdate } from "@/lib/didit-delivered-decision";
 
 const db = () => supabaseAdmin as any;
 const s = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
 const approved = (v: unknown) => String(v ?? "").toLowerCase() === "approved";
+
+/** Stored payloads are usable only when the callback authenticated the entire body (not just its status). */
+async function linkedDecision(sessionId: string, delivered: Record<string, any> | null = null) {
+  const direct = deliveredDiditDecision(delivered, sessionId);
+  if (direct) return direct;
+  const { data, error } = await db().from("didit_webhook_events").select("payload,status")
+    .eq("session_id", sessionId).in("webhook_type", ["status.updated", "data.updated"])
+    .order("received_at", { ascending: false }).limit(1).maybeSingle();
+  if (error) throw new Error("verification_evidence_read_failed");
+  const stored = data?.payload?.['_harmonious_full_payload_verified'] === true
+    ? deliveredDiditDecision(data.payload, sessionId) : null;
+  return stored ?? await fetchDiditSessionDecision(sessionId);
+}
 
 export function extractDiditDetails(d: any) {
   const id = (Array.isArray(d?.id_verifications) ? d.id_verifications[0] : d?.id_verification) ?? {};
@@ -43,32 +57,57 @@ export function extractDiditDetails(d: any) {
   };
 }
 
+/** In Review sessions mark untouched person statuses "review" (never approval), logged and reconciled. */
+async function markPendingReview(ob: { id: string; offering_id: string; person_id: string | null }, decision: any, actorUserId: string | null) {
+  if (!ob.person_id || decision?.session_kind === "business") return;
+  const { data: person, error } = await db().from("persons").select("id, kyc_status, aml_status, merged_into_person_id").eq("id", ob.person_id).maybeSingle();
+  if (error) throw new Error("verification_person_read_failed");
+  if (!person || person.merged_into_person_id) return;
+  const update: Record<string, string> = pendingReviewStatusUpdate(decision?.status, person);
+  if (!Object.keys(update).length) return;
+  const { error: writeError } = await db().from("persons").update({ ...update, updated_at: new Date().toISOString() }).eq("id", person.id);
+  if (writeError) throw new Error("verification_person_write_failed");
+  await db().from("investor_record_changes").insert(Object.entries(update).map(([field, to]) => ({
+    offering_id: ob.offering_id, onboarding_id: ob.id, subject_table: "persons", subject_id: person.id, field,
+    old_value: (person as any)[field] ?? null, new_value: to, source: "provider", actor_user_id: actorUserId, manager_visible: true,
+  })));
+  await reconcileLinkedReadiness(ob as any);
+}
+
 /** Applies an approved Didit session to the onboarding's person. Idempotent. */
-export async function autoApplyDiditForOnboarding(onboardingId: string, actorUserId: string | null = null) {
-  const { data: ob } = await db().from("investor_onboardings")
+export async function autoApplyDiditForOnboarding(onboardingId: string, actorUserId: string | null = null, delivered: Record<string, any> | null = null) {
+  const { data: ob, error: readError } = await db().from("investor_onboardings")
     .select("id, offering_id, person_id, investment_profile_id, questionnaire_didit_session_id")
     .eq("id", onboardingId).is("removed_at", null).maybeSingle();
+  if (readError) throw new Error("verification_investment_read_failed");
   if (!ob?.questionnaire_didit_session_id) return { applied: false, reason: "no linked identity check" };
-  const decision = await fetchDiditSessionDecision(ob.questionnaire_didit_session_id);
+  const decision = await linkedDecision(ob.questionnaire_didit_session_id, delivered);
   if (!decision) return { applied: false, reason: "identity-check result unavailable" };
   const x = extractDiditDetails(decision);
   const { normalizeDiditDecision } = await import("@/lib/kyc-verification");
   const normalized = normalizeDiditDecision(decision);
   const { notifyVerificationConfirmation } = await import("@/lib/ops-slack-notify.server");
   const notice = { ref: ob.questionnaire_didit_session_id, offeringId: ob.offering_id, path: `/ops/fund/${encodeURIComponent(ob.offering_id)}?tab=investors` };
-  await notifyVerificationConfirmation({ ...notice, check: "KYC", status: normalized.providerStatus });
-  await notifyVerificationConfirmation({ ...notice, check: "AML", status: normalized.aml.status });
-  if (!x.sessionApproved) return { applied: false, reason: `identity-check status ${(decision as any).status ?? "unknown"}` };
+  try {
+    await notifyVerificationConfirmation({ ...notice, check: "KYC", status: normalized.providerStatus });
+    await notifyVerificationConfirmation({ ...notice, check: "AML", status: normalized.aml.status });
+  } catch { console.error("[didit-auto] confirmation_notice_failed"); }
+  if (!x.sessionApproved) {
+    await markPendingReview(ob, decision, actorUserId);
+    return { applied: false, reason: `identity-check status ${(decision as any).status ?? "unknown"}` };
+  }
 
   const { captureVerifiedTaxIdentifiers } = await import("@/lib/verified-tax-identifier.server");
   if (decision['session_kind'] === 'business') {
     const tax = await captureVerifiedTaxIdentifiers({ decision, sessionId: ob.questionnaire_didit_session_id, onboardingId: ob.id, actorUserId });
     return { applied: true, changed: tax.filled };
   }
+  if (!x.idApproved) return { applied: false, reason: "identity document not approved" };
   if (!ob.person_id) return { applied: false, reason: "no linked person" };
 
-  const { data: person } = await db().from("persons").select("*").eq("id", ob.person_id).maybeSingle();
-  if (!person) return { applied: false, reason: "person not found" };
+  const { data: person, error: personError } = await db().from("persons").select("*").eq("id", ob.person_id).maybeSingle();
+  if (personError) throw new Error("verification_person_read_failed");
+  if (!person || person.merged_into_person_id) return { applied: false, reason: "person not available" };
   const now = new Date().toISOString();
   // Shared verified write-back rule set (verified-wins mode): approved facts
   // replace differing values, address moves only as a complete group, and
@@ -99,6 +138,7 @@ export async function autoApplyDiditForOnboarding(onboardingId: string, actorUse
   }
   if (!changes.length) {
     const tax = await captureVerifiedTaxIdentifiers({ decision, sessionId: ob.questionnaire_didit_session_id, personId: person.id, actorUserId, identityApproved: x.idApproved && person.kyc_status === 'approved' });
+    await reconcileLinkedReadiness(ob);
     return { applied: true, changed: tax.filled };
   }
   update.updated_at = now;
@@ -124,10 +164,7 @@ export async function autoApplyDiditForOnboarding(onboardingId: string, actorUse
       result_summary: { note: "Full identity check applied", amlHits: x.amlHits.length, amlAutomatic: amlAuto },
     });
   } catch (e) { console.error("[didit-auto] history", (e as Error).message); }
-  try {
-    const { reconcileReadinessForSubjects } = await import("@/lib/investor-onboarding.server");
-    await reconcileReadinessForSubjects({ investmentProfileId: ob.investment_profile_id }, "didit_auto_apply");
-  } catch (e) { console.error("[didit-auto] readiness", (e as Error).message); }
+  await reconcileLinkedReadiness(ob);
   if ((update.aml_status ?? person.aml_status) === "review") {
     try {
       const { notifyFundManagers } = await import("@/lib/client-work-notify.server");
@@ -147,14 +184,55 @@ export async function autoApplyDiditForOnboarding(onboardingId: string, actorUse
 }
 
 /** Applies every onboarding linked to the given Didit session. */
-export async function autoApplyDiditSession(sessionId: string | null) {
-  if (!sessionId) return { linked: 0, applied: 0 };
-  const { data } = await db().from("investor_onboardings").select("id").eq("questionnaire_didit_session_id", sessionId).is("removed_at", null);
+export async function autoApplyDiditSession(sessionId: string | null, delivered: Record<string, any> | null = null) {
+  if (!sessionId) return { linked: 0, applied: 0, failed: 0 };
+  const { data, error } = await db().from("investor_onboardings").select("id").eq("questionnaire_didit_session_id", sessionId).is("removed_at", null).limit(101);
+  if (error) throw new Error("verification_links_read_failed");
+  if ((data ?? []).length > 100) throw new Error("verification_link_limit_exceeded");
   let applied = 0;
   for (const r of (data ?? []) as any[]) {
-    try { if ((await autoApplyDiditForOnboarding(r.id)).applied) applied++; } catch (e) { console.error("[didit-auto]", (e as Error).message); }
+    try { if ((await autoApplyDiditForOnboarding(r.id, null, delivered)).applied) applied++; } catch { console.error("[didit-auto] linked_write_failed"); }
   }
-  return { linked: (data ?? []).length, applied };
+  return { linked: (data ?? []).length, applied, failed: (data ?? []).length - applied };
+}
+
+async function reconcileLinkedReadiness(ob: { id: string }) {
+  // Do not use best-effort reconcileAfter here: swallowed failures would acknowledge an incomplete write-back.
+  const { reconcileInvestmentReadiness } = await import("@/lib/investor-onboarding.server");
+  await reconcileInvestmentReadiness(ob.id, { actorUserId: null, trigger: "didit_auto_apply" });
+}
+
+/** Bounded safety net: failed/unhandled approvals rotate by last attempt, and only recorded links can write. */
+export async function reconcileUnappliedDiditSessions(limit = 20) {
+  const d = db();
+  const { data, error } = await d.from("didit_webhook_events").select("event_id,session_id,error")
+    .eq("status", "Approved").in("webhook_type", ["status.updated", "data.updated"])
+    .is("application_id", null)
+    .or("processed_at.is.null,error.not.is.null")
+    .order("processed_at", { ascending: true, nullsFirst: true }).order("received_at", { ascending: true })
+    .limit(Math.max(1, Math.min(20, limit)));
+  if (error) throw new Error("verification_recovery_read_failed");
+  const out = { attempted: 0, applied: 0, pending: 0 };
+  const deadline = Date.now() + 10000;
+  for (const event of data ?? []) {
+    if (Date.now() >= deadline) break;
+    out.attempted++;
+    // The manual drain cannot declare an unrelated account-gate failure resolved.
+    let failure: string | null = String(event.error ?? "").startsWith("account_") ? event.error : null;
+    try {
+      // Read latest evidence, never replay an older approval over a later review.
+      const result = await autoApplyDiditSession(event.session_id);
+      out.applied += result.applied;
+      if (result.failed) failure = "manual_verification_write_incomplete";
+      else if (!result.linked) failure = event.error ?? "awaiting_recorded_investor_link";
+    } catch { failure = "manual_verification_recovery_failed"; }
+    if (failure) out.pending++;
+    const saved = await d.from("didit_webhook_events").update({
+      processed_at: new Date().toISOString(), error: failure,
+    }).eq("event_id", event.event_id);
+    if (saved.error) throw new Error("verification_recovery_log_failed");
+  }
+  return out;
 }
 
 /**

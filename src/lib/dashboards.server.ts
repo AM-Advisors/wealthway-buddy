@@ -190,10 +190,10 @@ export async function investorDashboard(userId: string) {
   ]);
   const off = new Map(((offs ?? []) as any[]).map((o) => [o.id, o.name]));
   const prof = new Map(((profs ?? []) as any[]).map((p) => [p.id, p.display_label]));
-  const { journeySteps, investorHomeAction, nextJourneyStep } = await import("@/lib/investor-journey-model");
+  const { journeyFromReadiness, investorHomeAction, nextJourneyStep } = await import("@/lib/investor-journey-model");
   const investments = built.map(({ fact, row, result, requirements }) => {
     // Same steps as the investment page, so home never says "caught up" while signing is open.
-    const steps = journeySteps(requirements, {
+    const steps = journeyFromReadiness(result, requirements, {
       stage: String(row.stage ?? ""), approvedToFund: Boolean(row.approved_to_fund_at),
       fundingStatus: row.funding_status ?? null, investorReportsSent: Boolean(row.investor_reports_sent_at),
     });

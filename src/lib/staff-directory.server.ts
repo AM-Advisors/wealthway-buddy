@@ -31,9 +31,13 @@ export const isLeader = (roles: string[]) => roles.some((r) => LEADERSHIP.includ
 export const isLeaderViewer = (roles: string[]) => isLeader(roles) || roles.includes("leadership");
 
 async function allStaff(db: any) {
-  const { data } = await db.from("user_roles").select("user_id, role").in("role", STAFF_ROLE_SET);
+  const [{ data }, { data: blocked }] = await Promise.all([
+    db.from("user_roles").select("user_id, role").in("role", STAFF_ROLE_SET),
+    db.from("user_access_states").select("user_id").eq("scope", "global").is("lifted_at", null),
+  ]);
+  const inactive = new Set(((blocked ?? []) as any[]).map((r) => r.user_id));
   const map = new Map<string, string[]>();
-  for (const r of (data ?? []) as any[]) map.set(r.user_id, [...(map.get(r.user_id) ?? []), String(r.role)]);
+  for (const r of (data ?? []) as any[]) if (!inactive.has(r.user_id)) map.set(r.user_id, [...(map.get(r.user_id) ?? []), String(r.role)]);
   return map;
 }
 

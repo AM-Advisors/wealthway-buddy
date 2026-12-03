@@ -16,6 +16,9 @@ export const Route = createFileRoute("/api/public/marketing/run")({
         const now = new Date();
         const { runJob, recordMissed } = await import("@/lib/marketing-jobs.server");
         const out: Record<string, unknown> = {};
+        // First: a failed unrelated job must not prevent verification recovery.
+        out["verification_recovery"] = await (await import("@/lib/didit-auto-apply.server"))
+          .reconcileUnappliedDiditSessions(20).catch(() => ({ error: "verification_recovery_failed" }));
         out["publishing_queue"] = await runJob("publishing_queue", now, async () => {
           const r = await (await import("@/lib/marketing.server")).runDue();
           return { result: r, status: r.failedStage ? "partial" : "completed", failedStage: r.failedStage ?? null };

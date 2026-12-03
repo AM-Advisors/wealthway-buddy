@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { redactTaxIdentifierEvidence } from '@/lib/verified-tax-identifier';
+import { deliveredDiditDecision } from '@/lib/didit-delivered-decision';
 import {
   collectEmails,
   fetchDiditSessionDecision,
@@ -55,41 +56,71 @@ export const Route = createFileRoute("/api/public/webhooks/didit")({
         );
         const sessionId = body["session_id"] ? String(body["session_id"]) : null;
         const status = body["status"] ? String(body["status"]) : null;
+        if (sessionId && !UUID_RE.test(sessionId)) return new Response("Invalid session", { status: 400 });
+        // Simple signatures authenticate status fields only, never the identity facts in the body.
+        const fullPayloadVerified = verified.variant !== "simple";
+        const delivered = fullPayloadVerified && sessionId ? deliveredDiditDecision(body, sessionId) : null;
 
         const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
-        // Idempotency: first writer wins, duplicates short-circuit with 200.
+        // Successful duplicates are inert. Unfinished/failed deliveries are retryable.
         const { error: insertError } = await supabaseAdmin.from("didit_webhook_events").insert({
           event_id: eventId,
           webhook_type: webhookType,
           session_id: sessionId,
           status,
-          payload: redactTaxIdentifierEvidence(body) as Record<string, any>,
+          payload: { ...(redactTaxIdentifierEvidence(body) as Record<string, any>), _harmonious_full_payload_verified: fullPayloadVerified },
         });
         if (insertError) {
           if (insertError.code === "23505") {
-            return Response.json({ ok: true, duplicate: true });
+            const { data: prior, error: priorError } = await supabaseAdmin.from("didit_webhook_events")
+              .select("processed_at,error").eq("event_id", eventId).maybeSingle();
+            if (priorError || !prior) return new Response("storage error", { status: 503 });
+            if (prior.processed_at && !prior.error) return Response.json({ ok: true, duplicate: true });
+          } else {
+            console.error("[didit] failed to record event", insertError.message);
+            return new Response("storage error", { status: 500 });
           }
-          console.error("[didit] failed to record event", insertError.message);
-          return new Response("storage error", { status: 500 });
         }
 
+        const finish = async (applicationId: string | null, error: string | null) => {
+          const result = await supabaseAdmin.from("didit_webhook_events").update({
+            application_id: applicationId, processed_at: new Date().toISOString(), error,
+          }).eq("event_id", eventId);
+          return !result.error;
+        };
+        // Manual records must be written before any unrelated account/application API round trips.
+        let manual = { linked: 0, applied: 0, failed: 0 };
+        let manualError: string | null = null;
+        try {
+          const { autoApplyDiditSession } = await import("@/lib/didit-auto-apply.server");
+          manual = await autoApplyDiditSession(sessionId, delivered);
+          if (status === "Approved" && manual.failed) manualError = "manual_verification_write_incomplete";
+        } catch { manualError = "manual_verification_write_failed"; }
+
         // Account-level identity checks (portal access gate) are handled separately.
-        {
+        try {
           const acct = await import("@/lib/account-kyc.server");
           const check = await acct.accountCheckByProviderRef(body["vendor_data"] ? String(body["vendor_data"]) : null, sessionId);
           // Profile notices (user./business.data.updated, status "ACTIVE") are not verification results.
-          if (check && !acct.isAccountDecisionEvent(webhookType, sessionId)) return Response.json({ ok: true, account: true, ignored: true });
+          if (check && !acct.isAccountDecisionEvent(webhookType, sessionId)) {
+            if (!(await finish(null, manualError))) return new Response("storage error", { status: 503 });
+            return Response.json({ ok: !manualError, account: true, ignored: true }, { status: manualError ? 503 : 200 });
+          }
           if (check) {
+            let accountError = manualError;
             try {
               const { fetchDiditSessionDecision } = await import("@/lib/didit.server");
-              const decision = (sessionId ? await fetchDiditSessionDecision(sessionId) : null) ?? body;
+              const decision = delivered ?? (sessionId ? await fetchDiditSessionDecision(sessionId) : null)
+                ?? (fullPayloadVerified ? body : { session_id: sessionId, status });
               await acct.applyAccountDecision(check, decision);
-            } catch (e) {
-              console.error("[didit] account check processing failed", (e as Error).message);
-            }
-            return Response.json({ ok: true, account: true });
+            } catch { accountError = "account_verification_processing_failed"; }
+            if (!(await finish(null, accountError))) return new Response("storage error", { status: 503 });
+            return Response.json({ ok: !accountError, account: true }, { status: accountError ? 503 : 200 });
           }
+        } catch {
+          await finish(null, manualError ?? "account_verification_lookup_failed");
+          return new Response("verification processing incomplete", { status: 503 });
         }
 
         let applicationId: string | null = null;
@@ -114,7 +145,9 @@ export const Route = createFileRoute("/api/public/webhooks/didit")({
                 diditUserId: body["vendor_user_id"] ? String(body["vendor_user_id"]) : null,
                 decision: null as Record<string, any> | null,
               }
-            : await resolveApplication(supabaseAdmin, body, sessionId);
+            : manual.linked > 0
+              ? { applicationId: null, sessionId, diditUserId: null, decision: null }
+              : await resolveApplication(supabaseAdmin, body, sessionId);
 
           applicationId = resolved.applicationId;
 
@@ -139,7 +172,7 @@ export const Route = createFileRoute("/api/public/webhooks/didit")({
             const result = await syncVerification({
               verification,
               sessionId: resolved.sessionId ?? sessionId,
-              fallbackPayload: SESSION_EVENTS.has(webhookType)
+              fallbackPayload: SESSION_EVENTS.has(webhookType) && fullPayloadVerified
                 ? (resolved.decision ?? body)
                 : resolved.decision,
               trigger: "webhook",
@@ -157,14 +190,8 @@ export const Route = createFileRoute("/api/public/webhooks/didit")({
         }
 
         // Manual (no-login) investor records link by the session saved on the investment.
-        let manual: { linked: number; applied: number } = { linked: 0, applied: 0 };
-        try {
-          const { autoApplyDiditSession } = await import("@/lib/didit-auto-apply.server");
-          manual = (await autoApplyDiditSession(sessionId)) ?? manual;
-        } catch (e) {
-          console.error("[didit] auto-apply failed", e);
-        }
         if (!applicationId && manual.linked > 0 && processingError === "no matching application") processingError = null;
+        if (manualError) processingError = manualError;
         // A finished check from a fund's own verification link that nobody on the fund holds opens a staff follow-up.
         if (!applicationId && manual.linked === 0) {
           try {
@@ -175,14 +202,7 @@ export const Route = createFileRoute("/api/public/webhooks/didit")({
           }
         }
 
-        await supabaseAdmin
-          .from("didit_webhook_events")
-          .update({
-            application_id: applicationId,
-            processed_at: new Date().toISOString(),
-            error: processingError,
-          })
-          .eq("event_id", eventId);
+        if (!(await finish(applicationId, processingError))) return new Response("storage error", { status: 503 });
 
         if (applicationId) {
           try {
@@ -201,7 +221,8 @@ export const Route = createFileRoute("/api/public/webhooks/didit")({
           console.error("[didit] alert drain failed", e);
         }
 
-        return Response.json({ ok: true });
+        // Acknowledge unmatched notices (kept for late linking), but retry incomplete writes.
+        return Response.json({ ok: !manualError }, { status: manualError ? 503 : 200 });
       },
     },
   },

@@ -139,12 +139,17 @@ export function feeTermDecisionError(t: { approvalStatus: string; preparedBy: st
 /** Statement lines store a positive amount plus a direction; cash movements are signed. */
 export const signedBankCents = (l: { amount_cents: number | string; direction?: string | null }) =>
   l.direction === "out" ? -Math.abs(Number(l.amount_cents)) : Number(l.amount_cents);
-/** Bank transactions: direction is authoritative (feeds store magnitudes); without it, positive = inflow. */
+/** The one rule for a bank record's direction, shared by Books and Bank activity: direction wins; without it, positive = inflow. */
+export const bankTxDirection = (t: { amount_cents: number | string; direction?: string | null }): "in" | "out" => {
+  const d = String(t.direction ?? "");
+  if (["out", "outbound", "outflow", "debit"].includes(d)) return "out";
+  if (["in", "inbound", "inflow", "credit"].includes(d)) return "in";
+  return Number(t.amount_cents) >= 0 ? "in" : "out";
+};
+/** Bank transactions: signed cents from bankTxDirection (feeds store magnitudes). */
 export const signedBankTxCents = (t: { amount_cents: number | string; direction?: string | null }) => {
   const a = Math.abs(Number(t.amount_cents));
-  if (["out", "outbound", "outflow", "debit"].includes(String(t.direction ?? ""))) return -a;
-  if (["in", "inbound", "inflow", "credit"].includes(String(t.direction ?? ""))) return a;
-  return Number(t.amount_cents);
+  return bankTxDirection(t) === "out" ? -a : a;
 };
 /** One bank movement may evidence exactly one accounting record, at exactly its cash amount. */
 export function bankLinkError(i: { cashCents: number; bankSignedCents: number; alreadyLinkedTo: string | null }): string | null {

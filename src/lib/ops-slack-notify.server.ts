@@ -92,7 +92,13 @@ export function buildMessage(n: { title: string; place: string; submitter: strin
   };
 }
 
+/** True while automated tests run; tests must never post to real Slack channels. */
+export function slackSendingDisabled(env: Record<string, string | undefined> = process.env): boolean {
+  return Boolean(env["VITEST"] || env["NODE_ENV"] === "test");
+}
+
 async function slack(method: string, body: Record<string, unknown>) {
+  if (slackSendingDisabled()) return { ok: false, error: "disabled_in_tests" } as any;
   const lk = process.env["LOVABLE_API_KEY"], key = process.env["SLACK_API_KEY"];
   if (!lk || !key) return { ok: false, error: "not_connected" } as any;
   const res = await fetch(`${GATEWAY}/${method}`, {

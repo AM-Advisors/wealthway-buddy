@@ -174,12 +174,13 @@ export function canActOnCapitalCall(
  * - fixed_amount_per_investor: the same amount from each investor (needs an explicit aggregate confirmation).
  * - fixed_amount: legacy name for per-investor; kept so historical calls still read, never accepted for new calls.
  */
-export type CallBasis = "percentage_of_commitment" | "fund_total" | "fixed_amount_per_investor" | "fixed_amount";
+export type CallBasis = "percentage_of_commitment" | "fund_total" | "fixed_amount_per_investor" | "exact_per_investor" | "fixed_amount";
 export type CallAllocationBasis = "commitment_pro_rata" | "remaining_commitment_pro_rata";
 export const CALL_BASIS_LABELS: Record<CallBasis, string> = {
   fund_total: "Total fund amount",
   percentage_of_commitment: "Percent of commitment",
   fixed_amount_per_investor: "Fixed amount per investor",
+  exact_per_investor: "Exact amount for each investor",
   fixed_amount: "Fixed amount per investor (legacy)",
 };
 export const CALL_ALLOCATION_BASIS_LABELS: Record<CallAllocationBasis, string> = {
@@ -221,12 +222,18 @@ export function computeCallLines(input: {
   basis: CallBasis;
   callType: CallType;
   percentageBps?: number | null;
+  /** Exact percent × 1,000,000 (23.7024% = 23702400); wins over percentageBps. */
+  percentageMicro?: number | null;
   fixedAmountCents?: number | null;
   /** Required for fund_total. */
   totalAmountCents?: number | null;
   allocationBasis?: CallAllocationBasis | null;
   /** Required for fixed_amount_per_investor: the aggregate the preparer confirmed. */
   confirmedAggregateCents?: number | null;
+  /** Required for exact_per_investor: investor key -> cents. */
+  exactAmounts?: Record<string, number> | null;
+  /** Investors not taking part in this call; they owe nothing on it. */
+  excluded?: string[] | null;
   snapshot: CommitmentSnapshotLine[];
   includeOnly?: string[] | null;
   /** Historical reads may compute legacy calls; new calls never may. */
@@ -238,6 +245,7 @@ export function computeCallLines(input: {
   varianceCents: number;
   allocationBasis: CallAllocationBasis | null;
   problems: string[];
+  nonParticipants: CommitmentSnapshotLine[];
 } {
   const problems: string[] = [];
   const include = input.includeOnly?.length ? new Set(input.includeOnly) : null;
@@ -250,23 +258,26 @@ export function computeCallLines(input: {
   const allocationBasis: CallAllocationBasis | null =
     input.basis === "fund_total" ? (input.allocationBasis ?? null) : null;
   if (input.basis === "percentage_of_commitment") {
-    const bps = Number(input.percentageBps ?? 0);
+    const bps = input.percentageMicro != null ? Number(input.percentageMicro) / 10000 : Number(input.percentageBps ?? 0);
     if (!Number.isFinite(bps) || bps <= 0) problems.push("Set a percentage greater than zero.");
     if (bps > 10000) problems.push("A single call cannot exceed 100% of commitment.");
   } else if (input.basis === "fund_total") {
     const t = Number(input.totalAmountCents ?? 0);
     if (!Number.isFinite(t) || t <= 0) problems.push("Set a total fund amount greater than zero.");
     if (!allocationBasis) problems.push("Choose how the total is allocated across investors.");
+  } else if (input.basis === "exact_per_investor") {
+    const vals = Object.values(input.exactAmounts ?? {});
+    if (vals.some((v) => !Number.isInteger(v) || v < 0)) problems.push("Each amount must be zero or more, to the cent.");
   } else {
     const fixed = Number(input.fixedAmountCents ?? 0);
     if (!Number.isFinite(fixed) || fixed <= 0) problems.push("Set an amount greater than zero.");
   }
 
-  const scoped = input.snapshot.filter((line) => {
-    if (!include) return true;
-    const key = line.positionId ?? line.onboardingId ?? "";
-    return include.has(key);
-  });
+  const excluded = new Set(input.excluded ?? []);
+  const keyOf = (line: CommitmentSnapshotLine) => line.positionId ?? line.onboardingId ?? "";
+  const inScope = input.snapshot.filter((line) => !include || include.has(keyOf(line)));
+  const nonParticipants = inScope.filter((line) => excluded.has(keyOf(line)));
+  const scoped = inScope.filter((line) => !excluded.has(keyOf(line)));
 
   let raws: number[];
   if (input.basis === "fund_total") {
@@ -276,10 +287,19 @@ export function computeCallLines(input: {
         : Number(l.commitmentCents),
     );
     raws = splitProRata(Math.round(Number(input.totalAmountCents ?? 0)), weights);
+  } else if (input.basis === "exact_per_investor") {
+    raws = scoped.map((line) => Math.round(Number(input.exactAmounts?.[keyOf(line)] ?? 0)));
+    for (const [i, line] of scoped.entries()) {
+      if ((raws[i] ?? 0) > Math.max(0, Number(line.unfundedCommitmentCents))) {
+        problems.push(`${line.displayName}'s amount is more than what they still owe on their commitment.`);
+      }
+    }
   } else {
     raws = scoped.map((line) =>
       input.basis === "percentage_of_commitment"
-        ? Math.round((Number(line.commitmentCents) * Number(input.percentageBps ?? 0)) / 10000)
+        ? input.percentageMicro != null
+          ? Math.round((Number(line.commitmentCents) * Number(input.percentageMicro)) / 100_000_000)
+          : Math.round((Number(line.commitmentCents) * Number(input.percentageBps ?? 0)) / 10000)
         : Number(input.fixedAmountCents ?? 0),
     );
   }
@@ -295,6 +315,7 @@ export function computeCallLines(input: {
   const totalCalledCents = payable.reduce((sum, l) => sum + l.calledCents, 0);
   let requestedTotalCents: number | null = null;
   if (input.basis === "fund_total") requestedTotalCents = Math.round(Number(input.totalAmountCents ?? 0));
+  if (input.basis === "exact_per_investor") requestedTotalCents = raws.reduce((a, b) => a + (b ?? 0), 0);
   if (input.basis === "fixed_amount_per_investor") {
     requestedTotalCents = Math.round(Number(input.fixedAmountCents ?? 0)) * scoped.length;
     if (input.confirmedAggregateCents == null) {
@@ -314,7 +335,74 @@ export function computeCallLines(input: {
     varianceCents,
     allocationBasis,
     problems,
+    nonParticipants,
   };
+}
+
+// ------------------------------------------------------------ call fees
+
+export type CallFeeMethod = "fixed" | "percentage" | "pro_rata" | "custom";
+export const CALL_FEE_METHOD_LABELS: Record<CallFeeMethod, string> = {
+  fixed: "Fixed amount per investor",
+  percentage: "Percent of each investor's called amount",
+  pro_rata: "One total, split by commitment",
+  custom: "Custom amount for each investor",
+};
+export type CallFeeInput = {
+  label: string;
+  method: CallFeeMethod;
+  /** fixed: cents per investor. */
+  fixedCents?: number | null | undefined;
+  /** percentage: basis points of called amount (1.25% = 125). */
+  percentageBps?: number | null | undefined;
+  /** pro_rata: total cents split across participating investors by commitment. */
+  totalCents?: number | null | undefined;
+  /** custom: investor key -> cents. */
+  customCents?: Record<string, number> | null | undefined;
+};
+export type LineFee = { label: string; method: CallFeeMethod; cents: number };
+
+/**
+ * Work out each fee per participating investor, to the cent. Fees are added on
+ * top of the capital called. Pro rata uses largest remainder so it sums exactly.
+ */
+export function computeCallFees(
+  lines: { key: string; calledCents: number; commitmentCents: number }[],
+  fees: CallFeeInput[],
+): { perLine: Record<string, LineFee[]>; feeCentsByLine: Record<string, number>; totalFeesCents: number; problems: string[] } {
+  const problems: string[] = [];
+  const perLine: Record<string, LineFee[]> = Object.fromEntries(lines.map((l) => [l.key, [] as LineFee[]]));
+  for (const fee of fees) {
+    const label = fee.label.trim();
+    if (!label) problems.push("Give each fee a name.");
+    let amounts: number[];
+    if (fee.method === "fixed") {
+      const c = Math.round(Number(fee.fixedCents ?? 0));
+      if (!(c > 0)) problems.push(`Set an amount for "${label || "fee"}".`);
+      amounts = lines.map(() => Math.max(0, c));
+    } else if (fee.method === "percentage") {
+      const bps = Number(fee.percentageBps ?? 0);
+      if (!(bps > 0) || bps > 10000) problems.push(`Set a percent between 0 and 100 for "${label || "fee"}".`);
+      amounts = lines.map((l) => Math.round((l.calledCents * Math.max(0, bps)) / 10000));
+    } else if (fee.method === "pro_rata") {
+      const t = Math.round(Number(fee.totalCents ?? 0));
+      if (!(t > 0)) problems.push(`Set a total for "${label || "fee"}".`);
+      amounts = splitProRata(Math.max(0, t), lines.map((l) => l.commitmentCents));
+    } else {
+      amounts = lines.map((l) => Math.round(Number(fee.customCents?.[l.key] ?? 0)));
+      if (amounts.some((a) => !Number.isInteger(a) || a < 0)) problems.push(`Each "${label || "fee"}" amount must be zero or more.`);
+      amounts = amounts.map((a) => Math.max(0, a));
+    }
+    lines.forEach((l, i) => {
+      const cents = amounts[i] ?? 0;
+      if (cents > 0) perLine[l.key]!.push({ label, method: fee.method, cents });
+    });
+  }
+  const feeCentsByLine = Object.fromEntries(
+    Object.entries(perLine).map(([k, list]) => [k, list.reduce((t, f) => t + f.cents, 0)]),
+  );
+  const totalFeesCents = Object.values(feeCentsByLine).reduce((a, b) => a + b, 0);
+  return { perLine, feeCentsByLine, totalFeesCents, problems };
 }
 
 export type CallLineStatus = "outstanding" | "partially_funded" | "satisfied" | "waived" | "cancelled";

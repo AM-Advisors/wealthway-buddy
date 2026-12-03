@@ -3,7 +3,7 @@ import { fundAccessFor } from "./fund-access.server";
 import { computeReadinessFor, fundRosterViewer, investorDeskActor, investorSideSignedDocuments, publishedQuestionnaire } from "./investor-onboarding.server";
 import { investmentAmountCents } from "./investment-amounts";
 import { readinessView } from "./investment-readiness";
-import { journeySteps } from "./investor-journey-model";
+import { journeyFromReadiness } from "./investor-journey-model";
 import { perspectiveEditor, perspectiveMissingFields, canOpenInvestorPerspective, completionActor, COMPLETION_EVENTS, safePerspectiveQuestion, type InvestorPerspectiveData } from "./investor-perspective";
 import { canInvestorFund, questionAppliesToProfile, questionVisible, type Question } from "./investor-onboarding-model";
 import { SENSITIVE_TITLE } from "./didit-questionnaire";
@@ -51,7 +51,7 @@ export async function investorPerspective(userId: string, input: { onboardingId:
   return {
     onboardingId: row.id, fundName: offering?.name ?? "Fund", investorName,
     profileLabel: facts.profile?.display_label ?? null, amountCents: investmentAmountCents(row),
-    steps: journeySteps(facts.requirements, { stage: row.stage, approvedToFund: fundingGate.allowed, fundingStatus: row.funding_status, investorReportsSent: Boolean(row.investor_reports_sent_at) }),
+    steps: journeyFromReadiness(result, facts.requirements, { stage: row.stage, approvedToFund: Boolean(row.approved_to_fund_at), fundingUnlocked: fundingGate.allowed, fundingStatus: row.funding_status, investorReportsSent: Boolean(row.investor_reports_sent_at) }),
     items: safe.items.map(i => ({ key: i.key, label: i.label, status: i.status, owner: i.owner })),
     canReadDetails: readDetails,
     questions: readDetails ? questions.filter(q => questionAppliesToProfile(q, facts.profile?.profile_type) && questionVisible(q, answers) && q.type !== "document" && safePerspectiveQuestion(q.key, q.label) && !SENSITIVE_TITLE.test(`${q.key} ${q.label}`)).map(q => ({ key: q.key, label: q.label, answer: display(answers[q.key]) })) : [],

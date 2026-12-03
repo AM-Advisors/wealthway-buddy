@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { journeySteps, verificationSummary } from "./investor-journey-model";
+import { investorHomeAction, journeySteps, verificationSummary } from "./investor-journey-model";
 
 const r = (key: string, state: string) => ({ key, state, label: key }) as any;
 const reqs = [
@@ -17,13 +17,15 @@ describe("cleared investor with tax questions still open", () => {
     const steps = journeySteps(reqs, { approvedToFund: false, fundingStatus: null } as any);
     expect(steps.find((s: any) => s.key === "sign")?.state).toBe("action_required");
   });
-  it("keeps Sign incomplete when the tax form is missing even after investment documents are signed", () => {
+  it("keeps the next action aligned with Sign when only tax remains", () => {
     const signed = reqs.map((requirement: any) =>
       ["subscription_questionnaire", "subscription_documents", "signature"].includes(requirement.key)
         ? { ...requirement, state: "valid" }
         : requirement,
     );
     const steps = journeySteps(signed, { approvedToFund: false, fundingStatus: null } as any);
-    expect(steps.find((step) => step.key === "sign")?.state).toBe("action_required");
+    const sign = steps.find((step) => step.key === "sign");
+    expect(sign?.state).toBe("action_required");
+    expect(investorHomeAction(steps, null).nextAction).toBe(sign?.message);
   });
 });

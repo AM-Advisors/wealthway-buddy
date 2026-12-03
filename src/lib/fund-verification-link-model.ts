@@ -63,3 +63,49 @@ export function canAddFromLink(status: string | null | undefined, hasName: boole
   if (needsFollowUp(status)) return true;
   return hasName && String(status ?? "").toLowerCase() === "in progress";
 }
+
+export type FundPerson = { onboardingId: string; name: string; email: string | null; firstName: string | null; lastName: string | null };
+const normName = (v: unknown) => String(v ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z]/g, "");
+
+/**
+ * The person already on the fund that a link session belongs to: same email, or
+ * same last name with a matching first name. Returns null when none or several match,
+ * so staff never link a check to a guessed person.
+ */
+export function matchFundPerson(det: { email: string | null; firstName: string | null; lastName: string | null }, people: FundPerson[]): FundPerson | null {
+  const email = det.email?.trim().toLowerCase();
+  if (email) {
+    const byEmail = people.filter((p) => p.email?.trim().toLowerCase() === email);
+    if (new Set(byEmail.map((p) => p.onboardingId)).size === 1) return byEmail[0]!;
+    if (byEmail.length > 1) return null;
+  }
+  const first = normName(det.firstName), last = normName(det.lastName);
+  if (!first || !last) return null;
+  const byName = people.filter((p) => { const pf = normName(p.firstName), pl = normName(p.lastName); return !!pf && pl === last && first.startsWith(pf); });
+  return new Set(byName.map((p) => p.onboardingId)).size === 1 ? byName[0]! : null;
+}
+
+export type AutoLinkCandidate = { sessionId: string; status: string | null; linked: boolean; dismissed: boolean; details: { email: string | null; firstName: string | null; lastName: string | null } };
+
+/**
+ * Automatic links between finished link sessions and investors already on the fund.
+ * Only unambiguous pairs: the session matches exactly one person (matchFundPerson),
+ * that record has no check yet, and no other finished session matches the same record.
+ * `onlyOnboardingId` / `onlySessionId` narrow the result to one side.
+ */
+export function planAutoLinks(
+  sessions: AutoLinkCandidate[], people: FundPerson[], withCheck: Set<string>,
+  opts: { onlyOnboardingId?: string; onlySessionId?: string } = {},
+): Array<{ sessionId: string; onboardingId: string }> {
+  const open = people.filter((p) => !withCheck.has(p.onboardingId));
+  const pairs = sessions
+    .filter((x) => !x.linked && !x.dismissed && needsFollowUp(x.status))
+    .map((x) => ({ sessionId: x.sessionId, m: matchFundPerson(x.details, people) }))
+    .filter((x): x is { sessionId: string; m: FundPerson } => !!x.m && open.some((p) => p.onboardingId === x.m!.onboardingId));
+  const claims = new Map<string, number>();
+  for (const p of pairs) claims.set(p.m.onboardingId, (claims.get(p.m.onboardingId) ?? 0) + 1);
+  return pairs
+    .filter((p) => claims.get(p.m.onboardingId) === 1)
+    .filter((p) => (!opts.onlyOnboardingId || p.m.onboardingId === opts.onlyOnboardingId) && (!opts.onlySessionId || p.sessionId === opts.onlySessionId))
+    .map((p) => ({ sessionId: p.sessionId, onboardingId: p.m.onboardingId }));
+}

@@ -50,6 +50,19 @@ describe("sign step tasks", () => {
     expect(t.find((x) => x.key === "submit")!.state).toBe("locked");
   });
 
+  it("keeps a missing tax form open after the subscription is signed", () => {
+    const t = buildSignTasks({ ...base, documents: [{ requiresSignature: true, signed: true }], requirements: [
+      { key: "subscription_questionnaire", state: "valid" },
+      { key: "tax_documentation", state: "missing" },
+      { key: "certifications", state: "valid" },
+      { key: "subscription_documents", state: "valid" },
+      { key: "signature", state: "valid" },
+    ] });
+    expect(t.find((x) => x.key === "subscription_documents")?.state).toBe("complete");
+    expect(t.find((x) => x.key === "tax_documentation")?.state).toBe("todo");
+    expect(t.find((x) => x.key === "submit")?.state).toBe("locked");
+  });
+
   it("opens submit when everything is done", () => {
     const t = buildSignTasks({ ...base, documents: [{ requiresSignature: true, signed: true }], requirements: [
       { key: "subscription_questionnaire", state: "valid" }, { key: "tax_documentation", state: "valid" }, { key: "certifications", state: "valid" },

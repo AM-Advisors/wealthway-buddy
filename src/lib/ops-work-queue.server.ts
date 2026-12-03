@@ -798,22 +798,42 @@ async function reportingItems(s: any, lookup: Lookup, now: Date, fundId?: string
 async function documentItems(s: any, lookup: Lookup, now: Date, fundId?: string) {
   let q = s
     .from("investor_documents")
-    .select("id, user_id, uploaded_by, offering_id, doc_kind, review_status, uploaded_at")
+    .select("id, user_id, uploaded_by, prepared_for_person_id, offering_id, doc_kind, review_status, uploaded_at")
     // Uploads arrive as "new"; "pending" is kept for older rows.
     .in("review_status", ["new", "pending"])
     .limit(SOURCE_LIMIT);
   if (fundId) q = q.eq("offering_id", fundId);
   const docs = await safely(async () => rows(await q));
-  await fillPeople(s, lookup, (docs as any[]).map((d) => d.user_id));
-  return (docs as any[]).map((d) =>
-    build(lookup, now, {
+  await fillPeople(s, lookup, (docs as any[]).flatMap((d) => [d.user_id, d.uploaded_by]));
+  // Files uploaded on someone's behalf name the investor, never the uploader.
+  const personIds = [...new Set((docs as any[]).map((d) => d.prepared_for_person_id).filter(Boolean))];
+  const personNames = new Map<string, string>();
+  if (personIds.length) {
+    const persons = await safely(async () =>
+      rows(await s.from("persons").select("id, legal_first_name, legal_last_name, email").in("id", personIds)),
+    );
+    for (const p of persons as any[]) {
+      const name = [p.legal_first_name, p.legal_last_name].filter(Boolean).join(" ").trim();
+      personNames.set(p.id, name || p.email || "Investor");
+    }
+  }
+  return (docs as any[]).map((d) => {
+    const investorName =
+      (d.prepared_for_person_id && personNames.get(d.prepared_for_person_id)) ||
+      (d.user_id && d.user_id !== d.uploaded_by ? lookup.people.get(d.user_id) : null) ||
+      (!d.prepared_for_person_id ? lookup.people.get(d.user_id) : null) ||
+      "Investor";
+    const uploader = d.uploaded_by ? lookup.people.get(d.uploaded_by) : null;
+    const onBehalf = uploader && uploader !== investorName;
+    const kind = d.doc_kind === "accreditation_proof" ? "accreditation proof" : String(d.doc_kind ?? "document").replace(/_/g, " ");
+    return build(lookup, now, {
       id: `investor-document:${d.id}`,
       source: "documents.review",
       area: "documents",
       recordType: "investor",
       recordId: d.user_id,
       recordTab: "documents",
-      title: `${lookup.people.get(d.user_id) ?? "Investor"} | ${d.doc_kind === "accreditation_proof" ? "accreditation proof" : String(d.doc_kind ?? "document").replace(/_/g, " ")}`,
+      title: `${investorName} | ${kind}${onBehalf ? ` · uploaded by ${uploader}` : ""}`,
       reason: d.doc_kind === "accreditation_proof" ? "Accreditation proof uploaded; review it before funding" : "Uploaded document is waiting for review",
       workflowState: String(d.review_status),
       requiredAction: "review",
@@ -821,8 +841,8 @@ async function documentItems(s: any, lookup: Lookup, now: Date, fundId?: string)
       investorUserId: d.user_id,
       submittedBy: d.uploaded_by ?? d.user_id ?? null,
       at: d.uploaded_at ?? null,
-    }),
-  );
+    });
+  });
 }
 
 /** Contract ingestion alerts - derived per document, so never duplicated. */
@@ -1307,6 +1327,7 @@ export async function workQueue(context: Ctx, input: WorkQueueInput = {}) {
   ) as Record<WorkSection, number>;
 
   return {
+    viewerId: context.userId,
     roles,
     capabilities,
     items: page.rows.map((item) => ({ ...item, destination: destinationFor(item), section: sectionOf(item, now), assignable: isAssignable(item) })),
@@ -1342,13 +1363,14 @@ export async function approvalsInbox(context: Ctx) {
   return {
     ...done,
     partial: done.partial || capped,
+    viewerId: context.userId,
     total: all.length,
     shown: items.length,
-    stalled: items.filter((i) => isStalledApproval(i.at, now)).length,
+    stalled: all.filter((i) => isStalledApproval(i.at, now)).length,
     items: items.map((i) => ({
       id: i.id, source: i.source, title: i.title, reason: i.reason, requiredAction: i.requiredAction,
-      fundId: i.fundId ?? null, fundName: i.fundName ?? null, clientName: i.clientName ?? null,
-      investorName: i.investorName ?? null, assignedToName: i.assignedToName ?? null, at: i.at ?? null,
+      fundId: i.fundId ?? null, fundName: i.fundName ?? null, clientId: i.clientId ?? null, clientName: i.clientName ?? null,
+      investorName: i.investorName ?? null, assignedTo: i.assignedTo ?? null, assignedToName: i.assignedToName ?? null, at: i.at ?? null,
       days: waitingDays(i.at, now), stalled: isStalledApproval(i.at, now), destination: destinationFor(i),
     })),
   };
@@ -1383,6 +1405,25 @@ export async function recentOperationsActivity(context: Ctx, limit = 20) {
   };
 }
 
+export async function workOwnerOptions(context: Ctx) {
+  await requireOperations(context);
+  const { viewerScope } = await import("@/lib/staff-directory.server");
+  const { mayOwnOnboarding } = await import("@/lib/ops-work-items");
+  const scope = await viewerScope(context.userId);
+  const ids = [...scope.staff.keys()];
+  const { data: profiles } = ids.length
+    ? await scope.db.from("profiles").select("user_id, legal_name, email").in("user_id", ids)
+    : { data: [] };
+  const names = new Map(((profiles ?? []) as any[]).map((p) => [p.user_id, p.legal_name || p.email || "Staff member"]));
+  return ids.map((id) => {
+    return {
+      id,
+      name: names.get(id) ?? "Staff member",
+      canOnboard: mayOwnOnboarding(scope.staff.get(id) ?? []),
+    };
+  }).sort((a, b) => a.name.localeCompare(b.name));
+}
+
 export type { OpsCapability };
 
 /**
@@ -1405,7 +1446,7 @@ export async function stalledWork(context: Ctx) {
 
 async function stalledWorkItems(context: Ctx) {
   const { capabilities } = await requireOperations(context);
-  const { INVESTOR_STALL_DAYS, investorStageAction, daysWaiting } = await import("@/lib/stalled-items");
+  const { INVESTOR_STALL_DAYS, investorStageAction, daysWaiting, dedupeStalledWork } = await import("@/lib/stalled-items");
   const s = context.supabase;
   const now = new Date();
   const lookup = await lookups(s);
@@ -1431,5 +1472,5 @@ async function stalledWorkItems(context: Ctx) {
       out.push({ id: `investor:${o.id}`, kind: "investor", fundId: o.offering_id, fundName: lookup.funds.get(o.offering_id)?.name ?? null, investorName: name.get(o.person_id) || "Unnamed investor", action: step.action, owner: step.owner, days: daysWaiting(since, now), href: `/ops/fund/${o.offering_id}/investor/${o.id}` });
     }
   }
-  return out.filter((i) => !isDemoItem({ fundId: i.fundId, clientId: lookup.funds.get(i.fundId)?.clientId ?? null }, lookup.demo)).sort((a, b) => (b.days ?? 0) - (a.days ?? 0));
+  return dedupeStalledWork(out.filter((i) => !isDemoItem({ fundId: i.fundId, clientId: lookup.funds.get(i.fundId)?.clientId ?? null }, lookup.demo))).sort((a, b) => (b.days ?? 0) - (a.days ?? 0));
 }

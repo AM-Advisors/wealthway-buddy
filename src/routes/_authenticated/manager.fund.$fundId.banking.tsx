@@ -1,20 +1,8 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 
-import { FundBanking } from "@/components/fund-banking";
-
+// Banking now lives inside the fund's Money section; old links keep working.
 export const Route = createFileRoute("/_authenticated/manager/fund/$fundId/banking")({
-  head: () => ({ meta: [
-    { title: "Fund banking | Harmonious" },
-    { name: "description", content: "Your fund's receiving account, bank application, deposits and investor wires, inside the fund." },
-    { property: "og:title", content: "Fund banking | Harmonious" },
-    { property: "og:description", content: "Bank details, deposits and wire tracking for your fund." },
-    { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" },
-    { name: "robots", content: "noindex" },
-  ] }),
-  component: Page,
+  beforeLoad: ({ params }) => {
+    throw redirect({ to: "/manager/fund/$fundId/transactions", params, search: { view: "bank" }, replace: true });
+  },
 });
-
-function Page() {
-  const { fundId } = Route.useParams();
-  return <FundBanking fundId={fundId} backTo="manager" embedded />;
-}

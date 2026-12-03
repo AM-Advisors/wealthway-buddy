@@ -35,7 +35,7 @@ import {
   invitationRecipientError,
   isAuthoritativeSignature,
   investorHomeSummary,
-  journeySteps,
+  journeyFromReadiness,
   managerInvestorStatus,
   nextJourneyStep,
   verificationSummary,
@@ -1520,12 +1520,14 @@ export async function investorFundStatus(userId: string, offeringId: string) {
   const row = all.find((r) => r.stage !== "cancelled" && r.stage !== "declined" && !r.merged_into_onboarding_id) ?? all[0];
   if (!row) return null;
 
-  const facts = await gatherFacts(row);
+  const { result: readiness, facts } = await computeReadinessFor(row);
   const earlyFunding = !row.approved_to_fund_at && facts.countersignTiming !== "pause"
     && canInvestorFund({ stage: row.stage, requirements: facts.requirements, approvedToFundAt: null, countersignTiming: facts.countersignTiming, openBlockingExceptions: (await openExceptions(row.id)).filter((e) => e.severity === "blocking").length }).allowed;
-  const steps = journeySteps(facts.requirements, {
+  const fundingUnlocked = canInvestorFund({ stage: row.stage, requirements: facts.requirements, approvedToFundAt: row.approved_to_fund_at, countersignTiming: facts.countersignTiming, openBlockingExceptions: (await openExceptions(row.id)).filter((e) => e.severity === "blocking").length }).allowed || earlyFunding;
+  const steps = journeyFromReadiness(readiness, facts.requirements, {
     stage: row.stage,
-    approvedToFund: canInvestorFund({ stage: row.stage, requirements: facts.requirements, approvedToFundAt: row.approved_to_fund_at, countersignTiming: facts.countersignTiming, openBlockingExceptions: (await openExceptions(row.id)).filter((e) => e.severity === "blocking").length }).allowed || earlyFunding,
+    approvedToFund: Boolean(row.approved_to_fund_at),
+    fundingUnlocked,
     fundingStatus: row.funding_status,
     investorReportsSent: Boolean(row.investor_reports_sent_at),
   });
@@ -1574,7 +1576,7 @@ export async function investorSideSignedDocuments(row: any): Promise<Set<string>
 
 export async function onboardingDetail(userId: string, onboardingId: string): Promise<any> {
   const { actor, row, role } = await assertOnboardingAccess(userId, onboardingId);
-  const facts = await gatherFacts(row);
+  const { result: readiness, facts } = await computeReadinessFor(row);
   const exceptions = await openExceptions(row.id);
   const fundingGate = canInvestorFund({
     stage: row.stage,
@@ -1595,9 +1597,10 @@ export async function onboardingDetail(userId: string, onboardingId: string): Pr
   const questionnaire = await publishedQuestionnaire(row.offering_id, row.created_at ?? null);
   const locks = questionnaire ? await subscriptionLocks(row, (questionnaire.questions ?? []) as Question[]) : null;
   const { fillMissingInvestorAnswers } = await import("@/lib/subscription-prefill");
-  const journey = journeySteps(facts.requirements, {
+  const journey = journeyFromReadiness(readiness, facts.requirements, {
     stage: row.stage,
-    approvedToFund: fundingGate.allowed,
+    approvedToFund: Boolean(row.approved_to_fund_at),
+    fundingUnlocked: fundingGate.allowed,
     fundingStatus: row.funding_status,
     investorReportsSent: Boolean(row.investor_reports_sent_at),
   });
@@ -1623,7 +1626,9 @@ export async function onboardingDetail(userId: string, onboardingId: string): Pr
     profileType: (facts.profile?.profile_type ?? null) as string | null,
     requirements: facts.requirements,
     checklist: progressChecklist(facts.requirements, Boolean(row.approved_to_fund_at)),
-    onboardingChecklist: await computeReadinessFor(row).then(({ result }) => onboardingChecklist(result.items), () => null),
+    onboardingChecklist: onboardingChecklist(readiness.items),
+    readinessNextAction: readiness.nextAction ? { label: readiness.nextAction.label, owner: readiness.nextAction.owner } : null,
+    readinessItems: readiness.items.map((i) => ({ key: i.key, label: i.label, status: i.status })),
     approvedToFund: Boolean(row.approved_to_fund_at),
     fundingUnlocked: fundingGate.allowed,
     fundingBlockedReasons: fundingGate.reasons,
@@ -2074,6 +2079,14 @@ export async function setOnboardingStage(userId: string, input: { onboardingId: 
 
 export async function assignOnboarding(userId: string, input: { onboardingId: string; assignee: string | null }) {
   const actor = await assertStaff(userId);
+  if (input.assignee) {
+    const { viewerScope } = await import("@/lib/staff-directory.server");
+    const { mayOwnOnboarding } = await import("@/lib/ops-work-items");
+    const scope = await viewerScope(userId);
+    if (!scope.staff.has(input.assignee) || !mayOwnOnboarding(scope.staff.get(input.assignee) ?? [])) {
+      fail("Choose an active staff member who can handle investor work.");
+    }
+  }
   await touch(input.onboardingId, { assigned_to: input.assignee });
   await recordEvent({
     onboardingId: input.onboardingId,
@@ -2384,6 +2397,23 @@ export async function taggedDepositsFor(userId: string, onboardingId: string) {
     .select("bank_transaction_id")
     .eq("onboarding_id", onboardingId);
   const ids = ((tags ?? []) as any[]).map((t) => String(t.bank_transaction_id));
+  // Deposits nobody assigned yet (e.g. a statement applied before this investor was added) are
+  // suggested by name from the same fund only; matching still needs a click and the normal checks.
+  const suggestedIds = new Set<string>();
+  {
+    const { data: ob } = await db().from("investor_onboardings").select("offering_id, persons(legal_first_name, legal_last_name, preferred_name), investment_profiles(legal_name)").eq("id", onboardingId).maybeSingle();
+    if (ob?.offering_id) {
+      const p: any = (ob as any).persons ?? {};
+      const names = [(ob as any).investment_profiles?.legal_name, p.preferred_name, [p.legal_first_name, p.legal_last_name].filter(Boolean).join(" ")];
+      const [{ data: open }, { data: anyTags }] = await Promise.all([
+        db().from("bank_transactions").select("id, name").eq("offering_id", ob.offering_id).gt("amount_cents", 0).is("matched_application_id", null).limit(500),
+        db().from("fund_transaction_tags").select("bank_transaction_id, onboarding_id").eq("offering_id", ob.offering_id),
+      ]);
+      const taggedElsewhere = new Set(((anyTags ?? []) as any[]).filter((t) => t.onboarding_id).map((t) => String(t.bank_transaction_id)));
+      const { depositNamesInvestor } = await import("@/lib/deposit-name-match");
+      for (const t of (open ?? []) as any[]) if (!taggedElsewhere.has(String(t.id)) && depositNamesInvestor(String(t.name ?? ""), names)) { suggestedIds.add(String(t.id)); ids.push(String(t.id)); }
+    }
+  }
   if (!ids.length) return { deposits: [] as any[] };
   const [{ data: txns }, { data: matched }] = await Promise.all([
     db().from("bank_transactions").select("id, posted_on, amount_cents, name, description").in("id", ids),
@@ -2400,6 +2430,7 @@ export async function taggedDepositsFor(userId: string, onboardingId: string) {
       source: String(t.description ?? ""),
       matched: matchedTo.has(String(t.id)),
       matchedHere: matchedTo.get(String(t.id)) === onboardingId,
+      suggested: suggestedIds.has(String(t.id)),
     }))
     .sort((a, b) => a.postedOn.localeCompare(b.postedOn));
   return { deposits };
@@ -2873,7 +2904,7 @@ export async function onboardingViewerHome(userId: string, onboardingId: string)
 export async function onboardPortalDetail(userId: string, onboardingId: string) {
   const { row } = await assertInvestorOwns(userId, onboardingId);
   const detail: any = await onboardingDetail(userId, onboardingId);
-  const { portalSteps, portalResumeStep, portalComplete } = await import("@/lib/onboard-portal-model");
+  const { portalSteps, portalViewForJourneyStep, portalCompleteFromJourney } = await import("@/lib/onboard-portal-model");
   const steps = portalSteps(detail.requirements ?? []);
   const accreditation = (detail.requirements ?? []).find((r: any) => r.key === "accreditation");
   return {
@@ -2906,11 +2937,13 @@ export async function onboardPortalDetail(userId: string, onboardingId: string) 
     fundingStatus: (detail.fundingStatus ?? null) as string | null,
     investorReportsSent: Boolean(detail.investorReportsSent),
     signing: await portalSigningStages(row),
-    // The portal page's four steps, so the direct link shows the same progress and next action.
+    // The direct link uses the same canonical progress and next action as the investment page and Operations.
     journey: detail.journey ?? [],
+    readinessNextAction: detail.readinessNextAction ?? null,
+    readinessItems: (detail as any).readinessItems ?? [],
     steps,
-    resume: portalResumeStep(steps),
-    complete: portalComplete(steps),
+    resume: portalViewForJourneyStep(nextJourneyStep(detail.journey ?? []), steps),
+    complete: portalCompleteFromJourney(detail.journey ?? []),
   };
 }
 
@@ -3263,7 +3296,7 @@ export async function reconcileInvestmentReadiness(onboardingId: string, ctx: { 
   }
   try {
     const { captureProgress } = await import("@/lib/investor-progress-email.server");
-    await captureProgress(row, journeySteps(facts.requirements, {
+    await captureProgress(row, journeyFromReadiness(result, facts.requirements, {
       stage: row.stage, approvedToFund: Boolean(row.approved_to_fund_at),
       fundingStatus: row.funding_status, investorReportsSent: Boolean(row.investor_reports_sent_at),
     }), initial);

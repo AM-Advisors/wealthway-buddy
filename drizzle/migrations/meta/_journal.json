@@ -3204,8 +3204,29 @@
     {
       "idx": 457,
       "version": "7",
-      "when": 1796074563939,
-      "tag": "0457_entity_verification_evidence",
+      "when": 1796241235144,
+      "tag": "0457_capital_call_exact_amounts_and_fees",
+      "breakpoints": true
+    },
+    {
+      "idx": 458,
+      "version": "7",
+      "when": 1796247897662,
+      "tag": "0458_fix_sales_handoff_guard_null_source",
+      "breakpoints": true
+    },
+    {
+      "idx": 459,
+      "version": "7",
+      "when": 1796252595489,
+      "tag": "0459_capital_call_exact_percent",
+      "breakpoints": true
+    },
+    {
+      "idx": 460,
+      "version": "7",
+      "when": 1796252595490,
+      "tag": "0460_entity_verification_evidence",
       "breakpoints": true
     }
   ]

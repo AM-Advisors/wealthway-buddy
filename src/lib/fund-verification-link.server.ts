@@ -7,8 +7,8 @@ import { isEntityProfile } from "@/lib/profile-kind";
  * syncProviderSession; staff "not an investor" decisions are append-only.
  */
 import {
-  canAddFromLink, classifyLinkSession, countLinkStates, needsFollowUp, sessionStatus,
-  type LinkSessionEvent, type LinkSessionState,
+  canAddFromLink, classifyLinkSession, countLinkStates, matchFundPerson, needsFollowUp, planAutoLinks, sessionStatus,
+  type FundPerson, type LinkSessionEvent, type LinkSessionState,
 } from "@/lib/fund-verification-link-model";
 
 const db = async () => (await import("@/integrations/supabase/client.server")).supabaseAdmin as any;
@@ -25,8 +25,19 @@ export function detailsFrom(decision: any) {
   return {
     firstName: s(id?.first_name), lastName: s(id?.last_name),
     fullName: s(id?.full_name) ?? ([s(id?.first_name), s(id?.last_name)].filter(Boolean).join(" ") || null),
-    email: s(decision?.email?.email)?.toLowerCase() ?? null,
+    email: (s(decision?.email?.email) ?? emailFromChecks(decision))?.toLowerCase() ?? null,
   };
+}
+
+/** Email confirmed in the check itself or typed in its questionnaire, when the top-level field is empty. */
+function emailFromChecks(decision: any): string | null {
+  const ev = Array.isArray(decision?.email_verifications) ? decision.email_verifications : [];
+  for (const e of ev) if (String(e?.status ?? "").toLowerCase() === "approved" && s(e?.email)) return s(e.email);
+  for (const q of Array.isArray(decision?.questionnaire_responses) ? decision.questionnaire_responses : [])
+    for (const sec of Array.isArray(q?.sections) ? q.sections : [])
+      for (const it of Array.isArray(sec?.items) ? sec.items : [])
+        if (it?.element_type === "EMAIL" && s(it?.answer?.value)) return s(it.answer.value);
+  return null;
 }
 
 export async function workflowFor(offeringId: string) {
@@ -59,17 +70,20 @@ export async function loadSessions(offeringId: string, workflowId: string) {
     d.from("person_kyc_requests").select("person_id, session_id").in("session_id", ids),
   ]) : [{ data: [] }, { data: [] }];
   // No foreign key from investor_onboardings.person_id, so persons are loaded separately.
-  const { data: fundPeople } = await d.from("investor_onboardings").select("id, person_id").eq("offering_id", offeringId).is("removed_at", null).limit(2000);
+  const { data: fundPeople } = await d.from("investor_onboardings").select("id, person_id, questionnaire_didit_session_id").eq("offering_id", offeringId).is("removed_at", null).limit(2000);
   const pids = [...new Set(((fundPeople ?? []) as any[]).map((o) => o.person_id).filter(Boolean))];
   const { data: ppl } = pids.length ? await d.from("persons").select("id, email, legal_first_name, legal_last_name").in("id", pids) : { data: [] };
   const personById = new Map(((ppl ?? []) as any[]).map((p) => [p.id, p]));
   const onFundPerson = new Map<string, string>();
-  const byEmail = new Map<string, { onboardingId: string; name: string }>();
+  const people: FundPerson[] = [];
+  const withCheck = new Set<string>();
   for (const o of (fundPeople ?? []) as any[]) {
+    if (o.questionnaire_didit_session_id) withCheck.add(o.id);
     if (o.person_id) onFundPerson.set(o.person_id, o.id);
     const p: any = personById.get(o.person_id);
-    const em = s(p?.email)?.toLowerCase();
-    if (em) byEmail.set(em, { onboardingId: o.id, name: [p?.legal_first_name, p?.legal_last_name].filter(Boolean).join(" ") || em });
+    if (!p) continue;
+    const em = s(p?.email)?.toLowerCase() ?? null;
+    people.push({ onboardingId: o.id, email: em, firstName: s(p.legal_first_name), lastName: s(p.legal_last_name), name: [p?.legal_first_name, p?.legal_last_name].filter(Boolean).join(" ") || em || "Investor" });
   }
   const linked = new Map<string, string>();
   for (const o of (onb ?? []) as any[]) linked.set(o.questionnaire_didit_session_id, o.id);
@@ -82,21 +96,21 @@ export async function loadSessions(offeringId: string, workflowId: string) {
   const { data: appOnb } = onFundApp.size ? await d.from("investor_onboardings").select("id, application_id").eq("offering_id", offeringId).is("removed_at", null).in("application_id", [...onFundApp]) : { data: [] };
   const onbByApp = new Map(((appOnb ?? []) as any[]).map((o) => [o.application_id, o.id]));
   for (const r of (kv ?? []) as any[]) if (onFundApp.has(r.application_id) && !linked.has(r.session_id)) linked.set(r.session_id, onbByApp.get(r.application_id) ?? "");
-  return { by, dismissed, linked, byEmail };
+  return { by, dismissed, linked, people, withCheck };
 }
 
 export async function fundLinkSessions(userId: string, offeringId: string) {
   if (!(await isStaff(userId))) return { staff: false as const };
   const f = await workflowFor(offeringId);
   if (!f.workflowId) return { staff: true as const, connected: false as const, fundName: f.name };
-  const { by, dismissed, linked, byEmail } = await loadSessions(offeringId, f.workflowId);
+  const { by, dismissed, linked, people } = await loadSessions(offeringId, f.workflowId);
   const now = new Date();
   const rows = [...by.entries()].map(([sessionId, r]) => {
     const state: LinkSessionState = classifyLinkSession({ sessionId, events: r.events, onFund: linked.has(sessionId), dismissed: dismissed.has(sessionId) }, now);
     const det = detailsFrom(r.decision);
     const last = r.events.reduce((m, e) => (e.receivedAt > m ? e.receivedAt : m), "");
     return { sessionId, ref: `••••${sessionId.slice(-6)}`, status: sessionStatus(r.events), state, lastActivity: last, ...det,
-      onboardingId: linked.get(sessionId) || null, possibleMatch: det.email && !linked.has(sessionId) ? (byEmail.get(det.email) ?? null) : null };
+      onboardingId: linked.get(sessionId) || null, possibleMatch: linked.has(sessionId) ? null : (() => { const m = matchFundPerson(det, people); return m ? { onboardingId: m.onboardingId, name: m.name } : null; })() };
   });
   // Unfinished sessions don't carry names in the notice; read up to 10 open ones from the provider.
   const { fetchDiditSessionDecision } = await import("@/lib/didit.server");
@@ -149,8 +163,37 @@ export async function addLinkSessionInvestor(userId: string, input: { offeringId
   await d.from("investor_onboardings").update({ questionnaire_didit_session_id: input.sessionId }).eq("id", created.onboardingId).is("questionnaire_didit_session_id", null);
   const { syncProviderSession } = await import("@/lib/prior-verification.server");
   const applied = await syncProviderSession(userId, created.onboardingId).catch((e: any) => ({ applied: false, kyc: null, aml: null, error: String(e?.message ?? e) }));
-  await closeFollowUp(input.offeringId, input.sessionId);
+  if (applied.applied) await closeFollowUp(input.offeringId, input.sessionId);
   return { onboardingId: created.onboardingId, applied: applied.applied, kyc: applied.kyc, aml: applied.aml };
+}
+
+/**
+ * Link a finished link session to the investor already on the fund (same email or name),
+ * then apply it. Never creates a record; refuses when the record already holds another check.
+ */
+export async function linkLinkSessionToInvestor(userId: string, input: { offeringId: string; sessionId: string; onboardingId: string }) {
+  const { assertStaff } = await import("@/lib/investor-onboarding.server");
+  await assertStaff(userId);
+  const f = await workflowFor(input.offeringId);
+  if (!f.workflowId) throw new Error("This fund has no verification link connected.");
+  const { fetchDiditSessionDecision } = await import("@/lib/didit.server");
+  const decision: any = await fetchDiditSessionDecision(input.sessionId);
+  if (!decision) throw new Error("That verification session couldn't be read.");
+  if (s(decision.workflow_id) !== f.workflowId) throw new Error("That session didn't come from this fund's verification link.");
+  if (!needsFollowUp(decision.status)) throw new Error("This identity check isn't finished yet.");
+  const { linked, people } = await loadSessions(input.offeringId, f.workflowId);
+  if (linked.has(input.sessionId)) throw new Error("This check is already linked to an investor on the fund.");
+  const match = matchFundPerson(detailsFrom(decision), people);
+  if (!match || match.onboardingId !== input.onboardingId) throw new Error("That investor's email or name doesn't match this identity check.");
+  const d = await db();
+  const { data: upd, error } = await d.from("investor_onboardings").update({ questionnaire_didit_session_id: input.sessionId })
+    .eq("id", input.onboardingId).eq("offering_id", input.offeringId).is("removed_at", null).is("questionnaire_didit_session_id", null).select("id");
+  if (error) throw new Error(error.message);
+  if (!(upd ?? []).length) throw new Error("That investor's record already has a different identity check. Open their record to review it.");
+  const { syncProviderSession } = await import("@/lib/prior-verification.server");
+  const applied = await syncProviderSession(userId, input.onboardingId).catch((e: any) => ({ applied: false, kyc: null, aml: null, error: String(e?.message ?? e) }));
+  if (applied.applied) await closeFollowUp(input.offeringId, input.sessionId);
+  return { onboardingId: input.onboardingId, applied: Boolean(applied.applied) };
 }
 
 const norm = (v: unknown) => String(v ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z]/g, "");
@@ -192,6 +235,8 @@ export async function noteFundLinkSession(input: { workflowId: string | null; se
   for (const f of (funds ?? []) as any[]) {
     const { linked, dismissed } = await loadSessions(f.id, input.workflowId);
     if (linked.has(input.sessionId) || dismissed.has(input.sessionId)) continue;
+    // Someone already on the fund with the same email or name: link it instead of opening a task.
+    if ((await autoLinkFundSessions(f.id, { onlySessionId: input.sessionId })).linked > 0) continue;
     const { data: existing } = await d.from("staff_tasks").select("id").eq("offering_id", f.id).eq("source_ref", taskRef(input.sessionId)).limit(1);
     if ((existing ?? []).length) continue;
     const { error } = await d.from("staff_tasks").insert({
@@ -201,6 +246,51 @@ export async function noteFundLinkSession(input: { workflowId: string | null; se
       offering_id: f.id, client_id: f.client_id ?? null, responsible_party_type: "HARMONIOUS", responsibility_status: "HARMONIOUS_HANDLING", client_visibility: false,
     });
     if (!error) opened += 1; else console.error("[fund-link] task", error.message);
+    if (!error) {
+      // #operations alert, once per session and fund; carries no name or ID details.
+      const { notifySubmission } = await import("@/lib/ops-slack-notify.server");
+      await notifySubmission({
+        kind: "fund_link_unlinked_verification", once: true, automatic: true,
+        ref: `${f.id}:${input.sessionId}`, offeringId: f.id, clientId: f.client_id ?? null,
+        title: `Someone completed this fund's verification link but isn't on the fund yet (session ••••${input.sessionId.slice(-6)})`,
+        path: `/ops/fund/${f.id}?tab=investors`,
+      });
+    }
   }
   return { opened };
+}
+
+/**
+ * Automatic linking without staff action: attach finished link sessions to investors
+ * already on the fund when planAutoLinks finds an unambiguous pair. Runs after an
+ * investor is added (manually or by invitation) and when a provider notice arrives.
+ * Guarded update (empty slot only), applies the check, closes the follow-up, logs an event.
+ * Never throws; ambiguous cases stay on the staff card.
+ */
+export async function autoLinkFundSessions(offeringId: string, opts: { onlyOnboardingId?: string; onlySessionId?: string; actorUserId?: string | null } = {}) {
+  try {
+    const f = await workflowFor(offeringId);
+    if (!f.workflowId) return { linked: 0 };
+    const { by, dismissed, linked, people, withCheck } = await loadSessions(offeringId, f.workflowId);
+    const sessions = [...by.entries()].map(([sessionId, r]) => ({ sessionId, status: sessionStatus(r.events), linked: linked.has(sessionId), dismissed: dismissed.has(sessionId), details: detailsFrom(r.decision) }));
+    const plan = planAutoLinks(sessions, people, withCheck, opts);
+    const d = await db();
+    let count = 0;
+    for (const p of plan) {
+      const { data: upd } = await d.from("investor_onboardings").update({ questionnaire_didit_session_id: p.sessionId })
+        .eq("id", p.onboardingId).eq("offering_id", offeringId).is("removed_at", null).is("questionnaire_didit_session_id", null).select("id");
+      if (!(upd ?? []).length) continue;
+      count += 1;
+      const { autoApplyDiditForOnboarding } = await import("@/lib/didit-auto-apply.server");
+      const applied = await autoApplyDiditForOnboarding(p.onboardingId, opts.actorUserId ?? null)
+        .catch(() => ({ applied: false }));
+      if (applied.applied) await closeFollowUp(offeringId, p.sessionId);
+      await d.from("investor_onboarding_events").insert({ onboarding_id: p.onboardingId, offering_id: offeringId, event: "verification_link_auto_linked", actor_user_id: opts.actorUserId ?? null, actor_role: "system", detail: { session_ref: `••••${p.sessionId.slice(-6)}` } })
+        .then(({ error }: any) => { if (error) console.error("[fund-link] event", error.message); });
+    }
+    return { linked: count };
+  } catch (e: any) {
+    console.error("[fund-link] auto link", e?.message ?? e);
+    return { linked: 0 };
+  }
 }

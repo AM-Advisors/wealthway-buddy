@@ -38,6 +38,7 @@ import { BsaProfilePanel } from "@/components/bsa-profile-panel";
 import { InvestorSessionActivity } from "@/components/investor-session-activity";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+const CONTACT_KEYS: Record<string, true> = { firstName: true, middleName: true, lastName: true, preferredName: true, email: true, phone: true, citizenship: true, dob: true, address1: true, address2: true, city: true, region: true, postal: true, country: true };
 import { Textarea } from "@/components/ui/textarea";
 import { PowerOfAttorneyCard } from "@/components/power-of-attorney-card";
 
@@ -62,8 +63,11 @@ export function InvestorRecordPage({ fundId, onboardingId, initial }: { fundId: 
   const [resolvingIssues, setResolvingIssues] = useState(false);
   useEffect(() => { if (initial) setTab(visibleTab(initial)); }, [initial]);
   const contactRef = useRef<HTMLDivElement>(null);
+  const [editingContact, setEditingContact] = useState(false);
+  const [contactFormKey, setContactFormKey] = useState(0);
   const correctDetails = () => {
     setTab("details");
+    setEditingContact(true);
     setTimeout(() => {
       contactRef.current?.scrollIntoView({ behavior: "auto", block: "start" });
       document.getElementById("ir-firstName")?.focus({ preventScroll: true });
@@ -138,17 +142,18 @@ export function InvestorRecordPage({ fundId, onboardingId, initial }: { fundId: 
       if (r.invitationSent === true) toast.success("Their invitation was emailed to the new address.");
       else if (r.invitationSent === false) toast.warning("Their invitation could not be sent. Use Send invitation to try again.");
       clearEdits(); refresh();
-    } catch (e) { toast.error((e as Error).message); }
+      return true;
+    } catch (e) { toast.error((e as Error).message); return false; }
   };
   const field = (k: string, label: string, cur: unknown, props: Record<string, unknown> = {}) => (
-    <div className="space-y-1"><Label htmlFor={`ir-${k}`}>{label}</Label><Input id={`ir-${k}`} defaultValue={cur == null ? "" : String(cur)} onChange={set(k)} disabled={data.overview.removed} {...props} /></div>
+    <div className="space-y-1"><Label htmlFor={`ir-${k}`}>{label}</Label><Input id={`ir-${k}`} defaultValue={cur == null ? "" : String(cur)} onChange={set(k)} disabled={data.overview.removed} {...props} readOnly={k in CONTACT_KEYS && !editingContact} /></div>
   );
 
   return (
     <section className="mx-auto w-full max-w-7xl space-y-6 px-4 pb-12 pt-8 sm:px-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
-          {onOps ? <Link to="/ops/fund/$fundId" params={{ fundId }} className="-ml-2 inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"><ArrowLeft className="h-4 w-4 shrink-0" />{data.fund?.name ?? "Fund"}</Link> : <Link to="/manager/fund/$fundId/investors" params={{ fundId }} className="-ml-2 inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"><ArrowLeft className="h-4 w-4 shrink-0" />{data.fund?.name ?? "Fund"} investors</Link>}
+          <nav aria-label="Breadcrumb" className="-ml-2 flex min-w-0 flex-wrap items-center gap-0.5">{onOps ? <><Link to="/ops/fund/$fundId" params={{ fundId }} className="inline-flex min-w-0 items-center gap-1.5 rounded-md px-2 py-1 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"><ArrowLeft className="h-4 w-4 shrink-0" /><span className="truncate">{data.fund?.name ?? "Fund"}</span></Link><span className="text-sm text-muted-foreground" aria-hidden>/</span><Link to="/ops/fund/$fundId" params={{ fundId }} search={{ tab: "investors" }} className="rounded-md px-2 py-1 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground">Investors</Link></> : <><Link to="/manager/fund/$fundId" params={{ fundId }} className="inline-flex min-w-0 items-center gap-1.5 rounded-md px-2 py-1 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"><ArrowLeft className="h-4 w-4 shrink-0" /><span className="truncate">{data.fund?.name ?? "Fund"}</span></Link><span className="text-sm text-muted-foreground" aria-hidden>/</span><Link to="/manager/fund/$fundId/investors" params={{ fundId }} className="rounded-md px-2 py-1 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground">Investors</Link></>}</nav>
           <h2 className="mt-3 text-2xl">{data.overview.name}</h2>
           <p className="mt-1.5 text-sm text-muted-foreground">{data.profile?.legalName || data.profile?.label || "No investing profile yet"} · {onboardingSigningLabel(data.overview.stage, Boolean((data.overview as any).executedSnapshot ?? (data.overview as any).investorSigned)) ?? prettyStatus(data.overview.stage)} · Entered by {entrySourceLabel(data.overview.enteredBy)}{data.overview.investorConfirmedAt ? " · confirmed by investor" : ""}</p></div>
         <div className="flex flex-wrap gap-2">
@@ -202,15 +207,16 @@ export function InvestorRecordPage({ fundId, onboardingId, initial }: { fundId: 
           {data.profile && (data.profile.type === "entity" || data.profile.type === "trust") ? <p className="text-sm text-muted-foreground">This person signs in to the portal. The {data.profile.typeLabel.toLowerCase()} above is the investor; its trustees and signers are listed in "{data.profile.typeLabel} &amp; people".</p> : null}
           {data.contactEditMode === "suggest" ? <p className="text-sm text-muted-foreground">Changes need review because signing or funding has started, or this contact is shared with another investment.</p>
             : data.claimState === "prepared" ? <p className="text-sm text-muted-foreground">Prepared record: entered by {entrySourceLabel(data.overview.enteredBy)}, not by the investor. Nobody has access to it until the investor signs in with this email, and they'll be asked to confirm it.</p> : null}
-        </CardHeader><CardContent className="grid gap-3 sm:grid-cols-2">
+        </CardHeader><CardContent key={contactFormKey} className="grid gap-3 sm:grid-cols-2">
           {field("firstName", "Legal first name", p?.firstName)}{field("middleName", "Middle name", p?.middleName)}{field("lastName", "Last name", p?.lastName)}{field("preferredName", "Preferred name", p?.preferredName)}
           {field("email", "Email", p?.email)}{field("phone", "Phone", p?.phone)}{field("citizenship", "Citizenship", p?.citizenship)}
           {field("dob", staff ? "Date of birth" : "Date of birth (entered values are visible to Harmonious only)", staff ? (p as any)?.dateOfBirth : undefined, { type: "date" })}
           {field("address1", "Residential address", p?.addressLine1)}{field("address2", "Address line 2", p?.addressLine2)}{field("city", "City", p?.city)}{field("region", "State / region", p?.region)}{field("postal", "Postal code", p?.postalCode)}{field("country", "Country", p?.country)}
-          <Button className="sm:w-fit" disabled={data.overview.removed} onClick={() => save({ onboardingId, person: {
+          <div className="flex flex-wrap gap-2 sm:col-span-2">{!editingContact ? (!data.overview.removed ? <Button variant="outline" onClick={() => setEditingContact(true)}><Pencil className="mr-2 h-4 w-4" />Edit</Button> : null) : <><Button disabled={data.overview.removed} onClick={async () => { if (await save({ onboardingId, person: {
             firstName: edit['firstName'], middleName: edit['middleName'], lastName: edit['lastName'], preferredName: edit['preferredName'], email: edit['email'], phone: edit['phone'],
             citizenship: edit['citizenship'], dateOfBirth: edit["dob"] || undefined, addressLine1: edit['address1'], addressLine2: edit['address2'], city: edit['city'], region: edit['region'], postalCode: edit['postal'], country: edit['country'],
-          } })}>{data.contactEditMode === "suggest" ? "Submit correction for review" : "Save investor details"}</Button>
+          } })) setEditingContact(false); }}>{data.contactEditMode === "suggest" ? "Submit correction for review" : "Save investor details"}</Button>
+          <Button variant="outline" onClick={() => { clearEdits(); setContactFormKey((k) => k + 1); setEditingContact(false); }}>Cancel</Button></>}</div>
         </CardContent></Card>
         {data.profile ? (() => {
           const isEntity = data.profile.type === "entity" || data.profile.type === "trust";

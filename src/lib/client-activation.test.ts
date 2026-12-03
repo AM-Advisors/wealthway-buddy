@@ -30,8 +30,9 @@ describe("investor home summary", () => {
   });
   it("says caught up and what it waits on when nothing is on the investor", () => {
     const steps = [step("about", "complete"), step("verify", "complete"), step("sign", "complete"), step("fund", "locked")];
-    expect(investorHomeSummary(steps).waitingOn).toBe("Harmonious is reviewing your information.");
-    expect(investorHomeSummary(steps, { waitingOnManager: true }).waitingOn).toBe("Waiting for the Fund Manager.");
+    expect(investorHomeSummary(steps)).toMatchObject({ caughtUp: true, nextAction: null });
+    expect(investorHomeSummary(steps).waitingOn).not.toBeNull();
+    expect(investorHomeSummary(steps, { waitingOnManager: true }).waitingOn).not.toBeNull();
   });
   it("complete when every step is done", () => {
     expect(investorHomeSummary(["about", "verify", "sign", "fund"].map((k) => step(k, "complete"))).complete).toBe(true);

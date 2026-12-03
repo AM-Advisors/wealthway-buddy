@@ -2,12 +2,14 @@
  * /onboard - the lightweight investor onboarding presentation (on the client address).
  *
  * Pure projection of the authoritative requirement results for ONE
- * investment into three investor-facing steps. Nothing here stores progress:
- * every state is derived from records evaluated on the server.
+ * investment into the existing form panels. The visible step grid, resume
+ * destination and progress come from the canonical investor journey.
+ * Nothing here stores progress: every state is derived on the server.
  */
 import { CLIENT_ORIGIN_DEFAULT } from "@/lib/app-origins";
 import type { RequirementKey, RequirementResult } from "@/lib/investor-onboarding-model";
 import { verificationAllowsSigning, signingRequirementSatisfied } from "@/lib/investor-onboarding-model";
+import type { JourneyStep } from "@/lib/investor-journey-model";
 
 /** Investor onboarding lives on the client address so one sign-in covers every step. */
 export const ONBOARD_ORIGIN = CLIENT_ORIGIN_DEFAULT;
@@ -63,6 +65,40 @@ export function identityCheckState(requirements: RequirementResult[]): PortalSte
   return stateOf(requirements.filter((r) => IDENTITY_CHECK_KEYS.includes(r.key)));
 }
 
+/** Canonical readiness item, as the server sends it to the portal. */
+export type PortalReadinessItem = { key: string; label: string; status: string };
+
+/**
+ * State of the "Verify Your Identity" card from the canonical readiness items
+ * (the same items Operations shows), limited to the identity check itself.
+ */
+export function identityCheckFromReadiness(items: PortalReadinessItem[]): PortalStepState {
+  const relevant = items.filter((i) => (IDENTITY_CHECK_KEYS as readonly string[]).includes(i.key));
+  const open = relevant.filter((i) => i.status !== "not_applicable");
+  if (open.length === 0) return "not_applicable";
+  if (open.every((i) => i.status === "complete")) return "complete";
+  if (open.some((i) => i.status === "not_started" || i.status === "needs_investor" || i.status === "blocked")) return "action_required";
+  return "in_review";
+}
+
+/** Entity investors still need to list owners/controllers/signers (canonical readiness). */
+export function ownersNeededFromReadiness(items: PortalReadinessItem[]): boolean {
+  const o = items.find((i) => i.key === "beneficial_owners");
+  return Boolean(o && (o.status === "not_started" || o.status === "needs_investor"));
+}
+
+const journeyDone = (s: string | undefined) => s === "complete" || s === "not_applicable";
+
+/** A canonical journey step is finished. */
+export function journeyStepDone(journey: { key: JourneyStep; state: string }[], key: JourneyStep): boolean {
+  return journeyDone(journey.find((s) => s.key === key)?.state);
+}
+
+/** Onboarding complete (About You, Verification and Sign done) from the canonical journey; funding is separate. */
+export function portalCompleteFromJourney(journey: { key: JourneyStep; state: string }[]): boolean {
+  return journey.length > 0 && (["about", "verify", "sign"] as const).every((k) => journeyStepDone(journey, k));
+}
+
 export const identityCheckDone = (requirements: RequirementResult[]) => done(identityCheckState(requirements));
 
 /**
@@ -91,6 +127,18 @@ export function portalSteps(requirements: RequirementResult[]): PortalStepView[]
 }
 
 export type PortalView = PortalStep | "completed";
+
+/** Canonical journey navigation opens the existing authorized portal panel for that step. */
+export function portalViewForJourneyStep(step: JourneyStep, steps: PortalStepView[]): PortalView {
+  if (step === "sign") return "documents";
+  if (step === "fund") return "completed";
+  if (step === "about") return "verification";
+  const verification = steps.find((s) => s.key === "verification");
+  const accreditation = steps.find((s) => s.key === "accreditation");
+  const verificationFinished = verification?.state === "complete" || verification?.state === "not_applicable" || verification?.state === "in_review";
+  if (verificationFinished && accreditation && (accreditation.state === "action_required" || accreditation.state === "in_review")) return "accreditation";
+  return "verification";
+}
 
 /** Where a returning investor lands: the first step still needing them. */
 export function portalResumeStep(steps: PortalStepView[]): PortalView {
@@ -143,16 +191,4 @@ export function onboardInvitationUrl(reference: string, origin: string = ONBOARD
 export function safeOnboardReturnPath(path: unknown): string | null {
   if (typeof path !== "string") return null;
   return /^\/onboard\/i\/[0-9a-f-]{36}$/i.test(path) ? path : null;
-}
-
-/**
- * Progress shown on the portal: the share of the cards on screen that are
- * actually finished (steps plus the Fund card). Never 100% while any card,
- * including a pending fund countersignature, is still open.
- */
-export function portalProgressPercent(steps: PortalStepView[], fundingReceived: boolean): number {
-  const shown = steps.filter((s) => s.state !== "not_applicable");
-  const total = shown.length + 1;
-  const finished = shown.filter((s) => s.state === "complete").length + (fundingReceived ? 1 : 0);
-  return Math.round((finished / total) * 100);
 }

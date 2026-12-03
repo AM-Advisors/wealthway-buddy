@@ -1,8 +1,9 @@
 /**
- * Fund page tab layout: ten top tabs (Requests and Activity combined) (Close and Compliance on their own), each with at most one row of sub-views,
+ * Fund page tab layout: Requests and Activity combined; Assets, Close and Compliance on their own, each with at most one row of sub-views,
  * so every fund detail is at most two clicks away. Old tab addresses map to
  * their single new home so bookmarks and emailed links keep working.
- * Bank statements and transactions are separate Banking sub-views.
+ * Banking and Accounting are one "Money" tab: bank activity (bank_transactions) is the single cash
+ * record, statement lines are a review inbox, and books entries point back to bank activity.
  */
 export type FundTopTab = { value: string; label: string; group: string[] };
 
@@ -12,25 +13,25 @@ export const FUND_TOP_TABS: FundTopTab[] = [
   { value: "investors", label: "Investors", group: ["investors"] },
   { value: "documents", label: "Documents", group: ["documents"] },
   { value: "approvals", label: "Approvals", group: ["approvals"] },
-  { value: "banking", label: "Banking", group: ["banking", "statements", "transactions"] },
+  { value: "money", label: "Money", group: ["accounting", "transactions", "statements", "banking", "distributions", "services", "forecasts"] },
   { value: "closes", label: "Close", group: ["closes"] },
   { value: "regulatory", label: "Compliance", group: ["regulatory"] },
-  { value: "accounting", label: "Accounting", group: ["accounting", "distributions", "assets", "services", "forecasts"] },
+  { value: "assets", label: "Assets", group: ["assets"] },
   { value: "activity", label: "Activity & requests", group: ["open", "requests", "audit", "calendar", "record"] },
 ];
 
 export const FUND_SUB_LABEL: Record<string, string> = {
   setup: "Setup steps", formation: "Formation & EIN",
   approvals: "Approvals", open: "Open items", requests: "Requests",
-  banking: "Accounts & wires", statements: "Bank statements", transactions: "Bank transactions",
-  accounting: "Accounting", closes: "Closes", distributions: "Distributions", assets: "Assets", services: "Services", forecasts: "Forecasts",
+  banking: "Accounts & wires", statements: "Statement review", transactions: "Bank activity",
+  accounting: "Overview & books", closes: "Closes", distributions: "Capital & distributions", assets: "Assets", services: "Services", forecasts: "Forecasts",
   audit: "History", calendar: "Calendar", regulatory: "Compliance", record: "Record",
 };
 
 /** Old or shorthand tab values → the one place that detail now lives. */
 const REDIRECT: Record<string, string> = {
   details: "setup", team: "setup", todos: "overview", activity: "open", capital: "distributions", payments: "accounting",
-  bank_statements: "statements", bank_transactions: "transactions",
+  bank_statements: "statements", bank_transactions: "transactions", money: "accounting",
 };
 
 export function normalizeFundTab(tab: string | null | undefined): string {

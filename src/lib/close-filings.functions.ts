@@ -143,8 +143,22 @@ export const getFilingForm = createServerFn({ method: "POST" })
       db.from("fund_team_members").select("full_name, team_role").eq("offering_id", filing.offering_id).in("team_role", ["gp", "manager"]).is("removed_at", null),
       filing.close_request_id ? db.from("fund_close_requests").select("target_date, created_at").eq("id", filing.close_request_id).maybeSingle() : Promise.resolve({ data: null }),
     ]);
+    const [{ data: ids }, { data: signer }] = await Promise.all([
+      db.from("fund_sec_identifiers").select("cik").eq("offering_id", filing.offering_id).maybeSingle(),
+      offering?.fund_signatory_person_id ? db.from("persons").select("legal_first_name, legal_middle_name, legal_last_name, preferred_name, address_line1, city, region, postal_code").eq("id", offering.fund_signatory_person_id).maybeSingle() : Promise.resolve({ data: null }),
+    ]);
+    const s = signer as any;
+    const signerName = s ? [s.legal_first_name, s.legal_last_name].filter(Boolean).join(" ") || s.preferred_name || null : null;
+    const splitName = (n: string) => { const w = n.trim().split(/\s+/); return { first: w[0] ?? "", last: w.length > 1 ? w[w.length - 1]! : "", middle: w.slice(1, -1).join(" ") }; };
+    const relatedPersons: any[] = ((team ?? []) as any[]).map((t) => {
+      const same = signerName && t.full_name?.trim().toLowerCase() === signerName.toLowerCase();
+      return { ...splitName(t.full_name ?? ""), relationship: t.team_role === "gp" ? "Promoter" : "Executive Officer", ...(same ? { street: s.address_line1, city: s.city, state: s.region, zip: s.postal_code } : {}) };
+    });
+    if (s && signerName && !relatedPersons.some((r) => `${r.first} ${r.last}`.toLowerCase() === signerName.toLowerCase()))
+      relatedPersons.unshift({ first: s.legal_first_name ?? "", last: s.legal_last_name ?? "", middle: s.legal_middle_name ?? "", street: s.address_line1, city: s.city, state: s.region, zip: s.postal_code, relationship: "Executive Officer" });
+    if (!relatedPersons.length && offering?.gp_entity_name) relatedPersons.push({ first: "", last: offering.gp_entity_name, relationship: "Promoter" });
     const related = ((team ?? []) as any[]).map((t) => ({ name: t.full_name, role: t.team_role === "gp" ? "Promoter (General Partner / Manager)" : "Executive Officer" }));
     if (!related.length && offering?.gp_entity_name) related.push({ name: offering.gp_entity_name, role: "Promoter (General Partner / Manager)" });
     const { buildFilingForm } = await import("@/lib/filing-forms");
-    return buildFilingForm({ filing, offering, related, firstSaleDate: offering?.first_sale_on ?? req?.target_date ?? null });
+    return buildFilingForm({ filing, offering, related, firstSaleDate: offering?.first_sale_on ?? req?.target_date ?? null, cik: (ids as any)?.cik ?? null, signerName, relatedPersons, today: new Date().toISOString().slice(0, 10) });
   });
