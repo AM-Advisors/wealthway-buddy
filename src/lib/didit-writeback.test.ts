@@ -117,6 +117,11 @@ describe('manual no-login verification write-back and recovery', () => {
     await autoApplyDiditSession(sid, p);
     expect(person()?.kyc_status).toBe('approved'); expect(person()?.aml_status).toBe('review');
   });
+  it('recovers a missed In Review event to review status without approving', async () => {
+    const e = event()!; const p = payload(); p.status = 'In Review'; p.decision.status = 'In Review'; e.status = 'In Review'; e.payload = p;
+    expect(await reconcileUnappliedDiditSessions()).toEqual({ attempted: 1, applied: 0, pending: 0 });
+    expect(person()?.kyc_status).toBe('review'); expect(person()?.kyc_verified_at ?? null).toBeNull(); expect(event()?.error).toBeNull();
+  });
   it('never acknowledges recovery when its delivery log cannot save', async () => {
     state.failEventWrite = true;
     await expect(reconcileUnappliedDiditSessions()).rejects.toThrow('verification_recovery_log_failed');

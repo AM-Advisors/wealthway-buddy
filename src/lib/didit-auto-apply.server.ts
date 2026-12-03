@@ -94,7 +94,7 @@ export async function autoApplyDiditForOnboarding(onboardingId: string, actorUse
   } catch { console.error("[didit-auto] confirmation_notice_failed"); }
   if (!x.sessionApproved) {
     await markPendingReview(ob, decision, actorUserId);
-    return { applied: false, reason: `identity-check status ${(decision as any).status ?? "unknown"}` };
+    return { applied: false, handled: true, reason: `identity-check status ${(decision as any).status ?? "unknown"}` };
   }
 
   const { captureVerifiedTaxIdentifiers } = await import("@/lib/verified-tax-identifier.server");
@@ -189,11 +189,14 @@ export async function autoApplyDiditSession(sessionId: string | null, delivered:
   const { data, error } = await db().from("investor_onboardings").select("id").eq("questionnaire_didit_session_id", sessionId).is("removed_at", null).limit(101);
   if (error) throw new Error("verification_links_read_failed");
   if ((data ?? []).length > 100) throw new Error("verification_link_limit_exceeded");
-  let applied = 0;
+  let applied = 0, handled = 0;
   for (const r of (data ?? []) as any[]) {
-    try { if ((await autoApplyDiditForOnboarding(r.id, null, delivered)).applied) applied++; } catch { console.error("[didit-auto] linked_write_failed"); }
+    try {
+      const res: any = await autoApplyDiditForOnboarding(r.id, null, delivered);
+      if (res.applied) applied++; else if (res.handled) handled++;
+    } catch { console.error("[didit-auto] linked_write_failed"); }
   }
-  return { linked: (data ?? []).length, applied, failed: (data ?? []).length - applied };
+  return { linked: (data ?? []).length, applied, failed: (data ?? []).length - applied - handled };
 }
 
 async function reconcileLinkedReadiness(ob: { id: string }) {
@@ -202,11 +205,11 @@ async function reconcileLinkedReadiness(ob: { id: string }) {
   await reconcileInvestmentReadiness(ob.id, { actorUserId: null, trigger: "didit_auto_apply" });
 }
 
-/** Bounded safety net: failed/unhandled approvals rotate by last attempt, and only recorded links can write. */
+/** Bounded safety net: failed/unhandled Approved and In Review events rotate by last attempt, and only recorded links can write. */
 export async function reconcileUnappliedDiditSessions(limit = 20) {
   const d = db();
   const { data, error } = await d.from("didit_webhook_events").select("event_id,session_id,error")
-    .eq("status", "Approved").in("webhook_type", ["status.updated", "data.updated"])
+    .in("status", ["Approved", "In Review"]).in("webhook_type", ["status.updated", "data.updated"])
     .is("application_id", null)
     .or("processed_at.is.null,error.not.is.null")
     .order("processed_at", { ascending: true, nullsFirst: true }).order("received_at", { ascending: true })
