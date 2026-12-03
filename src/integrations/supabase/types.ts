@@ -18434,7 +18434,6 @@ export type Database = {
       }
       entity_verifications: {
         Row: {
-          preparation_actor_id: string | null
           address_line1: string | null
           address_line2: string | null
           beneficial_ownership: NonNullable<Json>
@@ -18451,6 +18450,7 @@ export type Database = {
           kyb_status: Database["public"]["Enums"]["check_status"]
           legal_name: string | null
           postal_code: string | null
+          preparation_actor_id: string | null
           profile_id: string
           region: string | null
           review_notes: string | null
@@ -18466,7 +18466,6 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
-          preparation_actor_id?: string | null
           address_line1?: string | null
           address_line2?: string | null
           beneficial_ownership?: NonNullable<Json>
@@ -18483,6 +18482,7 @@ export type Database = {
           kyb_status?: Database["public"]["Enums"]["check_status"]
           legal_name?: string | null
           postal_code?: string | null
+          preparation_actor_id?: string | null
           profile_id: string
           region?: string | null
           review_notes?: string | null
@@ -18497,7 +18497,6 @@ export type Database = {
           verified_at?: string | null
         }
         Update: {
-          preparation_actor_id?: string | null
           address_line1?: string | null
           address_line2?: string | null
           beneficial_ownership?: NonNullable<Json>
@@ -18514,6 +18513,7 @@ export type Database = {
           kyb_status?: Database["public"]["Enums"]["check_status"]
           legal_name?: string | null
           postal_code?: string | null
+          preparation_actor_id?: string | null
           profile_id?: string
           region?: string | null
           review_notes?: string | null
@@ -54426,10 +54426,6 @@ export type Database = {
       }
     }
     Functions: {
-      commit_entity_review: {
-        Args: { p_id: string; p_expected: string; p_actor: string; p_action: string; p_clear: boolean; p_note: string | null }
-        Returns: string[]
-      }
       accept_service_quote: {
         Args: {
           _request_id: string
@@ -54530,6 +54526,17 @@ export type Database = {
       close_fund: {
         Args: { _actor: string; _offering: string; _reason: string }
         Returns: undefined
+      }
+      commit_entity_review: {
+        Args: {
+          p_action: string
+          p_actor: string
+          p_clear: boolean
+          p_expected: string
+          p_id: string
+          p_note: string
+        }
+        Returns: string[]
       }
       connect_listed_entries: { Args: { _uid: string }; Returns: number }
       connect_my_listed_entries: {
