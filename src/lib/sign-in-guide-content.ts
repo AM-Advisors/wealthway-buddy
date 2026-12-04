@@ -257,3 +257,206 @@ export const SIGN_IN_GUIDE_DOWNLOADS: Record<SignInAudience, { href: string; fil
   client: { href: "/downloads/Harmonious-Client-Sign-In-Guide.pdf", filename: "Harmonious-Client-Sign-In-Guide.pdf" },
   investor: { href: "/downloads/Harmonious-Investor-Sign-In-Guide.pdf", filename: "Harmonious-Investor-Sign-In-Guide.pdf" },
 };
+
+export type SecurityGuideLink = { label: string; url: string };
+export type SecurityGuideItem = {
+  title: string;
+  paragraphs: string[];
+  links?: SecurityGuideLink[];
+};
+export type SecurityGuideSection = { title: string; items: SecurityGuideItem[] };
+
+const CODE_AND_LINK_ITEMS: SecurityGuideItem[] = [
+  {
+    title: "6-digit authenticator code",
+    paragraphs: ["Made by the authenticator app on your phone. It changes every 30 seconds and is used on the Confirm it's you screen after your password."],
+  },
+  {
+    title: "Recovery codes",
+    paragraphs: ["A one-time list of backup codes in the format XXXXX-XXXXX. Each works once if you cannot use your phone. Make a new set any time with New recovery codes."],
+  },
+  {
+    title: "Email security code",
+    paragraphs: ["For certain sensitive actions after you are signed in, Harmonious may email a code to your account address. It does not replace your authenticator code at sign-in."],
+  },
+  {
+    title: "Text security code",
+    paragraphs: ["When available on your account, a code can be texted to the mobile number on your own record for certain sensitive actions after sign-in. It is not a way to bypass a lost authenticator."],
+  },
+  {
+    title: "Password reset link",
+    paragraphs: ["Emailed when you select Forgot your password?. Use it soon after it arrives. It changes your password only, not your second sign-in step."],
+  },
+  {
+    title: "Invitation link",
+    paragraphs: ["Your personal setup link from your invitation email. It works once and expires 7 days after it was sent."],
+  },
+];
+
+const AUTHENTICATOR_APP_ITEMS: SecurityGuideItem[] = [
+  {
+    title: "Any standard authenticator app works",
+    paragraphs: ["Harmonious does not require one particular app. Pick one you already use and trust, or one your employer recommends. Install it from its official app store or website, never from a link in an unexpected email."],
+  },
+  {
+    title: "Google Authenticator",
+    paragraphs: ["Free from Google."],
+    links: [
+      { label: "iPhone", url: "https://apps.apple.com/us/app/google-authenticator/id388497605" },
+      { label: "Android", url: "https://play.google.com/store/apps/details?id=com.google.android.apps.authenticator2" },
+    ],
+  },
+  {
+    title: "Microsoft Authenticator",
+    paragraphs: ["Free from Microsoft."],
+    links: [
+      { label: "iPhone", url: "https://apps.apple.com/us/app/microsoft-authenticator/id983156458" },
+      { label: "Android", url: "https://play.google.com/store/apps/details?id=com.azure.authenticator" },
+    ],
+  },
+  {
+    title: "Passwords app on iPhone, iPad and Mac",
+    paragraphs: ["Built into recent Apple software, so there is no separate app to install."],
+    links: [{ label: "Setup instructions", url: "https://support.apple.com/guide/iphone/automatically-fill-in-verification-codes-ipha6173c19f/ios" }],
+  },
+  {
+    title: "1Password",
+    paragraphs: ["Password manager with a built-in authenticator."],
+    links: [{ label: "Website", url: "https://1password.com" }],
+  },
+  {
+    title: "Bitwarden",
+    paragraphs: ["Password manager with a built-in authenticator. A free plan is available."],
+    links: [{ label: "Website", url: "https://bitwarden.com" }],
+  },
+  {
+    title: "Authy",
+    paragraphs: ["Free app that keeps your codes available across your own devices."],
+    links: [{ label: "Website", url: "https://authy.com" }],
+  },
+  {
+    title: "LastPass Authenticator",
+    paragraphs: ["Free authenticator app from LastPass."],
+    links: [{ label: "Website", url: "https://lastpass.com/auth" }],
+  },
+  {
+    title: "Duo Mobile",
+    paragraphs: ["Free app from Duo, often used when an organization sets up sign-in."],
+    links: [{ label: "Website", url: "https://duo.com" }],
+  },
+  {
+    title: "FreeOTP",
+    paragraphs: ["Free open-source app."],
+    links: [{ label: "Website", url: "https://freeotp.github.io" }],
+  },
+];
+
+const HELPFUL_LINK_ITEMS: SecurityGuideItem[] = [
+  {
+    title: "Open the page you need",
+    paragraphs: ["Use Client sign in or Investor sign in to access your account. Use Security after sign-in to add an authenticator app or get new recovery codes."],
+    links: [
+      { label: "Client sign in", url: "https://app.harmonious.co/client-login" },
+      { label: "Investor sign in", url: "https://onboard.harmonious.co/investor-login" },
+      { label: "Security", url: "https://app.harmonious.co/security" },
+      { label: "Step-by-step sign-in guide", url: "https://app.harmonious.co/guides/sign-in" },
+      { label: "Email support", url: `mailto:${SUPPORT_EMAIL}` },
+    ],
+  },
+];
+
+const SAFETY_SECTION: SecurityGuideSection = {
+  title: "Keep your account safe",
+  items: [{
+    title: "Never share codes",
+    paragraphs: ["Never share your password, 6-digit codes or recovery codes with anyone, including anyone who says they work for Harmonious or a fund. Harmonious will never ask for them."],
+  }],
+};
+
+const SHARED_SECTIONS: SecurityGuideSection[] = [
+  { title: "Types of sign-in codes and links", items: CODE_AND_LINK_ITEMS },
+  { title: "Authenticator apps you can use", items: AUTHENTICATOR_APP_ITEMS },
+  { title: "Helpful links", items: HELPFUL_LINK_ITEMS },
+  SAFETY_SECTION,
+];
+
+export const INITIAL_SIGN_IN_SETUP_GUIDE = {
+  eyebrow: "First-time setup",
+  title: "Set up sign-in security",
+  intro: "Set up your password, authenticator app and recovery codes. Keep your phone nearby.",
+  sections: [
+    {
+      title: "Start with your invitation",
+      items: [{
+        title: "Open your invitation email",
+        paragraphs: [
+          "Look for the email from Harmonious and select its setup button, such as Set your password or Begin onboarding.",
+          "The link is personal to you. It works once and expires 7 days after it was sent. Follow the page to set up your account or create your password. Your login uses the email address the invitation was sent to.",
+        ],
+      }],
+    },
+    {
+      title: "Set up your second sign-in step",
+      items: [
+        {
+          title: SECOND_STEP.title,
+          paragraphs: [
+            SECOND_STEP.paragraphs[0]!,
+            SECOND_STEP.paragraphs[1]!,
+            "If you cannot scan the square code, type the long text code shown under it instead.",
+          ],
+        },
+        { title: RECOVERY.title, paragraphs: RECOVERY.paragraphs },
+        {
+          title: "Optional: remember this device",
+          paragraphs: ["After you confirm a code, your browser can be remembered for 30 days so you are not asked every time. Do not do this on a shared computer."],
+        },
+      ],
+    },
+    ...SHARED_SECTIONS,
+  ] satisfies SecurityGuideSection[],
+};
+
+export const RETURNING_SIGN_IN_GUIDE = {
+  eyebrow: "Already set up",
+  title: "Sign in and get access again",
+  intro: "For your next sign-in, a new or lost phone, a forgotten password and recovery codes.",
+  sections: [
+    {
+      title: "Sign in after setup",
+      items: [
+        {
+          title: "Enter your email and password",
+          paragraphs: ["Use the Client sign in or Investor sign in link below. Enter the email and password for your account, then select the sign-in button. If your invited email is a Google account, you can select Continue with Google instead."],
+        },
+        { title: CODE_EACH_TIME.title, paragraphs: [CODE_EACH_TIME.paragraphs[0]!.replace(" If you set up a passkey, select Use passkey instead.", "")] },
+      ],
+    },
+    {
+      title: "Get access again",
+      items: [
+        {
+          title: "New phone, old phone still works",
+          paragraphs: ["Sign in, open your Security page from the account menu, select Add authenticator app on the new phone and confirm a code. Then remove the old one."],
+        },
+        {
+          title: "Lost phone, you have recovery codes",
+          paragraphs: ["On Confirm it's you, select Lost access? Use a recovery code, enter one code and select Use recovery code. Then go to Security, add your authenticator again and select New recovery codes to replace the used set."],
+        },
+        {
+          title: "No phone and no recovery codes",
+          paragraphs: [`Email ${SUPPORT_EMAIL} from the email on your account. To protect you, two Harmonious team members confirm your identity before your second step is reset. You then set it up again using the first-time setup guide.`],
+        },
+        {
+          title: "Forgot your password",
+          paragraphs: ["On the sign-in page select Forgot your password?, enter your email and select Send reset link. Your second step stays in place."],
+        },
+        {
+          title: "Running low on recovery codes",
+          paragraphs: ["Security shows Recovery codes left. Select New recovery codes any time. The old set stops working."],
+        },
+      ],
+    },
+    ...SHARED_SECTIONS,
+  ] satisfies SecurityGuideSection[],
+};
