@@ -32,6 +32,10 @@ const clientInfo = () => {
 /** Content-free markers inside the replay (never typed values, copied text or page content). */
 export const REPLAY_MARK_EVENT = "hm:replay-mark";
 export const markReplay = (kind: string, detail?: string) => window.dispatchEvent(new CustomEvent(REPLAY_MARK_EVENT, { detail: { kind, detail } }));
+/** Mark an error screen in the replay and send it soon, after the error screen has drawn, so a quick reload does not lose it. */
+export const markCrashInReplay = (kind: "crash_screen" | "section_error", area?: string) => {
+  try { markReplay(kind, area); window.setTimeout(() => window.dispatchEvent(new Event("hm:flush-replay")), 600); } catch { /* best-effort */ }
+};
 
 /** Signed-in only. Masked replay runs in the background with no on-screen control; screen video starts only from the account menu, with browser permission. */
 export function SessionRecorder() {
@@ -93,7 +97,7 @@ export function SessionRecorder() {
         const onCopy = () => add("copy");
         const onOffline = () => add("offline");
         const onOnline = () => add("online");
-        const onError = () => add("page_error");
+        const onError = () => { add("page_error"); window.setTimeout(() => { void flush(); }, 600); };
         let resizeT = 0;
         const onResize = () => { window.clearTimeout(resizeT); resizeT = window.setTimeout(() => add("resize", `${window.innerWidth}×${window.innerHeight}`), 500); };
         const listeners: [EventTarget, string, EventListener][] = [
@@ -111,8 +115,12 @@ export function SessionRecorder() {
     document.addEventListener("visibilitychange", onHide);
     const onFlush = () => { void flush(); };
     window.addEventListener("hm:flush-replay", onFlush);
+    window.addEventListener("pagehide", onFlush);
+    window.addEventListener("beforeunload", onFlush);
     return () => {
       window.removeEventListener("hm:flush-replay", onFlush);
+      window.removeEventListener("pagehide", onFlush);
+      window.removeEventListener("beforeunload", onFlush);
       cancelled = true;
       stop?.();
       void flush();

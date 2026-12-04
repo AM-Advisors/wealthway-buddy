@@ -18,7 +18,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { SelfApprovalPrompt } from "@/components/self-approval-prompt";
 import { ActivityTracker } from "@/components/activity-tracker";
 import { SessionEvidenceTracker } from "@/components/session-evidence-tracker";
-import { SessionRecorder } from "@/components/session-recorder";
+import { SessionRecorder, markCrashInReplay } from "@/components/session-recorder";
 import { SessionTimeoutNotice } from "@/components/session-timeout-notice";
 import { THEME_BOOT_SCRIPT } from "@/lib/theme-mode";
 import { canonicalRedirect } from "@/lib/host-routing";
@@ -61,6 +61,7 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
   useEffect(() => {
     if (reloadOnceForStaleBuild(error)) return;
     reportLovableError(error, { boundary: "tanstack_root_error_component" });
+    markCrashInReplay("crash_screen", "whole page");
   }, [error]);
 
   return (

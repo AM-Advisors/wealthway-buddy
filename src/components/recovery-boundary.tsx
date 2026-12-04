@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 
 import { Button } from "@/components/ui/button";
 import { reportLovableError } from "@/lib/lovable-error-reporting";
+import { markCrashInReplay } from "@/components/session-recorder";
 
 type RecoveryBoundaryProps = {
   children: ReactNode;
@@ -24,6 +25,7 @@ export class RecoveryBoundary extends Component<RecoveryBoundaryProps, RecoveryB
 
   override componentDidCatch(error: unknown, _info: ErrorInfo) {
     reportLovableError(error, { boundary: "portal_recovery", area: this.props.label });
+    markCrashInReplay(this.props.variant === "quiet" ? "section_error" : "crash_screen", this.props.label);
   }
 
   override componentDidUpdate(previous: RecoveryBoundaryProps) {
