@@ -357,6 +357,7 @@ export async function prepareCapitalCall(
     commitment_cents: line.commitmentCents,
     previously_contributed_cents: line.contributedCents,
     called_cents: line.calledCents,
+    received_cents: 0,
     fee_cents: feeCalc.feeCentsByLine[line.positionId ?? line.onboardingId ?? ""] ?? 0,
     fee_detail: feeCalc.perLine[line.positionId ?? line.onboardingId ?? ""] ?? [],
     total_due_cents: line.calledCents + (feeCalc.feeCentsByLine[line.positionId ?? line.onboardingId ?? ""] ?? 0),
@@ -376,6 +377,7 @@ export async function prepareCapitalCall(
       commitment_cents: line.commitmentCents,
       previously_contributed_cents: line.contributedCents,
       called_cents: 0,
+      received_cents: 0,
       fee_cents: 0,
       fee_detail: [],
       total_due_cents: 0,
@@ -384,7 +386,9 @@ export async function prepareCapitalCall(
       due_date: input.dueDate ?? null,
     } as any);
   }
-  const { error: lineError } = await db().from("capital_call_lines").insert(lineRows);
+  // Bulk inserts must retain database defaults rather than substituting null
+  // for omitted fields. Status and received amounts are explicit on every row.
+  const { error: lineError } = await db().from("capital_call_lines").insert(lineRows, { defaultToNull: false });
   if (lineError) fail(lineError.message);
 
   await recordEvent({

@@ -1,5 +1,11 @@
 # Roadmap
 
+## Repeated capital-call draft save failure (2026-12-04)
+- [x] Confirmed the published status fix is current and live prepareCapitalCallFn still reports a bulk-save constraint failure; no production records changed.
+- [x] Make bulk saves preserve database defaults and explicitly initialize received cents on participating and waived lines.
+- [x] Complete engine through the real request serializer passes with fictional opt-outs, fees and the $88,884 capital / $92,884 total fixture; 69 focused tests pass. This is offline verification, not durable database/UI verification.
+- [ ] Durable signed-in save/read-back remains blocked by reviewed isolated QA/session preflight; no production test writes or publishing.
+
 ## Portal error containment for every account state
 - [x] Stop protected notification reads before account verification and tolerate malformed background responses.
 - [x] Contain header, menu and page failures with local retry instead of the whole-portal error screen.
