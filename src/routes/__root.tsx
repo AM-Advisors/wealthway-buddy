@@ -5,6 +5,7 @@ import {
   Link,
   createRootRouteWithContext,
   useRouter,
+  useRouterState,
   HeadContent,
   Scripts,
   redirect,
@@ -22,6 +23,7 @@ import { SessionTimeoutNotice } from "@/components/session-timeout-notice";
 import { THEME_BOOT_SCRIPT } from "@/lib/theme-mode";
 import { canonicalRedirect } from "@/lib/host-routing";
 import { reportLovableError } from "../lib/lovable-error-reporting";
+import { RecoveryBoundary } from "@/components/recovery-boundary";
 
 function NotFoundComponent() {
   return (
@@ -151,11 +153,14 @@ function RootShell({ children }: { children: ReactNode }) {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
+  const pathname = useRouterState({ select: (r) => r.location.pathname });
 
   return (
     <QueryClientProvider client={queryClient}>
-      {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
-      <Outlet />
+      {/* A route failure stays recoverable instead of replacing the whole application. */}
+      <RecoveryBoundary label="application page" resetKey={pathname}>
+        <Outlet />
+      </RecoveryBoundary>
       <Toaster richColors position="top-center" />
       <SelfApprovalPrompt />
       <ActivityTracker />

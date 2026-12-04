@@ -12,6 +12,7 @@ import { surfaceLabelForPath } from "@/lib/navigation";
 import { getNavigation } from "@/lib/navigation";
 import { useClientWorkspace } from "@/components/client-workspace";
 import { ClientNotificationBell } from "@/components/client-notification-bell";
+import { RecoveryBoundary } from "@/components/recovery-boundary";
 
 /** Whether the top bar should carry the brand: only when no sidebar logo is visible. */
 export function topbarShowsLogo(isMobile: boolean, openMobile: boolean): boolean {
@@ -86,7 +87,11 @@ export function PortalTopbar(_props: { onSignOut: () => void }) {
           </Button>
         )}
         <QuickJump />
-        {!inOperations && !pathname.startsWith("/client") && session && <ClientNotificationBell />}
+        {!inOperations && !pathname.startsWith("/client") && session && (
+          <RecoveryBoundary label="notifications" variant="quiet" resetKey={pathname}>
+            <ClientNotificationBell />
+          </RecoveryBoundary>
+        )}
       </div>
     </header>
   );

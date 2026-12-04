@@ -34,6 +34,7 @@ import { isExactFundClientPreview } from "@/lib/view-as";
 import { usesClientPerspectiveMenu } from "@/lib/client-perspective-menu";
 import { PlanAccessContent } from "@/components/plan-access-content";
 import { logSecurityEvent } from "@/lib/account-security.functions";
+import { RecoveryBoundary } from "@/components/recovery-boundary";
 
 export const Route = createFileRoute("/_authenticated")({
   head: () => ({ meta: [{ name: "robots", content: "noindex, nofollow" }] }),
@@ -81,6 +82,7 @@ function primeSignedInChecks(queryClient: QueryClient, accessToken: string | und
 function AuthenticatedLayout() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const pathname = useRouterState({ select: (r) => r.location.pathname });
 
   async function signOut() {
     await logSecurityEvent({ data: { eventType: "sign_out", action: "Explicit sign-out requested" } }).catch(() => {});
@@ -96,26 +98,34 @@ function AuthenticatedLayout() {
   return (
     <ClientWorkspaceProvider>
       <WorkspaceShell>
-          <Menu onSignOut={signOut} />
+          <RecoveryBoundary label="signed-in menu" variant="quiet" resetKey={pathname}>
+            <Menu onSignOut={signOut} />
+          </RecoveryBoundary>
           <div className="flex min-w-0 flex-1 flex-col">
-            <PortalTopbar onSignOut={signOut} />
+            <RecoveryBoundary label="signed-in header" variant="quiet" resetKey={pathname}>
+              <PortalTopbar onSignOut={signOut} />
+            </RecoveryBoundary>
             <EditContextBanner />
             <main className="min-w-0 flex-1">
-              <PolicyGate onSignOut={signOut}>
-                <AccountKycGate onSignOut={signOut}>
-                <PlanAwarePortalGate onSignOut={signOut}>
-                  <SecurityGate onSignOut={signOut}>
-                    <OpsAreaGate>
-                      <EntitlementGate>
-                        <Outlet />
-                      </EntitlementGate>
-                    </OpsAreaGate>
-                  </SecurityGate>
-                </PlanAwarePortalGate>
-                </AccountKycGate>
-              </PolicyGate>
+              <RecoveryBoundary label="signed-in page" resetKey={pathname}>
+                <PolicyGate onSignOut={signOut}>
+                  <AccountKycGate onSignOut={signOut}>
+                  <PlanAwarePortalGate onSignOut={signOut}>
+                    <SecurityGate onSignOut={signOut}>
+                      <OpsAreaGate>
+                        <EntitlementGate>
+                          <Outlet />
+                        </EntitlementGate>
+                      </OpsAreaGate>
+                    </SecurityGate>
+                  </PlanAwarePortalGate>
+                  </AccountKycGate>
+                </PolicyGate>
+              </RecoveryBoundary>
             </main>
-            <PortalFooter />
+            <RecoveryBoundary label="signed-in footer" variant="quiet" resetKey={pathname}>
+              <PortalFooter />
+            </RecoveryBoundary>
           </div>
       </WorkspaceShell>
     </ClientWorkspaceProvider>

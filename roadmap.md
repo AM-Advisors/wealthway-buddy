@@ -1,5 +1,10 @@
 # Roadmap
 
+## Portal error containment for every account state
+- [x] Stop protected notification reads before account verification and tolerate malformed background responses.
+- [x] Contain header, menu and page failures with local retry instead of the whole-portal error screen.
+- [x] Eighty-three focused tests pass; fictional unverified and verified managers, verified and unverified investors, and staff reach their normal gate without the root error or browser page errors. Verified manager and investor notification menus open; a deliberate isolated panel crash remains local with working retry. Sandbox validated; production verification pending.
+
 ## Manager-only Home routing
 - [x] Redirect manager-only accounts from Home to Fund Management before investor data loads; preserve Home for investors who also manage funds.
 - [x] Use the resolved workspace after password setup and for the manager sidebar brand link.
