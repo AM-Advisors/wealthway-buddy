@@ -361,6 +361,7 @@ export async function prepareCapitalCall(
     fee_detail: feeCalc.perLine[line.positionId ?? line.onboardingId ?? ""] ?? [],
     total_due_cents: line.calledCents + (feeCalc.feeCentsByLine[line.positionId ?? line.onboardingId ?? ""] ?? 0),
     participating: true,
+    status: "outstanding",
     due_date: input.dueDate ?? null,
   }));
   for (const line of computed.nonParticipants) {
