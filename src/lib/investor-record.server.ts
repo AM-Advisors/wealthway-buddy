@@ -1271,12 +1271,20 @@ export async function saveMyOwnPartyDetails(userId: string, input: { onboardingI
   const ids = ((mine ?? []) as any[]).map((p) => p.id);
   if (!ids.length) forbid("you aren't listed on this investment.");
   const { data: rel } = await db().from("investment_profile_relationships").select("id, person_id").eq("profile_id", row!.investment_profile_id).in("person_id", ids).eq("status", "active").limit(1).maybeSingle();
-  if (!rel) forbid("you aren't listed on this investment.");
+  let personId: string | undefined = (rel as any)?.person_id;
+  if (!personId) {
+    // The investing person themselves (e.g. an individual or IRA account holder) is the
+    // profile's own person, which has no separate trustee/owner relationship row.
+    const { data: prof } = await db().from("investment_profiles").select("person_id").eq("id", row!.investment_profile_id).maybeSingle();
+    const own = (prof as any)?.person_id as string | undefined;
+    if (own && ids.includes(own)) personId = own;
+  }
+  if (!personId) forbid("you aren't listed on this investment.");
   if (!(await investorEditWindow(row, { allowAfterFunding: true }))) forbid("this investment is already signed; ask Harmonious to change your details.");
   const actor = { ...(await onboardingActor(userId)), isStaff: false };
   const { onboardingId: _o, ...details } = input;
   delete (details as any).email;
-  const n = await writeRelatedPersonDetails(rel!.person_id, details, actor, { offeringId: row!.offering_id, onboardingId: row!.id, source: "investor" });
+  const n = await writeRelatedPersonDetails(personId!, details, actor, { offeringId: row!.offering_id, onboardingId: row!.id, source: "investor" });
   if (n) await reconcileAfter([row!.id], { actorUserId: userId, trigger: "own_party_details" });
   return { ok: true, saved: n };
 }
