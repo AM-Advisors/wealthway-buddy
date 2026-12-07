@@ -38,6 +38,8 @@ import {
   SECURITY_KINDS,
   STAKEHOLDER_TYPES,
   TRANSACTION_KINDS,
+  CLASS_KINDS,
+  saveCapSecurityClass,
   issueCapSecurity,
   recordCapTransaction,
   saveCapStakeholder,
@@ -81,8 +83,13 @@ function Body() {
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Security classes</CardTitle>
-          <CardDescription>Classes, preferences and conversion terms on record</CardDescription>
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <CardTitle className="text-base">Share classes</CardTitle>
+              <CardDescription>Classes, preferences and conversion terms on record</CardDescription>
+            </div>
+            {canManage ? <ClassDialog onDone={refetch} /> : null}
+          </div>
         </CardHeader>
         <CardContent className="pt-0">
           <div className="overflow-x-auto rounded-lg border">
@@ -95,6 +102,7 @@ function Body() {
                   <TableHead className="text-right">Price</TableHead>
                   <TableHead className="text-right">Preference</TableHead>
                   <TableHead className="text-right">Conversion</TableHead>
+                  {canManage ? <TableHead /> : null}
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -110,12 +118,13 @@ function Body() {
                       {cls.liquidationPreference ? `${cls.liquidationPreference}×` : "-"}
                     </TableCell>
                     <TableCell className="text-right">{cls.conversionRatio}×</TableCell>
+                    {canManage ? <TableCell className="text-right"><ClassDialog existing={cls} onDone={refetch} /></TableCell> : null}
                   </TableRow>
                 ))}
                 {workspace!.classes.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={6} className="py-6 text-center text-muted-foreground">
-                      No classes recorded yet.
+                    <TableCell colSpan={7} className="py-6 text-center text-muted-foreground">
+                      No classes yet. Add your first share class, such as Common Stock.
                     </TableCell>
                   </TableRow>
                 ) : null}
@@ -529,6 +538,50 @@ function RecordTransactionDialog({
             {mutation.isPending ? "Recording…" : "Record change"}
           </Button>
         </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+type ClassRow = { id: string; name: string; kind: string; seniority: number; authorized: number | null; pricePerShare: number | null; liquidationPreference: number | null; conversionRatio: number };
+
+function ClassDialog({ existing, onDone }: { existing?: ClassRow; onDone: () => void }) {
+  const { workspace } = useCapTable();
+  const save = useServerFn(saveCapSecurityClass);
+  const [open, setOpen] = useState(false);
+  const blank = { name: "", kind: "common", seniority: "0", authorized: "", price: "", pref: "", conv: "1" };
+  const fromRow = (c: ClassRow) => ({ name: c.name, kind: c.kind, seniority: String(c.seniority), authorized: c.authorized?.toString() ?? "", price: c.pricePerShare?.toString() ?? "", pref: c.liquidationPreference?.toString() ?? "", conv: String(c.conversionRatio) });
+  const [f, setF] = useState(existing ? fromRow(existing) : blank);
+  const num = (v: string) => (v.trim() === "" ? null : Number(v.replace(/,/g, "")));
+  const m = useMutation({
+    mutationFn: () => save({ data: {
+      companyId: workspace!.company!.id, id: existing?.id ?? null, name: f.name, kind: f.kind as any,
+      seniority: Number(f.seniority) || 0, authorized: num(f.authorized), pricePerShare: num(f.price),
+      liquidationPreference: num(f.pref), conversionRatio: Number(f.conv) || 1,
+    } }),
+    onSuccess: () => { toast.success(existing ? "Class updated" : "Class added"); setOpen(false); onDone(); },
+    onError: (e: Error) => toast.error(e.message),
+  });
+  const field = (k: keyof typeof f, label: string, ph = "") => (
+    <div className="space-y-1"><Label htmlFor={`cls-${k}`}>{label}</Label><Input id={`cls-${k}`} inputMode="decimal" placeholder={ph} value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} /></div>
+  );
+  return (
+    <Dialog open={open} onOpenChange={(o) => { setOpen(o); if (o) setF(existing ? fromRow(existing) : blank); }}>
+      <DialogTrigger asChild><Button size="sm" variant={existing ? "ghost" : "outline"}>{existing ? "Edit" : "Add share class"}</Button></DialogTrigger>
+      <DialogContent>
+        <DialogHeader><DialogTitle>{existing ? `Edit ${existing.name}` : "Add share class"}</DialogTitle><DialogDescription>Changes are logged. Shares already issued keep their class.</DialogDescription></DialogHeader>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="space-y-1 sm:col-span-2"><Label htmlFor="cls-name">Class name</Label><Input id="cls-name" placeholder="Common Stock" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></div>
+          <div className="space-y-1"><Label>Kind</Label>
+            <Select value={f.kind} onValueChange={(v) => setF({ ...f, kind: v })}><SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectContent>{CLASS_KINDS.map((k) => <SelectItem key={k} value={k} className="capitalize">{k.replace(/_/g, " ")}</SelectItem>)}</SelectContent></Select></div>
+          {field("seniority", "Seniority (0 = most junior)")}
+          {field("authorized", "Authorized shares", "10,000,000")}
+          {field("price", "Price per share ($)", "0.0001")}
+          {field("pref", "Liquidation preference (×)", "1")}
+          {field("conv", "Conversion ratio (×)", "1")}
+        </div>
+        <DialogFooter><Button variant="ghost" onClick={() => setOpen(false)}>Cancel</Button><Button disabled={!f.name.trim() || m.isPending} onClick={() => m.mutate()}>{m.isPending ? "Saving…" : "Save class"}</Button></DialogFooter>
       </DialogContent>
     </Dialog>
   );

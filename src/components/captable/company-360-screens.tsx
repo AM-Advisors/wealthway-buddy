@@ -401,6 +401,41 @@ function ReportsInner() {
     a.click();
   };
 
+  const downloadPdf = async (key: string, label: string) => {
+    const rows = build(key) as Record<string, unknown>[];
+    const { jsPDF } = await import("jspdf");
+    const doc = new jsPDF({ orientation: "landscape", unit: "pt", format: "letter" });
+    const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight(), M = 40;
+    const header = () => {
+      doc.setFillColor(20, 38, 71); doc.rect(0, 0, W, 56, "F");
+      doc.setTextColor(255, 255, 255); doc.setFont("helvetica", "bold"); doc.setFontSize(16);
+      doc.text(label, M, 34);
+      doc.setFont("helvetica", "normal"); doc.setFontSize(9);
+      doc.text(`${workspace.company!.name} · ${asOf ? `As of ${fmtDate(asOf)}` : "Current"} · Data through ${fmtDate(view.summary.latestEffectiveDate)}`, W - M, 34, { align: "right" });
+      doc.setTextColor(34, 31, 32);
+    };
+    header();
+    let y = 80;
+    doc.setFontSize(10);
+    doc.text(`Issued & outstanding: ${fmtNumber(view.summary.outstanding)}    Fully diluted: ${fmtNumber(view.summary.fullyDiluted)}`, M, y);
+    y += 22;
+    const cols = rows.length ? Object.keys(rows[0]!) : [];
+    const colW = cols.length ? (W - 2 * M) / cols.length : 0;
+    const title = (c: string) => c.replace(/_/g, " ").replace(/\bpct\b/, "%").replace(/^./, (x) => x.toUpperCase());
+    const cell = (v: unknown, c: string) => typeof v === "number" ? fmtNumber(v) : c.startsWith("pct") ? `${Number(v).toFixed(2)}%` : String(v ?? "");
+    const head = () => { doc.setFillColor(238, 241, 245); doc.rect(M, y - 12, W - 2 * M, 18, "F"); doc.setFont("helvetica", "bold"); cols.forEach((c, i) => doc.text(title(c), M + 4 + i * colW, y)); doc.setFont("helvetica", "normal"); y += 18; };
+    if (!rows.length) doc.text("No entries for this report.", M, y); else head();
+    rows.forEach((r, idx) => {
+      if (y > H - 50) { doc.addPage(); header(); y = 80; head(); }
+      if (idx % 2) { doc.setFillColor(248, 249, 251); doc.rect(M, y - 12, W - 2 * M, 18, "F"); }
+      cols.forEach((c, i) => doc.text(doc.splitTextToSize(cell(r[c], c), colW - 8)[0] ?? "", M + 4 + i * colW, y));
+      y += 18;
+    });
+    const pages = doc.getNumberOfPages();
+    for (let i = 1; i <= pages; i++) { doc.setPage(i); doc.setFontSize(8); doc.setTextColor(110, 110, 110); doc.text(`Snapshot from finalized transactions; the ledger remains the record. Page ${i} of ${pages}`, M, H - 20); }
+    doc.save(`${workspace.company!.name}-${key}${asOf ? `-${asOf}` : ""}.pdf`);
+  };
+
   return (
     <div className="space-y-4">
       <Card>
@@ -437,7 +472,10 @@ function ReportsInner() {
               <CardDescription>{build(r.key).length} rows{r.asOf && asOf ? ` · as of ${fmtDate(asOf)}` : ""}</CardDescription>
             </CardHeader>
             <CardContent>
-              <Button size="sm" variant="outline" onClick={() => download(r.key, r.label)}>Download CSV</Button>
+              <div className="flex flex-wrap gap-2">
+                <Button size="sm" onClick={() => void downloadPdf(r.key, r.label)}>Download PDF</Button>
+                <Button size="sm" variant="outline" onClick={() => download(r.key, r.label)}>Download CSV</Button>
+              </div>
             </CardContent>
           </Card>
         ))}

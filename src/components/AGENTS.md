@@ -38,3 +38,4 @@
 - Shared TabsList condenses bars over MAX_VISIBLE_TABS into 4 tabs + a More menu (always keeping the open tab visible); pass condense={false} to opt out — why: fewer tabs everywhere without per-screen rewrites.
 - Operations sidebar groups already-entitled links through consolidateOpsMenus before dedupeNav; grouped menus retain destinations and alert counts, query shortcuts identify their own view — why: fewer overlapping choices without authority changes.
 - PlanAccessContent projects the purchase gate; a validated exact-fund staff Client View omits personal-purchase messaging only, retaining fund server checks and read-only behavior — why: staff preview is not a personal service purchase.
+- Company cap tables use only the ct_* ledger (classes via saveCapSecurityClass, reports CSV + client-side jsPDF from the same rows); legacy cap_holdings/FounderCapTable UI is retired — why: one ownership record feeding every report.

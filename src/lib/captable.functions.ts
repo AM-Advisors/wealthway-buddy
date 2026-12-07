@@ -566,6 +566,54 @@ export const saveCapStakeholder = createServerFn({ method: "POST" })
     return { id: row.id as string };
   });
 
+export const CLASS_KINDS = ["common", "preferred", "option_pool", "units", "other"] as const;
+
+/** Add or edit one share class. Class changes are logged; existing issued securities keep their class link. */
+export const saveCapSecurityClass = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((d: unknown) =>
+    z
+      .object({
+        companyId: z.string().uuid(),
+        id: z.string().uuid().optional().nullable(),
+        name: z.string().trim().min(1).max(120),
+        kind: z.enum(CLASS_KINDS),
+        seniority: z.number().int().min(0).max(100),
+        authorized: z.number().nonnegative().nullable(),
+        pricePerShare: z.number().nonnegative().nullable(),
+        liquidationPreference: z.number().nonnegative().max(100).nullable(),
+        conversionRatio: z.number().positive().max(1000),
+      })
+      .parse(d),
+  )
+  .handler(async ({ data, context }) => {
+    await assertManage(context, data.companyId);
+    const payload = {
+      company_id: data.companyId,
+      name: data.name,
+      kind: data.kind,
+      seniority: data.seniority,
+      authorized: data.authorized,
+      price_per_share: data.pricePerShare,
+      liquidation_preference: data.liquidationPreference,
+      conversion_ratio: data.conversionRatio,
+    };
+    const { data: dup } = await context.supabase.from("ct_security_classes").select("id")
+      .eq("company_id", data.companyId).ilike("name", data.name).maybeSingle();
+    if (dup?.id && dup.id !== data.id) throw new Error("A class with that name already exists.");
+    if (data.id) {
+      const { error } = await context.supabase.from("ct_security_classes").update({ ...payload, updated_at: new Date().toISOString() })
+        .eq("id", data.id).eq("company_id", data.companyId);
+      if (error) throw new Error(error.message);
+      await recordEvent(context, { companyId: data.companyId, action: "class.updated", entityType: "security_class", entityId: data.id, next: payload });
+      return { id: data.id };
+    }
+    const { data: row, error } = await context.supabase.from("ct_security_classes").insert(payload).select("id").single();
+    if (error) throw new Error(error.message);
+    await recordEvent(context, { companyId: data.companyId, action: "class.added", entityType: "security_class", entityId: row.id, next: payload });
+    return { id: row.id as string };
+  });
+
 export const issueCapSecurity = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((d: unknown) =>
