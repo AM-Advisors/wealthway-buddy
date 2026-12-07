@@ -296,7 +296,7 @@ function ContactSync({ wixFundId }: { wixFundId: string }) {
               {shown.length === 0 ? <p className="text-muted-foreground">{withFills.length ? "No investors match your search." : "Nothing to fill. Every matched investor already has these details."}</p> : (
                 <div className="max-h-[28rem] overflow-auto rounded-md border">
                   <Table>
-                    <TableHeader><TableRow><TableHead>Investor</TableHead><TableHead>First name</TableHead><TableHead>Last name</TableHead><TableHead>Email</TableHead><TableHead>Physical address</TableHead><TableHead>Phone</TableHead><TableHead>Address</TableHead></TableRow></TableHeader>
+                    <TableHeader><TableRow><TableHead>Investor</TableHead><TableHead>Name to fill</TableHead><TableHead>Email to fill</TableHead><TableHead>Phone to fill</TableHead><TableHead>Address to fill</TableHead></TableRow></TableHeader>
                     <TableBody>{shown.map((r) => {
                       const s = splitFills(r.fills);
                       return (
