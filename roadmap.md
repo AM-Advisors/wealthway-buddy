@@ -4,6 +4,8 @@
 - [x] Recognize the exact recorded series master as an allowed beneficiary without renaming the account holder.
 - [x] Distinguish the known account-service/partner-bank name pair only when the account endings match.
 - [x] Updated database save/read/review rules; 65 focused tests pass and preview build is clean. Separate-verifier and current-version checks remain. No bank verification, investor release or call publishing performed.
+- [x] Reviewed Jenner's IMG_1557 screenshot: the master ownership warning has cleared; only the older bank-name comparison warning remains. The saved exact-account correction passes all five evidence tests.
+- [ ] Deploy the saved bank-name warning correction to the live app only after explicit publishing authorization; current instructions prohibit publishing.
 - [ ] Signed-in bank-card readback remains unverified without the required isolated QA/session preflight; production verification pending. Nothing published.
 
 ## Recovered files stay in Operations review (2026-12-07)
