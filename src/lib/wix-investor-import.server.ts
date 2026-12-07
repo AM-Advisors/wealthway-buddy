@@ -262,7 +262,7 @@ export async function syncTaxDocuments(userId: string, input: { wixFundId: strin
         const upload = await db.storage.from("signed-documents").upload(path, bytes, { contentType: "application/pdf", upsert: false });
         if (upload.error) throw new Error("upload failed");
         const saved = await recordPriorDoc(db, userId, { fundId: input.offeringId, onboardingId, path, fileName: doc.fileName,
-          kind: "tax_form", title: "Tax form (W-9 / W-8)", signedOn: new Date().toISOString().slice(0, 10), dateUnconfirmed: true, note });
+          kind: "tax_form", title: "Signed W-9 or W-8", signedOn: new Date().toISOString().slice(0, 10), dateUnconfirmed: true, note });
         const check = await db.from("prior_signed_documents").select("id").eq("id", saved.id).eq("onboarding_id", onboardingId).maybeSingle();
         if (check.error || !check.data) throw new Error("readback failed");
         have.add(note); copied++;
