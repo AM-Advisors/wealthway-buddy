@@ -3,6 +3,8 @@
  * Regulatory, class changes and the Review "Ready for" summary. No I/O.
  */
 
+import { seriesMasterLabel } from "./series-master";
+
 export type BankingPath = "harmonious" | "client" | "not_required";
 export const BANKING_PATH_LABELS: Record<BankingPath, string> = {
   harmonious: "Harmonious will establish the bank account",
@@ -57,7 +59,13 @@ export function normalizeName(s: string | null | undefined): string {
 }
 export function accountNameNeedsReview(accountName: string | null | undefined, legalName: string | null | undefined): boolean {
   if (!legalName) return false;
-  return normalizeName(accountName) !== normalizeName(legalName);
+  if (normalizeName(accountName) === normalizeName(legalName)) return false;
+  const master = seriesMasterLabel(legalName);
+  if (!master || !normalizeName(accountName)) return true;
+  // A series ticker after the master's legal name is not part of the beneficiary name.
+  const withoutTicker = master.replace(/\s+\([A-Z0-9]{1,12}\)\s*$/, "");
+  return normalizeName(accountName) !== normalizeName(master)
+    && normalizeName(accountName) !== normalizeName(withoutTicker);
 }
 
 export function maskTail(value: string | null | undefined, keep = 4): string {

@@ -11,6 +11,7 @@ import { rpIdentifierMeta, storeRpIdentifier, stripRpTin } from "@/lib/responsib
 import {
   ADMIN_SERVICES,
   adminSection,
+  accountNameNeedsReview,
   bankingNotRequiredError,
   bankingSection,
   bankInstructionsReleasable,
@@ -159,6 +160,7 @@ export async function phase3Overview(sb: any, userId: string, offeringId: string
       harmoniousStatus: o.harmonious_bank_status as HarmoniousBankStatus | null,
       versions: actor.isStaff ? versions : versions.map((v) => ({ ...v, rejectionReason: null, ownershipExplanation: null })),
       releasable: bankInstructionsReleasable(versions),
+      usesMasterAccount: !!versions[0]?.accountName && !accountNameNeedsReview(versions[0].accountName, o.legal_entity_name) && String(o.legal_entity_name ?? "").toLowerCase().includes("a series of") && String(versions[0].accountName).toLowerCase() !== String(o.legal_entity_name ?? "").toLowerCase(),
       release: await (await import("@/lib/wire-release.server")).wireReleaseState(offeringId).catch(async () => (await import("@/lib/wire-release")).EMPTY_WIRE_RELEASE),
       section: banking,
       evidence: await bankEvidenceOnFile(offeringId, versions[0] ? { bankName: (versions[0] as any).bankName ?? null, accountMasked: (versions[0] as any).accountMasked ?? null } : null),

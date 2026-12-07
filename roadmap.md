@@ -1,5 +1,11 @@
 # Roadmap
 
+## Flagger master-account recognition (2026-12-07)
+- [x] Recognize the exact recorded series master as an allowed beneficiary without renaming the account holder.
+- [x] Distinguish the known account-service/partner-bank name pair only when the account endings match.
+- [x] Updated database save/read/review rules; 65 focused tests pass and preview build is clean. Separate-verifier and current-version checks remain. No bank verification, investor release or call publishing performed.
+- [ ] Signed-in bank-card readback remains unverified without the required isolated QA/session preflight; production verification pending. Nothing published.
+
 ## Recovered files stay in Operations review (2026-12-07)
 - [x] Exclude Harmonious-recovered legacy files from manager investor to-dos while retaining ordinary uploads and the Operations review queue.
 - [x] Thirty-five focused regressions and TypeScript pass; the preview build is clean. The exact Founders Fund recovery note is covered without document decisions or production writes. This draft has no fund/document example records for a signed-in visual readback; production verification remains pending.

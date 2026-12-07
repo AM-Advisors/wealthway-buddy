@@ -28,6 +28,15 @@ describe("fund setup phase 3", () => {
     expect(validEin("123")).toBe(false);
     expect(einTransitionError(null, "ein_received")).toBeTruthy();
   });
+  it("allows Flagger's recorded AM SPV master as account owner without waiving verification", () => {
+    expect(accountNameNeedsReview("AM SPV Fund Management LLC", "Flagger Lane SPV I, a series of AM SPV Fund Management LLC (FLRG)")).toBe(false);
+    expect(bankInstructionsReleasable([{ version: 1, status: "pending_verification", ownershipReview: "not_needed" }])).toBe(false);
+  });
+  it("does not allow an unrelated master or infer a series relationship", () => {
+    expect(accountNameNeedsReview("AM SPV Fund Management LLC", "Unrelated Fund LLC")).toBe(true);
+    expect(accountNameNeedsReview("Other Management LLC", "Flagger Lane SPV I, a series of AM SPV Fund Management LLC (FLRG)")).toBe(true);
+    expect(accountNameNeedsReview("", "Flagger Lane SPV I, a series of AM SPV Fund Management LLC (FLRG)")).toBe(true);
+  });
   it("blocks class change after funding activity", () => {
     expect(classChangeImpact({ stage: "funding", applicableDocuments: 1, signedDocuments: 1, hasFundingActivity: true }).blocked).toBe(true);
     expect(classChangeImpact({ stage: "about_you", applicableDocuments: 0, signedDocuments: 0, hasFundingActivity: false }).blocked).toBe(false);

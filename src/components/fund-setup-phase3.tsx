@@ -181,6 +181,7 @@ function BankingCard({ d, offeringId, onChanged, reviewOnly = false }: { d: D; o
               <p className="text-sm font-medium">Wire instructions</p>
               <p className="text-xs text-muted-foreground">This is the one place for this fund's wire instructions. Investor onboarding and capital calls both use the version verified and released here.</p>
               {b.evidence?.mismatch && <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/5 p-2 text-sm text-destructive">{b.evidence.mismatch}</p>}
+              {b.usesMasterAccount && <p className="text-sm text-muted-foreground">This fund uses its master entity’s account. The recorded account holder is allowed; bank verification and investor release are still required.</p>}
               {b.evidence?.items?.length ? (
                 <div className="rounded-md border p-2 text-sm">
                   <p className="text-xs font-medium text-muted-foreground">Bank evidence on file</p>
@@ -200,7 +201,7 @@ function BankingCard({ d, offeringId, onChanged, reviewOnly = false }: { d: D; o
                     </span>
                     <Badge variant={v.status === "verified" ? "default" : "outline"}>{BANK_VERSION_STATUS_LABELS[v.status]}</Badge>
                   </div>
-                  {v.ownershipReview === "review_required" && <p className="mt-1 text-xs text-destructive">Account ownership requires review: the account name differs from the fund's Legal Name.</p>}
+                  {v.ownershipReview === "review_required" && <p className="mt-1 text-xs text-destructive">Account ownership requires review: the account holder does not match the fund or its recorded master entity.</p>}
                   {v.ownershipReview === "review_required" && d.canEdit && current?.version === v.version && current.status === "pending_verification" && (
                     <div className="mt-2 rounded-md border bg-background p-2 text-xs text-muted-foreground">
                       <p className="font-medium text-foreground">How to clear this and verify</p>

@@ -54458,6 +54458,10 @@ export type Database = {
         Returns: Json
       }
       assert_demo_offering: { Args: { _offering: string }; Returns: undefined }
+      bank_account_owner_matches: {
+        Args: { _account_name: string; _legal_name: string }
+        Returns: boolean
+      }
       can_manage_diligence: { Args: { _offering_id: string }; Returns: boolean }
       can_prepare_investor: { Args: { _offering_id: string }; Returns: boolean }
       can_read_wire_instructions: {

@@ -12,4 +12,10 @@ describe("bank evidence match", () => {
   it("is quiet when the evidence matches", () => {
     expect(bankEvidenceMismatch({ bankName: "Mercury", accountMasked: "••••3219" }, [{ source: "letter", bankName: null, last4: "3219", label: "letter" }])).toBeNull();
   });
+  it("recognizes the account service and partner bank for the same 3219 account", () => {
+    expect(bankEvidenceMismatch({ bankName: "Choice Financial Group", accountMasked: "••••3219" }, [{ source: "statement", bankName: "Mercury", last4: "3219", label: "statement" }])).toBeNull();
+  });
+  it("still flags an unrelated bank even with the same last four", () => {
+    expect(bankEvidenceMismatch({ bankName: "Unrelated Bank", accountMasked: "••••3219" }, [{ source: "statement", bankName: "Mercury", last4: "3219", label: "statement" }])).not.toBeNull();
+  });
 });
