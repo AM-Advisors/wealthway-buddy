@@ -1545,4 +1545,6 @@
 - [x] Preview W-9/W-8 source files, with individual and all-eligible selection defaulting off.
 - [x] Add a confirmed document-only copy action for already imported investors, preserving originals, tax review and receipts.
 - [x] All 137 focused importer regressions pass, including fictional parser, authorization, copy/readback and retry tests; preview build OK.
+- [x] Save imported W-9/W-8 files only as manual-style investor uploads; reasoned withdrawals hide exact legacy Wix tax entries from signed agreements without deleting files or history.
+- [x] Sixty-seven focused copy, migration, display, retry and authorization regressions pass; TypeScript and preview builds are clean.
 - [ ] Signed-in durable verification requires the project's reviewed isolated QA evidence and synthetic sessions; no production imports or publishing.

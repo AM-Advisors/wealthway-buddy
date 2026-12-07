@@ -90,8 +90,10 @@ export function WixInvestorImport({ wixFundId, offeringId }: { wixFundId: string
       for (const row of selectedTax) {
         try {
           const result = await copyTax({ data: { wixFundId, offeringId, wixId: row.wixId } });
-          const ok = result.failed === 0 && !result.missing;
-          results.push({ wixId: row.wixId, ok, message: result.missing ? "No W-9 or W-8 available" : `${result.copied} tax form${result.copied === 1 ? "" : "s"} copied, ${result.alreadyPresent} already present${result.failed ? `, ${result.failed} could not be copied; retry` : "; review pending"}` });
+          const ok = result.failed === 0 && result.duplicatesRemaining === 0 && !result.missing;
+          const cleanup = result.duplicatesRemoved ? `, ${result.duplicatesRemoved} older agreement ${result.duplicatesRemoved === 1 ? "entry" : "entries"} removed from view` : "";
+          const cleanupFailed = result.duplicatesRemaining ? `, ${result.duplicatesRemaining} older agreement ${result.duplicatesRemaining === 1 ? "entry still needs" : "entries still need"} removal; retry` : "";
+          results.push({ wixId: row.wixId, ok, message: result.missing ? "No W-9 or W-8 available" : `${result.copied} tax form${result.copied === 1 ? "" : "s"} copied, ${result.alreadyPresent} already present${result.failed ? `, ${result.failed} could not be copied; retry` : "; review pending"}${cleanup}${cleanupFailed}` });
           if (ok) completed.push(row.wixId);
         } catch (e) { results.push({ wixId: row.wixId, ok: false, message: (e as Error).message }); }
         setProgress(results.length); setOutcomes([...results]);
@@ -137,8 +139,8 @@ export function WixInvestorImport({ wixFundId, offeringId }: { wixFundId: string
                 <TableCell className={r.signedDocs && dates[r.wixId] === null ? "whitespace-nowrap text-amber-700" : "whitespace-nowrap"}>{!r.signedDocs ? "None" : r.copiedSignedOn ? fmt(r.copiedSignedOn) : dates[r.wixId] === "reading" || !(r.wixId in dates) ? "Reading…" : dates[r.wixId] ? fmt(dates[r.wixId] as string) : "Not found, staff will add"}</TableCell>
                 <TableCell className="min-w-48 max-w-72">
                   <div className="flex items-start gap-2">
-                    <Checkbox aria-label={`Select tax forms for ${r.name}`} disabled={busy || !r.imported || !r.taxDocs || r.taxCopied} checked={taxSelected.includes(r.wixId)} onCheckedChange={(checked) => setTaxSelected((ids) => checked === true ? [...new Set([...ids, r.wixId])] : ids.filter((id) => id !== r.wixId))} />
-                    <div>{r.taxFileNames.map((name) => <div key={name} className="break-words [overflow-wrap:anywhere] font-medium">{name}</div>)}<div className="text-sm text-muted-foreground">{!r.taxDocs ? "No W-9 or W-8 in source" : r.taxCopied ? "Copied, review separately" : !r.imported ? "Import investor first" : taxSelected.includes(r.wixId) ? "Selected" : "Not selected"}</div></div>
+                    <Checkbox aria-label={`Select tax forms for ${r.name}`} disabled={busy || !r.imported || !r.taxDocs || (r.taxCopied && !r.taxCleanup)} checked={taxSelected.includes(r.wixId)} onCheckedChange={(checked) => setTaxSelected((ids) => checked === true ? [...new Set([...ids, r.wixId])] : ids.filter((id) => id !== r.wixId))} />
+                    <div>{r.taxFileNames.map((name) => <div key={name} className="break-words [overflow-wrap:anywhere] font-medium">{name}</div>)}<div className="text-sm text-muted-foreground">{!r.taxDocs ? "No W-9 or W-8 in source" : r.taxCleanup ? "Saved, older agreement entry to remove" : r.taxCopied ? "Copied, review separately" : !r.imported ? "Import investor first" : taxSelected.includes(r.wixId) ? "Selected" : "Not selected"}</div></div>
                   </div>
                 </TableCell>
                 <TableCell className={outcome && !outcome.ok || r.issue ? "text-destructive" : "text-muted-foreground"}>{outcome?.message || (r.imported ? (r.signedDocs && !r.signedCopied ? "Already imported, signed agreement not copied yet" : "Already imported") : r.issue || "Ready to import")}</TableCell>
@@ -158,7 +160,7 @@ export function WixInvestorImport({ wixFundId, offeringId }: { wixFundId: string
     </Dialog>
     <AlertDialog open={taxConfirm} onOpenChange={setTaxConfirm}>
       <AlertDialogContent>
-        <AlertDialogHeader><AlertDialogTitle>Copy selected tax forms?</AlertDialogTitle><AlertDialogDescription>{selectedTax.length} investor{selectedTax.length === 1 ? "" : "s"} · {selectedTax.reduce((n, r) => n + r.taxDocs, 0)} source file{selectedTax.reduce((n, r) => n + r.taxDocs, 0) === 1 ? "" : "s"} · {plan?.fundName}. Existing copies and tax approvals will be kept. New copies require review. No invitations will be sent and no received amounts will change.</AlertDialogDescription></AlertDialogHeader>
+        <AlertDialogHeader><AlertDialogTitle>Copy selected tax forms?</AlertDialogTitle><AlertDialogDescription>{selectedTax.length} investor{selectedTax.length === 1 ? "" : "s"} · {selectedTax.reduce((n, r) => n + r.taxDocs, 0)} source file{selectedTax.reduce((n, r) => n + r.taxDocs, 0) === 1 ? "" : "s"} · {plan?.fundName}. Files are saved under Investor documents & tax forms and require review. Older duplicate agreement entries are removed from view, with files and history kept. No invitations will be sent and no received amounts will change.</AlertDialogDescription></AlertDialogHeader>
         <AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction onClick={() => void copySelectedTax()}>Copy tax forms</AlertDialogAction></AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

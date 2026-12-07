@@ -85,10 +85,17 @@ export async function previewInvestorImport(userId: string, input: { wixFundId: 
   const done = new Set((events.data ?? []).map((e: any) => e.detail?.wixId));
   const onboardingByWix = new Map<string, string>((events.data ?? []).map((e: any) => [String(e.detail?.wixId), String(e.onboarding_id)]));
   const ids = [...new Set(onboardingByWix.values())];
-  const copies = ids.length ? await db.from("prior_signed_documents").select("onboarding_id, note, signed_on").in("onboarding_id", ids) : { data: [], error: null };
-  if (copies.error) throw new Error("Couldn't check signed copies already copied from Wix. Try again.");
-  const copiedNotes = new Map<string, { note: string; signedOn: string | null }[]>();
-  for (const c of (copies.data ?? []) as any[]) copiedNotes.set(c.onboarding_id, [...(copiedNotes.get(c.onboarding_id) ?? []), { note: c.note, signedOn: c.signed_on ?? null }]);
+  const [copies, taxUploads] = await Promise.all([
+    ids.length ? db.from("prior_signed_documents").select("id, onboarding_id, note, signed_on, document_kind, replaces_id").in("onboarding_id", ids) : Promise.resolve({ data: [], error: null }),
+    ids.length ? db.from("investor_documents").select("onboarding_id, file_name").in("onboarding_id", ids).eq("doc_kind", "tax_form") : Promise.resolve({ data: [], error: null }),
+  ]);
+  if (copies.error || taxUploads.error) throw new Error("Couldn't check documents already copied from Wix. Try again.");
+  const copiedNotes = new Map<string, { id: string; note: string; signedOn: string | null; kind: string; replacesId: string | null }[]>();
+  for (const c of (copies.data ?? []) as any[]) copiedNotes.set(c.onboarding_id, [...(copiedNotes.get(c.onboarding_id) ?? []), { id: c.id, note: c.note, signedOn: c.signed_on ?? null, kind: c.document_kind, replacesId: c.replaces_id ?? null }]);
+  const uploadedTaxNames = new Map<string, Set<string>>();
+  for (const d of (taxUploads.data ?? []) as any[]) uploadedTaxNames.set(d.onboarding_id, new Set([...(uploadedTaxNames.get(d.onboarding_id) ?? []), d.file_name]));
+  const replaced = new Set((copies.data ?? []).map((c: any) => c.replaces_id).filter(Boolean));
+  const withdrawn = await (await import("@/lib/prior-signed-documents.server")).withdrawnPriorDocIds(db, ids);
   const unique = new Map<string, any>([...(own.data ?? []), ...(moved.data ?? [])].map((r: any) => [r.wix_id, r]));
   const rows = [...unique.values()].filter((r) => effectiveWixFundId(r.wix_fund_id, assignments.get(r.wix_id)) === input.wixFundId).map((r) => {
     const w = source(r);
@@ -100,12 +107,16 @@ export async function previewInvestorImport(userId: string, input: { wixFundId: 
     const suggested = issue === NAME_REVIEW && w.entityName?.trim() && !wixName(w) ? suggestContactName(w.entityName) ?? { first: "", last: "" } : null;
     const signedFiles = wixSignedDocs(w.details as Record<string, unknown>);
     const taxFiles = wixTaxDocs(w.details as Record<string, unknown>);
-    const previous = copiedNotes.get(onboardingByWix.get(w.wixId) ?? "") ?? [];
+    const onboardingId = onboardingByWix.get(w.wixId) ?? "";
+    const previous = copiedNotes.get(onboardingId) ?? [];
+    const uploaded = uploadedTaxNames.get(onboardingId) ?? new Set<string>();
+    const legacyTaxCopy = (doc: { ugdId: string }) => previous.some((c) => c.kind === "tax_form" && c.note === `Copied tax form from Wix (${doc.ugdId})` && !replaced.has(c.id) && !withdrawn.has(c.id));
     return { wixId: w.wixId, name: w.entityName || w.fullName || "Unnamed investor", email: contact.email, secondaryEmail: contact.secondaryEmail || null, phone, address,
       committedCents: w.committedCents, receivedCents: w.receivedCents, imported: done.has(w.wixId), issue, needsContactName: Boolean(suggested), suggestedContact: suggested,
-      ...copiedState(signedFiles, copiedNotes.get(onboardingByWix.get(w.wixId) ?? "") ?? []),
+      ...copiedState(signedFiles, previous),
       taxFileNames: taxFiles.map((doc) => doc.fileName), taxDocs: taxFiles.length,
-      taxCopied: taxFiles.length > 0 && taxFiles.every((doc) => previous.some((c) => c.note === `Copied tax form from Wix (${doc.ugdId})`)),
+      taxCopied: taxFiles.length > 0 && taxFiles.every((doc) => uploaded.has(safeTaxName(doc.fileName))),
+      taxCleanup: taxFiles.some(legacyTaxCopy),
       signedFileNames: signedFiles.map((doc) => doc.fileName),
       signedDocs: signedFiles.length, wixDocStatus: String((w.details as any)?.fundDocumentStatus ?? "") };
   });
@@ -246,53 +257,54 @@ export async function syncTaxDocuments(userId: string, input: { wixFundId: strin
     if (row.error || !row.data || effectiveWixFundId(row.data.wix_fund_id, assignments.get(input.wixId)) !== input.wixFundId) throw new Error("This investor is no longer assigned to that fund. Refresh first.");
     const onboardingId = await imported(db, input.offeringId, input.wixId);
     if (!onboardingId) throw new Error("Import this investor before copying their tax forms.");
-    const { access, recordPriorDoc } = await import("@/lib/prior-signed-documents.server");
+    const { access, setPriorDocWithdrawn, withdrawnPriorDocIds } = await import("@/lib/prior-signed-documents.server");
     await access(db, userId, input.offeringId, onboardingId);
     const docs = wixTaxDocs(row.data.details ?? {});
-    const existing = await db.from("prior_signed_documents").select("note").eq("onboarding_id", onboardingId);
-    if (existing.error) throw new Error("Couldn't check earlier tax copies. Nothing was copied.");
-    const have = new Set((existing.data ?? []).map((d: { note: string | null }) => d.note));
-    let copied = 0; let alreadyPresent = 0; let failed = 0;
+    const [existingUploads, existingPrior] = await Promise.all([
+      db.from("investor_documents").select("file_name").eq("onboarding_id", onboardingId).eq("doc_kind", "tax_form"),
+      db.from("prior_signed_documents").select("id, note, document_kind, replaces_id").eq("onboarding_id", onboardingId).eq("document_kind", "tax_form"),
+    ]);
+    if (existingUploads.error || existingPrior.error) throw new Error("Couldn't check earlier tax copies. Nothing was copied.");
+    const have = new Set((existingUploads.data ?? []).map((d: { file_name: string }) => d.file_name));
+    const replaced = new Set((existingPrior.data ?? []).map((d: { replaces_id: string | null }) => d.replaces_id).filter(Boolean));
+    const withdrawn = await withdrawnPriorDocIds(db, [onboardingId]);
+    let copied = 0; let alreadyPresent = 0; let failed = 0; let duplicatesRemoved = 0; let duplicatesRemaining = 0;
     for (const doc of docs) {
-      const note = `Copied tax form from Wix (${doc.ugdId})`;
-      if (have.has(note)) {
-        alreadyPresent++;
-        // Earlier copies may predate the Investor documents & tax forms entry: add it once, never twice.
-        try { if (!(await hasTaxUpload(db, onboardingId, doc.fileName))) await addTaxUpload(db, userId, onboardingId, doc.fileName, () => fetchWixPdf(doc.url)); } catch { /* the signed copy is already retained */ }
-        continue;
+      const safeName = safeTaxName(doc.fileName);
+      if (have.has(safeName)) alreadyPresent++;
+      else {
+        try {
+          await addTaxUpload(db, userId, onboardingId, doc.fileName, () => fetchWixPdf(doc.url));
+          have.add(safeName); copied++;
+        } catch {
+          // Keep an earlier signed copy available if the manual-style upload could not be saved.
+          failed++; continue;
+        }
       }
-      try {
-        const bytes = await fetchWixPdf(doc.url);
-        const path = `prior-imports/${input.offeringId}/${onboardingId}/${crypto.randomUUID()}-${doc.fileName}`;
-        const upload = await db.storage.from("signed-documents").upload(path, bytes, { contentType: "application/pdf", upsert: false });
-        if (upload.error) throw new Error("upload failed");
-        const saved = await recordPriorDoc(db, userId, { fundId: input.offeringId, onboardingId, path, fileName: doc.fileName,
-          kind: "tax_form", title: "Signed W-9 or W-8", signedOn: new Date().toISOString().slice(0, 10), dateUnconfirmed: true, note });
-        const check = await db.from("prior_signed_documents").select("id").eq("id", saved.id).eq("onboarding_id", onboardingId).maybeSingle();
-        if (check.error || !check.data) throw new Error("readback failed");
-        have.add(note); copied++;
-        try { if (!(await hasTaxUpload(db, onboardingId, doc.fileName))) await addTaxUpload(db, userId, onboardingId, doc.fileName, async () => bytes); } catch { /* retained under signed documents */ }
-      } catch {
-        // A save can fail after inserting evidence: retain the private file rather than risk deleting a referenced copy.
-        failed++;
+      // Tax forms belong only with investor uploads. Retire just this exact legacy Wix tax entry;
+      // its private file, metadata and reasoned withdrawal remain available for audit.
+      const legacy = (existingPrior.data ?? []).filter((d: any) => d.document_kind === "tax_form" && d.note === `Copied tax form from Wix (${doc.ugdId})` && !replaced.has(d.id) && !withdrawn.has(d.id));
+      for (const old of legacy) {
+        try {
+          await setPriorDocWithdrawn(db, userId, { fundId: input.offeringId, onboardingId, documentId: old.id, withdrawn: true, reason: "Moved to Investor documents & tax forms" });
+          duplicatesRemoved++;
+        } catch (e) {
+          console.error("wix tax duplicate cleanup failed", old.id, (e as Error).message);
+          duplicatesRemaining++;
+        }
       }
     }
-    return { onboardingId, copied, alreadyPresent, failed, missing: docs.length === 0 };
+    return { onboardingId, copied, alreadyPresent, failed, duplicatesRemoved, duplicatesRemaining, missing: docs.length === 0 };
   });
 }
 
 const safeTaxName = (name: string) => name.replace(/[^\w.\- ]+/g, "_").slice(0, 120);
 
-async function hasTaxUpload(db: any, onboardingId: string, fileName: string) {
-  const r = await db.from("investor_documents").select("id").eq("onboarding_id", onboardingId).eq("doc_kind", "tax_form").eq("file_name", safeTaxName(fileName)).limit(1);
-  if (r.error) throw new Error("check failed");
-  return (r.data ?? []).length > 0;
-}
-
-/** Lists the copied form under Investor documents & tax forms as "Signed W-9 or W-8", awaiting the usual review. */
+/** Saves only as a manual-style investor upload, awaiting the usual W-9/W-8 review. */
 async function addTaxUpload(db: any, userId: string, onboardingId: string, fileName: string, readBytes: () => Promise<any>) {
   const { data: ob } = await db.from("investor_onboardings").select("id, offering_id, investor_user_id, application_id, investment_profile_id, person_id, removed_at").eq("id", onboardingId).maybeSingle();
-  if (!ob || ob.removed_at || !ob.investment_profile_id) return;
+  if (!ob || ob.removed_at) throw new Error("investment unavailable");
+  if (!ob.investment_profile_id) throw new Error("investing profile required");
   const safe = safeTaxName(fileName);
   const bytes = await readBytes();
   const owner = ob.investor_user_id ?? userId;

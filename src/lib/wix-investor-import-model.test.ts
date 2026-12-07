@@ -131,7 +131,8 @@ describe("optional W-9 and W-8 copies", () => {
       { wixId: "not-imported", imported: false, taxDocs: 1, taxCopied: false },
       { wixId: "missing", imported: true, taxDocs: 0, taxCopied: false },
       { wixId: "copied", imported: true, taxDocs: 1, taxCopied: true },
+      { wixId: "cleanup", imported: true, taxDocs: 1, taxCopied: true, taxCleanup: true },
     ];
-    expect(selectableWixTaxRows(rows).map((r) => r.wixId)).toEqual(["eligible"]);
+    expect(selectableWixTaxRows(rows).map((r) => r.wixId)).toEqual(["eligible", "cleanup"]);
   });
 });

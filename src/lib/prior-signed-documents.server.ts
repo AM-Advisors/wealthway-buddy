@@ -5,7 +5,7 @@
  * (prior_signed_document_withdrawals) that keeps the copy on file. Evidence only: never marks a step signed,
  * funded or verified.
  */
-import { withdrawalRefusal, withdrawnPriorDocs } from "@/lib/prior-doc-withdrawal";
+import { retiredWixTaxCopy, withdrawalRefusal, withdrawnPriorDocs } from "@/lib/prior-doc-withdrawal";
 import { priorDocumentTitle, priorDocumentNote } from "@/lib/prior-document-labels";
 
 const STAFF = ["admin", "super_admin", "operations", "fund_administration"];
@@ -62,7 +62,8 @@ export async function listPriorDocs(db: any, userId: string, input: { fundId: st
   const replaced = new Set(((data ?? []) as any[]).map((d) => d.replaces_id).filter(Boolean));
   const withdrawn = await withdrawnPriorDocIds(db, [input.onboardingId]);
   const sig = await (await import("@/lib/prior-doc-signatures.server")).priorDocSignatureStates([input.onboardingId]);
-  return ((data ?? []) as any[]).map((d) => ({
+  const visible = ((data ?? []) as any[]).filter((d) => !retiredWixTaxCopy({ kind: d.document_kind, note: d.note, withdrawn: withdrawn.has(d.id) }));
+  return visible.map((d) => ({
     signature: sig.get(d.id) ?? null,
     id: d.id as string, kind: d.document_kind as PriorDocKind, kindLabel: PRIOR_DOC_KINDS[d.document_kind as PriorDocKind] ?? "Document",
     title: priorDocumentTitle(d.title as string), signedOn: d.signed_on as string, dateNeeded: d.signed_on_confirmed === false, fileName: d.file_name as string, note: priorDocumentNote(d.note as string | null),

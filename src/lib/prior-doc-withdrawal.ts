@@ -19,6 +19,11 @@ export function withdrawnPriorDocs(rows: PriorDocWithdrawalRow[]): Map<string, {
 }
 
 /** Why an undo/restore can't happen, or null when it can. */
+/** A migrated Wix tax copy is retired from the signed-agreement list once its manual-style upload exists. */
+export function retiredWixTaxCopy(input: { kind: string; note: string | null; withdrawn: boolean }): boolean {
+  return input.kind === "tax_form" && input.withdrawn && /^Copied tax form from Wix \([^)]+\)$/.test(input.note ?? "");
+}
+
 export function withdrawalRefusal(input: { action: "withdrawn" | "restored"; reason: string | null | undefined; replaced: boolean; withdrawn: boolean }): string | null {
   if (!(input.reason ?? "").trim()) return input.action === "withdrawn" ? "Give a reason for undoing this." : "Give a reason for restoring this.";
   if (input.replaced) return "This document was already replaced. The newer copy is the one in use.";

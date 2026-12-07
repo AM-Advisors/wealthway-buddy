@@ -4,10 +4,11 @@ const state = vi.hoisted(() => ({ tables: {} as Record<string, Record<string, an
 const create = vi.hoisted(() => vi.fn());
 const completeReceipt = vi.hoisted(() => vi.fn());
 const recordPrior = vi.hoisted(() => vi.fn());
+const withdrawPrior = vi.hoisted(() => vi.fn());
 const taxAccess = vi.hoisted(() => vi.fn());
 const upload = vi.hoisted(() => vi.fn());
 const remove = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/prior-signed-documents.server", () => ({ access: taxAccess, recordPriorDoc: recordPrior }));
+vi.mock("@/lib/prior-signed-documents.server", async (original) => ({ ...(await original<typeof import("@/lib/prior-signed-documents.server")>()), access: taxAccess, recordPriorDoc: recordPrior, setPriorDocWithdrawn: withdrawPrior }));
 vi.mock("@/lib/investor-onboarding.server", () => ({ assertStaff: async () => { if (state.denied) throw new Error("Forbidden"); }, completeRecordedReceipt: completeReceipt }));
 vi.mock("@/lib/person-resolution.server", async (original) => ({ ...(await original<typeof import("@/lib/person-resolution.server")>()), withPersonCreationLock: async (_s: unknown, fn: () => unknown) => fn() }));
 vi.mock("@/lib/investor-record.server", () => ({ createInvestor: create }));
@@ -58,10 +59,18 @@ beforeEach(() => {
       details: { firstName: "Taylor", lastName: `Example${n}`, investorsPhone: "202-555-0123", taxId: "123456789" } })),
     investor_onboarding_events: [], investor_onboardings: [],
   };
-  upload.mockReset(); remove.mockReset(); recordPrior.mockReset(); taxAccess.mockReset();
+  upload.mockReset(); remove.mockReset(); recordPrior.mockReset(); withdrawPrior.mockReset(); taxAccess.mockReset();
   upload.mockResolvedValue({ error: null }); remove.mockResolvedValue({ error: null });
   taxAccess.mockImplementation(async (_db, _user, fund, id) => {
     if (!state.tables["investor_onboardings"]?.some((r) => r["id"] === id && r["offering_id"] === fund && !r["removed_at"])) throw new Error("That investor isn't in this fund.");
+  });
+  withdrawPrior.mockImplementation(async (_db, _user, input) => {
+    const doc = state.tables["prior_signed_documents"]?.find((d) => d["id"] === input.documentId && d["onboarding_id"] === input.onboardingId);
+    if (!doc) throw new Error("Document unavailable");
+    const rows = state.tables["prior_signed_document_withdrawals"] ?? [];
+    rows.push({ document_id: input.documentId, onboarding_id: input.onboardingId, action: "withdrawn", reason: input.reason, created_at: "2026-12-07T20:00:00Z" });
+    state.tables["prior_signed_document_withdrawals"] = rows;
+    return { ok: true };
   });
   recordPrior.mockImplementation(async (_db, _user, doc) => {
     const id = `doc-${recordPrior.mock.calls.length}`;
@@ -225,40 +234,60 @@ function taxFixture() {
   const row = state.tables["wix_investment_staging"]?.[0];
   if (!row) throw new Error("Missing fictional source");
   row["details"]["taxDocuments"] = ["wix:document://v1/ugd/tax.pdf/W9_Taylor.pdf", "wix:document://v1/ugd/k1.pdf/2021_K-1.pdf"];
-  state.tables["investor_onboardings"] = [{ id: "old", offering_id: input.offeringId, funded_amount_cents: 500000, funding_status: "partially_funded" }];
+  state.tables["investor_onboardings"] = [{ id: "old", offering_id: input.offeringId, investment_profile_id: "profile-old", application_id: "application-old", person_id: "person-old", investor_user_id: null, funded_amount_cents: 500000, funding_status: "partially_funded" }];
   state.tables["investor_onboarding_events"] = [{ onboarding_id: "old", offering_id: input.offeringId, event: "wix_investor_imported", detail: { wixId: "source-0" } }];
   const fetchPdf = vi.fn(async () => new Response("%PDF-1.4 fictional tax evidence"));
   vi.stubGlobal("fetch", fetchPdf);
   return fetchPdf;
 }
 describe("explicit tax-document sync, fictional backend only", () => {
-  it("previews tax file names and existing copy status without source URLs", async () => {
+  it("previews tax file names and existing upload status without source URLs", async () => {
     taxFixture();
     const plan = await previewInvestorImport("staff", input);
-    expect(plan.rows[0]).toMatchObject({ taxFileNames: ["W9_Taylor.pdf"], taxDocs: 1, taxCopied: false });
+    expect(plan.rows[0]).toMatchObject({ taxFileNames: ["W9_Taylor.pdf"], taxDocs: 1, taxCopied: false, taxCleanup: false });
     expect(JSON.stringify(plan)).not.toContain("static.wixstatic.com");
     expect(recordPrior).not.toHaveBeenCalled();
   });
-  it("copies and reads back one W-9 as evidence, not a certified tax form or a receipt", async () => {
+  it("saves one W-9 only as an investor upload awaiting review, never as a signed agreement or certification", async () => {
     const fetchPdf = taxFixture();
     const result = await syncTaxDocuments("staff", { ...input, wixId: "source-0" });
-    expect(result).toMatchObject({ copied: 1, failed: 0, alreadyPresent: 0, missing: false });
-    expect(recordPrior.mock.calls[0]?.[2]).toMatchObject({ fundId: input.offeringId, onboardingId: "old", kind: "tax_form", dateUnconfirmed: true, note: "Copied tax form from Wix (tax.pdf)" });
+    expect(result).toMatchObject({ copied: 1, failed: 0, alreadyPresent: 0, duplicatesRemoved: 0, duplicatesRemaining: 0, missing: false });
+    expect(recordPrior).not.toHaveBeenCalled();
+    expect(withdrawPrior).not.toHaveBeenCalled();
+    expect(state.tables["prior_signed_documents"]).toBeUndefined();
+    expect(state.tables["investor_documents"]).toHaveLength(1);
+    expect(state.tables["investor_documents"]?.[0]).toMatchObject({ onboarding_id: "old", offering_id: input.offeringId, investment_profile_id: "profile-old", file_name: "W9_Taylor.pdf", doc_kind: "tax_form", uploaded_by_role: "harmonious" });
+    expect(state.tables["investor_documents"]?.[0]).not.toHaveProperty("review_status");
+    expect(upload).toHaveBeenCalledTimes(1);
     expect(fetchPdf).toHaveBeenCalledTimes(1);
     expect(completeReceipt).not.toHaveBeenCalled();
     expect(create).not.toHaveBeenCalled();
     expect(state.tables["investor_onboardings"]?.[0]).toMatchObject({ funded_amount_cents: 500000, funding_status: "partially_funded" });
     expect(state.tables["tax_certifications"]).toBeUndefined();
-    expect((await previewInvestorImport("staff", input)).rows[0]?.taxCopied).toBe(true);
+    expect((await previewInvestorImport("staff", input)).rows[0]).toMatchObject({ taxCopied: true, taxCleanup: false });
   });
-  it("retries without duplicating source files or replacing existing evidence", async () => {
+  it("moves an earlier Wix tax copy out of signed agreements without deleting its record or file", async () => {
     const fetchPdf = taxFixture();
-    state.tables["prior_signed_documents"] = [{ id: "existing-tax", onboarding_id: "old", document_kind: "tax_form", note: "Earlier signed tax form" }];
-    await syncTaxDocuments("staff", { ...input, wixId: "source-0" });
-    expect(await syncTaxDocuments("staff", { ...input, wixId: "source-0" })).toMatchObject({ copied: 0, alreadyPresent: 1 });
-    expect(recordPrior).toHaveBeenCalledTimes(1);
+    state.tables["prior_signed_documents"] = [{ id: "legacy-wix-tax", onboarding_id: "old", document_kind: "tax_form", note: "Copied tax form from Wix (tax.pdf)", replaces_id: null, storage_path: "prior-imports/private-tax.pdf" }];
+    expect((await previewInvestorImport("staff", input)).rows[0]).toMatchObject({ taxCopied: false, taxCleanup: true });
+    expect(await syncTaxDocuments("staff", { ...input, wixId: "source-0" })).toMatchObject({ copied: 1, duplicatesRemoved: 1, duplicatesRemaining: 0 });
+    expect(withdrawPrior).toHaveBeenCalledWith(expect.anything(), "staff", { fundId: input.offeringId, onboardingId: "old", documentId: "legacy-wix-tax", withdrawn: true, reason: "Moved to Investor documents & tax forms" });
+    expect(state.tables["prior_signed_documents"]?.[0]?.["storage_path"]).toBe("prior-imports/private-tax.pdf");
+    expect(state.tables["prior_signed_document_withdrawals"]?.[0]).toMatchObject({ document_id: "legacy-wix-tax", action: "withdrawn" });
+    expect((await previewInvestorImport("staff", input)).rows[0]).toMatchObject({ taxCopied: true, taxCleanup: false });
     expect(fetchPdf).toHaveBeenCalledTimes(1);
-    expect(state.tables["prior_signed_documents"]?.[0]?.["id"]).toBe("existing-tax");
+  });
+  it("retries without another upload or another withdrawal", async () => {
+    const fetchPdf = taxFixture();
+    state.tables["prior_signed_documents"] = [{ id: "legacy-wix-tax", onboarding_id: "old", document_kind: "tax_form", note: "Copied tax form from Wix (tax.pdf)", replaces_id: null }];
+    await syncTaxDocuments("staff", { ...input, wixId: "source-0" });
+    expect(await syncTaxDocuments("staff", { ...input, wixId: "source-0" })).toMatchObject({ copied: 0, alreadyPresent: 1, duplicatesRemoved: 0 });
+    expect(recordPrior).not.toHaveBeenCalled();
+    expect(fetchPdf).toHaveBeenCalledTimes(1);
+    expect(upload).toHaveBeenCalledTimes(1);
+    expect(withdrawPrior).toHaveBeenCalledTimes(1);
+    expect(state.tables["investor_documents"]).toHaveLength(1);
+    expect(state.tables["prior_signed_document_withdrawals"]).toHaveLength(1);
   });
   it("ordinary investor import never copies staged tax documents", async () => {
     taxFixture(); state.tables["investor_onboardings"] = []; state.tables["investor_onboarding_events"] = [];
@@ -288,25 +317,32 @@ describe("explicit tax-document sync, fictional backend only", () => {
     expect(await syncTaxDocuments("staff", { ...input, wixId: "source-0" })).toMatchObject({ copied: 0, missing: true });
     expect(upload).not.toHaveBeenCalled();
   });
-  it("reports a failed save and leaves it retryable", async () => {
-    taxFixture(); recordPrior.mockRejectedValueOnce(new Error("save unavailable"));
-    expect(await syncTaxDocuments("staff", { ...input, wixId: "source-0" })).toMatchObject({ copied: 0, failed: 1 });
-    expect(remove).not.toHaveBeenCalled();
-    expect((await previewInvestorImport("staff", input)).rows[0]?.taxCopied).toBe(false);
-    expect(await syncTaxDocuments("staff", { ...input, wixId: "source-0" })).toMatchObject({ copied: 1, failed: 0 });
-  });
-});
-
-describe("uncertain tax evidence save", () => {
-  it("retains a private file if the save throws after inserting a document", async () => {
+  it("keeps an earlier signed copy in place if the investor upload fails, then retries", async () => {
     taxFixture();
-    recordPrior.mockImplementationOnce(async (_db, _user, doc) => {
-      state.tables["prior_signed_documents"] = [{ id: "saved-before-error", onboarding_id: doc.onboardingId, note: doc.note }];
-      throw new Error("post-save analysis unavailable");
-    });
-    expect(await syncTaxDocuments("staff", { ...input, wixId: "source-0" })).toMatchObject({ copied: 0, failed: 1 });
+    state.tables["prior_signed_documents"] = [{ id: "legacy-wix-tax", onboarding_id: "old", document_kind: "tax_form", note: "Copied tax form from Wix (tax.pdf)", replaces_id: null }];
+    upload.mockResolvedValueOnce({ error: { message: "save unavailable" } });
+    expect(await syncTaxDocuments("staff", { ...input, wixId: "source-0" })).toMatchObject({ copied: 0, failed: 1, duplicatesRemoved: 0 });
+    expect(withdrawPrior).not.toHaveBeenCalled();
     expect(remove).not.toHaveBeenCalled();
-    expect(await syncTaxDocuments("staff", { ...input, wixId: "source-0" })).toMatchObject({ copied: 0, alreadyPresent: 1 });
-    expect(upload).toHaveBeenCalledTimes(1);
+    expect((await previewInvestorImport("staff", input)).rows[0]).toMatchObject({ taxCopied: false, taxCleanup: true });
+    expect(await syncTaxDocuments("staff", { ...input, wixId: "source-0" })).toMatchObject({ copied: 1, failed: 0, duplicatesRemoved: 1 });
+  });
+  it("requires an investing profile instead of silently skipping the upload", async () => {
+    taxFixture();
+    const ob = state.tables["investor_onboardings"]?.[0];
+    if (!ob) throw new Error("Missing fictional investment");
+    ob["investment_profile_id"] = null;
+    expect(await syncTaxDocuments("staff", { ...input, wixId: "source-0" })).toMatchObject({ copied: 0, failed: 1 });
+    expect(state.tables["investor_documents"]).toBeUndefined();
+  });
+  it("leaves a failed duplicate cleanup retryable without downloading the tax file again", async () => {
+    const fetchPdf = taxFixture();
+    state.tables["investor_documents"] = [{ id: "upload-existing", onboarding_id: "old", doc_kind: "tax_form", file_name: "W9_Taylor.pdf" }];
+    state.tables["prior_signed_documents"] = [{ id: "legacy-wix-tax", onboarding_id: "old", document_kind: "tax_form", note: "Copied tax form from Wix (tax.pdf)", replaces_id: null }];
+    withdrawPrior.mockRejectedValueOnce(new Error("cleanup unavailable"));
+    expect(await syncTaxDocuments("staff", { ...input, wixId: "source-0" })).toMatchObject({ copied: 0, alreadyPresent: 1, failed: 0, duplicatesRemaining: 1 });
+    expect(fetchPdf).not.toHaveBeenCalled();
+    expect((await previewInvestorImport("staff", input)).rows[0]).toMatchObject({ taxCopied: true, taxCleanup: true });
+    expect(await syncTaxDocuments("staff", { ...input, wixId: "source-0" })).toMatchObject({ copied: 0, alreadyPresent: 1, duplicatesRemoved: 1, duplicatesRemaining: 0 });
   });
 });

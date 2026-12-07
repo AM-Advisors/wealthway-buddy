@@ -113,7 +113,7 @@ export function wixTaxDocs(details: Record<string, unknown>): WixSignedDoc[] {
   return out;
 }
 
-export type WixTaxSelectionRow = { wixId: string; imported: boolean; taxDocs: number; taxCopied: boolean };
+export type WixTaxSelectionRow = { wixId: string; imported: boolean; taxDocs: number; taxCopied: boolean; taxCleanup?: boolean };
 export function selectableWixTaxRows<T extends WixTaxSelectionRow>(rows: T[]): T[] {
-  return rows.filter((r) => r.imported && r.taxDocs > 0 && !r.taxCopied);
+  return rows.filter((r) => r.imported && r.taxDocs > 0 && (!r.taxCopied || r.taxCleanup));
 }
