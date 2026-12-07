@@ -231,22 +231,31 @@ export function ClientPeoplePanel({ clientId }: { clientId: string }) {
               <VerificationBadges kyc={p.kycStatus} aml={p.amlStatus} />
             </div>
             {p.email && <UserInsights email={p.email} compact />}
-            <div className="mt-2 text-xs">
-              <span className="text-muted-foreground">Fund / company scope: </span>
-              {p.scopes.length ? p.scopes.map((s: any) => (
-                <span key={s.id} className="mr-2 inline-flex items-center gap-1">
-                  {roleLabel(s.role)} · {s.offeringId ? fundName.get(s.offeringId) ?? "Fund" : (d.companies as any[]).find((c) => c.id === s.companyId)?.name ?? "Company"}
-                  {caps.includes("manage_roles") ? (
-                    <button type="button" className="text-destructive" aria-label="Remove scope" onClick={() => scope({ data: { clientId, contactId: p.id, offeringId: s.offeringId, companyId: s.companyId, role: s.role, add: false } }).then(refresh, err)}>×</button>
-                  ) : null}
-                </span>
-              )) : "none"}
+            <div className="mt-2 flex flex-wrap items-center gap-1 text-xs">
+              <span className="text-muted-foreground">Fund / company roles:</span>
+              {p.scopes.length ? (() => {
+                const byRole = new Map<string, number>();
+                for (const s of p.scopes as any[]) if (s.offeringId) byRole.set(s.role, (byRole.get(s.role) ?? 0) + 1);
+                return <>
+                  {[...byRole].map(([r, n]) => (
+                    <span key={r} title={(p.scopes as any[]).filter((s) => s.offeringId && s.role === r).map((s) => fundName.get(s.offeringId) ?? "Fund").join(", ")} className="rounded-full border bg-muted/50 px-2 py-0.5">{roleLabel(r)} · {n} {n === 1 ? "fund" : "funds"}</span>
+                  ))}
+                  {(p.scopes as any[]).filter((s) => !s.offeringId).map((s) => (
+                    <span key={s.id} className="inline-flex items-center gap-1 rounded-full border bg-muted/50 px-2 py-0.5">
+                      {roleLabel(s.role)} · {(d.companies as any[]).find((c) => c.id === s.companyId)?.name ?? "Company"}
+                      {caps.includes("manage_roles") ? (
+                        <button type="button" className="text-destructive" aria-label="Remove scope" onClick={() => scope({ data: { clientId, contactId: p.id, offeringId: s.offeringId, companyId: s.companyId, role: s.role, add: false } }).then(refresh, err)}>×</button>
+                      ) : null}
+                    </span>
+                  ))}
+                </>;
+              })() : <span>none</span>}
             </div>
             <p className="mt-1 text-xs text-muted-foreground">
               Portal fund access (from the access system): {p.portalFunds.length ? p.portalFunds.map((id: string) => fundName.get(id) ?? "Fund").join(", ") : "none"}
             </p>
             {caps.includes("manage_roles") && (d.funds as any[]).length ? (
-              <FundScopeChecklist funds={d.funds as any[]} scopes={p.scopes} onSave={async (add, remove) => {
+              <FundScopeChecklist person={{ name: p.fullName ?? "", email: p.email ?? "" }} funds={d.funds as any[]} scopes={p.scopes} onSave={async (add, remove) => {
                 try {
                   for (const x of add) await scope({ data: { clientId, contactId: p.id, offeringId: x.offeringId, role: x.role as any, add: true } });
                   for (const x of remove) await scope({ data: { clientId, contactId: p.id, offeringId: x.offeringId, companyId: null, role: x.role as any, add: false } });
@@ -335,7 +344,7 @@ function InviteMenu({ clientId, person, funds, onDone }: { clientId: string; per
   );
 }
 
-function FundScopeChecklist({ funds, scopes, onSave }: { funds: { id: string; name: string }[]; scopes: any[]; onSave: (add: ScopePair[], remove: ScopePair[]) => Promise<void> }) {
+function FundScopeChecklist({ person, funds, scopes, onSave }: { person: { name: string; email: string }; funds: { id: string; name: string }[]; scopes: any[]; onSave: (add: ScopePair[], remove: ScopePair[]) => Promise<void> }) {
   const current: ScopePair[] = scopes.filter((x) => x.offeringId).map((x) => ({ offeringId: x.offeringId, role: x.role }));
   const [open, setOpen] = useState(false);
   const [ticked, setTicked] = useState<ScopePair[]>(current);
@@ -344,41 +353,63 @@ function FundScopeChecklist({ funds, scopes, onSave }: { funds: { id: string; na
   const flip = (f: string, r: string) => setTicked((t) => has(f, r) ? t.filter((p) => !(p.offeringId === f && p.role === r)) : [...t, { offeringId: f, role: r }]);
   const ids = funds.map((f) => f.id);
   const diff = scopeDiff(current, ticked);
-  if (!open) return <Button size="sm" variant="outline" className="mt-2" onClick={() => { setTicked(current); setOpen(true); }}>Choose funds and roles</Button>;
+  const initials = person.name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase()).join("") || "?";
   return (
-    <div className="mt-3 overflow-x-auto rounded-md border p-3">
-      <table className="w-full text-sm">
-        <thead>
-          <tr>
-            <th className="py-1 text-left font-medium">Fund</th>
-            {CLIENT_RELATIONSHIP_ROLES.map((r) => <th key={r.value} className="px-2 py-1 text-center font-medium">{r.label}</th>)}
-          </tr>
-          <tr className="border-b">
-            <td className="py-1 text-muted-foreground">Select all funds</td>
-            {CLIENT_RELATIONSHIP_ROLES.map((r) => {
-              const all = ids.length > 0 && ids.every((f) => has(f, r.value));
-              return <td key={r.value} className="px-2 py-1 text-center"><Checkbox aria-label={`All funds as ${r.label}`} checked={all} onCheckedChange={(v) => setTicked((t) => selectAllFunds(t, ids, r.value, Boolean(v)))} /></td>;
-            })}
-          </tr>
-        </thead>
-        <tbody>
-          {funds.map((f) => (
-            <tr key={f.id} className="border-b last:border-0">
-              <td className="py-1">{f.name}</td>
-              {CLIENT_RELATIONSHIP_ROLES.map((r) => <td key={r.value} className="px-2 py-1 text-center"><Checkbox aria-label={`${f.name} as ${r.label}`} checked={has(f.id, r.value)} onCheckedChange={() => flip(f.id, r.value)} /></td>)}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      <div className="mt-3 flex flex-wrap items-center gap-2">
-        <Button size="sm" disabled={busy || (!diff.add.length && !diff.remove.length)} onClick={async () => {
-          if (!window.confirm(`Save ${diff.add.length} addition(s) and ${diff.remove.length} removal(s)? These are labels only and grant no access.`)) return;
-          setBusy(true); try { await onSave(diff.add, diff.remove); setOpen(false); } finally { setBusy(false); }
-        }}>Save</Button>
-        <Button size="sm" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
-        <span className="text-xs text-muted-foreground">{diff.add.length} to add · {diff.remove.length} to remove</span>
-      </div>
-    </div>
+    <>
+      <Button size="sm" variant="outline" className="mt-2" onClick={() => { setTicked(current); setOpen(true); }}>Edit funds and roles</Button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="flex max-h-[90vh] max-w-2xl flex-col gap-4 p-0">
+          <DialogHeader className="px-6 pt-6">
+            <DialogTitle className="text-2xl">Edit funds and roles</DialogTitle>
+            <DialogDescription>Roles describe the relationship only and grant no access.</DialogDescription>
+          </DialogHeader>
+          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6">
+            <div>
+              <p className="mb-1.5 text-sm font-medium">Member</p>
+              <div className="flex items-center gap-3 rounded-lg bg-muted/60 p-3">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-semibold text-primary-foreground">{initials}</span>
+                <div className="min-w-0"><p className="truncate font-semibold">{person.name || "Unnamed"}</p><p className="truncate text-sm text-muted-foreground">{person.email || "No email"}</p></div>
+              </div>
+            </div>
+            <div>
+              <p className="mb-1.5 text-sm font-medium">Set roles</p>
+              <div className="overflow-x-auto rounded-lg border">
+                <table className="w-full text-sm">
+                  <thead className="bg-muted/60 text-xs text-muted-foreground">
+                    <tr>
+                      <th className="px-3 py-2 text-left font-medium">Fund</th>
+                      {CLIENT_RELATIONSHIP_ROLES.map((r) => <th key={r.value} className="px-2 py-2 text-center font-medium">{r.label}</th>)}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr className="border-t bg-muted/20">
+                      <td className="px-3 py-2.5 font-semibold">All funds</td>
+                      {CLIENT_RELATIONSHIP_ROLES.map((r) => {
+                        const all = ids.length > 0 && ids.every((f) => has(f, r.value));
+                        return <td key={r.value} className="px-2 py-2.5 text-center"><Checkbox aria-label={`All funds as ${r.label}`} checked={all} onCheckedChange={(v) => setTicked((t) => selectAllFunds(t, ids, r.value, Boolean(v)))} /></td>;
+                      })}
+                    </tr>
+                    {funds.map((f) => (
+                      <tr key={f.id} className="border-t">
+                        <td className="px-3 py-2.5">{f.name}</td>
+                        {CLIENT_RELATIONSHIP_ROLES.map((r) => <td key={r.value} className="px-2 py-2.5 text-center"><Checkbox aria-label={`${f.name} as ${r.label}`} checked={has(f.id, r.value)} onCheckedChange={() => flip(f.id, r.value)} /></td>)}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+          <div className="space-y-2 border-t px-6 py-4">
+            <p className="text-center text-xs text-muted-foreground">{diff.add.length} to add · {diff.remove.length} to remove</p>
+            <Button className="h-11 w-full text-base" disabled={busy || (!diff.add.length && !diff.remove.length)} onClick={async () => {
+              if (!window.confirm(`Save ${diff.add.length} addition(s) and ${diff.remove.length} removal(s)? These are labels only and grant no access.`)) return;
+              setBusy(true); try { await onSave(diff.add, diff.remove); setOpen(false); } finally { setBusy(false); }
+            }}>{busy ? "Saving…" : "Save changes"}</Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }
 
