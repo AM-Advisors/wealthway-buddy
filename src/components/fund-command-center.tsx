@@ -47,7 +47,6 @@ export function FundCommandCenter({ fundId, onNavigate, nextActionOnly = false, 
   });
   const [filter, setFilter] = useState<ResponsibilityStatus | null>(null);
   const [healthOpen, setHealthOpen] = useState(false);
-  const [showAllHandling, setShowAllHandling] = useState(false);
   if (q.isLoading) return <p className="text-sm text-muted-foreground">Loading Command Center…</p>;
   if (q.error) return <p className="text-sm text-destructive">{(q.error as Error).message}</p>;
   const d = q.data;
@@ -81,7 +80,6 @@ export function FundCommandCenter({ fundId, onNavigate, nextActionOnly = false, 
   const informationCount = d.counts.CLIENT_INFORMATION_REQUIRED + setupInformation;
   const filteredSetup = filter === "CLIENT_INFORMATION_REQUIRED" ? allSetupTodos.filter((item) => !item.review) : filter === "CLIENT_APPROVAL_REQUIRED" ? allSetupTodos.filter((item) => item.review) : [];
   const investorWaiting = investorQ.data?.kpis.needsInvestor;
-  const handling = showAllHandling ? d.handling : d.handling.slice(0, 6);
   const isCore = d.engagement?.level === "CORE" && d.engagement?.product === "SPV_ADMINISTRATION";
   if (nextActionOnly) return onNavigate ? <FundManagerNextAction items={d.managerWork} today={d.today} managerName={d.managerName} onNavigate={area => onNavigate(area as CommandTarget)} /> : null;
 
@@ -211,7 +209,7 @@ export function FundCommandCenter({ fundId, onNavigate, nextActionOnly = false, 
 
       <div className="grid gap-4 lg:grid-cols-3">
         {/* 4. Deadlines */}
-        <Card title="Upcoming deadlines" className="lg:col-span-2" action={onNavigate ? <Button size="sm" variant="ghost" onClick={() => onNavigate("calendar")}>View calendar</Button> : undefined}>
+        <Card title="Upcoming deadlines" className="lg:col-span-3" action={onNavigate ? <Button size="sm" variant="ghost" onClick={() => onNavigate("calendar")}>View calendar</Button> : undefined}>
           {overdue.length > 0 && (
             <div className="mb-3 rounded-md border border-destructive/30 bg-destructive/5 p-2">
               <p className="text-xs font-semibold uppercase tracking-wide text-destructive">Overdue</p>
@@ -231,12 +229,6 @@ export function FundCommandCenter({ fundId, onNavigate, nextActionOnly = false, 
           )) : <Empty title="No upcoming deadlines" body="No client-visible deadlines are scheduled in the next 30 days." />}
         </Card>
 
-        {/* 5. Harmonious is handling */}
-        <Card title="Harmonious is handling" action={d.handling.length > 6 ? <Button size="sm" variant="ghost" onClick={() => setShowAllHandling(!showAllHandling)}>{showAllHandling ? "Show less" : "View all"}</Button> : undefined}>
-          {handling.length ? <ul className="space-y-2 text-sm">{handling.map((t) => (
-            <li key={t.id}><span className="font-medium">{t.title}</span><p className="text-xs text-muted-foreground">{t.status === "in_progress" ? "In progress" : "Scheduled"}{t.due_date ? ` · ${dueText(t.due_date, d.today)}` : ""}</p></li>
-          ))}</ul> : <Empty title="Nothing in progress" body="No client-visible work is underway right now." />}
-        </Card>
       </div>
 
       <div className="grid gap-4 lg:grid-cols-3">

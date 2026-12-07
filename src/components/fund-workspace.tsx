@@ -314,6 +314,19 @@ export function FundWorkspace({ fundId, tab: rawTab, onTab, mode = "client", ext
   );
 }
 
+const OPEN_TODO_LABEL: Record<string, string> = {
+  "ein received": "Get and record the EIN",
+  "offering details configured": "Set up offering details",
+  "offering configuration complete": "Set up offering details",
+  "investor onboarding configured": "Set up investor onboarding",
+  "investor onboarding steps configured": "Set up investor onboarding steps",
+  "investor eligibility rules configured": "Set up investor eligibility rules",
+  "tax setup complete": "Complete tax setup",
+  "accounting book opened": "Open the accounting book",
+  "reporting configuration complete": "Set up reporting",
+};
+const openTodoLabel = (l: string) => OPEN_TODO_LABEL[l.trim().toLowerCase()] ?? l;
+
 function HarmoniousTodos({ steps, onSetup }: { steps: { label: string; owner: string; done: boolean; status: string; answer?: string }[]; onSetup: () => void }) {
   const mine = steps.filter((s) => s.owner === "Harmonious" && !s.done);
   const toReview = steps.filter((s) => !s.done && (s.status === "review" || s.answer?.trim()));
@@ -326,7 +339,7 @@ function HarmoniousTodos({ steps, onSetup }: { steps: { label: string; owner: st
       </CardHeader>
       <CardContent className="space-y-1.5 text-sm">
         {!mine.length && !toReview.length ? <Empty text="Nothing is waiting on Harmonious." /> : [...toReview, ...mine.filter((m) => !toReview.includes(m))].map((s, i) => (
-          <div key={i} className="flex items-center gap-3"><Clock className="size-4 text-muted-foreground" /><span>{s.label}</span>
+          <div key={i} className="flex items-center gap-3"><Clock className="size-4 text-muted-foreground" /><span>{openTodoLabel(s.label)}</span>
             <Badge variant="outline" className="ml-auto">{toReview.includes(s) ? "Review answer" : "Harmonious to complete"}</Badge></div>
         ))}
       </CardContent>
