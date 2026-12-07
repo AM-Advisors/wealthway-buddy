@@ -5,7 +5,10 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { importWixInvestor, previewWixInvestorImport, readWixSignedDate } from "@/lib/wix-investor-import.functions";
+import { importWixInvestor, previewWixInvestorImport, readWixSignedDate, copyWixTaxDocuments } from "@/lib/wix-investor-import.functions";
+import { Checkbox } from "@/components/ui/checkbox";
+import { selectableWixTaxRows } from "@/lib/wix-investor-import-model";
+import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel, AlertDialogAction } from "@/components/ui/alert-dialog";
 import { invalidateFund } from "@/lib/fund-query-keys";
 
 type Plan = Awaited<ReturnType<typeof previewWixInvestorImport>>;
@@ -17,6 +20,10 @@ export function WixInvestorImport({ wixFundId, offeringId }: { wixFundId: string
   const preview = useServerFn(previewWixInvestorImport);
   const run = useServerFn(importWixInvestor);
   const readDate = useServerFn(readWixSignedDate);
+  const copyTax = useServerFn(copyWixTaxDocuments);
+  const [taxSelected, setTaxSelected] = useState<string[]>([]);
+  const [taxConfirm, setTaxConfirm] = useState(false);
+  const [taxWorking, setTaxWorking] = useState(false);
   const [dates, setDates] = useState<Record<string, string | null | "reading">>({});
   const qc = useQueryClient();
   const [plan, setPlan] = useState<Plan | null>(null);
@@ -29,7 +36,7 @@ export function WixInvestorImport({ wixFundId, offeringId }: { wixFundId: string
     setBusy(true);
     try {
       const p = await preview({ data: { wixFundId, offeringId } });
-      setPlan(p); setOutcomes([]); setFinished(false); setProgress(0); setOpen(true); setDates({});
+      setPlan(p); setOutcomes([]); setFinished(false); setProgress(0); setOpen(true); setDates({}); setTaxSelected([]);
       void (async () => {
         for (const r of p.rows.filter((x) => x.signedDocs && !x.issue)) {
           setDates((d) => ({ ...d, [r.wixId]: "reading" }));
@@ -56,6 +63,7 @@ export function WixInvestorImport({ wixFundId, offeringId }: { wixFundId: string
         setProgress(results.length); setOutcomes([...results]);
       }
       setFinished(true);
+      setPlan(await preview({ data: { wixFundId, offeringId } }));
       await Promise.all([qc.invalidateQueries({ queryKey: ["wix-fund-staging"] }), invalidateFund(qc, offeringId)]);
     } finally { setBusy(false); }
   };
@@ -71,6 +79,29 @@ export function WixInvestorImport({ wixFundId, offeringId }: { wixFundId: string
     } catch (e) { toast.error((e as Error).message); }
     finally { setBusy(false); }
   };
+  const taxReady = selectableWixTaxRows(plan?.rows ?? []);
+  const selectedTax = taxReady.filter((r) => taxSelected.includes(r.wixId));
+  const copySelectedTax = async () => {
+    if (!plan || plan.offeringId !== offeringId || !selectedTax.length) return;
+    setBusy(true); setTaxWorking(true); setFinished(false); setProgress(0); setOutcomes([]);
+    const results: Outcome[] = [];
+    const completed: string[] = [];
+    try {
+      for (const row of selectedTax) {
+        try {
+          const result = await copyTax({ data: { wixFundId, offeringId, wixId: row.wixId } });
+          const ok = result.failed === 0 && !result.missing;
+          results.push({ wixId: row.wixId, ok, message: result.missing ? "No W-9 or W-8 available" : `${result.copied} tax form${result.copied === 1 ? "" : "s"} copied, ${result.alreadyPresent} already present${result.failed ? `, ${result.failed} could not be copied; retry` : "; review pending"}` });
+          if (ok) completed.push(row.wixId);
+        } catch (e) { results.push({ wixId: row.wixId, ok: false, message: (e as Error).message }); }
+        setProgress(results.length); setOutcomes([...results]);
+      }
+      setTaxSelected((ids) => ids.filter((id) => !completed.includes(id)));
+      setPlan(await preview({ data: { wixFundId, offeringId } }));
+      await Promise.all([qc.invalidateQueries({ queryKey: ["wix-fund-staging"] }), invalidateFund(qc, offeringId), qc.invalidateQueries({ queryKey: ["prior-signed-docs"] })]);
+    } catch (e) { toast.error((e as Error).message); }
+    finally { setBusy(false); setTaxWorking(false); }
+  };
   const count = plan?.rows.filter((r) => !r.imported && !r.issue).length ?? 0;
   const copyCount = plan?.rows.filter((r) => r.imported && r.signedDocs && !r.signedCopied).length ?? 0;
   const receiptCount = plan?.rows.filter((r) => r.imported && r.receivedCents > 0 && !r.issue).length ?? 0;
@@ -84,7 +115,7 @@ export function WixInvestorImport({ wixFundId, offeringId }: { wixFundId: string
         <p className="text-sm text-muted-foreground">Signed agreements are copied to previously signed documents. Copies without a readable signature date are flagged for review.</p>
         <div className="overflow-x-auto">
           <Table>
-            <TableHeader><TableRow><TableHead>Investor</TableHead><TableHead>Email</TableHead><TableHead>Phone</TableHead><TableHead>Address</TableHead><TableHead>Committed</TableHead><TableHead>Received in source</TableHead><TableHead>Signed agreement</TableHead><TableHead>Signed date</TableHead><TableHead>Status</TableHead></TableRow></TableHeader>
+            <TableHeader><TableRow><TableHead>Investor</TableHead><TableHead>Email</TableHead><TableHead>Phone</TableHead><TableHead>Address</TableHead><TableHead>Committed</TableHead><TableHead>Received in source</TableHead><TableHead>Signed agreement</TableHead><TableHead>Signed date</TableHead><TableHead><div className="flex items-center gap-2"><Checkbox aria-label="Select tax forms for all eligible investors" disabled={busy || !taxReady.length} checked={selectedTax.length > 0 && selectedTax.length === taxReady.length ? true : selectedTax.length ? "indeterminate" : false} onCheckedChange={(checked) => setTaxSelected(checked === true ? taxReady.map((r) => r.wixId) : [])} />Tax forms (W-9 / W-8)</div></TableHead><TableHead>Status</TableHead></TableRow></TableHeader>
             <TableBody>{plan?.rows.map((r) => {
               const outcome = outcomes.find((o) => o.wixId === r.wixId);
               return <TableRow key={r.wixId}>
@@ -104,13 +135,20 @@ export function WixInvestorImport({ wixFundId, offeringId }: { wixFundId: string
                   <div className="text-sm text-muted-foreground">{!r.signedDocs ? "No signed file in source" : r.signedCopied ? "Copied" : "Will be copied"}</div>
                 </TableCell>
                 <TableCell className={r.signedDocs && dates[r.wixId] === null ? "whitespace-nowrap text-amber-700" : "whitespace-nowrap"}>{!r.signedDocs ? "None" : r.copiedSignedOn ? fmt(r.copiedSignedOn) : dates[r.wixId] === "reading" || !(r.wixId in dates) ? "Reading…" : dates[r.wixId] ? fmt(dates[r.wixId] as string) : "Not found, staff will add"}</TableCell>
+                <TableCell className="min-w-48 max-w-72">
+                  <div className="flex items-start gap-2">
+                    <Checkbox aria-label={`Select tax forms for ${r.name}`} disabled={busy || !r.imported || !r.taxDocs || r.taxCopied} checked={taxSelected.includes(r.wixId)} onCheckedChange={(checked) => setTaxSelected((ids) => checked === true ? [...new Set([...ids, r.wixId])] : ids.filter((id) => id !== r.wixId))} />
+                    <div>{r.taxFileNames.map((name) => <div key={name} className="break-words [overflow-wrap:anywhere] font-medium">{name}</div>)}<div className="text-sm text-muted-foreground">{!r.taxDocs ? "No W-9 or W-8 in source" : r.taxCopied ? "Copied, review separately" : !r.imported ? "Import investor first" : taxSelected.includes(r.wixId) ? "Selected" : "Not selected"}</div></div>
+                  </div>
+                </TableCell>
                 <TableCell className={outcome && !outcome.ok || r.issue ? "text-destructive" : "text-muted-foreground"}>{outcome?.message || (r.imported ? (r.signedDocs && !r.signedCopied ? "Already imported, signed agreement not copied yet" : "Already imported") : r.issue || "Ready to import")}</TableCell>
               </TableRow>;
             })}</TableBody>
           </Table>
         </div>
-        {finished ? <p role="status" className="text-sm">{outcomes.filter((r) => r.ok).length} imported or already present. {outcomes.filter((r) => !r.ok).length} need review. Signed agreements still missing: {plan?.rows.filter((r) => !r.signedDocs).length ?? 0}.</p> : <p role="status" className="text-sm">{busy ? `Working on ${progress}…` : `${count} investors ready to import. ${copyCount} already imported investors still need their signed agreement copied.`}</p>}
+        {finished ? <p role="status" className="text-sm">{outcomes.filter((r) => r.ok).length} imported or already present. {outcomes.filter((r) => !r.ok).length} need review. Signed agreements still missing: {plan?.rows.filter((r) => !r.signedDocs).length ?? 0}.</p> : <p role="status" className="text-sm">{busy ? `${taxWorking ? "Copying tax forms" : "Working"} on ${progress}…` : `${count} investors ready to import. ${copyCount} already imported investors still need their signed agreement copied.`}</p>}
         <div className="flex flex-wrap justify-end gap-2">
+          {taxReady.length > 0 && <Button variant="outline" disabled={busy || !selectedTax.length} onClick={() => setTaxConfirm(true)}>{taxWorking ? "Copying…" : `Copy selected tax forms (${selectedTax.length})`}</Button>}
           <Button variant="outline" disabled={busy} onClick={() => setOpen(false)}>{finished ? "Close" : "Cancel"}</Button>
           {!finished && receiptCount > 0 && <Button variant="outline" disabled={busy} onClick={() => void importAll("receipts")}>{busy ? "Working…" : `Sync received amounts for ${receiptCount} investors`}</Button>}
           {!finished && copyCount > 0 && <Button variant={count ? "outline" : "default"} disabled={busy} onClick={() => void importAll("copies")}>{busy ? "Copying…" : `Copy signed agreements for ${copyCount} investor${copyCount === 1 ? "" : "s"}`}</Button>}
@@ -118,5 +156,11 @@ export function WixInvestorImport({ wixFundId, offeringId }: { wixFundId: string
         </div>
       </DialogContent>
     </Dialog>
+    <AlertDialog open={taxConfirm} onOpenChange={setTaxConfirm}>
+      <AlertDialogContent>
+        <AlertDialogHeader><AlertDialogTitle>Copy selected tax forms?</AlertDialogTitle><AlertDialogDescription>{selectedTax.length} investor{selectedTax.length === 1 ? "" : "s"} · {selectedTax.reduce((n, r) => n + r.taxDocs, 0)} source file{selectedTax.reduce((n, r) => n + r.taxDocs, 0) === 1 ? "" : "s"} · {plan?.fundName}. Existing copies and tax approvals will be kept. New copies require review. No invitations will be sent and no received amounts will change.</AlertDialogDescription></AlertDialogHeader>
+        <AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction onClick={() => void copySelectedTax()}>Copy tax forms</AlertDialogAction></AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   </div>;
 }

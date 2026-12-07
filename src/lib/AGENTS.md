@@ -499,3 +499,5 @@
 
 - Slack sends are disabled whenever VITEST/NODE_ENV=test (slackSendingDisabled in ops-slack-notify.server.ts) — why: test runs once posted fictional alerts to #operations.
 - Capital calls: exact_per_investor basis, excluded investors stored as participating=false waived lines (never in commitment_events/expected_fundings), and fees computed by computeCallFees (fixed/percentage/pro_rata/custom, integer cents) added on top; expected_fundings use total_due_cents = called + fees — why: odd amounts and opt-outs without changing approval or money paths. Fee portion of a matched receipt is not yet split from capital in the books.
+
+- Optional Wix tax copies use named W-9/W-8 PDFs and event-linked investors through recordPriorDoc, deduplicate by source file, and leave dates unconfirmed and tax approval/receipts untouched. Why: historical evidence must not certify identities or move money.

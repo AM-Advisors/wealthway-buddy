@@ -10,3 +10,7 @@ export const importWixInvestor = createServerFn({ method: "POST" }).middleware([
   .handler(async ({ context, data }) => (await import("@/lib/wix-investor-import.server")).importInvestor(context.userId, { wixFundId: data.wixFundId, offeringId: data.offeringId, wixId: data.wixId, ...(data.mode ? { mode: data.mode } : {}), ...(data.contactName ? { contactName: data.contactName } : {}) }));
 export const readWixSignedDate = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth]).inputValidator(fund.extend({ wixId: z.string().min(1).max(100) }))
   .handler(async ({ context, data }) => (await import("@/lib/wix-investor-import.server")).previewSignedDate(context.userId, data));
+
+export const copyWixTaxDocuments = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
+  .inputValidator(fund.extend({ wixId: z.string().min(1).max(100) }))
+  .handler(async ({ context, data }) => (await import("@/lib/wix-investor-import.server")).syncTaxDocuments(context.userId, data));

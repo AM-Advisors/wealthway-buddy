@@ -1,5 +1,5 @@
 import { effectiveWixFundId, latestAssociations, type WixAssociation } from "@/lib/wix-association-model";
-import { wixInvestorDraft, suggestContactName, NAME_REVIEW, type ContactName, wixSignedDocs, wixSignedOn, type WixImportSource } from "@/lib/wix-investor-import-model";
+import { wixInvestorDraft, suggestContactName, NAME_REVIEW, type ContactName, wixSignedDocs, wixSignedOn, wixTaxDocs, type WixImportSource } from "@/lib/wix-investor-import-model";
 import { wixContact, wixName } from "@/lib/wix-contact-sync-model";
 import { formProfileType } from "@/lib/investor-record-model";
 import { syncWixReceipt } from "./wix-receipt.server";
@@ -99,9 +99,13 @@ export async function previewInvestorImport(userId: string, input: { wixFundId: 
     catch (e) { issue = (e as Error).message; }
     const suggested = issue === NAME_REVIEW && w.entityName?.trim() && !wixName(w) ? suggestContactName(w.entityName) ?? { first: "", last: "" } : null;
     const signedFiles = wixSignedDocs(w.details as Record<string, unknown>);
+    const taxFiles = wixTaxDocs(w.details as Record<string, unknown>);
+    const previous = copiedNotes.get(onboardingByWix.get(w.wixId) ?? "") ?? [];
     return { wixId: w.wixId, name: w.entityName || w.fullName || "Unnamed investor", email: contact.email, secondaryEmail: contact.secondaryEmail || null, phone, address,
       committedCents: w.committedCents, receivedCents: w.receivedCents, imported: done.has(w.wixId), issue, needsContactName: Boolean(suggested), suggestedContact: suggested,
       ...copiedState(signedFiles, copiedNotes.get(onboardingByWix.get(w.wixId) ?? "") ?? []),
+      taxFileNames: taxFiles.map((doc) => doc.fileName), taxDocs: taxFiles.length,
+      taxCopied: taxFiles.length > 0 && taxFiles.every((doc) => previous.some((c) => c.note === `Copied tax form from Wix (${doc.ugdId})`)),
       signedFileNames: signedFiles.map((doc) => doc.fileName),
       signedDocs: signedFiles.length, wixDocStatus: String((w.details as any)?.fundDocumentStatus ?? "") };
   });
@@ -230,4 +234,43 @@ export async function previewSignedDate(userId: string, input: { wixFundId: stri
   if (!doc) return { signedDate: null as string | null };
   try { return { signedDate: await (await import("@/lib/wix-signed-date.server")).readSubscriberSignedDate(await fetchWixPdf(doc.url), doc.fileName) }; }
   catch { return { signedDate: null as string | null }; }
+}
+
+/** Explicit document-only action for an already imported investor; never touches receipts or identifiers. */
+export async function syncTaxDocuments(userId: string, input: { wixFundId: string; offeringId: string; wixId: string }) {
+  await (await import("@/lib/investor-onboarding.server")).assertStaff(userId);
+  const { withPersonCreationLock } = await import("@/lib/person-resolution.server");
+  return withPersonCreationLock({ fullName: `Wix import ${input.offeringId} ${input.wixId}` }, async () => {
+    const { db, assignments } = await linkedFund(input.wixFundId, input.offeringId);
+    const row = await stagingRow(db, input.wixId);
+    if (row.error || !row.data || effectiveWixFundId(row.data.wix_fund_id, assignments.get(input.wixId)) !== input.wixFundId) throw new Error("This investor is no longer assigned to that fund. Refresh first.");
+    const onboardingId = await imported(db, input.offeringId, input.wixId);
+    if (!onboardingId) throw new Error("Import this investor before copying their tax forms.");
+    const { access, recordPriorDoc } = await import("@/lib/prior-signed-documents.server");
+    await access(db, userId, input.offeringId, onboardingId);
+    const docs = wixTaxDocs(row.data.details ?? {});
+    const existing = await db.from("prior_signed_documents").select("note").eq("onboarding_id", onboardingId);
+    if (existing.error) throw new Error("Couldn't check earlier tax copies. Nothing was copied.");
+    const have = new Set((existing.data ?? []).map((d: { note: string | null }) => d.note));
+    let copied = 0; let alreadyPresent = 0; let failed = 0;
+    for (const doc of docs) {
+      const note = `Copied tax form from Wix (${doc.ugdId})`;
+      if (have.has(note)) { alreadyPresent++; continue; }
+      try {
+        const bytes = await fetchWixPdf(doc.url);
+        const path = `prior-imports/${input.offeringId}/${onboardingId}/${crypto.randomUUID()}-${doc.fileName}`;
+        const upload = await db.storage.from("signed-documents").upload(path, bytes, { contentType: "application/pdf", upsert: false });
+        if (upload.error) throw new Error("upload failed");
+        const saved = await recordPriorDoc(db, userId, { fundId: input.offeringId, onboardingId, path, fileName: doc.fileName,
+          kind: "tax_form", title: "Tax form (W-9 / W-8)", signedOn: new Date().toISOString().slice(0, 10), dateUnconfirmed: true, note });
+        const check = await db.from("prior_signed_documents").select("id").eq("id", saved.id).eq("onboarding_id", onboardingId).maybeSingle();
+        if (check.error || !check.data) throw new Error("readback failed");
+        have.add(note); copied++;
+      } catch {
+        // A save can fail after inserting evidence: retain the private file rather than risk deleting a referenced copy.
+        failed++;
+      }
+    }
+    return { onboardingId, copied, alreadyPresent, failed, missing: docs.length === 0 };
+  });
 }

@@ -111,3 +111,27 @@ describe("wixSignedDateDoc", () => {
     expect(wixSignedDateDoc([{ fileName: "Fund LPA signed.pdf" }])).toBeUndefined();
   });
 });
+
+import { wixTaxDocs, selectableWixTaxRows } from "./wix-investor-import-model";
+describe("optional W-9 and W-8 copies", () => {
+  it("keeps W-9 and W-8 variants while excluding Schedule K-1 and unrelated PDFs", () => {
+    const names = ["signed_W9_Taylor.pdf", "W-8BEN_Signer.pdf", "W8-BEN-E_Entity.pdf", "W-8ECI_Entity.pdf", "2021_Schedule_K-1.pdf", "passport.pdf"];
+    expect(wixTaxDocs({ taxDocuments: names.map((name, n) => `wix:document://v1/ugd/file${n}.pdf/${name}`) }).map((d) => d.fileName)).toEqual(names.slice(0, 4));
+  });
+  it("deduplicates references and rejects foreign URLs and malformed encodings", () => {
+    const reference = "wix:document://v1/ugd/tax.pdf/W9_Taylor.pdf";
+    expect(wixTaxDocs({ taxDocuments: JSON.stringify([reference, reference, "https://evil.example/W9.pdf", "wix:document://v1/ugd/bad.pdf/W9_%zz.pdf"]) })).toEqual([{ ugdId: "tax.pdf", fileName: "W9_Taylor.pdf", url: "https://static.wixstatic.com/ugd/tax.pdf" }]);
+  });
+  it("does not include tax documents in ordinary signed-agreement copying", () => {
+    expect(wixSignedDocs({ taxDocuments: ["wix:document://v1/ugd/tax.pdf/W9_Taylor.pdf"] })).toEqual([]);
+  });
+  it("select-all only offers imported investors with uncopied tax documents", () => {
+    const rows = [
+      { wixId: "eligible", imported: true, taxDocs: 2, taxCopied: false },
+      { wixId: "not-imported", imported: false, taxDocs: 1, taxCopied: false },
+      { wixId: "missing", imported: true, taxDocs: 0, taxCopied: false },
+      { wixId: "copied", imported: true, taxDocs: 1, taxCopied: true },
+    ];
+    expect(selectableWixTaxRows(rows).map((r) => r.wixId)).toEqual(["eligible"]);
+  });
+});

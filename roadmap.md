@@ -1530,3 +1530,9 @@
 - [x] Share upload dropdown labels with saved document rows; show the selected type beside the review badge and in the fund review subtitle, without inferring from filenames.
 - [x] Remove the repeated Documents heading and the divider after the last previously signed document. Existing 23 document-review/signed-copy tests pass; preview build OK.
 - [ ] Visual saved-document readback is blocked because the fictional sandbox rejects its document server calls as unmodeled; real investor screens were not accessed.
+
+## Optional Wix tax-document import
+- [x] Preview W-9/W-8 source files, with individual and all-eligible selection defaulting off.
+- [x] Add a confirmed document-only copy action for already imported investors, preserving originals, tax review and receipts.
+- [x] All 137 focused importer regressions pass, including fictional parser, authorization, copy/readback and retry tests; preview build OK.
+- [ ] Signed-in durable verification requires the project's reviewed isolated QA evidence and synthetic sessions; no production imports or publishing.

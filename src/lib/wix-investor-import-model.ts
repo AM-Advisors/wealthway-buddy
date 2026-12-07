@@ -94,3 +94,26 @@ export function wixSignedDocKind(fileName: string): { kind: "subscription_agreem
 export function wixSignedDateDoc<T extends { fileName: string }>(docs: T[]): T | undefined {
   return docs.find((d) => wixSignedDocKind(d.fileName).kind === "subscription_agreement");
 }
+
+/** Only explicitly named W-9/W-8 PDFs from Tax Documents; K-1s and unknown files are not tax certifications. */
+export function wixTaxDocs(details: Record<string, unknown>): WixSignedDoc[] {
+  let raw: unknown = details["taxDocuments"];
+  if (typeof raw === "string") { try { raw = JSON.parse(raw); } catch { raw = [raw]; } }
+  const list = Array.isArray(raw) ? raw : raw ? [raw] : [];
+  const out: WixSignedDoc[] = [];
+  for (const value of list) {
+    if (typeof value !== "string") continue;
+    try {
+      for (const doc of wixSignedDocs({ signedFundDocuments: [value] })) {
+        if (/(?:^|[^a-z0-9])w[ _-]?(?:9|8(?:[ _-]?ben(?:[ _-]?e)?|[ _-]?eci|[ _-]?exp|[ _-]?imy)?)(?=[ _.-]|$)/i.test(doc.fileName)
+          && !/(?:^|[^a-z0-9])k[ _-]?1(?=[ _.-]|$)/i.test(doc.fileName) && !out.some((d) => d.ugdId === doc.ugdId)) out.push(doc);
+      }
+    } catch { /* An unreadable filename stays excluded; no document identity is guessed. */ }
+  }
+  return out;
+}
+
+export type WixTaxSelectionRow = { wixId: string; imported: boolean; taxDocs: number; taxCopied: boolean };
+export function selectableWixTaxRows<T extends WixTaxSelectionRow>(rows: T[]): T[] {
+  return rows.filter((r) => r.imported && r.taxDocs > 0 && !r.taxCopied);
+}
