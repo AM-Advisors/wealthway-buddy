@@ -939,8 +939,12 @@ export async function fundInvestorRecords(userId: string, offeringId: string) {
 }
 
 export async function investorRecordDetail(userId: string, onboardingId: string) {
-  const { actor, row, role } = await assertOnboardingAccess(userId, onboardingId);
-  if (role === "investor") forbid("this view is for the Fund team.");
+  const { actor, row } = await assertOnboardingAccess(userId, onboardingId);
+  // Resolve the fund-team read independently of investor ownership. A manager
+  // can view their own record here without changing investor-only write/signing
+  // paths or the separate prohibition on approving their own investment.
+  if (!canManageFundRecords(actor, row.offering_id)) forbid("this view is for the Fund team.");
+  const role = actor.isStaff ? "staff" as const : "manager" as const;
   const staff = role === "staff";
   const [{ data: person }, { data: profile }, { data: rel }, { data: changes }, { data: sugg }, { data: offering }] = await Promise.all([
     row.person_id ? db().from("persons").select("*").eq("id", row.person_id).maybeSingle() : db().from("persons").select("*").eq("user_id", row.investor_user_id).maybeSingle(),

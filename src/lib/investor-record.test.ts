@@ -357,6 +357,34 @@ describe("sync, provenance and scope", () => {
     await expect(s.investorRecordDetail(MGR_A, r.onboardingId)).rejects.toThrow(/Forbidden/);
     await expect(s.updateInvestorRecord(MGR_A, { onboardingId: r.onboardingId, investment: { amountCents: 1 } })).rejects.toThrow(/Forbidden/);
   });
+  it("an exact-fund manager can open their own investor record in the manager workspace", async () => {
+    const s = await srv();
+    const r = await s.createInvestor(STAFF, jane());
+    const row = tables["investor_onboardings"]?.find((item) => item.id === r.onboardingId);
+    if (!row) throw new Error("Missing investment fixture");
+    row.investor_user_id = MGR_A;
+    const detail = await s.investorRecordDetail(MGR_A, r.onboardingId);
+    expect(detail.viewer).toBe("manager");
+    expect(detail.actor.isStaff).toBe(false);
+    expect(detail.overview.investorUserId).toBeNull();
+    expect(row.investor_user_id).toBe(MGR_A);
+  });
+  it("being the investor does not grant fund-team access", async () => {
+    const s = await srv();
+    const r = await s.createInvestor(STAFF, jane());
+    const row = tables["investor_onboardings"]?.find((item) => item.id === r.onboardingId);
+    if (!row) throw new Error("Missing investment fixture");
+    row.investor_user_id = JANE;
+    await expect(s.investorRecordDetail(JANE, r.onboardingId)).rejects.toThrow(/Forbidden/);
+  });
+  it("a manager investing in another fund cannot open that fund's team view", async () => {
+    const s = await srv();
+    const r = await s.createInvestor(STAFF, jane({ offeringId: FUND_B }));
+    const row = tables["investor_onboardings"]?.find((item) => item.id === r.onboardingId);
+    if (!row) throw new Error("Missing investment fixture");
+    row.investor_user_id = MGR_A;
+    await expect(s.investorRecordDetail(MGR_A, r.onboardingId)).rejects.toThrow(/Forbidden/);
+  });
   it("manager detail view hides DOB, tax and internal notes", async () => {
     const s = await srv();
     const r = await s.createInvestor(STAFF, jane({ person: { firstName: "Jane", lastName: "Smith", email: "jane@example.com", dateOfBirth: "1980-01-01" }, investment: { amountCents: 100, internalNotes: "secret" } }));
