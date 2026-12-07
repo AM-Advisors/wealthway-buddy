@@ -1,5 +1,11 @@
 # Roadmap
 
+## Manager action count alignment (2026-12-07)
+- [x] Home fund cards count the same exact-fund items shown under Needs you; investor onboarding remains separate neutral progress.
+- [x] Fund overview Your attention includes canonical setup actions from the same manager work list as the Next action banner.
+- [x] Waiting on Investor uses the canonical investor dashboard count and opens investor onboarding rather than an unrelated empty task filter.
+- [x] Seventy focused regressions and TypeScript pass; the preview build is clean. A disposable draft fund returned six matching setup actions on Home and the fund overview, with investor counts separate. The signed-in visual check stopped at required second-step setup and was not bypassed; production verification remains pending.
+
 ## Repeated capital-call draft save failure (2026-12-04)
 - [x] Confirmed the published status fix is current and live prepareCapitalCallFn still reports a bulk-save constraint failure; no production records changed.
 - [x] Make bulk saves preserve database defaults and explicitly initialize received cents on participating and waived lines.

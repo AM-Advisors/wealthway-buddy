@@ -20,7 +20,7 @@ export function ManagerFundDashboard({ fundId }: { fundId: string }) {
   return (
     <section className="space-y-4" aria-label="Fund dashboard">
       <Card className="border-primary/40">
-        <CardHeader className="pb-2"><CardTitle className="text-lg">Needs Your Attention</CardTitle></CardHeader>
+        <CardHeader className="pb-2"><CardTitle className="text-lg">Investor Reviews</CardTitle><CardDescription>Only investor decisions that need the fund manager.</CardDescription></CardHeader>
         <CardContent>
           {q.isPending ? <Skeleton className="h-16" /> : d && d.needsMe.length ? (
             <ul className="space-y-2">{d.needsMe.map((n: any) => (
@@ -29,7 +29,7 @@ export function ManagerFundDashboard({ fundId }: { fundId: string }) {
                 <Link to="/manager/fund/$fundId/investor/$onboardingId" params={{ fundId, onboardingId: n.onboardingId }} className="text-sm font-medium text-primary hover:underline">Open</Link>
               </li>
             ))}</ul>
-          ) : <div><p className="font-medium">You're caught up</p><p className="text-sm text-muted-foreground">There are no Fund Manager actions waiting on you.</p></div>}
+          ) : <div><p className="font-medium">No investor reviews waiting</p><p className="text-sm text-muted-foreground">Fund setup, approvals and other fund tasks are shown above.</p></div>}
         </CardContent>
       </Card>
 

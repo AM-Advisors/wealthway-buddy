@@ -8,6 +8,8 @@
  * is no second status kept anywhere.
  *
  * Three rules hold throughout:
+ *  - Home fund cards count only Needs you rows with the same exact fund id;
+ *    investor onboarding progress is never relabeled as manager work;
  *  - an item never carries restricted detail (bank numbers, identity documents,
  *    tax identifiers) - only enough to decide whether to open it;
  *  - a due date appears only when a real date column on the authoritative
@@ -68,6 +70,8 @@ export type AttentionItem = {
   dueDateSource: string | null;
   /** When the underlying record last moved; used for neutral ordering. */
   at: string | null;
+  /** Exact fund used by Home cards to count the same Needs you rows shown below. */
+  fundId?: string | null;
   fundName?: string | null;
   clientName?: string | null;
   /** Set only for professional readers, so delegations never blend together. */
@@ -206,6 +210,12 @@ export function groupAttention(items: readonly AttentionItem[]): Record<Attentio
   }
   for (const group of ATTENTION_GROUPS) out[group] = sortAttention(out[group]);
   return out;
+}
+
+/** Home cards count only rows in the same Needs you list, never investor progress. */
+export function needsYouCountForFund(result: Pick<AttentionResult, "groups"> | null | undefined, fundId: string): number | null {
+  if (!result?.groups) return null;
+  return result.groups.needs_you.filter((item) => item.fundId === fundId).length;
 }
 
 /* ------------------------------------------------------------- safety checks */

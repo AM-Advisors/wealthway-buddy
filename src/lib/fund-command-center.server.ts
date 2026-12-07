@@ -5,6 +5,7 @@
  */
 import { fundHealth } from "@/lib/fund-command-health";
 import { responsibilityCounts, waitingOnDetail, daysOverdue, isOpenTask } from "@/lib/responsibility";
+import { managerSetupWork } from "@/lib/fund-manager-responsibility";
 
 const TEAM = [
   ["primary_administrator_user_id", "Primary Administrator"], ["relationship_lead_user_id", "Relationship Lead"],
@@ -99,7 +100,7 @@ export async function commandCenter(uid: string, fundId: string, hasEin = false)
     staff, today,
     managerName: "Assigned fund managers",
     managerWork: [
-      ...Object.entries(setupProgress?.statuses ?? {}).filter(([key, s]) => key !== "review" && s.status !== "complete" && s.status !== "not_applicable").map(([key, s]) => ({ id: `setup:${key}`, title: s.next ?? "Review fund setup", area: key === "banking" ? "banking" : key === "offering_documents" ? "documents" : "setup", waitingOn: null, due: null as string | null })),
+      ...managerSetupWork(setupProgress?.statuses),
       ...approvalsAwaiting.map(a => ({ id: a.id as string, title: a.title as string, area: "approvals", due: (a.due_date ?? null) as string | null, waitingOn: null })),
       ...open.filter(t => staff ? t.client_visibility : true).filter(t => !approvalsAwaiting.some(a => a.task_id === t.id)).map(t => ({ id: t.id as string, title: t.title as string, area: "requests", due: (t.due_date ?? null) as string | null, waitingOn: t.waitingOn ?? null })),
     ],

@@ -6,10 +6,15 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const canActMock = vi.fn();
+const fundSetupOverviewMock = vi.fn();
 const adminTables: Record<string, Row[]> = {};
 
 vi.mock("@/lib/delegated-access.server", () => ({
   canAct: (...args: unknown[]) => canActMock(...args),
+}));
+
+vi.mock("@/lib/fund-setup-canonical.server", () => ({
+  fundSetupOverview: (...args: unknown[]) => fundSetupOverviewMock(...args),
 }));
 
 vi.mock("@/integrations/supabase/client.server", () => ({
@@ -56,7 +61,10 @@ function builder(table: string, store: Record<string, Row[]>) {
 }
 
 const tables: Record<string, Row[]> = {};
-const supabase = { from: (table: string) => builder(table, tables) };
+const supabase = {
+  from: (table: string) => builder(table, tables),
+  rpc: () => ({ maybeSingle: async () => ({ data: { ein: null }, error: null }) }),
+};
 
 async function load() {
   const mod = await import("@/lib/attention.server");
@@ -67,6 +75,8 @@ function reset() {
   for (const key of Object.keys(tables)) delete tables[key];
   for (const key of Object.keys(adminTables)) delete adminTables[key];
   canActMock.mockReset();
+  fundSetupOverviewMock.mockReset();
+  fundSetupOverviewMock.mockResolvedValue({ statuses: {} });
   tables["offerings"] = [{ id: "fund-1", name: "Harmonious SPV I" }];
   tables["clients"] = [{ id: "client-1", name: "Acme Holdings" }];
 }
@@ -161,6 +171,24 @@ describe("fund scope", () => {
     const result = await attentionFor(ctx("manager-a"), "fund_manager");
     const ids = allItems(result).map((i) => i.sourceId);
     expect(ids).toEqual(["call-1"]);
+  });
+
+  it("adds the exact fund's canonical setup action to the same Needs you list used by Home", async () => {
+    tables["fund_managers"] = [{ user_id: "manager-a", offering_id: "fund-1" }];
+    adminTables["fund_managers"] = tables["fund_managers"];
+    fundSetupOverviewMock.mockResolvedValue({
+      statuses: { fund_details: { status: "in_progress", next: "Choose the Fund Signatory and title" } },
+    });
+    const attentionFor = await load();
+    const result = await attentionFor(ctx("manager-a"), "fund_manager");
+    const setup = result.groups.needs_you.find((i) => i.source === "manager.fund_setup");
+    expect(setup).toMatchObject({
+      title: "Choose the Fund Signatory and title",
+      fundId: "fund-1",
+      sourceId: "fund-1",
+      href: "/manager/fund/fund-1/settings",
+    });
+    expect(fundSetupOverviewMock).toHaveBeenCalledWith("manager-a", "fund-1", false);
   });
 });
 

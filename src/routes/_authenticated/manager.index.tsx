@@ -6,6 +6,8 @@ import { useServerFn } from "@tanstack/react-start";
 import { ArrowUpRight, Search } from "lucide-react";
 
 import { getManagerPanelSummary } from "@/lib/manager.functions";
+import { getAttention } from "@/lib/attention.functions";
+import { needsYouCountForFund } from "@/lib/attention-model";
 import { getMyFundRequests } from "@/lib/self-service.functions";
 import { getManagerFundProgress } from "@/lib/manager-fund.functions";
 import { money, prettyStatus } from "@/lib/status";
@@ -41,6 +43,12 @@ function ManagerPortfolio() {
   const progress = useQuery({ queryKey: ["manager-fund-progress"], queryFn: () => loadProgress(), refetchInterval: 60_000 });
   const loadRequests = useServerFn(getMyFundRequests);
   const myRequests = useQuery({ queryKey: ["my-fund-requests"], queryFn: () => loadRequests() });
+  const loadAttention = useServerFn(getAttention);
+  const attention = useQuery({
+    queryKey: ["attention", "fund_manager"],
+    queryFn: () => loadAttention({ data: { workspace: "fund_manager" } }),
+    refetchInterval: 120_000,
+  });
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("all");
 
@@ -103,7 +111,8 @@ function ManagerPortfolio() {
       <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
         {funds.map((fund: any) => {
           const setup = progressOf(fund.id);
-          const outstanding = fund.openFlags + fund.pendingWires + fund.identity + fund.accreditation + fund.documents;
+          const actionCount = needsYouCountForFund(attention.data?.groups ? attention.data as any : null, fund.id);
+          const investorOnboarding = Math.max(0, Number(fund.total ?? 0) - Number(fund.complete ?? 0));
           return (
             <Card key={fund.id} className="flex min-w-0 flex-col">
               <CardHeader className="pb-3">
@@ -119,7 +128,12 @@ function ManagerPortfolio() {
                   <div><dt className="text-xs text-muted-foreground">Received</dt><dd className="font-medium">{money(fund.receivedCents)}</dd></div>
                   <div><dt className="text-xs text-muted-foreground">Setup</dt><dd className="font-medium">{setup?.percent ?? 0}%</dd></div>
                 </dl>
-                <p className={outstanding > 0 ? "text-destructive" : "text-muted-foreground"}>{outstanding > 0 ? `${outstanding} outstanding ${outstanding === 1 ? "action" : "actions"}` : "Nothing outstanding"}</p>
+                <div>
+                  <p className={actionCount ? "font-medium text-destructive" : "text-muted-foreground"}>
+                    {attention.isPending ? "Loading your actions…" : attention.isError || actionCount == null ? "Open the fund to check your actions" : actionCount > 0 ? `${actionCount} ${actionCount === 1 ? "action" : "actions"} waiting on you` : "Nothing waiting on you"}
+                  </p>
+                  <p className="mt-1 text-xs text-muted-foreground">{investorOnboarding} {investorOnboarding === 1 ? "investor" : "investors"} still in onboarding</p>
+                </div>
                 <Button asChild className="mt-auto w-full"><Link to="/manager/fund/$fundId" params={{ fundId: fund.id }}>Manage Fund <ArrowUpRight className="ml-1 h-4 w-4" /></Link></Button>
               </CardContent>
             </Card>

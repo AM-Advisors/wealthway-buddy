@@ -16,7 +16,26 @@ export const MANAGER_RESPONSIBILITIES = [
   { key: "templates", label: "Fund templates", area: "documents", safeguard: "Use your fund's copy; shared templates and signed originals stay protected." },
 ] as const;
 
-export type ManagerWorkItem = { id: string; title: string; area: string; due?: string | null; waitingOn?: string | null };
+export type ManagerWorkItem = { id: string; title: string; area: string; due?: string | null; waitingOn?: string | null; review?: boolean };
+
+type SetupStatus = { status: string; next?: string | null };
+
+/** Canonical setup actions shared by the fund banner, attention card and Home. */
+export function managerSetupWork(statuses: Record<string, SetupStatus> | null | undefined): ManagerWorkItem[] {
+  return Object.entries(statuses ?? {})
+    .filter(([key, value]) => key !== "review" && value.status !== "complete" && value.status !== "not_applicable")
+    .map(([key, value]) => {
+      const title = value.next ?? "Review fund setup";
+      return {
+        id: `setup:${key}`,
+        title,
+        area: key === "banking" ? "banking" : key === "offering_documents" ? "documents" : "setup",
+        waitingOn: null,
+        due: null,
+        review: /^Approve\b|^Review\b/i.test(title),
+      };
+    });
+}
 
 /** Read-only priority; never invent dates, owners or permission. */
 export function managerNextAction(items: readonly ManagerWorkItem[], today: string): ManagerWorkItem | null {

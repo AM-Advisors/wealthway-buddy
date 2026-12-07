@@ -11,6 +11,7 @@ import {
   attentionIsSafe,
   buildAttentionItem,
   groupAttention,
+  needsYouCountForFund,
   hasPlainStatus,
   plainStatus,
   safeItems,
@@ -105,6 +106,18 @@ describe("grouping and ordering", () => {
       item({ id: "soon", severity: "action", dueDate: "2026-10-01", dueDateSource: "x.y" } as any),
     ]);
     expect(sorted.map((i) => i.id)).toEqual(["urgent", "soon", "later"]);
+  });
+
+  it("counts only the exact fund's Needs you rows, never investor onboarding progress", () => {
+    const groups = groupAttention([
+      item({ id: "setup", fundId: "fund-1", source: "manager.fund_setup" }),
+      item({ id: "review", fundId: "fund-1", source: "manager.onboarding" }),
+      item({ id: "other-fund", fundId: "fund-2" }),
+      item({ id: "investor-progress", fundId: "fund-1", group: "waiting_third_party" }),
+    ]);
+    expect(needsYouCountForFund({ groups }, "fund-1")).toBe(2);
+    expect(needsYouCountForFund({ groups }, "fund-2")).toBe(1);
+    expect(needsYouCountForFund(null, "fund-1")).toBeNull();
   });
 });
 

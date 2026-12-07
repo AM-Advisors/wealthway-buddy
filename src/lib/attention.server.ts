@@ -528,6 +528,38 @@ async function fundManagerItems(ctx: Ctx, n: Names): Promise<AttentionItem[]> {
 
   const fundName = (id: string | null) => (id ? (n.funds.get(id) ?? null) : null);
 
+  // Home and the fund overview share these canonical setup actions. Each read
+  // is still authorized for the exact managed fund; a failed source stays isolated.
+  const setupGroups = await Promise.all(fundIds.map((offeringId) => safely(async () => {
+    const { data: entity } = await s.rpc("get_offering_entity_details", { p_offering_id: offeringId }).maybeSingle();
+    const overview = await (await import("@/lib/fund-setup-canonical.server")).fundSetupOverview(ctx.userId, offeringId, Boolean((entity as any)?.ein));
+    const { managerSetupWork } = await import("@/lib/fund-manager-responsibility");
+    return managerSetupWork(overview.statuses).map((item) => ({ offeringId, item }));
+  })));
+  for (const { offeringId, item } of setupGroups.flat()) {
+    const href = item.area === "documents"
+      ? `/manager/fund/${offeringId}/documents`
+      : item.area === "banking"
+        ? `/manager/fund-banking/${offeringId}`
+        : `/manager/fund/${offeringId}/settings`;
+    out.push(buildAttentionItem({
+      id: `manager-setup:${offeringId}:${item.id}`,
+      source: "manager.fund_setup",
+      workspace: "fund_manager",
+      group: "needs_you",
+      severity: "action",
+      title: item.title,
+      workflowState: "setup_in_progress",
+      status: item.review ? "Fund setup is ready for your review" : "Fund setup needs information from you",
+      sourceTable: "offerings",
+      sourceId: offeringId,
+      href,
+      at: null,
+      fundId: offeringId,
+      fundName: fundName(offeringId),
+    }));
+  }
+
   const { CLOSED_ONBOARDING_STAGES, belongsInWorkQueue, onboardingInvestorName, onboardingWaitingStatus, managerOnboardingFundTurn } = await import(
     "@/lib/manager-onboarding-attention"
   );
@@ -590,7 +622,7 @@ async function fundManagerItems(ctx: Ctx, n: Names): Promise<AttentionItem[]> {
         sourceId: o.id,
         href: `/manager/fund/${o.offering_id}/investor/${o.id}`,
         at: o.last_activity_at ?? o.updated_at ?? null,
-        fundName: fundName(o.offering_id),
+        fundId: o.offering_id, fundName: fundName(o.offering_id),
       }),
     );
   }
@@ -624,7 +656,7 @@ async function fundManagerItems(ctx: Ctx, n: Names): Promise<AttentionItem[]> {
         sourceId: c.id,
         href: "/manager/capital",
         at: c.updated_at ?? null,
-        fundName: fundName(c.offering_id),
+        fundId: c.offering_id, fundName: fundName(c.offering_id),
         ...(c.due_date ? { dueDate: String(c.due_date), dueDateSource: "capital_calls.due_date" } : {}),
       }),
     );
@@ -758,7 +790,7 @@ async function fundManagerItems(ctx: Ctx, n: Names): Promise<AttentionItem[]> {
         sourceId: d.id,
         href: "/manager/distributions",
         at: d.updated_at ?? null,
-        fundName: fundName(d.offering_id),
+        fundId: d.offering_id, fundName: fundName(d.offering_id),
       }),
     );
   }
@@ -796,7 +828,7 @@ async function fundManagerItems(ctx: Ctx, n: Names): Promise<AttentionItem[]> {
         id: `manager-signed-review:${c.id}`, source: "manager.countersign", workspace: "fund_manager", group: "needs_you", severity: "action",
         title: `Investor signed | approve or decline | ${fundName(c.offering_id) ?? "Fund"}`, workflowState: "awaiting_fund_manager",
         status: "The investor has signed. Approve or decline under Approvals.", sourceTable: "document_signature_signers", sourceId: c.id,
-        href: `/manager/fund/${c.offering_id}/approvals`, at: c.updated_at ?? null, fundName: fundName(c.offering_id),
+        href: `/manager/fund/${c.offering_id}/approvals`, at: c.updated_at ?? null, fundId: c.offering_id, fundName: fundName(c.offering_id),
       }));
       continue;
     }
@@ -814,7 +846,7 @@ async function fundManagerItems(ctx: Ctx, n: Names): Promise<AttentionItem[]> {
         sourceId: c.id,
         href: `/manager/countersign/${c.id}`,
         at: c.updated_at ?? null,
-        fundName: fundName(c.offering_id),
+        fundId: c.offering_id, fundName: fundName(c.offering_id),
       }),
     );
   }
@@ -1227,7 +1259,7 @@ async function preparedManagerItems(ctx: Ctx, fundIds: string[], fundName: (id: 
     out.push(buildAttentionItem({
       id: `manager-prep-draft:${d.id}`, source: "manager.prepared_draft", workspace: "fund_manager", group: "needs_you", severity: "action",
       title: `Investor draft ready to send | ${d.display_name || d.email}`, workflowState: "draft", status: "Prepared but not sent",
-      sourceTable: "investor_prep_drafts", sourceId: d.id, href: `/manager/funds/${d.offering_id}?tab=investors`, at: d.updated_at ?? null, fundName: fundName(d.offering_id),
+      sourceTable: "investor_prep_drafts", sourceId: d.id, href: `/manager/funds/${d.offering_id}?tab=investors`, at: d.updated_at ?? null, fundId: d.offering_id, fundName: fundName(d.offering_id),
     }));
   }
   // Countersign: only rows naming this exact user as the configured fund signatory, in a fund they still manage.
@@ -1245,7 +1277,7 @@ async function preparedManagerItems(ctx: Ctx, fundIds: string[], fundName: (id: 
     out.push(buildAttentionItem({
       id: `manager-countersign:${m.signature_id}`, source: "manager.countersign", workspace: "fund_manager", group: "needs_you", severity: "action",
       title: `Countersign ${(doc as any)?.title ?? "investment document"}`, workflowState: "awaiting_fund_manager", status: "The investor has signed. Your signature is required.",
-      sourceTable: "document_signatures", sourceId: m.signature_id, href: `/manager/countersign/${m.id}`, at: null, fundName: fundName(m.offering_id),
+      sourceTable: "document_signatures", sourceId: m.signature_id, href: `/manager/countersign/${m.id}`, at: null, fundId: m.offering_id, fundName: fundName(m.offering_id),
     }));
   }
   return out;

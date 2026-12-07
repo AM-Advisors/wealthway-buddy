@@ -10,6 +10,7 @@ import { HEALTH_LABEL, CATEGORY_HEALTH_LABEL, type Health, type CategoryHealth }
 import { serviceLevelLabel, fmtDate, titleCase } from "@/lib/service-engagement-labels";
 import { CALENDAR_CATEGORIES } from "@/lib/fund-calendar-templates";
 import { FundManagerNextAction } from "@/components/fund-manager-next-action";
+import { managerFundDashboardFn } from "@/lib/dashboards.functions";
 
 export type CommandTarget = "calendar" | "investors" | "capital" | "approvals" | "requests" | "setup" | "documents" | "banking" | "accounting";
 
@@ -37,6 +38,13 @@ export type SetupAttentionItem = { id: string; label: string; description: strin
 export function FundCommandCenter({ fundId, onNavigate, nextActionOnly = false, setupTodos = [] }: { fundId: string; onNavigate?: (t: CommandTarget) => void; nextActionOnly?: boolean; setupTodos?: SetupAttentionItem[] }) {
   const load = useServerFn(getCommandCenter);
   const q = useQuery({ queryKey: ["fund-command-center", fundId], queryFn: () => load({ data: { fundId } }) });
+  const loadInvestorDashboard = useServerFn(managerFundDashboardFn);
+  const investorQ = useQuery({
+    queryKey: ["manager-fund-dashboard", fundId],
+    queryFn: () => loadInvestorDashboard({ data: { offeringId: fundId, range: "90d" } }),
+    enabled: !nextActionOnly,
+    retry: false,
+  });
   const [filter, setFilter] = useState<ResponsibilityStatus | null>(null);
   const [healthOpen, setHealthOpen] = useState(false);
   const [showAllHandling, setShowAllHandling] = useState(false);
@@ -54,6 +62,25 @@ export function FundCommandCenter({ fundId, onNavigate, nextActionOnly = false, 
     ["Later", d.deadlines.filter((x) => x.due > soon(30)).slice(0, 6)],
   ] as const;
   const filtered = filter ? d.tasks.filter((t) => t.status !== "done" && t.status !== "cancelled" && asResponsibility(t.responsibility_status) === filter) : [];
+  const canonicalSetupTodos: SetupAttentionItem[] = d.managerWork.filter((item) => item.id.startsWith("setup:")).map((item) => ({
+    id: item.id,
+    label: item.title,
+    description: item.waitingOn ?? null,
+    dueDate: item.due ?? null,
+    target: item.area,
+    actionLabel: (item as any).review ? "Review setup" : item.area === "documents" ? "Open documents" : item.area === "banking" ? "Open banking" : "Open setup",
+    review: Boolean((item as any).review),
+  }));
+  const allSetupTodos = [
+    ...canonicalSetupTodos,
+    ...setupTodos.filter((extra) => !canonicalSetupTodos.some((item) => item.id === extra.id || item.label.trim().toLowerCase() === extra.label.trim().toLowerCase())),
+  ];
+  const setupApprovals = allSetupTodos.filter((item) => item.review).length;
+  const setupInformation = allSetupTodos.length - setupApprovals;
+  const approvalCount = Math.max(d.counts.CLIENT_APPROVAL_REQUIRED, d.approvalsAwaiting.length) + setupApprovals;
+  const informationCount = d.counts.CLIENT_INFORMATION_REQUIRED + setupInformation;
+  const filteredSetup = filter === "CLIENT_INFORMATION_REQUIRED" ? allSetupTodos.filter((item) => !item.review) : filter === "CLIENT_APPROVAL_REQUIRED" ? allSetupTodos.filter((item) => item.review) : [];
+  const investorWaiting = investorQ.data?.kpis.needsInvestor;
   const handling = showAllHandling ? d.handling : d.handling.slice(0, 6);
   const isCore = d.engagement?.level === "CORE" && d.engagement?.product === "SPV_ADMINISTRATION";
   if (nextActionOnly) return onNavigate ? <FundManagerNextAction items={d.managerWork} today={d.today} managerName={d.managerName} onNavigate={area => onNavigate(area as CommandTarget)} /> : null;
@@ -80,8 +107,8 @@ export function FundCommandCenter({ fundId, onNavigate, nextActionOnly = false, 
         <dl className="mt-3 grid grid-cols-2 gap-3 text-sm sm:grid-cols-3 lg:grid-cols-7">
           <div><dt className="text-xs text-muted-foreground">Next report</dt><dd>{d.nextReport ? `${d.nextReport.title} · ${fmtDate(d.nextReport.due)}` : "None scheduled"}</dd></div>
           <div><dt className="text-xs text-muted-foreground">Next major deadline</dt><dd>{nextDeadline ? `${nextDeadline.title} · ${fmtDate(nextDeadline.due)}` : "None scheduled"}</dd></div>
-          <div><dt className="text-xs text-muted-foreground">Open fund tasks</dt><dd>{d.openCount + setupTodos.length}</dd></div>
-          <div><dt className="text-xs text-muted-foreground">Approvals / Information</dt><dd>{Math.max(d.counts.CLIENT_APPROVAL_REQUIRED, d.approvalsAwaiting.length)} / {d.counts.CLIENT_INFORMATION_REQUIRED}</dd></div>
+          <div><dt className="text-xs text-muted-foreground">Open fund tasks</dt><dd>{d.openCount + allSetupTodos.length}</dd></div>
+          <div><dt className="text-xs text-muted-foreground">Approvals / Information</dt><dd>{approvalCount} / {informationCount}</dd></div>
           <div><dt className="text-xs text-muted-foreground">Open requests</dt><dd>{onNavigate ? <button className="underline" onClick={() => onNavigate("requests")}>{d.requests.open}</button> : d.requests.open}</dd></div>
         </dl>
         {d.internal && <p data-staff-only className="mt-3 rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">Staff only: {d.internal.internalOnly} internal-only open tasks · {d.internal.slaRisk} at SLA risk (due within 2 days)</p>}
@@ -90,9 +117,9 @@ export function FundCommandCenter({ fundId, onNavigate, nextActionOnly = false, 
       <div className="grid gap-4 lg:grid-cols-3">
         {/* 1. Your attention */}
         <Card title="Your attention" className="lg:col-span-2">
-          {d.toSign?.length || d.approvalsAwaiting.length || d.attention.length || setupTodos.length ? (
+          {d.toSign?.length || d.approvalsAwaiting.length || d.attention.length || allSetupTodos.length ? (
             <ul className="divide-y">
-              {setupTodos.map((t) => (
+              {allSetupTodos.map((t) => (
                 <li key={`setup-${t.id}`} className="flex flex-wrap items-center gap-2 py-2">
                   <div className="min-w-0 flex-1">
                     <span className="font-medium">Setup: {t.label}</span>
@@ -137,7 +164,7 @@ export function FundCommandCenter({ fundId, onNavigate, nextActionOnly = false, 
               {onNavigate && <Button size="sm" className="mt-2" onClick={() => onNavigate("requests")}>Open requests</Button>}
             </div>
           ) : <Empty title="No action required" body="Your Harmonious team is handling all current administration items." />}
-          {(d.toSign?.length || d.approvalsAwaiting.length || d.attention.length) && d.requests.attention > 0 && onNavigate ? <Button size="sm" variant="outline" className="mt-2" onClick={() => onNavigate("requests")}>{d.requests.attention === 1 ? "1 request needs your attention" : `${d.requests.attention} requests need your attention`}</Button> : null}
+          {(d.toSign?.length || d.approvalsAwaiting.length || d.attention.length || allSetupTodos.length) && d.requests.attention > 0 && onNavigate ? <Button size="sm" variant="outline" className="mt-2" onClick={() => onNavigate("requests")}>{d.requests.attention === 1 ? "1 request needs your attention" : `${d.requests.attention} requests need your attention`}</Button> : null}
         </Card>
 
         {/* 2. Fund health */}
@@ -159,18 +186,26 @@ export function FundCommandCenter({ fundId, onNavigate, nextActionOnly = false, 
       {/* 3. Responsibility counts */}
       <section className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5" aria-label="Responsibility summary">
         {(["HARMONIOUS_HANDLING", "CLIENT_APPROVAL_REQUIRED", "CLIENT_INFORMATION_REQUIRED", "WAITING_ON_INVESTOR", "WAITING_ON_THIRD_PARTY"] as const).map((s) => (
-          <button key={s} type="button" onClick={() => s === "CLIENT_APPROVAL_REQUIRED" && onNavigate ? onNavigate("approvals") : setFilter(filter === s ? null : s)} aria-pressed={filter === s}
+          <button key={s} type="button" onClick={() => {
+            if (s === "CLIENT_APPROVAL_REQUIRED" && onNavigate) return onNavigate("approvals");
+            if (s === "WAITING_ON_INVESTOR" && onNavigate) return onNavigate("investors");
+            setFilter(filter === s ? null : s);
+          }} aria-pressed={filter === s}
             className={cn("rounded-xl border bg-card p-3 text-left hover:bg-muted", filter === s && "border-primary ring-1 ring-primary")}>
             <span className="block text-[11px] uppercase tracking-wide text-muted-foreground">{RESPONSIBILITY_LABEL[s]}</span>
-            <span className="text-2xl font-semibold">{s === "CLIENT_APPROVAL_REQUIRED" ? Math.max(d.counts[s], d.approvalsAwaiting.length) : d.counts[s]}</span>
+            <span className="text-2xl font-semibold">{s === "CLIENT_APPROVAL_REQUIRED" ? approvalCount : s === "CLIENT_INFORMATION_REQUIRED" ? informationCount : s === "WAITING_ON_INVESTOR" ? investorQ.isPending ? "…" : investorQ.isError ? "Not available" : investorWaiting ?? 0 : d.counts[s]}</span>
+            {s === "WAITING_ON_INVESTOR" ? <span className="mt-1 block text-[11px] normal-case tracking-normal text-muted-foreground">Investor onboarding</span> : null}
           </button>
         ))}
       </section>
       {filter && (
         <Card title={RESPONSIBILITY_LABEL[filter]} action={<Button size="sm" variant="ghost" onClick={() => setFilter(null)}>Close</Button>}>
-          {filtered.length ? <ul className="divide-y text-sm">{filtered.map((t) => (
-            <li key={t.id} className="py-2"><span className="font-medium">{t.title}</span>{t.waitingOn ? <span className="text-muted-foreground"> · {t.waitingOn}</span> : null}<p className={cn("text-xs", t.overdueDays ? "text-destructive" : "text-muted-foreground")}>{dueText(t.due_date, d.today)}{t.priority === "high" || t.priority === "urgent" ? ` · ${titleCase(t.priority)} priority` : ""}</p></li>
-          ))}</ul> : <p className="text-sm text-muted-foreground">No items in this state.</p>}
+          {filtered.length || filteredSetup.length ? <ul className="divide-y text-sm">
+            {filteredSetup.map((item) => <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 py-2"><span><span className="font-medium">Setup: {item.label}</span><span className="block text-xs text-muted-foreground">{item.description || "Fund setup item waiting on you"}</span></span>{onNavigate && <Button size="sm" variant="outline" onClick={() => onNavigate(item.target as CommandTarget)}>{item.actionLabel}</Button>}</li>)}
+            {filtered.map((t) => (
+              <li key={t.id} className="py-2"><span className="font-medium">{t.title}</span>{t.waitingOn ? <span className="text-muted-foreground"> · {t.waitingOn}</span> : null}<p className={cn("text-xs", t.overdueDays ? "text-destructive" : "text-muted-foreground")}>{dueText(t.due_date, d.today)}{t.priority === "high" || t.priority === "urgent" ? ` · ${titleCase(t.priority)} priority` : ""}</p></li>
+            ))}
+          </ul> : <p className="text-sm text-muted-foreground">No items in this state.</p>}
         </Card>
       )}
 
@@ -208,7 +243,7 @@ export function FundCommandCenter({ fundId, onNavigate, nextActionOnly = false, 
         <Card title="Waiting on others">
           {d.waiting.length ? <ul className="space-y-2 text-sm">{d.waiting.map((t) => (
             <li key={t.id}><div className="flex flex-wrap items-center gap-2"><span className="font-medium">{t.title}</span><ResponsibilityBadge status={t.responsibility_status} /></div>{t.waitingOn && <p className="text-xs text-muted-foreground">{t.waitingOn}</p>}</li>
-          ))}</ul> : <Empty title="No investor or third-party holds" body="All current investor and outside-party requirements are complete." />}
+          ))}</ul> : <Empty title="No additional investor or third-party holds" body="No separate fund tasks are waiting on investors or outside parties. Investor onboarding progress is shown separately on this page." />}
         </Card>
 
         {/* 6. Capital activity — only when it exists */}
