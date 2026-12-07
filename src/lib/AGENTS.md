@@ -502,3 +502,4 @@
 
 - Optional Wix tax copies use named W-9/W-8 PDFs and event-linked investors through recordPriorDoc, deduplicate by source file, and leave dates unconfirmed and tax approval/receipts untouched. Why: historical evidence must not certify identities or move money.
 - Capital calls: Harmonious or managers prepare/request; only the exact fund's manager (never the preparer) reviews and publishes (capital-calls-model canActOnCapitalCall + assertCallFundManager); Ops queue shows them as "see", not approvals — why: user decision, managers own their calls.
+- Wire instructions: one source (verified, released offering_bank_instruction_versions); capital calls read released_bank_instruction_details and pin copies in funding_instruction_versions for history — why: separate stores hid released details.
