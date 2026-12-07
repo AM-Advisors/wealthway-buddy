@@ -418,7 +418,8 @@ async function moveCall(
   reason?: string,
 ) {
   const call = await callRow(callId);
-  const { actor, role } = await roleForOffering(userId, call.offering_id);
+  const { actor, role: baseRole } = await roleForOffering(userId, call.offering_id);
+  const role = (action === "review" || action === "publish") && actor.managedOfferingIds.includes(call.offering_id) ? "manager" : baseRole;
   const gate = canActOnCapitalCall(role, action);
   if (!gate.allowed) forbid(gate.reason ?? "you cannot act on this capital call.");
   const problem = capitalCallTransitionError(String(call.status), to);
@@ -473,9 +474,16 @@ export async function requestCapitalCall(userId: string, callId: string) {
   return { requested: true };
 }
 
+/** The fund's own manager (exact-fund grant) reviews and publishes; never the preparer. */
+async function assertCallFundManager(userId: string, offeringId: string) {
+  const actor = await actorFor(userId);
+  if (!actor.managedOfferingIds.includes(offeringId)) forbid("Only this fund's manager can approve and publish its capital calls.");
+  return actor;
+}
+
 export async function reviewCapitalCall(userId: string, callId: string) {
-  const reviewer = await assertStaff(userId);
   const toReview = await callRow(callId);
+  const reviewer = await assertCallFundManager(userId, toReview.offering_id);
   const segregation = capitalCallSegregationError(toReview.prepared_by, reviewer.userId, "review");
   if (segregation) fail(segregation);
   await moveCall(userId, callId, "in_review", "review", {
@@ -491,8 +499,8 @@ export async function reviewCapitalCall(userId: string, callId: string) {
  */
 export async function publishCapitalCall(userId: string, callId: string) {
   await assertCallTotals(callId);
-  const actor = await assertStaff(userId);
   const call = await callRow(callId);
+  const actor = await assertCallFundManager(userId, call.offering_id);
   const publishSegregation = capitalCallSegregationError(call.prepared_by, actor.userId, "publish");
   if (publishSegregation) fail(publishSegregation);
   if (!call.due_date) fail("A published capital call needs a due date.");
@@ -546,7 +554,7 @@ export async function publishCapitalCall(userId: string, callId: string) {
     toStatus: "published",
     detail: { lines: (lines ?? []).length, instructionVersionId: released.id },
     actorUserId: actor.userId,
-    actorRole: "harmonious",
+    actorRole: "manager",
   });
   return { published: true };
 }
@@ -1705,6 +1713,7 @@ export async function capitalCallBoard(userId: string, offeringId?: string | nul
       offeringId: call.offering_id,
       callNumber: call.call_number,
       version: call.version,
+      canApprove: actor.managedOfferingIds.includes(call.offering_id) && String(call.prepared_by ?? "") !== String(actor.userId),
       title: call.title,
       purpose: call.purpose,
       status: call.status,

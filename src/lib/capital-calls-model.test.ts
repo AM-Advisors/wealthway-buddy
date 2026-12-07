@@ -212,11 +212,13 @@ describe("partial funding stays partial", () => {
 });
 
 describe("maker / checker on capital calls", () => {
-  it("lets a manager prepare and request but never publish", () => {
-    expect(canActOnCapitalCall("manager", "prepare").allowed).toBe(true);
-    expect(canActOnCapitalCall("manager", "request").allowed).toBe(true);
-    expect(canActOnCapitalCall("manager", "publish").allowed).toBe(false);
-    expect(canActOnCapitalCall("manager", "publish", { managerPublishAuthority: true }).allowed).toBe(true);
+  it("the fund manager approves and publishes; Harmonious prepares but cannot approve", () => {
+    expect(canActOnCapitalCall("manager", "review").allowed).toBe(true);
+    expect(canActOnCapitalCall("manager", "publish").allowed).toBe(true);
+    expect(canActOnCapitalCall("harmonious", "prepare").allowed).toBe(true);
+    expect(canActOnCapitalCall("harmonious", "request").allowed).toBe(true);
+    expect(canActOnCapitalCall("harmonious", "review").allowed).toBe(false);
+    expect(canActOnCapitalCall("harmonious", "publish").allowed).toBe(false);
   });
 
   it("refuses investors and unknown callers entirely", () => {

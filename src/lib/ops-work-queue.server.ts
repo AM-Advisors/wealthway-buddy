@@ -407,7 +407,8 @@ async function capitalItems(s: any, lookup: Lookup, now: Date, fundId?: string) 
     .limit(SOURCE_LIMIT);
   if (fundId) callQ = callQ.eq("offering_id", fundId);
   for (const c of (await safely(async () => rows(await callQ))) as any[]) {
-    const action = c.status === "draft" ? "prepare" : c.status === "requested" ? "review" : "approve";
+    // The fund manager approves and publishes; for Harmonious this is follow-up, never an approval.
+    const action = c.status === "draft" ? "prepare" : "see";
     out.push(
       build(lookup, now, {
         id: `capital-call:${c.id}`,
@@ -420,9 +421,9 @@ async function capitalItems(s: any, lookup: Lookup, now: Date, fundId?: string) 
         reason:
           action === "prepare"
             ? "Capital call is still being prepared"
-            : action === "review"
-              ? "Capital call is waiting for review"
-              : "Capital call is waiting for approval",
+            : c.status === "requested"
+              ? "Capital call is waiting for the fund manager's approval"
+              : "Capital call is approved and waiting for the fund manager to publish",
         workflowState: String(c.status),
         requiredAction: action,
         fundId: c.offering_id,

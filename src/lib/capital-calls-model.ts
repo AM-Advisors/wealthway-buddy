@@ -153,16 +153,16 @@ export function canActOnCapitalCall(
   action: "prepare" | "request" | "review" | "publish" | "supersede" | "cancel",
   options: { managerPublishAuthority?: boolean } = {},
 ): { allowed: boolean; reason: string | null } {
-  if (role === "harmonious") return { allowed: true, reason: null };
-  if (role === "manager") {
-    if (action === "prepare" || action === "request") return { allowed: true, reason: null };
-    if (action === "publish" && options.managerPublishAuthority === true) {
-      return { allowed: true, reason: null };
+  void options;
+  if (role === "harmonious") {
+    if (action === "review" || action === "publish") {
+      return { allowed: false, reason: "The fund manager approves and publishes capital calls; Harmonious prepares them." };
     }
-    return {
-      allowed: false,
-      reason: "Harmonious reviews and publishes capital calls; fund managers prepare and request them.",
-    };
+    return { allowed: true, reason: null };
+  }
+  if (role === "manager") {
+    if (action === "supersede") return { allowed: false, reason: "Harmonious records corrections to published calls." };
+    return { allowed: true, reason: null };
   }
   return { allowed: false, reason: "You are not permitted to act on capital calls." };
 }

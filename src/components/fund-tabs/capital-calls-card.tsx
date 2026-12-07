@@ -27,7 +27,7 @@ type FeeDraft = { id: number; label: string; method: FeeMethod; value: string; c
 
 const STATUS_LABEL: Record<string, string> = {
   draft: "Draft",
-  requested: "Waiting for Harmonious review",
+  requested: "Waiting for fund manager approval",
   in_review: "Reviewed, ready to publish",
   published: "Sent to investors",
   superseded: "Replaced by a correction",
@@ -53,7 +53,7 @@ export function CapitalCallsCard({ fundId, staff = false }: { fundId: string; st
       return fn({ data: { callId } });
     },
     onSuccess: (_d, v) => {
-      toast.success(v.kind === "request" ? "Sent to Harmonious for review." : v.kind === "review" ? "Approved. It's ready to publish." : "Published. Investors can now see it.");
+      toast.success(v.kind === "request" ? "Sent to the fund manager for approval." : v.kind === "review" ? "Approved. It's ready to publish." : "Published. Investors can now see it.");
       refresh();
     },
     onError: (e) => toast.error(errText(e)),
@@ -67,7 +67,7 @@ export function CapitalCallsCard({ fundId, staff = false }: { fundId: string; st
         <div className="min-w-0">
           <CardTitle className="text-base">Capital calls</CardTitle>
           <CardDescription>
-            Ask investors for money against their commitments. Fund managers and Harmonious can prepare a call. Harmonious reviews and publishes it, and the person who prepared it can't approve it. No money moves on its own.
+            Ask investors for money against their commitments. Harmonious or the fund manager can prepare a call. The fund manager approves and publishes it, and the person who prepared it can't approve it. No money moves on its own.
           </CardDescription>
         </div>
         {!open && <Button size="sm" className="shrink-0" onClick={() => setOpen(true)}>New capital call</Button>}
@@ -98,10 +98,10 @@ export function CapitalCallsCard({ fundId, staff = false }: { fundId: string; st
                     {c.status === "draft" && (
                       <Button size="sm" disabled={busy} onClick={() => act.mutate({ kind: "request", callId: c.id })}>Send for review</Button>
                     )}
-                    {staff && c.status === "requested" && (
+                    {c.canApprove && c.status === "requested" && (
                       <Button size="sm" disabled={busy} onClick={() => act.mutate({ kind: "review", callId: c.id })}>Approve</Button>
                     )}
-                    {staff && c.status === "in_review" && (
+                    {c.canApprove && c.status === "in_review" && (
                       <Button size="sm" disabled={busy} onClick={() => { if (confirm("Publish this capital call? Investors will see their amount, due date and the fund's wire instructions.")) act.mutate({ kind: "publish", callId: c.id }); }}>Publish to investors</Button>
                     )}
                   </div>
