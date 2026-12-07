@@ -125,7 +125,7 @@ function ManagerInboxPage() {
   const counts = data?.counts;
 
   return (
-    <div className="mx-auto w-full max-w-6xl space-y-6 px-4 py-8">
+    <div className="mx-auto w-full max-w-none space-y-6 px-4 py-8">
       <header className="space-y-2">
         <h1 className="text-3xl font-semibold tracking-tight">Document inbox</h1>
         <p className="text-muted-foreground max-w-2xl">

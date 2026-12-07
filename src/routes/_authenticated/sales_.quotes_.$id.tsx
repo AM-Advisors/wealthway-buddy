@@ -89,16 +89,16 @@ function QuotePage() {
   const hasFoundation = ((q.data as any)?.lines ?? []).some((l: any) => l.foundation_snapshot || isFoundationKey(l.service_key));
   const released = useQuery({ queryKey: ["foundation-release-view"], queryFn: () => releaseFn(), enabled: hasFoundation });
 
-  if (q.error) return <main className="mx-auto max-w-5xl px-4 py-10 text-sm text-destructive">{(q.error as Error).message}</main>;
+  if (q.error) return <main className="mx-auto max-w-none px-4 py-10 text-sm text-destructive">{(q.error as Error).message}</main>;
   const d = q.data as any;
-  if (!d) return <main className="mx-auto max-w-5xl px-4 py-10 text-sm text-muted-foreground">Loading…</main>;
+  if (!d) return <main className="mx-auto max-w-none px-4 py-10 text-sm text-muted-foreground">Loading…</main>;
   const s = d.quote.status as string;
   const releaseBlocker = bookkeepingDraftBlocker(d.lines);
   const bookkeepingBlocker = bookkeepingCoverageBlocker(d.lines) ?? releaseBlocker;
   // Unreleased Foundation Administration components: drafts and internal approval only. The server and database block the rest too.
   const foundationBlocker = foundationReleaseBlocker(d.lines, "send", released.data ?? undefined);
   return (
-    <main className="mx-auto max-w-6xl space-y-6 px-4 py-10">
+    <main className="mx-auto max-w-none space-y-6 px-4 py-10">
       <Link to="/sales/quotes" className="text-sm text-muted-foreground hover:underline">← Quotes</Link>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>

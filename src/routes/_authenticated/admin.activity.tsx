@@ -89,7 +89,7 @@ function AdminActivityPage() {
   const counts = data?.counts;
 
   return (
-    <div className="mx-auto w-full max-w-5xl space-y-6 p-4 md:p-8">
+    <div className="mx-auto w-full max-w-none space-y-6 p-4 md:p-8">
       <header className="space-y-2">
         <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">Activity log</h1>
         <p className="text-muted-foreground text-sm">

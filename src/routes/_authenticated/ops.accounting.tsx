@@ -98,7 +98,7 @@ function AccountingOperations() {
   const o = ops.data;
 
   return (
-    <div className="mx-auto w-full max-w-6xl space-y-6 p-6">
+    <div className="mx-auto w-full max-w-none space-y-6 p-6">
       <header>
         <h1 className="text-2xl font-semibold text-foreground">Accounting operations</h1>
         <p className="text-sm text-muted-foreground">

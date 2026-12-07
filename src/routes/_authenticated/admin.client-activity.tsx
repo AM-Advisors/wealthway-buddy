@@ -26,7 +26,7 @@ export const Route = createFileRoute("/_authenticated/admin/client-activity")({
 
 function ClientActivityPage() {
   return (
-    <main className="mx-auto w-full max-w-6xl space-y-6 p-6">
+    <main className="mx-auto w-full max-w-none space-y-6 p-6">
       <header className="space-y-1">
         <h1 className="text-3xl">Client portal activity</h1>
         <p className="text-sm text-muted-foreground">

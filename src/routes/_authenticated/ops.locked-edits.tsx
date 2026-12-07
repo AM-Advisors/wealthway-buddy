@@ -43,7 +43,7 @@ function LockedEditsPage() {
     }
   };
   return (
-    <div className="mx-auto max-w-5xl space-y-4 p-6">
+    <div className="mx-auto max-w-none space-y-4 p-6">
       <div>
         <h1 className="text-2xl font-semibold">Locked edit approvals</h1>
         <p className="text-sm text-muted-foreground">Routine fund setup corrections save once with an authorized employee. Protected investor, client and EIN changes wait here for another reviewer.</p>

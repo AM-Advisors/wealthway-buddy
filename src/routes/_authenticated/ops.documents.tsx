@@ -41,7 +41,7 @@ function OpsDocuments() {
   const { data } = useQuery({ queryKey: ["drive-intake-access"], queryFn: () => access() });
   const canImport = data?.allowed === true;
   return (
-    <main className="mx-auto w-full max-w-5xl px-4 py-8">
+    <main className="mx-auto w-full max-w-none px-4 py-8">
       <h1 className="text-2xl font-semibold">Documents and signatures</h1>
       <p className="mt-1 text-sm text-muted-foreground">
         Agreements live in Box, which also runs the signing ceremony. A signature counts only once

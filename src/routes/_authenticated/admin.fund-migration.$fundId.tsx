@@ -35,9 +35,9 @@ function FundMigrationPage() {
   const q = useQuery({ queryKey: ["client-fund", fundId], queryFn: () => load({ data: { fundId } }) });
   if (q.isPending) return <p className="p-6 text-muted-foreground">Loading fund…</p>;
   if (q.isError) return <p role="alert" className="p-6 text-destructive">{q.error.message}</p>;
-  if (!migrationApplies(q.data.fund["fund_origin"])) return <main className="mx-auto max-w-5xl space-y-4 px-4 py-8"><h1 className="text-2xl">{String(q.data.fund["name"])}</h1><FundOriginControl offeringId={fundId} origin={q.data.fund["fund_origin"]} /><p className="text-muted-foreground">Migration steps do not apply. Fund classification is recorded in Fund Setup.</p></main>;
+  if (!migrationApplies(q.data.fund["fund_origin"])) return <main className="mx-auto max-w-none space-y-4 px-4 py-8"><h1 className="text-2xl">{String(q.data.fund["name"])}</h1><FundOriginControl offeringId={fundId} origin={q.data.fund["fund_origin"]} /><p className="text-muted-foreground">Migration steps do not apply. Fund classification is recorded in Fund Setup.</p></main>;
   return (
-    <main className="mx-auto w-full max-w-5xl px-4 py-8">
+    <main className="mx-auto w-full max-w-none px-4 py-8">
       <header className="mb-6">
         <h1 className="text-2xl">Fund transfer</h1>
         <p className="mt-1 text-sm text-muted-foreground">

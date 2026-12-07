@@ -95,7 +95,7 @@ function DocumentLogPage() {
   const funds = query.data?.funds ?? [];
 
   return (
-    <main className="mx-auto max-w-5xl p-6">
+    <main className="mx-auto max-w-none p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl">Document activity</h1>

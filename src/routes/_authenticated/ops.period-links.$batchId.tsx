@@ -50,7 +50,7 @@ function Page() {
   const isPreparer = b.me === b.prepared_by;
   
   return (
-    <div className="mx-auto max-w-5xl space-y-4 p-6">
+    <div className="mx-auto max-w-none space-y-4 p-6">
       <Card>
         <CardHeader>
           <CardTitle>Journal period linking · {b.accounting_periods?.label}</CardTitle>

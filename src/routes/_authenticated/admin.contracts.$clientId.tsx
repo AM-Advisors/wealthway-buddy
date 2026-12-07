@@ -28,7 +28,7 @@ export const Route = createFileRoute("/_authenticated/admin/contracts/$clientId"
 function ClientScopeRoute() {
   const { clientId } = Route.useParams();
   return (
-    <main className="mx-auto max-w-6xl px-4 py-10">
+    <main className="mx-auto max-w-none px-4 py-10">
       <ClientScopeBoard clientId={clientId} />
       <h2 className="mb-4 mt-10 text-2xl">Additional service requests</h2>
       <ServiceRequestsBoard clientId={clientId} />

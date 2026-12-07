@@ -74,7 +74,7 @@ export function OpsFundsDashboard({ initialFilter }: { initialFilter?: FundFilte
     return { clients: sort(c), owners: sort(o), managers: sort(m) };
   }, [rows]);
   if (q.isPending) return (
-    <div className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6" aria-busy="true">
+    <div className="mx-auto max-w-none space-y-6 px-4 py-6 sm:px-6" aria-busy="true">
       <div><h1 className="font-heading text-2xl font-semibold">Funds</h1><p className="text-sm text-muted-foreground">Loading funds…</p></div>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">{Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-20 rounded-xl" />)}</div>
       <div className="space-y-2">{Array.from({ length: 8 }).map((_, i) => <Skeleton key={i} className="h-14 rounded-lg" />)}</div>
@@ -92,7 +92,7 @@ export function OpsFundsDashboard({ initialFilter }: { initialFilter?: FundFilte
     .sort((a, b) => (b.metrics.blocked + b.metrics.needsHarmonious) - (a.metrics.blocked + a.metrics.needsHarmonious));
   const metric: [string, number, boolean, FundFilter][] = [["Active Funds", t.activeFunds, false, "active"], ["Funds Onboarding", t.onboarding, false, "onboarding"], ["Funds Ready to Close", t.ready, false, "ready"], ["Funds Needing Harmonious", t.needsHarmonious, false, "needs_harmonious"], ["Funds with Blockers", t.blocked, true, "blocked"]];
   return (
-    <div className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6">
+    <div className="mx-auto max-w-none space-y-6 px-4 py-6 sm:px-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="font-heading text-2xl font-semibold">Funds</h1>

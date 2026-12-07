@@ -24,7 +24,7 @@ export const Route = createFileRoute("/_authenticated/admin/contracts/")({
     ],
   }),
   component: () => (
-    <main className="mx-auto max-w-6xl px-4 py-10">
+    <main className="mx-auto max-w-none px-4 py-10">
       <h1 className="text-3xl">Clients and scope</h1>
       <p className="mb-6 mt-2 text-sm text-muted-foreground">
         Every engagement runs on a master agreement plus its own statement of work. Only services

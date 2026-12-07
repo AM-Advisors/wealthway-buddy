@@ -12,5 +12,5 @@ function InvitationPage() {
   const { invitationId } = Route.useParams(); const { source } = Route.useSearch();
   const load = useServerFn(getInvitationInsight);
   const q = useQuery({ queryKey: ["invitation-insight", source, invitationId], queryFn: () => load({ data: { id: invitationId, source } }), retry: false });
-  return <main className="mx-auto max-w-5xl space-y-6 px-4 py-8"><Link to="/ops/people-access" search={{ tab: "others" }} className="text-sm text-primary hover:underline">← People & Access</Link>{q.isPending && <p>Loading invitation…</p>}{q.error && <p className="text-destructive">{(q.error as Error).message}</p>}{q.data && <><header><h1 className="text-2xl font-semibold">{q.data.name || q.data.email}</h1><p className="text-muted-foreground">{q.data.email}</p></header><UserInsights email={q.data.email} /></>}</main>;
+  return <main className="mx-auto max-w-none space-y-6 px-4 py-8"><Link to="/ops/people-access" search={{ tab: "others" }} className="text-sm text-primary hover:underline">← People & Access</Link>{q.isPending && <p>Loading invitation…</p>}{q.error && <p className="text-destructive">{(q.error as Error).message}</p>}{q.data && <><header><h1 className="text-2xl font-semibold">{q.data.name || q.data.email}</h1><p className="text-muted-foreground">{q.data.email}</p></header><UserInsights email={q.data.email} /></>}</main>;
 }

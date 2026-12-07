@@ -33,7 +33,7 @@ function RequestsPage() {
   const [tab, setTab] = useState<"pending" | "approved" | "declined">("pending");
   const rows = (q.data ?? []).filter((r) => r.status === tab);
   return (
-    <main className="mx-auto max-w-6xl space-y-5 px-4 py-8 sm:px-6">
+    <main className="mx-auto max-w-none space-y-5 px-4 py-8 sm:px-6">
       <h1 className="font-heading text-2xl font-semibold">Migrations</h1>
       <MigrationsTabs />
       <p className="text-sm text-muted-foreground">Funds from Wix, Google Drive gaps and client requests wait here. A different staff member approves each one. Approval adds the fund to the full fund list as a closed draft. Wix investors come in as earlier subscriptions that still need a second person to confirm. Nothing is emailed and no money moves.</p>

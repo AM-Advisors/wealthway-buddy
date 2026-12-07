@@ -37,10 +37,10 @@ function NewFundSetup() {
     void navigate({ search: (prev: { clientId?: string; draft?: string }) => ({ ...prev, clientId: next }), replace: true });
   };
 
-  if (perm.isPending) return <main className="mx-auto max-w-5xl p-6 text-sm text-muted-foreground">Loading…</main>;
+  if (perm.isPending) return <main className="mx-auto max-w-none p-6 text-sm text-muted-foreground">Loading…</main>;
   // A failed background re-check must not close the form (that would erase what's been typed); only a first check can.
-  if (!perm.data) return <main className="mx-auto max-w-5xl p-6 text-sm">We couldn't check your access. Refresh the page to try again.</main>;
-  if (!perm.data.canPrepare) return <main className="mx-auto max-w-5xl p-6 text-sm">Only Operations staff and Account Managers can set up funds.</main>;
+  if (!perm.data) return <main className="mx-auto max-w-none p-6 text-sm">We couldn't check your access. Refresh the page to try again.</main>;
+  if (!perm.data.canPrepare) return <main className="mx-auto max-w-none p-6 text-sm">Only Operations staff and Account Managers can set up funds.</main>;
 
   const picker = (
     <div className="max-w-md space-y-1">
@@ -52,7 +52,7 @@ function NewFundSetup() {
     </div>
   );
   return (
-    <main className="mx-auto max-w-5xl bg-background px-4 py-6">
+    <main className="mx-auto max-w-none bg-background px-4 py-6">
       {/* Only opening a different saved draft starts the form over; choosing or changing the client keeps every answer. */}
       <FundRequestEngine key={search.draft ?? "new"} clientId={clientId || null} draft={search.draft} mode="staff" clientPicker={picker} backTo={{ to: "/ops/funds", label: "Funds" }} />
     </main>

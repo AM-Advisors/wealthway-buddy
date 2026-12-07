@@ -30,7 +30,7 @@ function Page() {
   const load = useServerFn(listAllCloseRequests);
   const q = useQuery({ queryKey: ["ops-close-requests"], queryFn: () => load() });
   return (
-    <div className="mx-auto w-full max-w-6xl space-y-4 p-4 md:p-6">
+    <div className="mx-auto w-full max-w-none space-y-4 p-4 md:p-6">
       <div>
         <h1 className="text-xl font-semibold">Close requests</h1>
         <p className="text-sm text-muted-foreground">Submitted by fund managers. Approve a close, generate its Form D and state filing packets, then file them yourself and record the confirmation. Nothing is submitted, charged or moved automatically.</p>

@@ -26,7 +26,7 @@ function RepPage() {
   const load = useServerFn(getRepOverview);
   const q = useQuery({ queryKey: ["sales-rep", id, period], queryFn: () => load({ data: { ...period, repId: id } }), enabled: period.period !== "custom" || Boolean(period.from && period.to) });
   return (
-    <main className="mx-auto max-w-7xl space-y-6 px-4 py-10">
+    <main className="mx-auto max-w-none space-y-6 px-4 py-10">
       <Link to="/sales/team" className="text-sm text-muted-foreground hover:underline">← Sales team</Link>
       <RepOverview data={q.data} error={q.error as Error | null} period={period} setPeriod={setPeriod} />
     </main>

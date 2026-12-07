@@ -31,7 +31,7 @@ function Queue() {
   const nav = useNavigate();
   const q = useQuery({ queryKey: ["marketing-assists"], queryFn: () => load() });
   return (
-    <div className="mx-auto max-w-6xl space-y-6 p-4 md:p-6">
+    <div className="mx-auto max-w-none space-y-6 p-4 md:p-6">
       <div>
         <h1 className="font-heading text-2xl font-semibold">Sales requests</h1>
         <p className="text-sm text-muted-foreground">Proposals, RFPs and RFQs where Sales asked for Marketing's help with wording, branding or visuals.</p>

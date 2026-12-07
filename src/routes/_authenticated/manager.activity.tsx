@@ -86,7 +86,7 @@ function ReviewerActivityPage() {
   const total = data?.total ?? 0;
 
   return (
-    <div className="mx-auto w-full max-w-5xl space-y-6 px-4 py-8">
+    <div className="mx-auto w-full max-w-none space-y-6 px-4 py-8">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold">Reviewer activity</h1>

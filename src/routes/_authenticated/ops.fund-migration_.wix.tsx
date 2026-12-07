@@ -55,7 +55,7 @@ function WixFundsPage() {
   const count = (s: "confirmed" | "suggested") => (q.data?.rows ?? []).filter((r) => r.match?.source === s).length;
 
   return (
-    <div className="mx-auto max-w-6xl space-y-4 p-6">
+    <div className="mx-auto max-w-none space-y-4 p-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <MigrationsTabs />
         <h1 className="font-heading text-2xl font-semibold">Wix funds and investors</h1>

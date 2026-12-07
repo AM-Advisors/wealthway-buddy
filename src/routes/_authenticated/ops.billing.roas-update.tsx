@@ -49,8 +49,8 @@ function RoasBillingUpdatePage() {
     toast.success("Client invoice link copied");
   };
 
-  if (q.isPending) return <main className="mx-auto max-w-6xl px-4 py-10 text-sm text-muted-foreground">Loading the ROAS billing update…</main>;
-  if (q.error) return <main className="mx-auto max-w-6xl px-4 py-10 text-sm text-destructive">{(q.error as Error).message}</main>;
+  if (q.isPending) return <main className="mx-auto max-w-none px-4 py-10 text-sm text-muted-foreground">Loading the ROAS billing update…</main>;
+  if (q.error) return <main className="mx-auto max-w-none px-4 py-10 text-sm text-destructive">{(q.error as Error).message}</main>;
 
   const data = q.data;
   const filing = roasFilingFeeRange();
@@ -58,7 +58,7 @@ function RoasBillingUpdatePage() {
   const outstandingCents = openInvoices.reduce((sum, invoice) => sum + invoice.remainingCents, 0);
 
   return (
-    <main className="mx-auto max-w-6xl space-y-6 px-4 py-10">
+    <main className="mx-auto max-w-none space-y-6 px-4 py-10">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-2">
           <div className="flex flex-wrap gap-2"><Badge variant="secondary">Staff only</Badge><Badge variant="outline">Read only</Badge></div>

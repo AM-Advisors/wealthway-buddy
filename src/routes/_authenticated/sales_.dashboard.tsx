@@ -33,7 +33,7 @@ function SalesDashboard() {
   const open = (label: string, filter: OutreachFilter) => setDrill({ label, filter });
 
   return (
-    <main className="mx-auto max-w-7xl space-y-6 px-4 py-10">
+    <main className="mx-auto max-w-none space-y-6 px-4 py-10">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-3xl">Sales dashboard</h1>

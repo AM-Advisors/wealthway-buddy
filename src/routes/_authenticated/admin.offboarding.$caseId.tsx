@@ -42,7 +42,7 @@ export const Route = createFileRoute("/_authenticated/admin/offboarding/$caseId"
 function OffboardingCasePage() {
   const { caseId } = Route.useParams();
   return (
-    <main className="mx-auto w-full max-w-5xl space-y-6 p-4 md:p-6">
+    <main className="mx-auto w-full max-w-none space-y-6 p-4 md:p-6">
       <header className="space-y-1">
         <Link to="/admin/pricing" className="text-sm underline">
           Back to pricing and agreements

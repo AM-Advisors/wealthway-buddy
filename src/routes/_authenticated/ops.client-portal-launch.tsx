@@ -52,7 +52,7 @@ function Page() {
   );
 
   return (
-    <div className="mx-auto w-full max-w-6xl space-y-6 p-6">
+    <div className="mx-auto w-full max-w-none space-y-6 p-6">
       <div>
         <h1 className="font-heading text-2xl font-semibold">Client Portal Launch</h1>
         <p className="text-sm text-muted-foreground">Test environment: only synthetic sources and fictional K-1s. Live Box and Google Drive folders need separate approval.</p>

@@ -19,7 +19,7 @@ export const Route = createFileRoute("/_authenticated/signatures")({
 
 function SignaturesPage() {
   return (
-    <main className="mx-auto w-full max-w-5xl space-y-6 px-4 py-8">
+    <main className="mx-auto w-full max-w-none space-y-6 px-4 py-8">
       <header className="space-y-1">
         <h1 className="text-3xl font-semibold">Signatures</h1>
         <p className="text-base text-muted-foreground">What&apos;s waiting on you, and every agreement on your funds: who it&apos;s waiting on and how long.</p>

@@ -35,10 +35,10 @@ const statusLabel = (s: string) => COMMERCIAL_STATUS_LABEL[s as keyof typeof COM
 function SalesPage() {
   const load = useServerFn(getSalesOverview);
   const q = useQuery({ queryKey: ["sales-overview"], queryFn: () => load(), retry: false });
-  if (q.error) return <main className="mx-auto max-w-5xl px-4 py-10"><h1 className="text-3xl">Sales</h1><p className="mt-4 text-sm text-muted-foreground">{(q.error as Error).message}</p></main>;
+  if (q.error) return <main className="mx-auto max-w-none px-4 py-10"><h1 className="text-3xl">Sales</h1><p className="mt-4 text-sm text-muted-foreground">{(q.error as Error).message}</p></main>;
   const d = q.data as any;
   return (
-    <main className="mx-auto max-w-6xl px-4 py-10">
+    <main className="mx-auto max-w-none px-4 py-10">
       <h1 className="text-3xl">Sales</h1>
       <p className="mb-6 mt-2 text-sm text-muted-foreground">Commercial information only. Nothing here pauses a fund, its setup or its investors.</p>
       {!d ? <p className="text-sm text-muted-foreground">Loading…</p> : (

@@ -43,7 +43,7 @@ function TechPage() {
   const inbox = d?.feedback.filter((f) => f.status === "received" || f.status === "needs_info") ?? [];
   const count: Partial<Record<Tab, number>> = d ? { inbox: inbox.length, backlog: d.backlog.filter((b) => b.roadmapColumn !== "done").length, bugs: d.softwareIssues.length, errors: d.errors.filter((e) => !e.backlogItemId).length } : {};
   return (
-    <main className="mx-auto max-w-6xl space-y-6 px-4 py-10">
+    <main className="mx-auto max-w-none space-y-6 px-4 py-10">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div><h1 className="text-3xl">Tech</h1><p className="mt-1 text-base text-muted-foreground">Everything people report, what we caught automatically, what we're building and what changed.</p></div>
         <Button asChild variant="outline"><Link to="/feedback" search={{ from: "/ops/tech" }}>Report something yourself</Link></Button>

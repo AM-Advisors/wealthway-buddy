@@ -94,7 +94,7 @@ function ManagerInvestorsPage() {
   }, [overviewQuery.data, stage, search]);
 
   if (fundsQuery.isLoading) {
-    return <main className="mx-auto max-w-5xl px-4 py-10 text-sm text-muted-foreground">Loading…</main>;
+    return <main className="mx-auto max-w-none px-4 py-10 text-sm text-muted-foreground">Loading…</main>;
   }
 
   if (fundsQuery.isError) {
@@ -123,7 +123,7 @@ function ManagerInvestorsPage() {
   const data = overviewQuery.data;
 
   return (
-    <main className="mx-auto max-w-6xl px-4 py-10">
+    <main className="mx-auto max-w-none px-4 py-10">
       <h1 className="text-3xl">Investors</h1>
       <p className="mt-2 text-sm text-muted-foreground">
         Every investor in your fund, with identity, accreditation, documents and funding in one view.

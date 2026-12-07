@@ -110,7 +110,7 @@ function Editor() {
   const upd = (i: number, patch: Partial<Section>) => { setDirty(true); setSections((s) => s.map((x, n) => (n === i ? { ...x, ...patch } : x))); };
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6 p-4 md:p-6">
+    <div className="mx-auto max-w-none space-y-6 p-4 md:p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <Link to="/sales/documents" className="text-sm text-muted-foreground hover:underline">Proposals & RFPs</Link>

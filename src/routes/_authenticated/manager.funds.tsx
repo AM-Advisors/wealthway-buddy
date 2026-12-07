@@ -31,7 +31,7 @@ function ManagerFundsPage() {
   const funds: any[] = Array.isArray(data) ? data : (data?.funds ?? []);
 
   return (
-    <div className="mx-auto w-full max-w-5xl space-y-6 p-6">
+    <div className="mx-auto w-full max-w-none space-y-6 p-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between"><div>
         <h1 className="text-2xl font-semibold">Funds</h1>
         <p className="text-sm text-muted-foreground">

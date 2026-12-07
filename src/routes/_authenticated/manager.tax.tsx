@@ -22,5 +22,5 @@ export const Route = createFileRoute("/_authenticated/manager/tax")({
       { name: "robots", content: "noindex" },
     ],
   }),
-  component: () => <div className="space-y-6"><FundTaxProfile /><div className="mx-auto max-w-5xl px-4 pb-8 sm:px-6"><p className="mb-4 text-sm"><Link to="/manager/tax-delivery" className="underline">K-1 delivery status for your investors</Link></p><ManagerTaxRecords /></div></div>,
+  component: () => <div className="space-y-6"><FundTaxProfile /><div className="mx-auto max-w-none px-4 pb-8 sm:px-6"><p className="mb-4 text-sm"><Link to="/manager/tax-delivery" className="underline">K-1 delivery status for your investors</Link></p><ManagerTaxRecords /></div></div>,
 });

@@ -41,7 +41,7 @@ function TeamPage() {
   const d = q.data;
   const managers = (d?.team ?? []).filter((t) => t.roles.some((r) => ["sales_management", "cro"].includes(r)));
   return (
-    <main className="mx-auto max-w-6xl space-y-6 px-4 py-10">
+    <main className="mx-auto max-w-none space-y-6 px-4 py-10">
       <div>
         <h1 className="text-3xl">Sales team</h1>
         <p className="mt-1 text-sm text-muted-foreground">Roles are assigned on the Harmonious Roles page. CRO and CEO set who reports to whom; managers set targets for their team.</p>

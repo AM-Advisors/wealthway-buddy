@@ -35,11 +35,11 @@ function AccountManagerPage() {
     onSuccess: () => { toast.success("Account Manager changed"); qc.invalidateQueries({ queryKey: ["account-book"] }); },
     onError: (e: Error) => toast.error(e.message),
   });
-  if (q.error) return <main className="mx-auto max-w-5xl px-4 py-10"><h1 className="text-3xl">My clients</h1><p className="mt-4 text-sm text-muted-foreground">{(q.error as Error).message}</p></main>;
+  if (q.error) return <main className="mx-auto max-w-none px-4 py-10"><h1 className="text-3xl">My clients</h1><p className="mt-4 text-sm text-muted-foreground">{(q.error as Error).message}</p></main>;
   const d = q.data;
   const counts = d ? { total: d.book.length, attention: d.book.filter((c) => c.health === "Needs attention").length, setup: d.book.reduce((s, c) => s + c.inSetup, 0) } : null;
   return (
-    <main className="mx-auto max-w-6xl space-y-6 px-4 py-10">
+    <main className="mx-auto max-w-none space-y-6 px-4 py-10">
       <header>
         <h1 className="text-3xl">My clients</h1>
         <p className="mt-2 text-sm text-muted-foreground">{d?.team ? "Every Account Manager's clients." : "Your assigned clients."} Assignment is for ownership only and never changes anyone's access.</p>

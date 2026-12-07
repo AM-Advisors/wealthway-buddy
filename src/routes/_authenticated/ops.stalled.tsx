@@ -32,7 +32,7 @@ function StalledPage() {
   const funds = useMemo(() => [...new Map(items.map((i) => [i.fundId, i.fundName ?? "Fund"])).entries()].sort((a, b) => a[1].localeCompare(b[1])), [items]);
   const shown = items.filter((i) => (owner === "all" || i.owner === owner) && (fund === "all" || i.fundId === fund));
   return (
-    <div className="mx-auto max-w-5xl space-y-4 p-4">
+    <div className="mx-auto max-w-none space-y-4 p-4">
       <div>
         <h1 className="text-2xl">Stalled items</h1>
         <p className="text-base text-muted-foreground">One row per fund or investor shows who needs to act. Open the record to follow up. Nothing here changes a record.</p>

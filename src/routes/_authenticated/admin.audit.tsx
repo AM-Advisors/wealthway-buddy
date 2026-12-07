@@ -59,7 +59,7 @@ function AuditLogPage() {
   if (error) return <LoadError error={error} what="Audit funds" onRetry={() => { void refetch(); }} />;
 
   return (
-    <main className="mx-auto w-full max-w-6xl space-y-6 p-4 md:p-6">
+    <main className="mx-auto w-full max-w-none space-y-6 p-4 md:p-6">
       <header className="space-y-1">
         <h1 className="text-2xl font-semibold tracking-tight">Audit log</h1>
         <p className="text-sm text-muted-foreground">

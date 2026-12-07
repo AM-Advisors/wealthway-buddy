@@ -52,7 +52,7 @@ function FollowUps() {
   const due = items.filter((i) => i.due && !i.flowPaused), later = items.filter((i) => !i.due || i.flowPaused);
   const eng = e.data;
   return (
-    <main className="mx-auto max-w-6xl space-y-6 px-4 py-10">
+    <main className="mx-auto max-w-none space-y-6 px-4 py-10">
       <header><h1 className="text-3xl">Follow-ups & engagement</h1>
         <p className="mt-2 text-sm text-muted-foreground">Follow-up emails wait for you to send them. Below, see who opened, clicked, replied to or likely forwarded Harmonious emails.</p></header>
       {(f.error || e.error) && <p className="text-sm text-destructive">{((f.error || e.error) as Error).message}</p>}

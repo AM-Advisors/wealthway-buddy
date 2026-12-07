@@ -43,7 +43,7 @@ function PaymentInstructionsPage() {
     <div><Label htmlFor={k}>{label}</Label><Input id={k} value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} /></div>
   );
   return (
-    <main className="mx-auto max-w-5xl space-y-6 px-4 py-10">
+    <main className="mx-auto max-w-none space-y-6 px-4 py-10">
       <header>
         <div className="mb-3 flex flex-wrap gap-2"><Badge variant="outline">CEO &amp; CRO</Badge><Badge variant="secondary">Client invoices only</Badge></div>
         <h1 className="text-3xl">Client invoice ACH &amp; Wire</h1>

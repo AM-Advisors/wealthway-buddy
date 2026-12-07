@@ -38,7 +38,7 @@ function EntityRegisterPage() {
   });
 
   return (
-    <main className="mx-auto max-w-5xl px-4 py-10">
+    <main className="mx-auto max-w-none px-4 py-10">
       <h1 className="text-3xl">Entities and engagements</h1>
       <p className="mb-6 mt-2 text-sm text-muted-foreground">
         Each client holds a master relationship, a register of entities, companies, funds, SPVs,

@@ -19,7 +19,7 @@ export const Route = createFileRoute("/_authenticated/ops/signatures")({
 
 function OpsSignaturesPage() {
   return (
-    <main className="mx-auto w-full max-w-6xl space-y-6 px-4 py-8">
+    <main className="mx-auto w-full max-w-none space-y-6 px-4 py-8">
       <header className="space-y-1">
         <h1 className="text-3xl font-semibold">Signatures across funds</h1>
         <p className="text-base text-muted-foreground">Fund managers own their signatures. This shows where each one stands so you can see what&apos;s stuck.</p>

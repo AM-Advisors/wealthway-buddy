@@ -28,7 +28,7 @@ export const Route = createFileRoute("/_authenticated/staff")({
 
 function StaffPortalPage() {
   return (
-    <main className="mx-auto max-w-6xl px-4 py-10">
+    <main className="mx-auto max-w-none px-4 py-10">
       <h1 className="text-3xl">My clients</h1>
       <p className="mb-6 mt-2 text-sm text-muted-foreground">
         The clients you look after, and what is waiting on you: new service requests, fee proposals

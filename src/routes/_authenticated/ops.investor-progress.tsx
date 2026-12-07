@@ -46,7 +46,7 @@ function InvestorProgressPage() {
   const term = search.trim().toLowerCase();
   const shown = rows.filter((r) => (fund === "all" || r.fundId === fund) && (!term || `${r.investorName ?? ""} ${r.fundName ?? ""}`.toLowerCase().includes(term)));
   return (
-    <div className="mx-auto max-w-6xl space-y-4 p-4">
+    <div className="mx-auto max-w-none space-y-4 p-4">
       <div>
         <h1 className="text-2xl">Investor progress</h1>
         <p className="text-base text-muted-foreground">KYC, AML, questionnaire, tax form and signatures for every open investment, with what each one is waiting on. Nothing here changes a record.</p>

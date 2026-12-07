@@ -28,8 +28,8 @@ function Page() {
   return (
     <>
       <OpsFundsDashboard key={filter ?? "all"} initialFilter={filter} />
-      <div id="draft-funds" className="mx-auto max-w-6xl space-y-4 px-4 pb-6"><OpsUnlinkedFundRequests /><OpsFundDrafts /></div>
-      <div id="related-person-reviews" className="mx-auto max-w-6xl px-4 pb-10"><RelatedPersonReviews /></div>
+      <div id="draft-funds" className="mx-auto max-w-none space-y-4 px-4 pb-6"><OpsUnlinkedFundRequests /><OpsFundDrafts /></div>
+      <div id="related-person-reviews" className="mx-auto max-w-none px-4 pb-10"><RelatedPersonReviews /></div>
     </>
   );
 }

@@ -24,7 +24,7 @@ function StaffTax() {
   const d = q.data;
   const inReview = d ? [...d.returns1065, ...d.returns1042, ...d.forms1099].filter((r) => r.status === "review").length : 0;
   return (
-    <div className="mx-auto max-w-6xl space-y-8 px-4 py-8">
+    <div className="mx-auto max-w-none space-y-8 px-4 py-8">
       <header>
         <h1 className="font-heading text-2xl font-semibold">Tax workspace</h1>
         <p className="mt-1 text-sm text-muted-foreground">Every Fund's returns and forms. Whoever prepares or submits a form can't approve it. Nothing is filed or delivered from here.</p>

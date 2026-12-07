@@ -78,7 +78,7 @@ function ClientEntitiesPage() {
 
   if (isLoading || !data) {
     return (
-      <main className="mx-auto max-w-5xl px-4 py-10">
+      <main className="mx-auto max-w-none px-4 py-10">
         <Skeleton className="h-64 w-full" />
       </main>
     );
@@ -87,7 +87,7 @@ function ClientEntitiesPage() {
   const canManage = data.access.canManage;
 
   return (
-    <main className="mx-auto max-w-5xl px-4 py-10">
+    <main className="mx-auto max-w-none px-4 py-10">
       <h1 className="text-3xl">{data.client?.name ?? "Client"}</h1>
       <p className="mb-6 mt-2 text-sm text-muted-foreground">
         Master relationship, entities and engagements.

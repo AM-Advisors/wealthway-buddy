@@ -70,7 +70,7 @@ function Documents() {
   const docs = (q.data?.documents ?? []).filter((d: any) => filter === "all" || d.kind === filter);
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6 p-4 md:p-6">
+    <div className="mx-auto max-w-none space-y-6 p-4 md:p-6">
       <SalesDealDocsTabs />
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>

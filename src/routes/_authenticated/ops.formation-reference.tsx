@@ -35,7 +35,7 @@ function Page() {
   if (q.isError) return <main className="p-6" role="alert">{(q.error as Error).message}</main>;
   const d = q.data as any;
   return (
-    <main className="mx-auto max-w-5xl space-y-6 px-4 py-8 sm:px-6">
+    <main className="mx-auto max-w-none space-y-6 px-4 py-8 sm:px-6">
       <header>
         <h1 className="font-heading text-2xl font-semibold">Formation reference data</h1>
         <p className="text-muted-foreground">Providers, state fees and packages Harmonious uses when forming a Fund's entity. Record only: nothing here orders from a provider or charges a client.</p>

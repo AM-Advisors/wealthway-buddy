@@ -72,7 +72,7 @@ function AdminAgreementsPage() {
 
   if (isLoading || !data) {
     return (
-      <main className="mx-auto max-w-6xl px-4 py-10">
+      <main className="mx-auto max-w-none px-4 py-10">
       <SalesDealDocsTabs />
         <Skeleton className="h-64 w-full" />
       </main>
@@ -80,7 +80,7 @@ function AdminAgreementsPage() {
   }
 
   return (
-    <main className="mx-auto max-w-6xl px-4 py-10">
+    <main className="mx-auto max-w-none px-4 py-10">
       <h1 className="text-3xl">Agreements &amp; SOW</h1>
       <p className="mb-6 mt-2 text-sm text-muted-foreground">
         Every client engagement runs on the master services agreement plus a statement of work per

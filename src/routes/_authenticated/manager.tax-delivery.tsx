@@ -29,7 +29,7 @@ function Page() {
   const q = useQuery({ queryKey: ["manager-tax-delivery"], queryFn: () => load() as Promise<any> });
   const funds = ((q.data as any)?.funds ?? []) as any[];
   return (
-    <div className="mx-auto w-full max-w-5xl space-y-6 px-4 py-8 sm:px-6">
+    <div className="mx-auto w-full max-w-none space-y-6 px-4 py-8 sm:px-6">
       <div>
         <h1 className="font-heading text-2xl font-semibold">Tax delivery</h1>
         <p className="text-sm text-muted-foreground">K-1 availability for each investor. You see status only; opening an investor's K-1 needs that investor's document to be shared with you by Harmonious.</p>

@@ -14,7 +14,7 @@ export const Route = createFileRoute("/_authenticated/ops/billing/sows")({
     ],
   }),
   component: () => (
-    <main className="mx-auto w-full max-w-5xl space-y-6 p-6">
+    <main className="mx-auto w-full max-w-none space-y-6 p-6">
       <header className="space-y-1">
         <h1 className="text-3xl">Client statements of work</h1>
         <p className="text-sm text-muted-foreground">Starting from each signed quote: the statement of work, who has approved and signed it, and what it bills.</p>

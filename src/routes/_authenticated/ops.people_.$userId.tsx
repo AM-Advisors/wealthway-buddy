@@ -46,10 +46,10 @@ function PersonActivityPage() {
   useEffect(() => {
     if (s?.kind === "person_with_login" && s.userId !== userId) void navigate({ to: "/ops/people/$userId", params: { userId: s.userId }, replace: true });
   }, [s, userId, navigate]);
-  if (subject.isLoading || s?.kind === "person_with_login") return <main className="mx-auto max-w-5xl px-4 py-10"><p className="text-sm text-muted-foreground">Loading…</p></main>;
-  if (subject.error) return <main className="mx-auto max-w-5xl px-4 py-10"><p className="text-sm text-destructive">{(subject.error as Error).message}</p></main>;
+  if (subject.isLoading || s?.kind === "person_with_login") return <main className="mx-auto max-w-none px-4 py-10"><p className="text-sm text-muted-foreground">Loading…</p></main>;
+  if (subject.error) return <main className="mx-auto max-w-none px-4 py-10"><p className="text-sm text-destructive">{(subject.error as Error).message}</p></main>;
   if (s?.kind === "person_without_login" || s?.kind === "unknown") return (
-    <main className="mx-auto max-w-5xl space-y-4 px-4 py-10">
+    <main className="mx-auto max-w-none space-y-4 px-4 py-10">
       <Link to="/ops/people-access" search={{ tab: "others" }} className="text-sm text-primary hover:underline">← People & Access</Link>
       <h1 className="text-3xl">{s.kind === "person_without_login" ? (s.name || s.email || "Person record") : "Account not found"}</h1>
       <p className="text-sm">{s.kind === "person_without_login" ? "This person hasn't created a login yet. Emails and invitation-link opens are listed below; sign-ins, pages and clicks appear here automatically once they sign in." : "No login account or person record matches this address."}</p>
@@ -78,7 +78,7 @@ function AccountActivity({ userId }: { userId: string }) {
   const d = q.data;
   const events = useMemo(() => (d?.events ?? []).filter((e) => (kind === "All" || e.kind === kind) && `${e.what} ${e.path ?? ""}`.toLowerCase().includes(search.toLowerCase())), [d, kind, search]);
   return (
-    <main className="mx-auto max-w-5xl space-y-6 px-4 py-10">
+    <main className="mx-auto max-w-none space-y-6 px-4 py-10">
       <Link to="/ops/people-access" search={{ tab: "others" }} className="text-sm text-primary hover:underline">← People & Access</Link>
       {q.isLoading && <p className="text-sm text-muted-foreground">Loading…</p>}
       {q.error && <p className="text-sm text-destructive">{(q.error as Error).message}</p>}

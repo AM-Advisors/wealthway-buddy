@@ -65,7 +65,7 @@ function PeopleAccessPage() {
   const filter = filters.find((f) => f.id === norm.filter)?.id ?? filters[0]!.id;
   const go = (tab: string, sub?: string) => navigate({ search: sub ? { tab, sub } : { tab }, replace: true });
   return (
-    <main className="mx-auto max-w-7xl space-y-5 px-4 py-8 sm:px-6">
+    <main className="mx-auto max-w-none space-y-5 px-4 py-8 sm:px-6">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="font-heading text-2xl font-semibold">People & Access</h1>

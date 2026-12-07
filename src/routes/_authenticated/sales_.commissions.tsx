@@ -65,7 +65,7 @@ function Commissions() {
     return row ? <span>{row.payoutDue} · {money(row.amountCents)}<span className="block text-xs text-muted-foreground">{row.status === "expected" ? "Expected: awaiting client payment" : "Scheduled"}</span></span> : <span className="text-muted-foreground"> · </span>;
   };
   return (
-    <div className="mx-auto max-w-6xl space-y-6 p-4 md:p-6">
+    <div className="mx-auto max-w-none space-y-6 p-4 md:p-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="font-heading text-2xl font-semibold">Commissions</h1>

@@ -40,7 +40,7 @@ const fmt = (d?: string | null) => (d ? new Date(d).toLocaleDateString() : "-");
 
 function TaxReviewPage() {
   return (
-    <div className="mx-auto max-w-6xl space-y-6 p-4 md:p-8">
+    <div className="mx-auto max-w-none space-y-6 p-4 md:p-8">
       <div>
         <h1 className="font-heading text-2xl font-semibold text-foreground">Investor tax & compliance setup</h1>
         <p className="text-sm text-muted-foreground">Each tab re-checks your permissions on every request.</p>

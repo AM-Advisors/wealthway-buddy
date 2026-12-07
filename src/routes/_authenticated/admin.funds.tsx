@@ -249,7 +249,7 @@ function FundsPage() {
   });
 
   if (accessQuery.isLoading) {
-    return <main className="mx-auto max-w-5xl px-4 py-10 text-sm text-muted-foreground">Loading…</main>;
+    return <main className="mx-auto max-w-none px-4 py-10 text-sm text-muted-foreground">Loading…</main>;
   }
 
   if (!isAdmin) {
@@ -269,7 +269,7 @@ function FundsPage() {
   const offerings = fundsQuery.data?.offerings ?? [];
 
   return (
-    <main className="mx-auto max-w-5xl px-4 py-10">
+    <main className="mx-auto max-w-none px-4 py-10">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-3xl">Fund setup</h1>

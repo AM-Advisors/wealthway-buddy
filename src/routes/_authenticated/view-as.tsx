@@ -53,7 +53,7 @@ function ViewAsPage() {
   return (
     <div>
       <ViewAsBanner ctx={ctx} />
-      <div className="mx-auto flex max-w-6xl flex-col gap-6 p-6 md:flex-row" aria-readonly="true">
+      <div className="mx-auto flex max-w-none flex-col gap-6 p-6 md:flex-row" aria-readonly="true">
         <nav className="flex shrink-0 flex-row flex-wrap gap-1 md:w-52 md:flex-col" aria-label="Client pages">
           {pages.map((p) => (
             <Link key={p.url} {...clientPerspectiveDestination(menuData, p.url)}

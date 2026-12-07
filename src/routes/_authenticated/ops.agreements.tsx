@@ -41,7 +41,7 @@ function Page() {
   const pending = rows.filter((a: any) => !a.executedAt).length;
 
   return (
-    <main className="mx-auto w-full max-w-6xl space-y-5 p-6">
+    <main className="mx-auto w-full max-w-none space-y-5 p-6">
       <header className="space-y-1">
         <h1 className="text-3xl">Client agreements</h1>
         <p className="text-sm text-muted-foreground">

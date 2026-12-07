@@ -164,7 +164,7 @@ function EmailPreviewPage() {
 
 
   if (accessQuery.isLoading) {
-    return <main className="mx-auto max-w-5xl px-4 py-10 text-sm text-muted-foreground">Loading…</main>;
+    return <main className="mx-auto max-w-none px-4 py-10 text-sm text-muted-foreground">Loading…</main>;
   }
 
   if (!isAdmin) {
@@ -184,7 +184,7 @@ function EmailPreviewPage() {
   const frameWidth = WIDTHS.find((w) => w.key === width)?.px ?? 720;
 
   return (
-    <main className="mx-auto max-w-6xl px-4 py-10">
+    <main className="mx-auto max-w-none px-4 py-10">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-3xl">Email preview</h1>

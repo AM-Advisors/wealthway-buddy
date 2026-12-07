@@ -53,7 +53,7 @@ const err = (e: any) => toast.error(e?.message ?? "That didn't go through.");
 function PilotPage() {
   const [fund, setFund] = useState<string | null>(null);
   return (
-    <main className="mx-auto w-full max-w-6xl px-4 py-8">
+    <main className="mx-auto w-full max-w-none px-4 py-8">
       <h1 className="text-2xl font-semibold">Financial pilot readiness</h1>
       <p className="mt-1 text-sm text-muted-foreground">
         One fund, parallel mode only. The fund's current accounting process stays the official record; Harmonious results are for comparison until a formal cutover decision. Nothing here migrates data, posts to the books or sends money.

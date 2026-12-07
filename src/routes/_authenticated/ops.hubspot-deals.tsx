@@ -70,7 +70,7 @@ function Page() {
   const completedInitial = d?.runs.some((r: any) => r.kind === "initial" && r.status === "completed");
 
   return (
-    <div className="mx-auto max-w-6xl space-y-4 p-6">
+    <div className="mx-auto max-w-none space-y-4 p-6">
       <div>
         <h1 className="text-2xl font-semibold">HubSpot deal migration</h1>
         <p className="text-sm text-muted-foreground">Copies every HubSpot deal, including closed and deleted ones, into Harmonious. HubSpot is only read, never changed. Deals changed in Harmonious after import are never overwritten.</p>

@@ -20,5 +20,5 @@ export const Route = createFileRoute("/_authenticated/sales_/custom-services")({
 
 function CustomServicesPage() {
   const { service } = Route.useSearch();
-  return <main className="mx-auto max-w-6xl px-4 py-10"><CustomServicesWorkspace service={service} /></main>;
+  return <main className="mx-auto max-w-none px-4 py-10"><CustomServicesWorkspace service={service} /></main>;
 }

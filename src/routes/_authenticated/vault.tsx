@@ -98,7 +98,7 @@ function VaultPage() {
   }, [rows, kind, fund, search]);
 
   return (
-    <main className="mx-auto w-full max-w-5xl px-4 py-10">
+    <main className="mx-auto w-full max-w-none px-4 py-10">
       <h1 className="text-3xl">Document vault</h1>
       <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
         Everything on your record with Harmonious, what you signed, what we issued to you, what you

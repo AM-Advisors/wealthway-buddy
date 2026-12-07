@@ -16,7 +16,7 @@ export const Route = createFileRoute("/_authenticated/sales_/crm")({
   }),
   component: () => (
     <div className="space-y-4">
-      <div className="mx-auto max-w-6xl px-4 pt-4"><GmailConnectCard /></div>
+      <div className="mx-auto max-w-none px-4 pt-4"><GmailConnectCard /></div>
       <CrmWorkspace scope="harmonious" title="Companies & contacts" description="Prospects and client relationships" />
     </div>
   ),

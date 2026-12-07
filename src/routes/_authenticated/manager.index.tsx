@@ -60,7 +60,7 @@ function ManagerPortfolio() {
     );
   }, [search, status, summary.data]);
 
-  if (summary.isLoading) return <main className="mx-auto max-w-7xl px-4 py-10 text-sm text-muted-foreground">Loading funds…</main>;
+  if (summary.isLoading) return <main className="mx-auto max-w-none px-4 py-10 text-sm text-muted-foreground">Loading funds…</main>;
   if (summary.isError || !summary.data) return <main className="mx-auto max-w-3xl px-4 py-16"><h1 className="text-2xl">Fund management is unavailable</h1><p className="mt-2 text-sm text-muted-foreground">This workspace is limited to assigned fund managers and administrators.</p></main>;
 
   const all = summary.data.funds as any[];
@@ -77,7 +77,7 @@ function ManagerPortfolio() {
   const addInvestorTarget = all.length === 1 ? all[0] : null;
 
   return (
-    <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
+    <main className="mx-auto max-w-none px-4 py-8 sm:px-6">
       <div className="mb-6"><FundUpdatesFeed limit={5} /></div>
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div><h1 className="text-3xl">Your Funds</h1><p className="mt-2 text-sm text-muted-foreground">{all.length} {all.length === 1 ? "fund" : "funds"} · {money(totals.committed)} committed · {money(totals.received)} received</p></div>

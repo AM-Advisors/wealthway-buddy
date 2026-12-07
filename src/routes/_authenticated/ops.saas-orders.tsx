@@ -47,7 +47,7 @@ function SaasOrders() {
   if (q.isError) return <p className="p-10 text-sm text-destructive">{(q.error as Error).message}</p>;
   const d = q.data;
   return (
-    <div className="mx-auto max-w-5xl space-y-4 px-4 py-8">
+    <div className="mx-auto max-w-none space-y-4 px-4 py-8">
       <h1 className="text-3xl">Self-serve SaaS orders</h1>
       <p className="text-sm text-muted-foreground">Click-through SOWs under the standard MSA. They're active without a countersignature; Sales or Legal review them afterwards. Access opens only after payment, identity and business checks.</p>
       <Card data-testid="auto-activated-sows">

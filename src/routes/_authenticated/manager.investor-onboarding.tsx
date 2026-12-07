@@ -18,7 +18,7 @@ export const Route = createFileRoute("/_authenticated/manager/investor-onboardin
     ],
   }),
   component: () => (
-    <main className="mx-auto max-w-5xl px-4 py-10">
+    <main className="mx-auto max-w-none px-4 py-10">
       <h1 className="text-3xl">Investors joining your funds</h1>
       <p className="mb-6 mt-2 text-sm text-muted-foreground">
         Progress for each investor in the funds you manage.

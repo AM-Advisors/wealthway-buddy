@@ -49,7 +49,7 @@ function MigratePage() {
   const refresh = () => qc.invalidateQueries({ queryKey: key });
   const d = q.data;
   return (
-    <main className="mx-auto w-full max-w-6xl space-y-5 p-6">
+    <main className="mx-auto w-full max-w-none space-y-5 p-6">
       <header className="space-y-1">
         <Link to="/ops/fund/$fundId" params={{ fundId }} className="text-sm text-primary underline">← Back to Fund Setup</Link>
         <h1 className="text-3xl">Migrate {d?.fund?.name ?? "fund"} from Google Drive</h1>

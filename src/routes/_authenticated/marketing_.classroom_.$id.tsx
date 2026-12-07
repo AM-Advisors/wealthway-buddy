@@ -60,7 +60,7 @@ function Editor() {
   const liveIsCurrent = a.status === "published" && a.published_version_id === a.current_version_id;
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6 p-6">
+    <div className="mx-auto max-w-none space-y-6 p-6">
       <Link to="/marketing/classroom" className="text-sm text-muted-foreground hover:underline">← Classroom</Link>
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>

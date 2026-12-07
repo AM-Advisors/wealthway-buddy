@@ -59,7 +59,7 @@ function ApprovalsInbox() {
   }, [shown]);
 
   return (
-    <div className="mx-auto w-full max-w-5xl space-y-4 p-4 md:p-6">
+    <div className="mx-auto w-full max-w-none space-y-4 p-4 md:p-6">
       <div>
         <h1 className="text-2xl font-semibold">Approvals inbox</h1>
         <p className="text-base text-muted-foreground">Only live reviews and approvals appear here. Open the record to act, or assign investor work to its owner.</p>

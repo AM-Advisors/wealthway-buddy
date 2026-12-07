@@ -43,7 +43,7 @@ function RemindersPage() {
     { label: "Read in portal", value: pct(rows.filter((r) => r.readInPortalAt).length, rows.filter((r) => r.inInbox).length) },
   ];
   return (
-    <div className="mx-auto max-w-7xl space-y-6 p-6">
+    <div className="mx-auto max-w-none space-y-6 p-6">
       <div>
         <h1 className="font-heading text-2xl font-semibold text-foreground">Reminder tracking</h1>
         <p className="text-sm text-muted-foreground">Every reminder email, and whether it was delivered, opened, clicked and read in the portal. Opens are estimates, some email apps block or pre-load them.</p>

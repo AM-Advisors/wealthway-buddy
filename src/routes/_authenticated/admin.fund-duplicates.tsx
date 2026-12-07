@@ -29,7 +29,7 @@ function FundDuplicatesPage() {
   const [open, setOpen] = useState<string[] | null>(null);
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6 p-4 md:p-8">
+    <div className="mx-auto max-w-none space-y-6 p-4 md:p-8">
       <header className="space-y-1">
         <h1 className="font-heading text-2xl font-semibold text-foreground">Fund Duplicate Review</h1>
         <p className="text-sm text-muted-foreground">

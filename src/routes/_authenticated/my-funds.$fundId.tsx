@@ -68,9 +68,9 @@ function InvestorFundPage() {
   const load = useServerFn(getInvestorFundPortal);
   const q = useQuery({ queryKey: ["investor-fund-portal", fundId], queryFn: () => load({ data: { offeringId: fundId } }), retry: false });
 
-  if (q.isLoading) return <div className="mx-auto max-w-6xl space-y-3 p-6">{[0, 1, 2].map((i) => <div key={i} className="h-24 animate-pulse rounded-lg bg-muted" />)}</div>;
+  if (q.isLoading) return <div className="mx-auto max-w-none space-y-3 p-6">{[0, 1, 2].map((i) => <div key={i} className="h-24 animate-pulse rounded-lg bg-muted" />)}</div>;
   if (q.error) return (
-    <div className="mx-auto max-w-6xl space-y-3 p-6">
+    <div className="mx-auto max-w-none space-y-3 p-6">
       <p className="text-sm text-destructive">{(q.error as Error).message}</p>
       <Button variant="outline" size="sm" onClick={() => q.refetch()}>Try again</Button>
     </div>
@@ -81,7 +81,7 @@ function InvestorFundPage() {
 
   return (
     <div className="min-h-full bg-background">
-      <div className="mx-auto w-full max-w-6xl space-y-6 p-4 md:p-6">
+      <div className="mx-auto w-full max-w-none space-y-6 p-4 md:p-6">
         <div>
           <Link to="/my-funds" className="text-xs text-muted-foreground hover:underline">← My Funds</Link>
           <h1 className="mt-1 text-2xl font-semibold tracking-tight">{v.fund.name}</h1>

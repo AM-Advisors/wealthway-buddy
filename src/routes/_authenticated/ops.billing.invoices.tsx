@@ -17,7 +17,7 @@ export const Route = createFileRoute("/_authenticated/ops/billing/invoices")({
     ],
   }),
   component: () => (
-    <main className="mx-auto w-full max-w-5xl space-y-8 p-6">
+    <main className="mx-auto w-full max-w-none space-y-8 p-6">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1">
           <h1 className="text-3xl">Client invoices</h1>

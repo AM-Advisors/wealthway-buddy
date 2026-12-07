@@ -25,7 +25,7 @@ export const Route = createFileRoute("/_authenticated/admin/invoices")({
 
 function AdminInvoicesPage() {
   return (
-    <main className="mx-auto w-full max-w-5xl space-y-6 p-6">
+    <main className="mx-auto w-full max-w-none space-y-6 p-6">
       <header className="space-y-1">
         <h1 className="text-3xl">Unpaid invoices</h1>
         <p className="text-sm text-muted-foreground">

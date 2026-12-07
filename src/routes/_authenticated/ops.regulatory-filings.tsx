@@ -53,7 +53,7 @@ function Page() {
   const refresh = () => { void qc.invalidateQueries({ queryKey: ["ops-regulatory-tracker"] }); };
 
   return (
-    <div className="mx-auto w-full max-w-6xl space-y-5 p-4 md:p-6">
+    <div className="mx-auto w-full max-w-none space-y-5 p-4 md:p-6">
       <div>
         <h1 className="text-2xl font-semibold">Form D and Blue Sky filings</h1>
         <p className="text-base text-muted-foreground">Every fund that has sold interests. Record the date of first sale, prepare the packets, file them yourself on EDGAR and the state system, then have a second person record the confirmation. Nothing is filed or paid automatically.</p>

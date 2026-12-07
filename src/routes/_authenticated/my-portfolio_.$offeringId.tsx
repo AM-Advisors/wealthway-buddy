@@ -64,7 +64,7 @@ function InvestorFundPage() {
   const fund = funds.find((f) => f.offering_id === offeringId);
 
   return (
-    <main className="mx-auto max-w-5xl space-y-6 px-4 py-10">
+    <main className="mx-auto max-w-none space-y-6 px-4 py-10">
       <Button asChild variant="ghost" size="sm">
         <Link to="/my-portfolio"><ArrowLeft className="mr-1 h-4 w-4" />My portfolio</Link>
       </Button>

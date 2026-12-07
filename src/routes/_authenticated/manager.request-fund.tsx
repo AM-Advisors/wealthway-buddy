@@ -35,8 +35,8 @@ function RequestFund() {
     if (!next || next === clientId) return;
     void navigate({ search: (prev: { clientId?: string }) => ({ ...prev, clientId: next }), replace: true });
   };
-  if (options.isPending) return <main className="mx-auto max-w-5xl p-6 text-sm text-muted-foreground">Loading…</main>;
-  if (!clients.length) return <main className="mx-auto max-w-5xl p-6 text-sm">Your login isn't linked to a client organization yet. Ask Harmonious to add you.</main>;
+  if (options.isPending) return <main className="mx-auto max-w-none p-6 text-sm text-muted-foreground">Loading…</main>;
+  if (!clients.length) return <main className="mx-auto max-w-none p-6 text-sm">Your login isn't linked to a client organization yet. Ask Harmonious to add you.</main>;
   const picker = clients.length > 1 ? (
     <div className="max-w-md space-y-1">
       <Label>Organization</Label>
@@ -47,7 +47,7 @@ function RequestFund() {
     </div>
   ) : null;
   return (
-    <main className="mx-auto max-w-5xl bg-background px-4 py-6">
+    <main className="mx-auto max-w-none bg-background px-4 py-6">
       {/* Changing the organization keeps every answer; the engine moves them to that organization's own draft. */}
       <FundRequestEngine clientId={clientId} mode="client" clientPicker={picker} backTo={{ to: "/manager", label: "Home" }} />
     </main>

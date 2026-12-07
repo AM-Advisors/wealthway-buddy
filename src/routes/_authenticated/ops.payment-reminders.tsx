@@ -37,7 +37,7 @@ function PaymentRemindersPage() {
   const rows = (q.data?.rows ?? []) as any[];
   const shown = rows.filter((r) => r.bucket === tab);
   return (
-    <main className="mx-auto max-w-6xl space-y-6 px-4 py-8">
+    <main className="mx-auto max-w-none space-y-6 px-4 py-8">
       <header>
         <h1 className="text-3xl">Payment reminders</h1>
         <p className="mt-1 text-sm text-muted-foreground">Renewals from each client's services. Emails go out 30 and 7 days before, on the due date, and 7 and 14 days late, with operations@ copied. Card-autopay services aren't emailed. Reminders never charge or move money.</p>

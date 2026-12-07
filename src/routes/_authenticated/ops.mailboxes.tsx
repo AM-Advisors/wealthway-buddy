@@ -72,7 +72,7 @@ function MailboxesPage() {
   });
 
   return (
-    <main className="mx-auto max-w-6xl space-y-6 px-4 py-10">
+    <main className="mx-auto max-w-none space-y-6 px-4 py-10">
       <header>
         <h1 className="text-3xl">Mailboxes</h1>
         <p className="mt-2 text-sm text-muted-foreground">

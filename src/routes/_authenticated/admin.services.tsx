@@ -145,7 +145,7 @@ function ServicesAdmin() {
 
   if (catalogue.isLoading || !catalogue.data) {
     return (
-      <main className="mx-auto max-w-6xl px-4 py-10">
+      <main className="mx-auto max-w-none px-4 py-10">
         <Skeleton className="h-64 w-full" />
       </main>
     );
@@ -155,7 +155,7 @@ function ServicesAdmin() {
   const services = catalogue.data.services;
 
   return (
-    <main className="mx-auto max-w-6xl px-4 py-10">
+    <main className="mx-auto max-w-none px-4 py-10">
       <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-3xl">Services administration</h1>

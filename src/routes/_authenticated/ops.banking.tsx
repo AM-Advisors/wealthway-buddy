@@ -28,7 +28,7 @@ export const Route = createFileRoute("/_authenticated/ops/banking")({
 function BankingPage() {
   return (
     <div>
-      <div className="mx-auto w-full max-w-5xl px-4 pt-6">
+      <div className="mx-auto w-full max-w-none px-4 pt-6">
         <Link
           to="/ops/distributions"
           className="text-sm font-medium text-primary underline underline-offset-4"

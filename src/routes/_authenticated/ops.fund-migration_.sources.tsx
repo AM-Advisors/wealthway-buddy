@@ -41,7 +41,7 @@ function SourcesPage() {
   const rows = useMemo(() => (q.data?.didit ?? []).filter((r) => cls === "all" || r.matchClass === cls), [q.data, cls]);
 
   return (
-    <main className="mx-auto max-w-7xl space-y-6 px-4 py-8 sm:px-6">
+    <main className="mx-auto max-w-none space-y-6 px-4 py-8 sm:px-6">
       <header className="space-y-1">
         <Link to="/ops/fund-migration" className="text-sm text-muted-foreground hover:underline">Fund Migration</Link>
         <MigrationsTabs />

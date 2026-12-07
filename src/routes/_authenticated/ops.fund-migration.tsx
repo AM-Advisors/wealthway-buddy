@@ -56,7 +56,7 @@ function FundMigrationPage() {
 
   const m = q.data?.metrics;
   return (
-    <main className="mx-auto max-w-7xl space-y-6 px-4 py-8 sm:px-6">
+    <main className="mx-auto max-w-none space-y-6 px-4 py-8 sm:px-6">
       <header className="space-y-1">
         <div className="flex flex-wrap items-center justify-between gap-2"><h1 className="font-heading text-2xl font-semibold">Migrations</h1></div><MigrationsTabs />
         <p className="text-sm text-muted-foreground">Every fund and company found in the Harmonious Google Drive folders. Reviewing here records decisions only. It never creates, changes, merges or deletes a fund, investor or investment.</p>

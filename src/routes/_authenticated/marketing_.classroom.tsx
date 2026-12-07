@@ -75,7 +75,7 @@ function ClassroomAdmin() {
   const counts = (s: string) => (q.data?.articles ?? []).filter((a: any) => a.status === s).length;
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6 p-6">
+    <div className="mx-auto max-w-none space-y-6 p-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="font-heading text-2xl font-semibold">Harmonious Classroom</h1>

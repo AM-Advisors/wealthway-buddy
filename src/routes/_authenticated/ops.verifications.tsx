@@ -23,7 +23,7 @@ export const Route = createFileRoute("/_authenticated/ops/verifications")({
 function Page() {
   const { person, account } = Route.useSearch();
   return (
-    <div className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6">
+    <div className="mx-auto max-w-none space-y-6 px-4 py-6 sm:px-6">
       <div>
         <h1 className="text-2xl font-semibold">KYC & AML verification</h1>
         <p className="mt-1 text-base text-muted-foreground">Enter past KYC, KYB and AML results for people and companies (one at a time or from a spreadsheet), run a fresh screening from their details, and review identity checks people completed themselves. The wider controls library stays in <Link to="/ops/security-compliance" className="underline">Security & Compliance</Link>.</p>

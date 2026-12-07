@@ -28,7 +28,7 @@ const AUD = [["prospect", "Prospect"], ["client", "Client"], ["investor", "Inves
 function Page() {
   const [tab, setTab] = useState<"library" | "sheets" | "links">("library");
   return (
-    <main className="mx-auto w-full max-w-6xl space-y-5 p-6">
+    <main className="mx-auto w-full max-w-none space-y-5 p-6">
       <MkLibraryTabs />
       <header className="space-y-1">
         <h1 className="text-3xl">Drive library &amp; marketing sheets</h1>
