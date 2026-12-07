@@ -27,6 +27,23 @@ describe("buildInvestorTodos", () => {
     expect(items.every((i) => i.onboardingId === "ob1")).toBe(true);
   });
 
+  it("keeps recovered migration files in Operations review without adding manager to-dos", () => {
+    const items = buildInvestorTodos({
+      investors: [inv()],
+      newDocs: [
+        {
+          onboardingId: "ob1",
+          docKind: "accreditation_proof",
+          note: "Recovered from the previous onboarding system (Original session, October 14, 2026 retrieval). Not yet reviewed; not marked signed or verified.",
+        },
+        { onboardingId: "ob1", docKind: "tax_form", note: "Uploaded by the investor for review" },
+      ],
+      accreditationPendingApplicationIds: new Set<string>(),
+      signaturePending: [],
+    });
+    expect(items.map((i) => i.label)).toEqual(["Review uploaded tax form copy"]);
+  });
+
   it("shows one approval after the investor signs, and countersign takes precedence", () => {
     const base = {
       investors: [inv()],

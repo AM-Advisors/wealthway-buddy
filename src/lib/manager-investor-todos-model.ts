@@ -8,6 +8,16 @@ import { SIGNING_PHASE_LABEL } from "@/lib/investment-lifecycle";
 import { identityScreeningSummary } from "@/lib/verification-status";
 import { MANAGER_REVIEW_KINDS } from "@/lib/investor-upload-review.server";
 
+const RECOVERED_LEGACY_DOCUMENT_NOTE = "recovered from the previous onboarding system";
+
+/**
+ * Harmonious recovered these files during migration for Operations review.
+ * They remain visible in the Operations queue, but are not manager to-dos.
+ */
+export function isRecoveredLegacyDocument(note: string | null | undefined) {
+  return note?.trim().toLowerCase().startsWith(RECOVERED_LEGACY_DOCUMENT_NOTE) ?? false;
+}
+
 export const KIND_LABELS: Record<string, string> = {
   entity_formation: "entity formation document",
   operating_agreement: "operating agreement",
@@ -43,7 +53,7 @@ const KIND_ORDER: ManagerTodoKind[] = ["countersign", "signature", "admission", 
 /** Pure: turns recorded states into one list of manager to-dos. */
 export function buildInvestorTodos(args: {
   investors: ManagerInvestorTodoInput[];
-  newDocs: { onboardingId: string | null; docKind: string }[];
+  newDocs: { onboardingId: string | null; docKind: string; note?: string | null }[];
   accreditationPendingApplicationIds: Set<string>;
   signaturePending: { onboardingId: string; countersign: boolean }[];
   /** Subscription documents whose signing window the investor opened but that never loaded. */
@@ -51,7 +61,7 @@ export function buildInvestorTodos(args: {
 }): ManagerInvestorTodo[] {
   const docsByOnboarding = new Map<string, string[]>();
   for (const d of args.newDocs) {
-    if (!d.onboardingId) continue;
+    if (!d.onboardingId || isRecoveredLegacyDocument(d.note)) continue;
     const list = docsByOnboarding.get(d.onboardingId) ?? [];
     if (!list.includes(d.docKind)) list.push(d.docKind);
     docsByOnboarding.set(d.onboardingId, list);

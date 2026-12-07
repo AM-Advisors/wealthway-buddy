@@ -1,5 +1,9 @@
 # Roadmap
 
+## Recovered files stay in Operations review (2026-12-07)
+- [x] Exclude Harmonious-recovered legacy files from manager investor to-dos while retaining ordinary uploads and the Operations review queue.
+- [x] Thirty-five focused regressions and TypeScript pass; the preview build is clean. The exact Founders Fund recovery note is covered without document decisions or production writes. This draft has no fund/document example records for a signed-in visual readback; production verification remains pending.
+
 ## Manager action count alignment (2026-12-07)
 - [x] Home fund cards count the same exact-fund items shown under Needs you; investor onboarding remains separate neutral progress.
 - [x] Fund overview Your attention includes canonical setup actions from the same manager work list as the Next action banner.

@@ -19,7 +19,7 @@ export async function managerInvestorTodos(userId: string, fundId: string) {
       .select("id, stage, application_id, person_id, investment_profile_id, investor_user_id, questionnaire_submitted_at, closed_at, removed_at, merged_into_onboarding_id, is_test_investor")
       .eq("offering_id", fundId)
       .is("removed_at", null),
-    d.from("investor_documents").select("id, onboarding_id, application_id, doc_kind").eq("offering_id", fundId).eq("review_status", "new"),
+    d.from("investor_documents").select("id, onboarding_id, application_id, doc_kind, note").eq("offering_id", fundId).eq("review_status", "new"),
   ]);
   // Same queue rule as the attention cards: no finished, merged or test investments.
   const { belongsInWorkQueue } = await import("@/lib/manager-onboarding-attention");
@@ -43,6 +43,7 @@ export async function managerInvestorTodos(userId: string, fundId: string) {
   const newDocs = ((docsRaw ?? []) as any[]).map((doc) => ({
     onboardingId: (doc.onboarding_id ?? obByApplication.get(doc.application_id) ?? null) as string | null,
     docKind: doc.doc_kind as string,
+    note: (doc.note ?? null) as string | null,
   }));
   // Signature approvals and countersignatures reuse the existing manager review reader.
   const reviews = await (await import("@/lib/investor-document-review.server")).listDocumentReviews(userId, fundId);
