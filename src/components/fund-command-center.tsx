@@ -115,17 +115,8 @@ export function FundCommandCenter({ fundId, onNavigate, nextActionOnly = false, 
       <div className="grid gap-4 lg:grid-cols-3">
         {/* 1. Your attention */}
         <Card title="Your attention" className="lg:col-span-2">
-          {d.toSign?.length || d.approvalsAwaiting.length || d.attention.length || allSetupTodos.length ? (
+          {d.toSign?.length || d.approvalsAwaiting.length || d.attention.length ? (
             <ul className="divide-y">
-              {allSetupTodos.map((t) => (
-                <li key={`setup-${t.id}`} className="flex flex-wrap items-center gap-2 py-2">
-                  <div className="min-w-0 flex-1">
-                    <span className="font-medium">Setup: {t.label}</span>
-                    <p className="text-xs text-muted-foreground">{t.review ? "Awaiting approval" : t.description || "Fund setup item waiting on you"}{t.dueDate ? ` · ${dueText(t.dueDate, d.today)}` : ""}</p>
-                  </div>
-                  {onNavigate && <Button size="sm" onClick={() => onNavigate(t.target as CommandTarget)}>{t.actionLabel}</Button>}
-                </li>
-              ))}
               {(d.toSign ?? []).map((sg) => (
                 <li key={sg.id} className="flex flex-wrap items-center gap-2 py-2">
                   <div className="min-w-0 flex-1">
@@ -162,7 +153,7 @@ export function FundCommandCenter({ fundId, onNavigate, nextActionOnly = false, 
               {onNavigate && <Button size="sm" className="mt-2" onClick={() => onNavigate("requests")}>Open requests</Button>}
             </div>
           ) : <Empty title="No action required" body="Your Harmonious team is handling all current administration items." />}
-          {(d.toSign?.length || d.approvalsAwaiting.length || d.attention.length || allSetupTodos.length) && d.requests.attention > 0 && onNavigate ? <Button size="sm" variant="outline" className="mt-2" onClick={() => onNavigate("requests")}>{d.requests.attention === 1 ? "1 request needs your attention" : `${d.requests.attention} requests need your attention`}</Button> : null}
+          {(d.toSign?.length || d.approvalsAwaiting.length || d.attention.length) && d.requests.attention > 0 && onNavigate ? <Button size="sm" variant="outline" className="mt-2" onClick={() => onNavigate("requests")}>{d.requests.attention === 1 ? "1 request needs your attention" : `${d.requests.attention} requests need your attention`}</Button> : null}
         </Card>
 
         {/* 2. Fund health */}
