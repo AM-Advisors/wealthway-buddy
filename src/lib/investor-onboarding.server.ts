@@ -501,7 +501,7 @@ async function gatherFacts(row: any, inputs?: ReadinessInputs) {
   const { effectiveResolverFacts, docApplies, confirmedFacts } = await import("@/lib/prepared-investor-workflow");
   const confirmed = confirmedFacts(I.provenance.get(String(row.id))?.prov ?? {});
   const eff = effectiveResolverFacts(
-    { profileType: profile?.profile_type ?? null, requestedAmountCents: row.requested_amount_cents ?? null, country: person?.residence_country ?? null },
+    { profileType: profile?.profile_type ?? null, requestedAmountCents: investmentAmountCents(row), country: person?.residence_country ?? null },
     confirmed,
   );
   const { documentApplies, documentObligations, retainedDocumentCompletion } = await import("@/lib/offering-document-model");
@@ -1332,7 +1332,7 @@ export async function recordSubscriptionSignature(
     profileType: facts.profile?.profile_type ?? null,
     profileLegalName: facts.profile?.legal_name ?? null,
     offeringId: row.offering_id,
-    requestedAmountCents: row.requested_amount_cents,
+    requestedAmountCents: investmentAmountCents(row),
     documentTemplateVersion: row.document_template_version,
     questionnaireVersion: row.questionnaire_version,
   };
@@ -1493,7 +1493,7 @@ export async function myInvestments(userId: string) {
       offeringName: (byId.get(r.offering_id)?.name ?? "Fund") as string,
       stage: r.stage as OnboardingStage,
       fundingStatus: r.funding_status as FundingStatus,
-      requestedAmountCents: r.requested_amount_cents as number | null,
+      requestedAmountCents: investmentAmountCents(r),
       acceptedAmountCents: r.accepted_amount_cents as number | null,
       investmentProfileId: r.investment_profile_id as string | null,
     })),
@@ -1617,7 +1617,7 @@ export async function onboardingDetail(userId: string, onboardingId: string): Pr
     },
     stage: row.stage as OnboardingStage,
     fundingStatus: row.funding_status as FundingStatus,
-    requestedAmountCents: row.requested_amount_cents as number | null,
+    requestedAmountCents: investmentAmountCents(row),
     acceptedAmountCents: row.accepted_amount_cents as number | null,
     fundedAmountCents: row.funded_amount_cents as number,
     closedAmountCents: row.closed_amount_cents as number | null,
@@ -1819,7 +1819,7 @@ export async function reviewQueue(
       stage: row.stage,
       bucket,
       fundingStatus: row.funding_status,
-      requestedAmountCents: row.requested_amount_cents,
+      requestedAmountCents: investmentAmountCents(row),
       acceptedAmountCents: row.accepted_amount_cents,
       exceptions: exceptions.length,
       materialCorrections: correctionCount.get(row.id) ?? 0,
@@ -2035,7 +2035,7 @@ async function autoSubmitSignedSubscription(row: any, facts: any, blocking: numb
     signedAt: lastSignedAt(((mine ?? []) as any[]).length ? (mine as any[]) : (facts.completedSignatures ?? [])) ?? nowIso(), signerName: signer.signerName, capacity: signer.capacity,
     attribution: signatureAttribution({ signerName: signer.signerName, capacity: signer.capacity, entityName }),
     investmentProfileId: row.investment_profile_id, profileType: facts.profile?.profile_type ?? null, profileLegalName: facts.profile?.legal_name ?? null,
-    offeringId: row.offering_id, requestedAmountCents: row.requested_amount_cents, documentTemplateVersion: version,
+    offeringId: row.offering_id, requestedAmountCents: investmentAmountCents(row), documentTemplateVersion: version,
     questionnaireVersion: row.questionnaire_version, submittedAutomatically: true,
   };
   const { data: done, error } = await db().from("investor_onboardings")
@@ -2627,7 +2627,7 @@ export async function managerOnboardingBoard(userId: string, offeringId?: string
         investorName: byUser.get(row.investor_user_id)?.legal_name ?? byPerson.get(row.person_id) ?? "Investor",
         profileLabel: facts.profile?.display_label ?? null,
         profileType: facts.profile?.profile_type ?? null,
-        requestedAmountCents: row.requested_amount_cents,
+        requestedAmountCents: investmentAmountCents(row),
         acceptedAmountCents: row.accepted_amount_cents,
         stage: row.stage,
         status: managerInvestorStatus({

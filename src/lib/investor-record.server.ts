@@ -1,3 +1,4 @@
+import { investmentAmountCents } from "@/lib/investment-amounts";
 import { isEntityProfile } from "./investor-perspective";
 import { profileTaxIdType, type ProfileTaxIdType } from "./trust-tax-id";
 /**
@@ -914,7 +915,7 @@ export async function fundInvestorRecords(userId: string, offeringId: string) {
       const pr = prMap.get(r.investment_profile_id);
       const open = ((sugg ?? []) as any[]).filter((s) => s.onboarding_id === r.id);
       const status = recordStatus({
-        hasEmail: Boolean(p?.email), hasName: Boolean(personName(p)), hasProfile: Boolean(pr), hasAmount: Number(r.requested_amount_cents ?? 0) > 0,
+        hasEmail: Boolean(p?.email), hasName: Boolean(personName(p)), hasProfile: Boolean(pr), hasAmount: Number(investmentAmountCents(r) ?? 0) > 0,
         hasAddress: Boolean(p?.address_line1), entrySource: r.entry_source, investorConfirmed: Boolean(r.investor_confirmed_at),
         openConflicts: open.filter((s) => s.source !== "fund_manager").length, openReviews: open.filter((s) => s.source === "fund_manager").length,
       });
@@ -924,7 +925,7 @@ export async function fundInvestorRecords(userId: string, offeringId: string) {
         entityName: pr && isEntityProfile(pr.profile_type) ? (pr.legal_name || pr.display_label || null) : null,
         contacts: pr ? (contactsBy.get(pr.id) ?? []) : [],
         contactName: personName(p) ?? null, contactEmail: hideContact ? null : (p?.email ?? null),
-        amountCents: r.requested_amount_cents, commitmentCents: r.commitment_amount_cents,
+        amountCents: investmentAmountCents(r), commitmentCents: r.commitment_amount_cents,
         ...(actor.isStaff ? { acceptedCents: r.accepted_amount_cents } : {}),
         stage: r.stage, hasAccount: Boolean(r.investor_user_id), invited: Boolean(r.invitation_id),
         recordStatus: status, recordStatusLabel: RECORD_STATUS_LABELS[status],
