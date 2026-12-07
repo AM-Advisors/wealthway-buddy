@@ -177,7 +177,6 @@ export function FundSetupForm({ offeringId, mode, staffExtras, workspace = false
         <ul className="grid gap-2 text-sm sm:grid-cols-2">
           <li className="rounded-xl border bg-background px-4 py-3"><span className="block text-xs text-muted-foreground">Fund manager</span>{d.managerName ?? "Not assigned"}</li>
           <li className="rounded-xl border bg-background px-4 py-3"><span className="block text-xs text-muted-foreground">Administrator</span>{d.administrator}</li>
-          {(d.team as any[]).map((m, i) => <li key={i} className="rounded-xl border bg-background px-4 py-3"><span className="block text-xs capitalize text-muted-foreground">{String(m.role).replace(/_/g, " ")}</span>{m.name ?? "Not assigned"}</li>)}
         </ul>
         {isStaff && <FundInitialContact offeringId={offeringId} />}
         <FundSignatoriesCard offeringId={offeringId} onChanged={refresh} />
