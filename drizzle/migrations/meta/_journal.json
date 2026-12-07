@@ -3228,6 +3228,13 @@
       "when": 1796252595490,
       "tag": "0460_entity_verification_evidence",
       "breakpoints": true
+    },
+    {
+      "idx": 461,
+      "version": "7",
+      "when": 1796683309790,
+      "tag": "0461_released_bank_instruction_details",
+      "breakpoints": true
     }
   ]
 }

@@ -174,7 +174,7 @@ export async function autoCompleteTasks(offeringId: string) {
       db().from("fund_signatories").select("id").eq("offering_id", offeringId).eq("status", "active").limit(1),
       db().from("fund_team_members").select("id").eq("offering_id", offeringId).is("removed_at", null).limit(1),
       db().from("offering_documents").select("doc_type, document_category").eq("offering_id", offeringId),
-      db().from("funding_instruction_versions").select("id").eq("offering_id", offeringId).not("approved_at", "is", null).is("revoked_at", null).limit(1),
+      import("@/lib/wire-release.server").then((m) => m.wireReleaseState(offeringId)).then((r) => ({ data: r.available ? [{ id: "released" }] : [] }), () => ({ data: [] as { id: string }[] })),
       db().from("fund_eligibility_configs").select("id").eq("setup_id", s.id).not("approved_at", "is", null).limit(1),
       db().from("fund_onboarding_requirements").select("id").eq("setup_id", s.id).eq("required", true).limit(1),
       db().from("fund_regulatory_configs").select("id").eq("setup_id", s.id).not("reviewed_at", "is", null).limit(1),

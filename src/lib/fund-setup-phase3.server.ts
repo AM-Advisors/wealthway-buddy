@@ -161,6 +161,7 @@ export async function phase3Overview(sb: any, userId: string, offeringId: string
       releasable: bankInstructionsReleasable(versions),
       release: await (await import("@/lib/wire-release.server")).wireReleaseState(offeringId).catch(async () => (await import("@/lib/wire-release")).EMPTY_WIRE_RELEASE),
       section: banking,
+      evidence: await bankEvidenceOnFile(offeringId, versions[0] ? { bankName: (versions[0] as any).bankName ?? null, accountMasked: (versions[0] as any).accountMasked ?? null } : null),
     },
     ein: {
       path: o.ein_path as EinPath | null,
@@ -504,4 +505,23 @@ export async function pendingWireVerifications(sb: any, userId: string) {
     }
   }
   return out;
+}
+
+/** Bank letters and statement accounts already on file, so the bank card shows them beside the entered instructions. */
+async function bankEvidenceOnFile(offeringId: string, entered: { bankName: string | null; accountMasked: string | null } | null) {
+  const { last4FromFileName, bankEvidenceMismatch } = await import("@/lib/bank-evidence-match");
+  const [{ data: letters }, { data: stmts }] = await Promise.all([
+    db().from("fund_files").select("id, file_name, created_at").eq("offering_id", offeringId).eq("category", "bank_letter").is("deleted_at", null).order("created_at", { ascending: false }).limit(5),
+    db().from("bank_statement_uploads").select("bank_name, account_mask").eq("offering_id", offeringId).limit(200),
+  ]);
+  const seen = new Set<string>();
+  const items: { source: "statement" | "letter"; bankName: string | null; last4: string | null; label: string }[] = [];
+  for (const r of (stmts ?? []) as any[]) {
+    const last4 = String(r.account_mask ?? "").replace(/\D/g, "").slice(-4) || null;
+    const key = `${r.bank_name ?? ""}|${last4 ?? ""}`;
+    if (seen.has(key)) continue; seen.add(key);
+    items.push({ source: "statement", bankName: r.bank_name ?? null, last4, label: [r.bank_name, last4 ? `ending ${last4}` : null].filter(Boolean).join(" ") || "Statement" });
+  }
+  for (const l of (letters ?? []) as any[]) items.push({ source: "letter", bankName: null, last4: last4FromFileName(l.file_name), label: String(l.file_name ?? "Bank letter") });
+  return { items, letters: ((letters ?? []) as any[]).map((l) => ({ id: l.id as string, name: String(l.file_name ?? "Bank letter"), uploadedAt: l.created_at as string })), mismatch: bankEvidenceMismatch(entered, items) };
 }

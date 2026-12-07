@@ -506,7 +506,7 @@ export async function publishCapitalCall(userId: string, callId: string) {
   if (!call.due_date) fail("A published capital call needs a due date.");
 
   const released = await currentReleasedInstruction(call.offering_id);
-  if (!released) fail("Release the fund's approved funding instructions before publishing a call.");
+  if (!released) fail("Harmonious needs to verify and release this fund's bank details in Money → Bank & accounts before the call can be published.");
 
   await moveCall(userId, callId, "published", "publish", {
     published_by: actor.userId,
@@ -619,8 +619,20 @@ export async function cancelCapitalCall(userId: string, callId: string, reason: 
 
 // ---------------------------------------------------- funding instructions
 
+/**
+ * The fund's released wire instructions come from one place: the verified,
+ * released bank version (same rule investors' onboarding wires use). A
+ * capital call pins an exact copy in funding_instruction_versions so published
+ * calls keep the instructions they were sent with.
+ */
 async function currentReleasedInstruction(offeringId: string) {
-  const { data } = await db()
+  const { data: canonical, error } = await (db() as any)
+    .rpc("released_bank_instruction_details", { p_offering_id: offeringId })
+    .maybeSingle();
+  if (error || !canonical) return null;
+  const details = (canonical.details ?? {}) as Record<string, unknown>;
+  const fingerprint = instructionFingerprint(details);
+  const { data: pinned } = await db()
     .from("funding_instruction_versions")
     .select("*")
     .eq("offering_id", offeringId)
@@ -628,7 +640,37 @@ async function currentReleasedInstruction(offeringId: string) {
     .order("version", { ascending: false })
     .limit(1)
     .maybeSingle();
-  return data ?? null;
+  if (pinned && (pinned as any).fingerprint === fingerprint) return pinned;
+  const { data: latest } = await db()
+    .from("funding_instruction_versions")
+    .select("version")
+    .eq("offering_id", offeringId)
+    .order("version", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (pinned) {
+    await db().from("funding_instruction_versions")
+      .update({ release_status: "superseded", superseded_at: nowIso() })
+      .eq("id", (pinned as any).id);
+  }
+  const { data: created, error: insErr } = await db()
+    .from("funding_instruction_versions")
+    .insert({
+      offering_id: offeringId,
+      version: Number(latest?.version ?? 0) + 1,
+      bank_name: (details["bank_name"] as string | undefined) ?? null,
+      details: details as any,
+      fingerprint,
+      effective_date: today(),
+      release_status: "released",
+      supersedes_id: (pinned as any)?.id ?? null,
+      change_reason: `Copy of released bank details version ${canonical.version}`,
+      approved_at: canonical.verified_at ?? nowIso(),
+    })
+    .select("*")
+    .single();
+  if (insErr) fail(insErr.message);
+  return created;
 }
 
 /**
@@ -646,101 +688,18 @@ export async function draftFundingInstructions(
     changeReason?: string | null;
   },
 ) {
-  const actor = await assertStaff(userId);
-  const { data: setup } = await db()
-    .from("fund_setups")
-    .select("id")
-    .eq("offering_id", input.offeringId)
-    .maybeSingle();
-  const { data: banking } = setup?.id
-    ? await db().from("fund_banking_setups").select("*").eq("setup_id", setup.id).maybeSingle()
-    : { data: null };
+  await assertStaff(userId);
+  void input;
+  fail("Bank details are entered, verified and released in one place: the fund's Money → Bank & accounts.");
 
-  const previous = await currentReleasedInstruction(input.offeringId);
-  const changed = instructionChangeInvalidatesRelease(previous?.details ?? null, input.details);
-  if (previous && !changed) fail("These funding instructions are identical to the released version.");
-
-  const { data: latest } = await db()
-    .from("funding_instruction_versions")
-    .select("version")
-    .eq("offering_id", input.offeringId)
-    .order("version", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-
-  const { data: version, error } = await db()
-    .from("funding_instruction_versions")
-    .insert({
-      offering_id: input.offeringId,
-      version: Number(latest?.version ?? 0) + 1,
-      banking_setup_id: banking?.id ?? null,
-      bank_name: input.bankName ?? banking?.bank_name ?? null,
-      details: input.details,
-      fingerprint: instructionFingerprint(input.details),
-      effective_date: input.effectiveDate ?? today(),
-      release_status: "pending_review",
-      supersedes_id: previous?.id ?? null,
-      change_reason: input.changeReason ?? null,
-      created_by: actor.userId,
-      submitted_by: actor.userId,
-      submitted_at: nowIso(),
-    })
-    .select("*")
-    .single();
-  if (error) fail(error.message);
-
-  await recordEvent({
-    offeringId: input.offeringId,
-    fundingInstructionVersionId: version.id,
-    event: "funding_instructions_drafted",
-    toStatus: "pending_review",
-    reason: input.changeReason ?? null,
-    detail: { supersedes: previous?.id ?? null, invalidatesRelease: Boolean(previous) },
-    actorUserId: actor.userId,
-    actorRole: "harmonious",
-  });
-  return { versionId: version.id as string, version: version.version as number, releaseStatus: "pending_review" };
 }
 
 /** Second pair of eyes: the person who drafted instructions cannot release them. */
 export async function releaseFundingInstructions(userId: string, versionId: string) {
-  const actor = await assertStaff(userId);
-  const { data: version } = await db()
-    .from("funding_instruction_versions")
-    .select("*")
-    .eq("id", versionId)
-    .maybeSingle();
-  if (!version) fail("Those funding instructions were not found.");
-  if (String(version.created_by ?? "") === actor.userId) {
-    fail("Maker/checker: the person who entered bank details cannot approve their release.");
-  }
-  const problem = instructionTransitionError(String(version.release_status), "released");
-  if (problem) fail(problem);
+  await assertStaff(userId);
+  void versionId;
+  fail("Bank details are entered, verified and released in one place: the fund's Money → Bank & accounts.");
 
-  const previous = await currentReleasedInstruction(version.offering_id);
-  if (previous && previous.id !== version.id) {
-    await db()
-      .from("funding_instruction_versions")
-      .update({ release_status: "superseded", superseded_at: nowIso() })
-      .eq("id", previous.id);
-  }
-  const { error } = await db()
-    .from("funding_instruction_versions")
-    .update({ release_status: "released", approved_by: actor.userId, approved_at: nowIso() })
-    .eq("id", versionId);
-  if (error) fail(error.message);
-
-  await recordEvent({
-    offeringId: version.offering_id,
-    fundingInstructionVersionId: versionId,
-    event: "funding_instructions_released",
-    fromStatus: version.release_status,
-    toStatus: "released",
-    detail: { supersededVersionId: previous?.id ?? null },
-    actorUserId: actor.userId,
-    actorRole: "harmonious",
-  });
-  return { released: true };
 }
 
 export async function revokeFundingInstructions(userId: string, versionId: string, reason: string) {
@@ -959,7 +918,7 @@ async function investorFundingInstructions(
   const reasons: string[] = [];
   if (amountDueCents <= 0) reasons.push("There is nothing outstanding on this capital call.");
   const released = await currentReleasedInstruction(offeringId);
-  if (!released) reasons.push("Harmonious has not released this fund's banking instructions yet.");
+  if (!released) reasons.push("Harmonious has not verified and released this fund's bank details yet (Money → Bank & accounts).");
 
   const { data: setup } = await db().from("fund_setups").select("id").eq("offering_id", offeringId).maybeSingle();
   const { data: banking } = setup?.id

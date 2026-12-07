@@ -179,7 +179,17 @@ function BankingCard({ d, offeringId, onChanged, reviewOnly = false }: { d: D; o
           <>
             <div className="space-y-1">
               <p className="text-sm font-medium">Wire instructions</p>
-              {!current && <p className="text-sm text-muted-foreground">No instructions entered yet.</p>}
+              <p className="text-xs text-muted-foreground">This is the one place for this fund's wire instructions. Investor onboarding and capital calls both use the version verified and released here.</p>
+              {b.evidence?.mismatch && <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/5 p-2 text-sm text-destructive">{b.evidence.mismatch}</p>}
+              {b.evidence?.items?.length ? (
+                <div className="rounded-md border p-2 text-sm">
+                  <p className="text-xs font-medium text-muted-foreground">Bank evidence on file</p>
+                  <ul className="mt-1 space-y-0.5">
+                    {b.evidence.items.map((e, i) => <li key={i}>{e.source === "statement" ? "Bank statements" : "Bank letter"} · {e.label}</li>)}
+                  </ul>
+                </div>
+              ) : null}
+              {!current && <p className="text-sm text-muted-foreground">{b.evidence?.letters?.length ? "A bank letter is on file, but the instructions from it haven't been entered yet. Enter them below so they can be verified and released." : "No instructions entered yet."}</p>}
               {b.versions.map((v) => (
                 <div key={v.version} className="rounded-md bg-muted/40 p-2 text-sm">
                   <div className="flex flex-wrap items-center justify-between gap-2">

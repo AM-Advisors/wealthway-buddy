@@ -50,7 +50,7 @@ export const REASONS: Record<ReasonCode, ReasonDef> = {
     investor: "Thanks, we'll confirm once your transfer is received and matched.", fund_manager: "Wire reported; Harmonious is reconciling.", harmonious: "Reconcile incoming wire." }, { harmonious: "/ops/readiness" }),
   FUNDING_EXCEPTION: R("FUNDING_EXCEPTION", "bank_transactions", {
     investor: "Harmonious is reviewing your transfer and will contact you if anything is needed.", fund_manager: "Funding issue with Harmonious.", harmonious: "Resolve funding exception." }, { harmonious: "/ops/readiness" }),
-  BANKING_VERIFICATION_REQUIRED: R("BANKING_VERIFICATION_REQUIRED", "funding_instruction_versions", {
+  BANKING_VERIFICATION_REQUIRED: R("BANKING_VERIFICATION_REQUIRED", "offering_bank_instruction_versions", {
     investor: "Funding instructions will be available after Harmonious completes verification.", fund_manager: "Banking is awaiting Harmonious verification.", harmonious: "Verify banking instructions." }, { harmonious: "/ops" }),
   LEGAL_NAME_REQUIRED: R("LEGAL_NAME_REQUIRED", "offerings", {
     investor: "The fund is completing its setup. No action is needed right now.", fund_manager: "Harmonious is recording the fund's Legal Name.", harmonious: "Legal Name is required before this Fund can complete this step." }, { harmonious: "/ops" }),

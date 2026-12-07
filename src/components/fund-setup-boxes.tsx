@@ -161,7 +161,7 @@ export function BankBox({ offeringId, isStaff, onChanged, footer }: { offeringId
         ["Bank", det["bank_name"]], ["Bank address", det["bank_address"]], ["Account name", det["account_name"]], ["Beneficiary address", det["beneficiary_address"]], ["Account", <span className="font-mono">{det["account_number"]}</span>],
         ["Routing", <span className="font-mono">{det["routing_number"] ? `•••••${String(det["routing_number"]).slice(-4)}` : ""}</span>],
         ["Bank letter", letter?.url ? <a className="inline-flex items-center gap-1 text-primary underline" href={letter.url} target="_blank" rel="noreferrer"><FileText className="h-3.5 w-3.5" />{letter.file_name ?? letter.title}</a> : letter?.file_name],
-      ]} note="Full numbers are stored encrypted and shown masked." footer={footer} />
+      ]} note="Full numbers are stored encrypted and shown masked. Verification and release to investors and capital calls happen in Money → Bank &amp; accounts." footer={footer} />
       <EditSheet open={editing} onOpenChange={setEditing} title="Banking">{form}</EditSheet>
     </>
   );

@@ -54983,6 +54983,14 @@ export type Database = {
         Args: { _key: string; _token: string }
         Returns: undefined
       }
+      released_bank_instruction_details: {
+        Args: { p_offering_id: string }
+        Returns: {
+          details: Json
+          verified_at: string
+          version: number
+        }[]
+      }
       released_wire_details: { Args: { p_offering_id: string }; Returns: Json }
       remove_bank_link: { Args: { p_offering_id: string }; Returns: undefined }
       rename_offering: {
