@@ -255,7 +255,12 @@ export async function syncTaxDocuments(userId: string, input: { wixFundId: strin
     let copied = 0; let alreadyPresent = 0; let failed = 0;
     for (const doc of docs) {
       const note = `Copied tax form from Wix (${doc.ugdId})`;
-      if (have.has(note)) { alreadyPresent++; continue; }
+      if (have.has(note)) {
+        alreadyPresent++;
+        // Earlier copies may predate the Investor documents & tax forms entry: add it once, never twice.
+        try { if (!(await hasTaxUpload(db, onboardingId, doc.fileName))) await addTaxUpload(db, userId, onboardingId, doc.fileName, () => fetchWixPdf(doc.url)); } catch { /* the signed copy is already retained */ }
+        continue;
+      }
       try {
         const bytes = await fetchWixPdf(doc.url);
         const path = `prior-imports/${input.offeringId}/${onboardingId}/${crypto.randomUUID()}-${doc.fileName}`;
@@ -266,6 +271,7 @@ export async function syncTaxDocuments(userId: string, input: { wixFundId: strin
         const check = await db.from("prior_signed_documents").select("id").eq("id", saved.id).eq("onboarding_id", onboardingId).maybeSingle();
         if (check.error || !check.data) throw new Error("readback failed");
         have.add(note); copied++;
+        try { if (!(await hasTaxUpload(db, onboardingId, doc.fileName))) await addTaxUpload(db, userId, onboardingId, doc.fileName, async () => bytes); } catch { /* retained under signed documents */ }
       } catch {
         // A save can fail after inserting evidence: retain the private file rather than risk deleting a referenced copy.
         failed++;
@@ -273,4 +279,29 @@ export async function syncTaxDocuments(userId: string, input: { wixFundId: strin
     }
     return { onboardingId, copied, alreadyPresent, failed, missing: docs.length === 0 };
   });
+}
+
+const safeTaxName = (name: string) => name.replace(/[^\w.\- ]+/g, "_").slice(0, 120);
+
+async function hasTaxUpload(db: any, onboardingId: string, fileName: string) {
+  const r = await db.from("investor_documents").select("id").eq("onboarding_id", onboardingId).eq("doc_kind", "tax_form").eq("file_name", safeTaxName(fileName)).limit(1);
+  if (r.error) throw new Error("check failed");
+  return (r.data ?? []).length > 0;
+}
+
+/** Lists the copied form under Investor documents & tax forms as "Signed W-9 or W-8", awaiting the usual review. */
+async function addTaxUpload(db: any, userId: string, onboardingId: string, fileName: string, readBytes: () => Promise<any>) {
+  const { data: ob } = await db.from("investor_onboardings").select("id, offering_id, investor_user_id, application_id, investment_profile_id, person_id, removed_at").eq("id", onboardingId).maybeSingle();
+  if (!ob || ob.removed_at || !ob.investment_profile_id) return;
+  const safe = safeTaxName(fileName);
+  const bytes = await readBytes();
+  const owner = ob.investor_user_id ?? userId;
+  const path = `${owner}/onboarding/${ob.id}/${crypto.randomUUID()}-${safe}`;
+  const up = await db.storage.from("investor-uploads").upload(path, bytes, { contentType: "application/pdf", upsert: false });
+  if (up.error) throw new Error("upload failed");
+  const { error } = await db.from("investor_documents").insert({ onboarding_id: ob.id, application_id: ob.application_id, offering_id: ob.offering_id, user_id: owner,
+    investment_profile_id: ob.investment_profile_id, storage_path: path, file_name: safe, doc_kind: "tax_form", uploaded_by: userId, uploaded_by_role: "harmonious",
+    prepared_for_person_id: ob.investor_user_id ? null : ob.person_id });
+  if (error) { await db.storage.from("investor-uploads").remove([path]); throw new Error("save failed"); }
+  try { const { reconcileReadinessForSubjects } = await import("@/lib/investor-onboarding.server"); await reconcileReadinessForSubjects({ investmentProfileId: ob.investment_profile_id }, "profile_document_uploaded"); } catch { /* readiness refreshes on next change */ }
 }

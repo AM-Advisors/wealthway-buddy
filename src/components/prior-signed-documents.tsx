@@ -16,7 +16,7 @@ const KINDS: Record<string, string> = {
   subscription_agreement: "Subscription Agreement",
   operating_agreement: "Operating / Partnership Agreement",
   ppm_acknowledgment: "PPM acknowledgment",
-  tax_form: "Tax form (W-9 / W-8)",
+  tax_form: "Signed W-9 or W-8",
   side_letter: "Side letter",
   accreditation: "Accreditation evidence",
   capital_account_statement: "Capital account statement",
