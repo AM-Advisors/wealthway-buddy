@@ -41,23 +41,31 @@ export function TeamTab({ fundId }: { fundId: string }) {
   const providers = d.members.filter((m: any) => PROVIDERS.includes(m.team_role));
 
   const list = (rows: any[], empty: string) => rows.length === 0 ? <p className="text-sm text-muted-foreground">{empty}</p> : (
-    <div className="divide-y rounded-md border">
-      {rows.map((m) => (
-        <div key={m.id} className="flex flex-wrap items-start justify-between gap-2 p-3 text-sm">
-          <div>
-            <p className="font-medium">{m.full_name} <span className="font-normal text-muted-foreground">· {roleLabel(m.team_role)}{m.company ? ` · ${m.company}` : ""}</span></p>
-            <p className="text-xs text-muted-foreground">{[m.email, m.phone].filter(Boolean).join(" · ") || "No contact details"}</p>
-            <div className="mt-1 flex flex-wrap gap-1">{(m.permissions as string[]).map((p) => <Badge key={p} variant={p === "authorized_signatory" ? "default" : "secondary"}>{permLabel(p)}</Badge>)}</div>
+    <div className="divide-y rounded-xl border bg-card">
+      {rows.map((m) => {
+        const initials = String(m.full_name ?? "").split(/\s+/).filter(Boolean).slice(0, 2).map((w: string) => w[0]?.toUpperCase()).join("") || "?";
+        const pending = !m.user_id;
+        return (
+        <div key={m.id} className="grid grid-cols-[auto_minmax(0,1fr)] gap-3 px-4 py-3 text-sm sm:flex sm:items-center">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-semibold text-primary">{initials}</span>
+          <div className="min-w-0 flex-1">
+            <p className="flex flex-wrap items-center gap-1.5 font-semibold">
+              <span className="truncate">{m.full_name}</span>
+              {m.user_id && m.user_id === d.me ? <Badge variant="secondary" className="px-1.5 py-0 text-[11px]">You</Badge> : null}
+              {pending ? <Badge variant="outline" className="px-1.5 py-0 text-[11px] font-normal">{teamInviteStatus({ userId: m.user_id, invitedAt: m.invited_at, email: m.email })}</Badge> : null}
+            </p>
+            <p className="truncate text-muted-foreground">{[m.email, m.phone].filter(Boolean).join(" · ") || "No contact details"}{m.company ? ` · ${m.company}` : ""}</p>
+            {(m.permissions as string[]).length ? <div className="mt-1 flex flex-wrap gap-1">{(m.permissions as string[]).map((p) => <Badge key={p} variant={p === "authorized_signatory" ? "default" : "secondary"} className="px-1.5 py-0 text-[11px] font-normal">{permLabel(p)}</Badge>)}</div> : null}
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs text-muted-foreground">{teamInviteStatus({ userId: m.user_id, invitedAt: m.invited_at, email: m.email })}</span>
+          <div className="col-span-2 flex shrink-0 items-center justify-end gap-1">
             {!m.user_id && m.email && !["gp", "manager"].includes(m.team_role) && (
               <Button size="sm" variant="ghost" disabled={resend.isPending} onClick={() => resend.mutate(m.id)}>{m.invited_at ? "Resend" : "Send invite"}</Button>
             )}
-            <Button size="sm" variant="outline" onClick={() => setEditing(m)}>Edit</Button>
+            <Button size="sm" variant="ghost" className="font-medium text-muted-foreground" onClick={() => setEditing(m)}>{roleLabel(m.team_role)} <span aria-hidden>▾</span></Button>
           </div>
         </div>
-      ))}
+        );
+      })}
     </div>
   );
 
