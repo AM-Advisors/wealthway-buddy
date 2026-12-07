@@ -61,7 +61,7 @@ function InvestorFund() {
   const { tab = "overview" } = Route.useSearch();
   const navigate = Route.useNavigate();
   const load = useServerFn(getMyPortfolioValue);
-  const { data, isLoading } = useQuery({ queryKey: ["my-portfolio-value"], queryFn: () => load() });
+  const { data, isLoading } = useQuery({ queryKey: ["my-portfolio-value", offeringId], queryFn: () => load({ data: { offeringId } }) });
   const fund = portfolioRowsFromResponse(data).find((f) => f.offering_id === offeringId);
   const loadStatus = useServerFn(investorFundStatusFn);
   const status = useQuery({

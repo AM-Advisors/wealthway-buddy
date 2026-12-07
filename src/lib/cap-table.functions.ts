@@ -392,16 +392,21 @@ export interface MyPortfolioValue {
 /** Every fund the signed-in investor holds, valued at share price or received capital. */
 export const getMyPortfolioValue = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .handler(async ({ context }) => {
+  .inputValidator((d: unknown) => z.object({ offeringId: z.string().uuid().optional() }).optional().parse(d))
+  .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
+    // A one-fund page asks for that fund only, so other funds' cap tables are never rebuilt.
+    const only = data?.offeringId;
     const [appsResult, onboardingResult] = await Promise.all([
       supabase
         .from("investor_applications")
         .select("id, offering_id, status")
-        .eq("user_id", userId),
+        .eq("user_id", userId)
+        .match(only ? { offering_id: only } : {}),
       supabase
         .from("investor_onboardings")
         .select("id, offering_id, stage, commitment_amount_cents, funded_amount_cents, application_id")
+        .match(only ? { offering_id: only } : {})
         .eq("investor_user_id", userId)
         .is("removed_at", null)
         .not("stage", "in", "(declined,cancelled)"),

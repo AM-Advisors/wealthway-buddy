@@ -1282,7 +1282,8 @@
 - [x] Billing/commissions recovery (retry paid card invoices, schedule advance only on saved drafts, payout claim, Finance access, queued amounts, atomic retryable reminder run, all SOWs)
 - [x] Manager alert claim, progress email checks, valuation "returned" status
 - [ ] Screens that show "empty" on failed loads; ops work-area 100-item filter; banking/SWIFT display; staff grants; Funds cache and removed-investor count
-- [ ] Speed: marketing sync rewrites + indexes, single-fund cap table, polling stop, narrow cache refresh, parallel readiness
+- [ ] Speed: marketing sync rewrites + indexes, polling stop, narrow cache refresh, parallel readiness
+- [x] Speed: one-fund investor pages load only that fund's cap table
 - [ ] Smaller: null service keys, inputValidator warnings, portal profile identity fields, MSA/checklist first-save permissions
 ## Funds dashboard speed
 - [x] Batch readiness reads for the Funds dashboard; failed reads are logged, not thrown (approved)
