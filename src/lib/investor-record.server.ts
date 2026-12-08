@@ -1141,19 +1141,53 @@ export async function bulkCancel(userId: string, importId: string) {
 
 /* ------------------------------------------------ claim & confirmation */
 
+async function completePreparedClaim(userId: string, personId: string) {
+  const { error } = await db().from("persons").update({ user_id: userId, updated_at: nowIso() }).eq("id", personId).is("user_id", null);
+  if (error) return { claimed: false };
+  await db().from("investment_profiles").update({ owner_user_id: userId }).eq("person_id", personId).is("owner_user_id", null);
+  // Documents a manager or Harmonious uploaded before the investor had an account now belong to them.
+  await db().from("investor_documents").update({ user_id: userId }).eq("prepared_for_person_id", personId);
+  const { data: onbs } = await db().from("investor_onboardings").update({ investor_user_id: userId }).eq("person_id", personId).is("investor_user_id", null).select("id, offering_id");
+  const rows = (onbs ?? []) as any[];
+  await logChanges(rows.map((o) => ({ offeringId: o.offeringId, onboardingId: o.id, table: "persons", id: personId, field: "claimed", from: null, to: "account_linked", source: "investor" as EntrySource, actor: userId })));
+  // A previous sign-in may have opened review items before the access shell was recognized.
+  if (rows.length) {
+    const { data: suggestions } = await db().from("investor_record_suggestions").select("id, proposed_value").in("onboarding_id", rows.map((o) => o.id)).eq("field", "account_link").in("status", ["open", "review_later"]);
+    for (const s of (suggestions ?? []) as any[]) {
+      if (String(s.proposed_value?.userId ?? "") !== userId) continue;
+      await db().from("investor_record_suggestions").update({ status: "accepted", resolved_by: null, resolved_at: nowIso() }).eq("id", s.id).in("status", ["open", "review_later"]);
+    }
+  }
+  return { claimed: true };
+}
+
 /**
  * On verified sign-in, continue records Harmonious or a Fund Manager prepared.
  * Links only when exactly one unclaimed Person has this verified email and the
- * user has no Person yet; anything ambiguous goes to Harmonious review.
+ * user has no Person yet. An access-created shell with no investments may merge
+ * into that one prepared Person; every other ambiguous match goes to review.
  */
 export async function claimPreparedRecords(userId: string): Promise<{ claimed: boolean; review?: boolean; reviewOfferingIds?: string[] }> {
   const { data: me } = await db().auth.admin.getUserById(userId);
   const email = normEmail(me?.user?.email);
   const { data: unclaimed } = email ? await db().from("persons").select("id").is("user_id", null).is("merged_into_person_id", null).ilike("email", email).limit(5) : { data: [] };
   const list = (unclaimed ?? []) as any[];
-  const { data: own } = list.length ? await db().from("persons").select("id").eq("user_id", userId).maybeSingle() : { data: null };
+  const { data: own } = list.length ? await db().from("persons").select("id, email, entry_source, kyc_status, aml_status").eq("user_id", userId).is("merged_into_person_id", null).maybeSingle() : { data: null };
   const plan = planClaim({ emailVerified: Boolean(email && me?.user?.email_confirmed_at), unclaimedCandidateIds: list.map((p) => p.id), ownPersonId: (own as any)?.id ?? null });
   if (plan.kind === "none") return { claimed: false };
+  if (plan.kind === "review" && email && own && list.length === 1 && own.entry_source === "access_grant" && normEmail(own.email) === email && own.kyc_status !== "approved" && own.aml_status !== "approved") {
+    // The access trigger can create a Person immediately before this first claim.
+    // Only that investment-free shell is merged; the prepared Person keeps its history and name.
+    const { data: ownInvestments } = await db().from("investor_onboardings").select("id").eq("person_id", own.id).is("removed_at", null).limit(1);
+    if (!(ownInvestments ?? []).length) {
+      const personId = String(list[0]!.id);
+      const merged = await db().rpc("merge_persons", { _keep: personId, _drop: own.id, _actor: null, _rule: "verified_email_access_shell" });
+      if (!merged.error) {
+        await db().from("profiles").update({ person_id: personId }).eq("user_id", userId).eq("person_id", own.id);
+        return completePreparedClaim(userId, personId);
+      }
+    }
+  }
   if (plan.kind === "review" && email) {
     // Exact duplicates (same email + legal name + DOB) merge automatically; anything else stays a review item.
     const { sweepDuplicates } = await import("./person-merge.server");
@@ -1170,15 +1204,7 @@ export async function claimPreparedRecords(userId: string): Promise<{ claimed: b
     }
     return { claimed: false, review: true, reviewOfferingIds: [...new Set(rows.map((o) => o.offering_id as string))] };
   }
-  const personId = plan.personId;
-  const { error } = await db().from("persons").update({ user_id: userId, updated_at: nowIso() }).eq("id", personId).is("user_id", null);
-  if (error) return { claimed: false };
-  await db().from("investment_profiles").update({ owner_user_id: userId }).eq("person_id", personId).is("owner_user_id", null);
-  // Documents a manager or Harmonious uploaded before the investor had an account now belong to them.
-  await db().from("investor_documents").update({ user_id: userId }).eq("prepared_for_person_id", personId);
-  const { data: onbs } = await db().from("investor_onboardings").update({ investor_user_id: userId }).eq("person_id", personId).is("investor_user_id", null).select("id, offering_id");
-  await logChanges(((onbs ?? []) as any[]).map((o) => ({ offeringId: o.offering_id, onboardingId: o.id, table: "persons", id: personId, field: "claimed", from: null, to: "account_linked", source: "investor" as EntrySource, actor: userId })));
-  return { claimed: true };
+  return completePreparedClaim(userId, plan.personId);
 }
 
 /**

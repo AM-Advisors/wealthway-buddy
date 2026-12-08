@@ -1,5 +1,11 @@
 # Roadmap
 
+## Benjamin Garrison duplicate person (2026-12-08)
+- [x] Confirmed People & Access contains an original pre-login investor person and an empty access-created duplicate sharing one confirmed login email; Eradivir and Intublade remain on the original.
+- [x] Repaired Benjamin through the canonical person merge, linked both investments to his confirmed login and closed both duplicate-match work items; his identity review and client_readonly Kudu membership are unchanged.
+- [x] Verified sign-in absorbs only an investment-free, unapproved access-created shell into one exact-email prepared person; multiple candidates, established account persons, approved identity records and differing logins retain existing review safeguards.
+- [x] Ninety-seven focused regressions and TypeScript pass; verified one active original person, one retained merged-away duplicate, linked profile/contact, both fund records and access rows, two claim-history entries, no open match reviews or duplicate flags. Preview build clean; prevention code is not yet published.
+
 ## Consolidated fund overview responsibility breakdown
 - [x] Move investor and third-party task holds beneath the responsibility metrics and remove the detached card; preserve investor onboarding navigation and all existing counts.
 - [x] Sixteen responsibility/health/manager regressions pass; fictional desktop and 522px phone checks confirm combined holds, third-party filtering, clear filter and investor navigation without overflow or page errors. Preview build OK. Sandbox validated; production verification pending. No production records or publishing.

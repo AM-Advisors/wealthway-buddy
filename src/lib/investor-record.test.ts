@@ -52,10 +52,25 @@ vi.mock("@/integrations/supabase/client.server", () => ({
   supabaseAdmin: {
     from: (n: string) => q(n),
     // In-memory Person creation lock (mirrors acquire/release_person_creation_lock).
-    rpc: async (fn: string, a: { _key: string; _token: string }) => {
+    rpc: async (fn: string, a: any) => {
       const locks = ((globalThis as any).__personLocks ??= new Map<string, string>());
       if (fn === "acquire_person_creation_lock") { if (locks.has(a._key)) return { data: false, error: null }; locks.set(a._key, a._token); return { data: true, error: null }; }
       if (fn === "release_person_creation_lock") { if (locks.get(a._key) === a._token) locks.delete(a._key); return { data: null, error: null }; }
+      if (fn === "merge_persons") {
+        const keep = tables["persons"]!.find((p) => p.id === a._keep)!;
+        const drop = tables["persons"]!.find((p) => p.id === a._drop)!;
+        if (!keep || !drop || keep.merged_into_person_id || drop.merged_into_person_id) return { data: null, error: { message: "invalid merge" } };
+        for (const name of ["account_identity_checks", "client_contacts", "investment_profiles", "investor_onboardings"]) {
+          for (const row of tables[name] ?? []) if (row.person_id === drop.id) row.person_id = keep.id;
+        }
+        if (!keep.user_id && drop.user_id) { keep.user_id = drop.user_id; drop.user_id = null; }
+        drop.merged_into_person_id = keep.id; drop.merged_at = new Date().toISOString();
+        for (const flag of tables["person_duplicate_flags"] ?? []) {
+          if ([flag.person_a, flag.person_b].includes(keep.id) && [flag.person_a, flag.person_b].includes(drop.id)) flag.status = "merged";
+        }
+        (tables["person_merge_events"] ??= []).push({ kept_person_id: keep.id, merged_person_id: drop.id, rule: a._rule });
+        return { data: {}, error: null };
+      }
       return { data: null, error: null };
     },
     auth: { admin: { getUserById: async (id: string) => ({ data: { user: authUsers[id] ?? null } }) } },
@@ -254,6 +269,50 @@ describe("claim & confirmation", () => {
     expect(tables["investor_record_suggestions"]![0]!.field).toBe("account_link");
     // No duplicate: starting again in the same Fund must wait for Harmonious, not create a new investment.
     expect(tables["persons"]!.filter((p: any) => p.user_id === JANE)).toHaveLength(1);
+  });
+  it("absorbs only the new access shell into one exact-email prepared person", async () => {
+    const s = await srv();
+    const prepared = await s.createInvestor(MGR_A, jane());
+    tables["persons"]!.push({ id: "access-shell", user_id: JANE, email: "Jane@Example.com", legal_first_name: "Jan", legal_last_name: "Smith", entry_source: "access_grant", kyc_status: "review", aml_status: "pending" });
+    tables["profiles"] = [{ user_id: JANE, person_id: "access-shell" }];
+    tables["account_identity_checks"] = [{ id: "identity-1", person_id: "access-shell", status: "review" }];
+    tables["person_duplicate_flags"] = [{ person_a: prepared.personId, person_b: "access-shell", status: "open" }];
+    tables["investor_record_suggestions"] = [{ id: "link-review", onboarding_id: prepared.onboardingId, field: "account_link", status: "open", proposed_value: { userId: JANE } }];
+    authUsers[JANE] = { email: "jane@example.com", email_confirmed_at: "2026-01-01" };
+
+    expect(await s.claimPreparedRecords(JANE)).toEqual({ claimed: true });
+    const original = tables["persons"]!.find((p) => p.id === prepared.personId)!;
+    const shell = tables["persons"]!.find((p) => p.id === "access-shell")!;
+    expect(original.user_id).toBe(JANE);
+    expect(original.legal_first_name).toBe("Jane");
+    expect(shell.merged_into_person_id).toBe(prepared.personId);
+    expect(tables["profiles"]![0]!.person_id).toBe(prepared.personId);
+    expect(tables["account_identity_checks"]![0]!.person_id).toBe(prepared.personId);
+    expect(tables["investor_onboardings"]![0]!.investor_user_id).toBe(JANE);
+    expect(tables["investment_profiles"]![0]!.owner_user_id).toBe(JANE);
+    expect(tables["investor_record_suggestions"]![0]!.status).toBe("accepted");
+    expect(tables["person_duplicate_flags"]![0]!.status).toBe("merged");
+    expect(tables["person_merge_events"]![0]!.rule).toBe("verified_email_access_shell");
+  });
+  it("keeps an access shell separate when more than one prepared person matches", async () => {
+    const s = await srv();
+    await s.createInvestor(MGR_A, jane());
+    tables["persons"]!.push(
+      { id: "second-prepared", user_id: null, email: "jane@example.com", legal_first_name: "Janet", legal_last_name: "Smith" },
+      { id: "access-shell", user_id: JANE, email: "jane@example.com", entry_source: "access_grant" },
+    );
+    authUsers[JANE] = { email: "jane@example.com", email_confirmed_at: "2026-01-01" };
+    expect((await s.claimPreparedRecords(JANE)).review).toBe(true);
+    expect(tables["persons"]!.find((p) => p.id === "access-shell")!.merged_into_person_id).toBeUndefined();
+    expect((tables["person_merge_events"] ?? []).some((e) => e.merged_person_id === "access-shell")).toBe(false);
+  });
+  it("does not absorb an access shell after identity approval", async () => {
+    const s = await srv();
+    await s.createInvestor(MGR_A, jane());
+    tables["persons"]!.push({ id: "access-shell", user_id: JANE, email: "jane@example.com", entry_source: "access_grant", kyc_status: "approved", aml_status: "approved" });
+    authUsers[JANE] = { email: "jane@example.com", email_confirmed_at: "2026-01-01" };
+    expect((await s.claimPreparedRecords(JANE)).review).toBe(true);
+    expect(tables["person_merge_events"] ?? []).toHaveLength(0);
   });
   it("investor confirms and corrects only permitted fields; provenance retained", async () => {
     const s = await srv();
