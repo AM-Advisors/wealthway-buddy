@@ -1,3 +1,4 @@
+import { CapitalCallApprovalAlert } from "@/components/capital-call-approval-alert";
 import { ManagerLaunchCard } from "@/components/manager-launch-card";
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import { FundCommandCenter, type CommandTarget } from "@/components/fund-command-center";
@@ -36,6 +37,7 @@ function Overview() {
     return navigate({ to: ({ setup: "/manager/fund/$fundId/settings", documents: "/manager/fund/$fundId/documents", calendar: "/manager/fund/$fundId/calendar", investors: "/manager/fund/$fundId/investors", capital: "/manager/fund/$fundId/transactions", approvals: "/manager/fund/$fundId/approvals", requests: "/manager/fund/$fundId/requests" } as const)[t], params: { fundId } });
   };
   return <div className="space-y-6">
+    <CapitalCallApprovalAlert fundId={fundId} />
     <FundCommandCenter fundId={fundId} onNavigate={go} />
     <ManagerLaunchCard fundId={fundId} onNavigate={go} />
     <ManagerFundDashboard fundId={fundId} />

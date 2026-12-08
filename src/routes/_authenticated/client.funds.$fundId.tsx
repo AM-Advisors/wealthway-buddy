@@ -1,3 +1,4 @@
+import { CapitalCallApprovalAlert } from "@/components/capital-call-approval-alert";
 import { createFileRoute, useNavigate, Link, Navigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -35,5 +36,5 @@ function ClientFundPage() {
   const mode = useQuery({ queryKey: ["fund-open-mode", fundId], queryFn: () => modeFn({ data: { fundId } }), retry: false });
   if (mode.isLoading) return <main className="mx-auto max-w-none px-4 py-10 text-sm text-muted-foreground">Loading fund…</main>;
   if (mode.data?.mode === "viewer") return <Navigate to="/shared-funds" search={{ fund: fundId }} replace />;
-  return <><nav aria-label="Fund manager actions" className="mx-auto flex max-w-none flex-wrap gap-2 px-4 pt-5"><Button asChild variant="outline"><Link to="/manager/fund/$fundId/settings" params={{ fundId }}><Building2 className="mr-2 size-4" />Set up fund</Link></Button><Button asChild variant="outline"><Link to="/manager/fund/$fundId/investors" params={{ fundId }}><Users className="mr-2 size-4" />Investor invitations</Link></Button><Button asChild variant="outline"><Link to="/manager/fund/$fundId/documents" params={{ fundId }}><FileText className="mr-2 size-4" />Manage documents</Link></Button></nav><FundWorkspace fundId={fundId} tab={tab} onTab={(v) => navigate({ search: { tab: v as Tab }, replace: true })} /></>;
+  return <><CapitalCallApprovalAlert fundId={fundId} /><nav aria-label="Fund manager actions" className="mx-auto flex max-w-none flex-wrap gap-2 px-4 pt-5"><Button asChild variant="outline"><Link to="/manager/fund/$fundId/settings" params={{ fundId }}><Building2 className="mr-2 size-4" />Set up fund</Link></Button><Button asChild variant="outline"><Link to="/manager/fund/$fundId/investors" params={{ fundId }}><Users className="mr-2 size-4" />Investor invitations</Link></Button><Button asChild variant="outline"><Link to="/manager/fund/$fundId/documents" params={{ fundId }}><FileText className="mr-2 size-4" />Manage documents</Link></Button></nav><FundWorkspace fundId={fundId} tab={tab} onTab={(v) => navigate({ search: { tab: v as Tab }, replace: true })} /></>;
 }
