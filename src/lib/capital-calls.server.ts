@@ -520,7 +520,7 @@ export async function requestCapitalCall(userId: string, callId: string) {
   return { requested: true, notification };
 }
 
-/** The fund's own manager (exact-fund grant) reviews and publishes; never the preparer. */
+/** Harmonious or the exact-fund manager reviews and publishes; an authorized preparer may self-approve. */
 async function assertCallFundManager(userId: string, offeringId: string) {
   const actor = await actorFor(userId);
   if (actor.isStaff) {
@@ -545,8 +545,8 @@ export async function reviewCapitalCall(userId: string, callId: string) {
 }
 
 /**
- * Publication is the material act: Harmonious only, never the preparer, and it
- * writes the call into the authoritative commitment ledger.
+ * Publication is the material act: one authorized Harmonious or exact-fund
+ * manager approval, and it writes the call into the authoritative commitment ledger.
  */
 export async function publishCapitalCall(userId: string, callId: string) {
   await assertCallTotals(callId);
@@ -2003,6 +2003,27 @@ export async function capitalCallLettersForStaff(userId: string, callId: string)
     else skipped.push(String(d?.profile?.label ?? "Investor"));
   }
   return { letters, skipped };
+}
+
+/** Harmonious staff: open one investor's letter, using the same released-wire gate as the investor. */
+export async function capitalCallLetterForStaff(userId: string, lineId: string) {
+  const actor = await actorFor(userId);
+  if (!actor.isStaff) forbid("Only Harmonious staff can open an investor's capital call letter.");
+  const { data: line } = await db()
+    .from("capital_call_lines")
+    .select("id, capital_call_id")
+    .eq("id", lineId)
+    .maybeSingle();
+  if (!line) fail("That capital call was not found.");
+  const call = await callRow(line.capital_call_id);
+  if (!["published", "closed"].includes(String(call.status))) {
+    fail("Letters are available once this capital call is published to investors.");
+  }
+  const detail: any = await capitalCallForInvestor(userId, lineId);
+  if (!detail?.funding?.unlocked) {
+    fail("This investor's letter is not ready: the wire instructions are not released or nothing is owed.");
+  }
+  return detail;
 }
 
 /**

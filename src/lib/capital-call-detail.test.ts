@@ -4,6 +4,8 @@ const state = vi.hoisted(() => ({
   tables: {} as Record<string, Record<string, any>[]>,
   staff: true,
   managedFunds: [] as string[],
+  released: false,
+  wireAvailable: false,
 }));
 
 vi.mock("./investor-onboarding.server", () => ({
@@ -12,31 +14,51 @@ vi.mock("./investor-onboarding.server", () => ({
 vi.mock("./reconciliation.server", () => ({ advanceReconciliationJournal: vi.fn(), prepareReconciliationJournal: vi.fn() }));
 vi.mock("./accounting.server", () => ({ ledgerBookForOffering: vi.fn(), seedChartOfAccounts: vi.fn() }));
 vi.mock("./client-inbox.server", () => ({ recordClientInboxCopy: vi.fn(async () => null) }));
+vi.mock("@/lib/wire-release.server", () => ({ wireReleaseState: async () => ({ available: state.wireAvailable }) }));
 vi.mock("@lovable.dev/email-js", () => ({ sendLovableEmail: vi.fn() }));
 vi.mock("@/integrations/supabase/client.server", () => ({
   supabaseAdmin: {
     from(table: string) {
       const filters: ((row: Record<string, any>) => boolean)[] = [];
-      const resolve = () => ({ data: (state.tables[table] ?? []).filter((row) => filters.every((f) => f(row))), error: null });
+      let inserted: Record<string, any> | null = null;
+      const resolve = () => {
+        if (inserted) {
+          state.tables[table] ??= [];
+          state.tables[table].push(inserted);
+          return { data: [inserted], error: null };
+        }
+        return { data: (state.tables[table] ?? []).filter((row) => filters.every((f) => f(row))), error: null };
+      };
       const query: any = {
         select: () => query,
         order: () => query,
+        limit: () => query,
         eq: (key: string, value: unknown) => { filters.push((row) => row[key] === value); return query; },
         in: (key: string, values: unknown[]) => { filters.push((row) => values.includes(row[key])); return query; },
+        insert: (value: Record<string, any>) => { inserted = { id: "fictional-generated-id", ...value }; return query; },
         maybeSingle: async () => { const r = resolve(); return { ...r, data: r.data?.[0] ?? null }; },
+        single: async () => { const r = resolve(); return { ...r, data: r.data?.[0] ?? null }; },
         then: (cb: (value: unknown) => unknown) => Promise.resolve(resolve()).then(cb),
       };
       return query;
     },
+    rpc: () => ({
+      maybeSingle: async () => ({
+        data: state.released ? { version: 1, details: { bank_name: "Fictional Bank", account_number: "00000000" }, verified_at: "2026-12-01" } : null,
+        error: null,
+      }),
+    }),
     auth: { admin: { getUserById: async () => ({ data: { user: null }, error: null }) } },
   },
 }));
 
-import { capitalCallDetailForStaff } from "./capital-calls.server";
+import { capitalCallDetailForStaff, capitalCallLetterForStaff } from "./capital-calls.server";
 
 beforeEach(() => {
   state.staff = true;
   state.managedFunds = [];
+  state.released = false;
+  state.wireAvailable = false;
   state.tables = {
     capital_calls: [{
       id: "call", offering_id: "fund", status: "requested", prepared_by: "preparer", call_number: 9, version: 1,
@@ -51,6 +73,11 @@ beforeEach(() => {
     capital_call_events: [],
     investment_profiles: [{ id: "p1", display_label: "Alyssa Pettitt" }, { id: "p2", display_label: "Karner Living Trust" }, { id: "p3", display_label: "Oside Commerce LLC" }],
     offerings: [{ id: "fund", name: "Flagger Lane SPV I" }],
+    fund_setups: [{ id: "setup", offering_id: "fund" }],
+    fund_banking_setups: [{ id: "banking", setup_id: "setup" }],
+    expected_fundings: [],
+    ledger_books: [],
+    funding_instruction_versions: [],
   };
 });
 
@@ -94,5 +121,47 @@ describe("opening one capital call", () => {
     await expect(capitalCallDetailForStaff("outside-user", "call")).rejects.toThrow("Only Harmonious or this fund's manager can open its capital calls.");
     expect(state.tables["capital_calls"]?.[0]?.["status"]).toBe("requested");
     expect(state.tables["capital_call_events"]).toHaveLength(0);
+  });
+});
+
+describe("opening one investor's capital call letter", () => {
+  it("does not open a letter before the call is published", async () => {
+    await expect(capitalCallLetterForStaff("staff-user", "l1")).rejects.toThrow("Letters are available once this capital call is published to investors.");
+  });
+
+  it("keeps individual investor letters staff-only even for this fund's manager", async () => {
+    state.staff = false;
+    state.managedFunds = ["fund"];
+    await expect(capitalCallLetterForStaff("manager-user", "l1")).rejects.toThrow("Only Harmonious staff can open an investor's capital call letter.");
+  });
+
+  it("does not open a published call's letter while its wire instructions are unavailable", async () => {
+    const call = state.tables["capital_calls"]?.[0];
+    const line = state.tables["capital_call_lines"]?.[0];
+    if (!call || !line) throw new Error("Missing fictional capital call");
+    call["status"] = "published";
+    Object.assign(line, { offering_id: "fund", investor_user_id: "investor", position_id: null, onboarding_id: null });
+    await expect(capitalCallLetterForStaff("staff-user", "l1")).rejects.toThrow("This investor's letter is not ready: the wire instructions are not released or nothing is owed.");
+  });
+
+  it("opens the exact investor's letter when the published call has released wire instructions", async () => {
+    const call = state.tables["capital_calls"]?.[0];
+    const line = state.tables["capital_call_lines"]?.[0];
+    if (!call || !line) throw new Error("Missing fictional capital call");
+    call["status"] = "published";
+    Object.assign(line, { offering_id: "fund", investor_user_id: "investor", position_id: null, onboarding_id: null });
+    state.released = true;
+    state.wireAvailable = true;
+    const d = await capitalCallLetterForStaff("staff-user", "l1");
+    expect(d).toMatchObject({
+      lineId: "l1",
+      callId: "call",
+      profile: { label: "Alyssa Pettitt" },
+      totalDueCents: 619_227,
+      funding: {
+        unlocked: true,
+        instructions: { bankName: "Fictional Bank", details: { account_number: "00000000" } },
+      },
+    });
   });
 });

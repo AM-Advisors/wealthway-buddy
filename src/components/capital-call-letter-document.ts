@@ -1,7 +1,7 @@
 /** Builds the capital call letter an investor downloads, with the fund's released wire instructions. */
 
 import { COMPANY } from "@/lib/company-details";
-import { downloadPdfDoc, type PdfDocSpec, type PdfRow } from "@/lib/pdf-render";
+import { downloadPdfDoc, openPdfDoc, type PdfDocSpec, type PdfRow } from "@/lib/pdf-render";
 
 const money = (cents: number | null | undefined) =>
   typeof cents === "number"
@@ -66,6 +66,13 @@ export async function downloadCapitalCallLetter(d: any) {
   const spec = capitalCallLetterSpec(d);
   if (!spec) throw new Error("The wire instructions aren't released yet.");
   await downloadPdfDoc(spec);
+}
+
+/** Opens one released-wire letter in the browser's PDF viewer. */
+export async function openCapitalCallLetter(d: any) {
+  const spec = capitalCallLetterSpec(d);
+  if (!spec) throw new Error("The wire instructions aren't released yet.");
+  return await openPdfDoc(spec);
 }
 
 /** Staff download: every included investor's letter in one ZIP. Investors without released instructions are skipped. */

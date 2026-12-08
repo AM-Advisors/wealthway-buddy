@@ -16,6 +16,7 @@ import {
   cancelCapitalCallFn,
   capitalCallBoardFn,
   capitalCallDetailForStaffFn,
+  capitalCallLetterForStaffFn,
   capitalCallLettersFn,
   prepareCapitalCallFn,
   previewCapitalCallFn,
@@ -23,7 +24,7 @@ import {
   requestCapitalCallFn,
   reviewCapitalCallFn,
 } from "@/lib/capital-calls.functions";
-import { downloadCapitalCallLettersZip } from "@/components/capital-call-letter-document";
+import { downloadCapitalCallLettersZip, openCapitalCallLetter } from "@/components/capital-call-letter-document";
 import { fmtDate, toCents, toPct, usdc as usd } from "./shared";
 
 type Basis = "percentage_of_commitment" | "fund_total" | "fixed_amount_per_investor" | "exact_per_investor";
@@ -68,8 +69,9 @@ export function CapitalCallsCard({ fundId, staff = false }: { fundId: string; st
       if (v.kind === "request" && "notification" in data) {
         if (data.notification.sent) toast.success("Review requested. The fund manager has been emailed.");
         else toast.warning("Review request saved, but no email was sent. Check the manager's email or retry the review email.");
-      } else toast.success(v.kind === "review" ? "Approved. It's ready to publish." : "Published. Investors can now see it.");
+      } else toast.success(v.kind === "review" ? "Approved. It's ready to open to investors." : "Opened to investors. They can now see it.");
       refresh();
+      qc.invalidateQueries({ queryKey: ["capital-call-detail", v.callId] });
     },
     onError: (e) => toast.error(errText(e)),
   });
@@ -82,7 +84,7 @@ export function CapitalCallsCard({ fundId, staff = false }: { fundId: string; st
         <div className="min-w-0">
           <CardTitle className="text-base">Capital calls</CardTitle>
           <CardDescription>
-            Ask investors for money against their commitments. Harmonious or the fund manager can prepare a call. The fund manager approves and publishes it, and the person who prepared it can't approve it. No money moves on its own.
+            Ask investors for money against their commitments. Harmonious or the fund manager can prepare, approve and open a call to investors. One approval is required, and an authorized preparer may approve their own work. No money moves on its own.
           </CardDescription>
         </div>
         {!open && !editing && <Button size="sm" className="shrink-0" onClick={() => setOpen(true)}>New capital call</Button>}
@@ -112,7 +114,12 @@ export function CapitalCallsCard({ fundId, staff = false }: { fundId: string; st
                   </div>
                   <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
                     <Badge variant="outline">{STATUS_LABEL[c.status] ?? c.status}</Badge>
-                    <OpenCallDialog call={c} staff={staff} />
+                    <OpenCallDialog
+                      call={c}
+                      staff={staff}
+                      publishing={act.isPending && act.variables?.kind === "publish" && act.variables.callId === c.id}
+                      onPublish={() => act.mutate({ kind: "publish", callId: c.id })}
+                    />
                     {removable && (
                       <Button size="sm" variant="outline" disabled={busy || !!editing} onClick={() => { setOpen(false); setEditing(c); }}>Edit</Button>
                     )}
@@ -424,8 +431,8 @@ function StaffLettersButton({ callId, callNumber }: { callId: string; callNumber
   );
 }
 
-/** Opens one capital call in full: every investor's amount, fees, what has arrived and what is still owed. */
-function OpenCallDialog({ call, staff }: { call: any; staff: boolean }) {
+/** Opens one capital call: its details, staff PDF letters and the confirmed investor-publication action. */
+function OpenCallDialog({ call, staff, publishing, onPublish }: { call: any; staff: boolean; publishing: boolean; onPublish: () => void }) {
   const [open, setOpen] = useState(false);
   const detailFn = useServerFn(capitalCallDetailForStaffFn);
   const q = useQuery({
@@ -434,6 +441,8 @@ function OpenCallDialog({ call, staff }: { call: any; staff: boolean }) {
     enabled: open,
     retry: false,
   });
+  const currentStatus = String(q.data?.status ?? call.status);
+  const showLetters = staff && ["published", "closed"].includes(currentStatus);
 
   return (
     <>
@@ -445,7 +454,7 @@ function OpenCallDialog({ call, staff }: { call: any; staff: boolean }) {
               {call.title || `Capital call ${call.callNumber}`}{call.version > 1 ? ` (version ${call.version})` : ""}
             </DialogTitle>
             <DialogDescription>
-              {STATUS_LABEL[call.status] ?? call.status} · {call.investors} investor{call.investors === 1 ? "" : "s"} taking part · {usd(call.calledCents)} called
+              {STATUS_LABEL[currentStatus] ?? currentStatus} · {call.investors} investor{call.investors === 1 ? "" : "s"} taking part · {usd(call.calledCents)} called
             </DialogDescription>
           </DialogHeader>
           {q.isLoading ? (
@@ -453,10 +462,28 @@ function OpenCallDialog({ call, staff }: { call: any; staff: boolean }) {
           ) : q.isError ? (
             <p className="text-sm text-destructive">{errText(q.error)}</p>
           ) : q.data ? (
-            <CallDetail detail={q.data} />
+            <CallDetail detail={q.data} showLetters={showLetters} />
           ) : null}
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setOpen(false)}>Close</Button>
+          {currentStatus === "requested" && call.canApprove ? (
+            <p className="text-sm text-muted-foreground">Approve the call first. Then you can open it to investors here.</p>
+          ) : null}
+          <DialogFooter className="gap-2 sm:justify-between">
+            <div>
+              {showLetters ? <StaffLettersButton callId={call.id} callNumber={call.callNumber} /> : null}
+            </div>
+            <div className="flex flex-wrap justify-end gap-2">
+              {currentStatus === "in_review" && call.canApprove ? (
+                <Button
+                  disabled={publishing}
+                  onClick={() => {
+                    if (confirm("Open this capital call to investors? They will see their amount, due date and the fund's released wire instructions. This does not move money.")) onPublish();
+                  }}
+                >
+                  {publishing ? "Opening…" : "Open to investors"}
+                </Button>
+              ) : null}
+              <Button variant="outline" onClick={() => setOpen(false)}>Close</Button>
+            </div>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -464,7 +491,32 @@ function OpenCallDialog({ call, staff }: { call: any; staff: boolean }) {
   );
 }
 
-function CallDetail({ detail }: { detail: any }) {
+/** Harmonious only: the server returns this letter only for a published call with released wire instructions. */
+function OpenLetterButton({ lineId, investorName }: { lineId: string; investorName: string }) {
+  const letterFn = useServerFn(capitalCallLetterForStaffFn);
+  const openLetter = useMutation({
+    mutationFn: async () => {
+      const detail = await letterFn({ data: { lineId } });
+      const opened = await openCapitalCallLetter(detail);
+      if (!opened) throw new Error("Your browser blocked the new tab. Allow pop-ups for this site and try again.");
+    },
+    onSuccess: () => toast.success("Letter opened in a new tab."),
+    onError: (e) => toast.error(errText(e)),
+  });
+  return (
+    <Button
+      size="sm"
+      variant="outline"
+      aria-label={`Open ${investorName}'s capital call letter as a PDF`}
+      disabled={openLetter.isPending}
+      onClick={() => openLetter.mutate()}
+    >
+      {openLetter.isPending ? "Opening…" : "Open PDF"}
+    </Button>
+  );
+}
+
+function CallDetail({ detail, showLetters }: { detail: any; showLetters: boolean }) {
   const t = detail.totals ?? {};
   const lines = (detail.lines ?? []) as any[];
   return (
@@ -488,6 +540,7 @@ function CallDetail({ detail }: { detail: any }) {
               <th className="px-3 py-2 text-right">Total due</th>
               <th className="px-3 py-2 text-right">Received</th>
               <th className="px-3 py-2 text-right">Remaining</th>
+              {showLetters ? <th className="px-3 py-2 text-right">Letter</th> : null}
             </tr>
           </thead>
           <tbody className="divide-y">
@@ -505,6 +558,11 @@ function CallDetail({ detail }: { detail: any }) {
                 <td className="px-3 py-2 text-right font-medium">{l.participating ? usd(l.totalDueCents) : "-"}</td>
                 <td className="px-3 py-2 text-right">{l.participating ? usd(l.receivedCents) : "-"}</td>
                 <td className="px-3 py-2 text-right">{l.participating ? usd(l.remainingCents) : "-"}</td>
+                {showLetters ? (
+                  <td className="px-3 py-2 text-right">
+                    {l.participating && Number(l.totalDueCents) > 0 ? <OpenLetterButton lineId={l.id} investorName={l.name} /> : "-"}
+                  </td>
+                ) : null}
               </tr>
             ))}
             <tr className="font-semibold">
@@ -515,12 +573,13 @@ function CallDetail({ detail }: { detail: any }) {
               <td className="px-3 py-2 text-right">{usd(t.totalDueCents)}</td>
               <td className="px-3 py-2 text-right">{usd(t.receivedCents)}</td>
               <td className="px-3 py-2 text-right">{usd(t.remainingCents)}</td>
+              {showLetters ? <td className="px-3 py-2" /> : null}
             </tr>
           </tbody>
         </table>
       </div>
       <p className="text-xs text-muted-foreground">
-        This is what the call says today. Nothing here changes the call: use the buttons on the call for that.
+        These figures come from the saved call. Opening it to investors is a separate confirmed step and never moves money.
       </p>
     </div>
   );

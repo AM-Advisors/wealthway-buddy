@@ -901,7 +901,7 @@ export function managerSafeFunding<T extends Record<string, any>>(view: T): T {
   return clone as T;
 }
 
-/** Capital-call segregation: the preparer may never review or publish their own call. */
+/** One approval: an authorized preparer may review or publish their own call as a separate step. */
 export function capitalCallSegregationError(preparedBy: string | null | undefined, actorId: string, act: "review" | "publish"): string | null {
   // One approval: an authorized preparer may review and publish their own call.
   void preparedBy; void actorId; void act;

@@ -309,6 +309,13 @@ export const capitalCallDetailForStaffFn = createServerFn({ method: "POST" })
     (await engine()).capitalCallDetailForStaff(context.userId, data.callId),
   );
 
+export const capitalCallLetterForStaffFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator(lineId.parse)
+  .handler(async ({ data, context }): Promise<any> =>
+    (await engine()).capitalCallLetterForStaff(context.userId, data.lineId),
+  );
+
 export const capitalCallLettersFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator(z.object({ callId: z.string().min(1) }).parse)
