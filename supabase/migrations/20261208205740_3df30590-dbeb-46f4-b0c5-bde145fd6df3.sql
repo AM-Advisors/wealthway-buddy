@@ -1,0 +1,2 @@
+ALTER TABLE public.fund_payments DROP CONSTRAINT fund_payments_status_check;
+ALTER TABLE public.fund_payments ADD CONSTRAINT fund_payments_status_check CHECK (status = ANY (ARRAY['pending','awaiting_payment','paid','failed','cancelled','used']));
