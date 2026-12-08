@@ -557,7 +557,7 @@ export async function publishCapitalCall(userId: string, callId: string) {
   if (!call.due_date) fail("A published capital call needs a due date.");
 
   const released = await currentReleasedInstruction(call.offering_id);
-  if (!released) fail("Harmonious needs to verify and release this fund's bank details in Money → Bank & accounts before the call can be published.");
+  if (!released) fail("Harmonious needs to verify and release this fund's bank details in Money → Accounts & wires before the call can be published.");
 
   await moveCall(userId, callId, "published", "publish", {
     published_by: actor.userId,
@@ -743,7 +743,7 @@ export async function draftFundingInstructions(
 ) {
   await assertStaff(userId);
   void input;
-  fail("Bank details are entered, verified and released in one place: the fund's Money → Bank & accounts.");
+  fail("Bank details are entered, verified and released in one place: the fund's Money → Accounts & wires.");
 
 }
 
@@ -751,7 +751,7 @@ export async function draftFundingInstructions(
 export async function releaseFundingInstructions(userId: string, versionId: string) {
   await assertStaff(userId);
   void versionId;
-  fail("Bank details are entered, verified and released in one place: the fund's Money → Bank & accounts.");
+  fail("Bank details are entered, verified and released in one place: the fund's Money → Accounts & wires.");
 
 }
 
@@ -971,7 +971,7 @@ async function investorFundingInstructions(
   const reasons: string[] = [];
   if (amountDueCents <= 0) reasons.push("There is nothing outstanding on this capital call.");
   const released = await currentReleasedInstruction(offeringId);
-  if (!released) reasons.push("Harmonious has not verified and released this fund's bank details yet (Money → Bank & accounts).");
+  if (!released) reasons.push("Harmonious has not verified and released this fund's bank details yet (Money → Accounts & wires).");
 
   const { data: setup } = await db().from("fund_setups").select("id").eq("offering_id", offeringId).maybeSingle();
   const { data: banking } = setup?.id
