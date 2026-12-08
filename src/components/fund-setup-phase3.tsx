@@ -249,7 +249,7 @@ function BankingCard({ d, offeringId, onChanged, reviewOnly = false }: { d: D; o
               </div>
             )}
 
-            {d.canEdit && !reviewOnly && (
+            {d.canEdit && (!reviewOnly || !current) && (
               <div className="space-y-2 rounded-md border p-3">
                 <p className="text-sm font-medium">{current ? "Enter new instructions (creates a new version)" : "Enter bank details"}</p>
                 <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={intl} onChange={(e) => setIntl(e.target.checked)} /> International account</label>
