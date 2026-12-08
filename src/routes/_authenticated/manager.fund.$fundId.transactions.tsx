@@ -3,6 +3,7 @@ import { FundOperations } from "@/components/fund-operations";
 import { ManagerWireBoard } from "@/components/manager-wire-board";
 import { FundBanking } from "@/components/fund-banking";
 import { ClosingDesk } from "@/components/manager-closing-desk";
+import { CapitalCallsCard } from "@/components/fund-tabs/capital-calls-card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 const VIEWS = ["activity", "bank", "wires", "closing"] as const;
@@ -34,7 +35,7 @@ function Page() {
         <TabsTrigger value="wires">Wire approvals</TabsTrigger>
         <TabsTrigger value="closing">Closing desk</TabsTrigger>
       </TabsList>
-      <TabsContent value="activity" className="mt-4"><FundOperations offeringId={fundId} /></TabsContent>
+      <TabsContent value="activity" className="mt-4 space-y-4"><div id="capital-calls" className="scroll-mt-4"><CapitalCallsCard fundId={fundId} /></div><FundOperations offeringId={fundId} /></TabsContent>
       <TabsContent value="bank" className="mt-4"><FundBanking fundId={fundId} backTo="manager" embedded /></TabsContent>
       <TabsContent value="wires" className="mt-4"><ManagerWireBoard fundId={fundId} /></TabsContent>
       <TabsContent value="closing" className="mt-4"><ClosingDesk fundId={fundId} /></TabsContent>
