@@ -15,6 +15,7 @@ import {
   myFundCapitalCallsFn,
   myFundK1sFn,
 } from "@/lib/investor-fund-page.functions";
+import { downloadCapitalCallLetter } from "@/components/capital-call-letter-document";
 import { capitalCallDetailFn, reportTransferInitiatedFn } from "@/lib/capital-calls.functions";
 
 function usd(cents: number | null | undefined) {
@@ -240,9 +241,14 @@ function CallPayPanel(props: { lineId: string; onClose: () => void; detail: any;
                   ) : null}
                 </dl>
                 <p className="text-xs text-muted-foreground">{funding.instructions.warning}</p>
+                <div className="flex flex-wrap gap-2">
+                <Button variant="outline" onClick={() => downloadCapitalCallLetter(d).catch(() => toast.error("Couldn't create the letter."))}>
+                  Download capital call letter
+                </Button>
                 <Button onClick={submit} disabled={busy || d.investorInitiatedAt}>
                   {d.investorInitiatedAt ? "Transfer already reported" : busy ? "Recording…" : "I sent this transfer"}
                 </Button>
+                </div>
               </>
             ) : (
               <ul className="list-disc pl-5 text-muted-foreground">
