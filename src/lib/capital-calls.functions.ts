@@ -301,3 +301,10 @@ export const fundingAuditTrailFn = createServerFn({ method: "POST" })
   .handler(async ({ data, context }): Promise<any> =>
     (await engine()).fundingAuditTrail(context.userId, data.onboardingId),
   );
+
+export const capitalCallLettersFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator(z.object({ callId: z.string().min(1) }).parse)
+  .handler(async ({ data, context }): Promise<any> =>
+    (await engine()).capitalCallLettersForStaff(context.userId, data.callId),
+  );

@@ -1977,3 +1977,30 @@ export async function previewCapitalCall(
     role,
   };
 }
+
+/**
+ * Harmonious staff only: one letter payload per participating investor on a
+ * published call, each built by the same reader investors use, so a letter
+ * carries wire instructions only when they are released for that investor.
+ */
+export async function capitalCallLettersForStaff(userId: string, callId: string) {
+  const actor = await actorFor(userId);
+  if (!actor.isStaff) forbid("Only Harmonious staff can download every investor's capital call letter.");
+  const call = await callRow(callId);
+  if (!["published", "closed"].includes(String(call.status))) {
+    fail("Letters are available once this capital call is published to investors.");
+  }
+  const { data: lines } = await db()
+    .from("capital_call_lines")
+    .select("id")
+    .eq("capital_call_id", callId)
+    .eq("participating", true);
+  const letters: any[] = [];
+  const skipped: string[] = [];
+  for (const l of (lines ?? []) as any[]) {
+    const d: any = await capitalCallForInvestor(userId, l.id);
+    if (d?.funding?.unlocked) letters.push(d);
+    else skipped.push(String(d?.profile?.label ?? "Investor"));
+  }
+  return { letters, skipped };
+}

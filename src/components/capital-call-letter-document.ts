@@ -67,3 +67,30 @@ export async function downloadCapitalCallLetter(d: any) {
   if (!spec) throw new Error("The wire instructions aren't released yet.");
   await downloadPdfDoc(spec);
 }
+
+/** Staff download: every included investor's letter in one ZIP. Investors without released instructions are skipped. */
+export async function downloadCapitalCallLettersZip(letters: any[], callNumber: number | string, fundName: string) {
+  const { renderPdf } = await import("@/lib/pdf-render");
+  const { zipSync } = await import("fflate");
+  const files: Record<string, Uint8Array> = {};
+  for (const d of letters) {
+    const spec = capitalCallLetterSpec(d);
+    if (!spec) continue;
+    const who = String(d?.profile?.label ?? "Investor").replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "");
+    let name = spec.fileName.replace(/\.pdf$/, `-${who}.pdf`);
+    for (let i = 2; files[name]; i++) name = spec.fileName.replace(/\.pdf$/, `-${who}-${i}.pdf`);
+    files[name] = await renderPdf(spec);
+  }
+  const count = Object.keys(files).length;
+  if (!count) throw new Error("No letters are ready: the wire instructions aren't released for these investors.");
+  const zip = zipSync(files);
+  const url = URL.createObjectURL(new Blob([zip.slice() as unknown as BlobPart], { type: "application/zip" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `Capital-call-${callNumber}-${fundName.replace(/[^A-Za-z0-9]+/g, "-")}-letters.zip`.replace(/--+/g, "-");
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+  return count;
+}

@@ -14,12 +14,14 @@ import { Textarea } from "@/components/ui/textarea";
 import {
   cancelCapitalCallFn,
   capitalCallBoardFn,
+  capitalCallLettersFn,
   prepareCapitalCallFn,
   previewCapitalCallFn,
   publishCapitalCallFn,
   requestCapitalCallFn,
   reviewCapitalCallFn,
 } from "@/lib/capital-calls.functions";
+import { downloadCapitalCallLettersZip } from "@/components/capital-call-letter-document";
 import { fmtDate, toCents, toPct, usdc as usd } from "./shared";
 
 type Basis = "percentage_of_commitment" | "fund_total" | "fixed_amount_per_investor" | "exact_per_investor";
@@ -122,6 +124,9 @@ export function CapitalCallsCard({ fundId, staff = false }: { fundId: string; st
                     )}
                     {c.canApprove && c.status === "requested" && (
                       <Button size="sm" disabled={busy} onClick={() => act.mutate({ kind: "review", callId: c.id })}>Approve</Button>
+                    )}
+                    {staff && (c.status === "published" || c.status === "closed") && (
+                      <StaffLettersButton callId={c.id} callNumber={c.callNumber} />
                     )}
                     {c.canApprove && c.status === "in_review" && (
                       <Button size="sm" disabled={busy} onClick={() => { if (confirm("Publish this capital call? Investors will see their amount, due date and the fund's wire instructions.")) act.mutate({ kind: "publish", callId: c.id }); }}>Publish to investors</Button>
@@ -390,5 +395,28 @@ function NewCallForm({ fundId, onDone, onCancel, initial }: { fundId: string; on
       {!dueDate && <p className="text-right text-xs text-muted-foreground">Add a due date to save.</p>}
       <p className="text-right text-xs text-muted-foreground">After saving, use Send for review to send it for approval.</p>
     </div>
+  );
+}
+
+/** Harmonious staff: downloads a ZIP of every included investor's letter; the server returns only letters with released wire instructions. */
+function StaffLettersButton({ callId, callNumber }: { callId: string; callNumber: number }) {
+  const lettersFn = useServerFn(capitalCallLettersFn);
+  const dl = useMutation({
+    mutationFn: async () => {
+      const r = await lettersFn({ data: { callId } });
+      const fund = String(r.letters[0]?.fund?.name ?? "Fund");
+      const count = r.letters.length ? await downloadCapitalCallLettersZip(r.letters, callNumber, fund) : 0;
+      return { count, skipped: r.skipped as string[] };
+    },
+    onSuccess: ({ count, skipped }) => {
+      if (count) toast.success(`Downloaded ${count} letter${count === 1 ? "" : "s"}.`);
+      if (skipped.length) toast.warning(`${skipped.length} investor${skipped.length === 1 ? "" : "s"} skipped: wire instructions aren't released for them or nothing is owed.`);
+    },
+    onError: (e) => toast.error(errText(e)),
+  });
+  return (
+    <Button size="sm" variant="outline" disabled={dl.isPending} onClick={() => dl.mutate()}>
+      {dl.isPending ? "Preparing letters…" : "Download letters"}
+    </Button>
   );
 }
