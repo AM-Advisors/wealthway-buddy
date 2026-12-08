@@ -1595,7 +1595,7 @@ export async function finalApproveDistribution(userId: string, batchId: string) 
   if (batch.basis_stale && !batch.basis_override_by) {
     fail(`${(batch.basis_stale_detail as any)?.reason ?? "STALE ALLOCATION BASIS: capital activity exists after the basis date."} Select a newer basis or have a reviewer approve the older one with a reason.`);
   }
-  const { actor } = await assertCan(userId, String(batch.offering_id), "final_approve");
+  const { actor, role } = await assertCan(userId, String(batch.offering_id), "final_approve");
   if (String(batch.distribution_kind ?? "cash") !== "cash" && !batch.fee_approved_at) {
     fail("The Harmonious fee quote for this share distribution must be approved by the CEO or CRO first.");
   }
@@ -1672,7 +1672,7 @@ export async function finalApproveDistribution(userId: string, batchId: string) 
     toStatus: "approved",
     detail: { economicSnapshotHash: batch.economic_snapshot_hash ?? frozenHash },
     actorUserId: actor.userId,
-    actorRole: "harmonious",
+    actorRole: role,
   });
   return { status: "approved" };
 }

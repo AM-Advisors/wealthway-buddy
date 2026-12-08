@@ -76,8 +76,8 @@ export type BatchStatus = (typeof BATCH_STATUSES)[number];
 
 const BATCH_TRANSITIONS: Record<BatchStatus, BatchStatus[]> = {
   draft: ["proposed", "cancelled"],
-  proposed: ["harmonious_review", "draft", "cancelled"],
-  harmonious_review: ["manager_approval", "draft", "cancelled"],
+  proposed: ["harmonious_review", "final_approval", "draft", "cancelled"],
+  harmonious_review: ["manager_approval", "final_approval", "draft", "cancelled"],
   manager_approval: ["investor_confirmation", "final_approval", "harmonious_review", "cancelled"],
   investor_confirmation: ["final_approval", "manager_approval", "cancelled"],
   final_approval: ["approved", "harmonious_review", "cancelled"],
@@ -547,12 +547,13 @@ export function canActOnDistribution(
     return { allowed: true };
   }
   if (role === "manager") {
-    if (action === "prepare" || action === "request" || action === "manager_approve") {
+    // One approval: the fund's manager may give the approval Harmonious would otherwise give.
+    if (action === "prepare" || action === "request" || action === "manager_approve" || action === "final_approve") {
       return { allowed: true };
     }
     return {
       allowed: false,
-      reason: "A fund manager cannot review, finally approve, execute or correct a distribution.",
+      reason: "A fund manager cannot review, send, or correct a distribution.",
     };
   }
   if (role === "investor" && action === "investor_confirm") return { allowed: true };

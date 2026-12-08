@@ -154,12 +154,8 @@ export function canActOnCapitalCall(
   options: { managerPublishAuthority?: boolean } = {},
 ): { allowed: boolean; reason: string | null } {
   void options;
-  if (role === "harmonious") {
-    if (action === "review" || action === "publish") {
-      return { allowed: false, reason: "The fund manager approves and publishes capital calls; Harmonious prepares them." };
-    }
-    return { allowed: true, reason: null };
-  }
+  // Either Harmonious or the fund's manager may approve and publish; one approval is enough.
+  if (role === "harmonious") return { allowed: true, reason: null };
   if (role === "manager") {
     if (action === "supersede") return { allowed: false, reason: "Harmonious records corrections to published calls." };
     return { allowed: true, reason: null };

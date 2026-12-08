@@ -217,8 +217,8 @@ describe("maker / checker on capital calls", () => {
     expect(canActOnCapitalCall("manager", "publish").allowed).toBe(true);
     expect(canActOnCapitalCall("harmonious", "prepare").allowed).toBe(true);
     expect(canActOnCapitalCall("harmonious", "request").allowed).toBe(true);
-    expect(canActOnCapitalCall("harmonious", "review").allowed).toBe(false);
-    expect(canActOnCapitalCall("harmonious", "publish").allowed).toBe(false);
+    expect(canActOnCapitalCall("harmonious", "review").allowed).toBe(true);
+    expect(canActOnCapitalCall("harmonious", "publish").allowed).toBe(true);
   });
 
   it("refuses investors and unknown callers entirely", () => {

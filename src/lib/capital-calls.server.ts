@@ -523,7 +523,12 @@ export async function requestCapitalCall(userId: string, callId: string) {
 /** The fund's own manager (exact-fund grant) reviews and publishes; never the preparer. */
 async function assertCallFundManager(userId: string, offeringId: string) {
   const actor = await actorFor(userId);
-  if (!actor.managedOfferingIds.includes(offeringId)) forbid("Only this fund's manager can approve and publish its capital calls.");
+  if (actor.isStaff) {
+    const gate = canActOnCapitalCall("harmonious", "review");
+    if (!gate.allowed) forbid(gate.reason ?? "Not permitted.");
+    return actor;
+  }
+  if (!actor.managedOfferingIds.includes(offeringId)) forbid("Only Harmonious or this fund's manager can approve and publish its capital calls.");
   return actor;
 }
 
@@ -1720,7 +1725,7 @@ export async function capitalCallBoard(userId: string, offeringId?: string | nul
       offeringId: call.offering_id,
       callNumber: call.call_number,
       version: call.version,
-      canApprove: actor.managedOfferingIds.includes(call.offering_id) && String(call.prepared_by ?? "") !== String(actor.userId),
+      canApprove: (actor.isStaff || actor.managedOfferingIds.includes(call.offering_id)) && String(call.prepared_by ?? "") !== String(actor.userId),
       title: call.title,
       purpose: call.purpose,
       status: call.status,

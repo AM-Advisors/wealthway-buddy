@@ -123,7 +123,7 @@ describe("D1 capability authorization", () => {
     expect(staffCapabilityError(capabilitiesFor(["super_admin"]), "investor_confirm")).not.toBeNull();
   });
   it("managers cannot execute, reconcile, post, reverse or override", () => {
-    for (const a of ["execute", "reconcile", "post", "request_reversal", "approve_reversal", "final_approve", "resolve_exception"] as const) {
+    for (const a of ["execute", "reconcile", "post", "request_reversal", "approve_reversal", "resolve_exception"] as const) {
       expect(canActOnDistribution("manager", a).allowed).toBe(false);
     }
   });

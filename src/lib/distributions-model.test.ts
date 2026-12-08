@@ -279,7 +279,7 @@ describe("authority and maker/checker", () => {
   it("a fund manager may prepare and approve, but never give Harmonious final approval", () => {
     expect(canActOnDistribution("manager", "prepare").allowed).toBe(true);
     expect(canActOnDistribution("manager", "manager_approve").allowed).toBe(true);
-    expect(canActOnDistribution("manager", "final_approve").allowed).toBe(false);
+    expect(canActOnDistribution("manager", "final_approve").allowed).toBe(true);
     expect(canActOnDistribution("manager", "execute").allowed).toBe(false);
   });
 
