@@ -43,3 +43,4 @@
 
 - FundCommandCenter renders responsibility counts and task holds in one section; filters replace the hold list, onboarding retains its dashboard link, and no detached Waiting on others card is rendered. Why: one discoverable breakdown without duplicate views.
 - FundSetupMoreDetails names its edit button after what it changes (one field: "Edit <field>"; several: "Edit these details"); never a bare "Edit" inside a card that already has one — why: two identical Edit buttons in one card left people unsure which part each opens.
+- Capital call rows open with one "Open" button (OpenCallDialog) that reads capitalCallDetailForStaffFn: staff or that fund's own manager only, every investor line with fees, receipts and remaining, read-only with no page-local totals — why: the board shows only totals, and an opened call must not become a second calculator.

@@ -302,6 +302,13 @@ export const fundingAuditTrailFn = createServerFn({ method: "POST" })
     (await engine()).fundingAuditTrail(context.userId, data.onboardingId),
   );
 
+export const capitalCallDetailForStaffFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator(callId.parse)
+  .handler(async ({ data, context }): Promise<any> =>
+    (await engine()).capitalCallDetailForStaff(context.userId, data.callId),
+  );
+
 export const capitalCallLettersFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator(z.object({ callId: z.string().min(1) }).parse)

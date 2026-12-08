@@ -2004,3 +2004,78 @@ export async function capitalCallLettersForStaff(userId: string, callId: string)
   }
   return { letters, skipped };
 }
+
+/**
+ * Staff or this fund's own manager: one capital call in full, every investor
+ * line included. The board carries totals only; this is what an opened call shows.
+ */
+export async function capitalCallDetailForStaff(userId: string, callId: string) {
+  const actor = await actorFor(userId);
+  const call = await callRow(callId);
+  if (!actor.isStaff && !actor.managedOfferingIds.includes(String(call.offering_id))) {
+    forbid("Only Harmonious or this fund's manager can open its capital calls.");
+  }
+  const [{ data: lines }, { data: offering }] = await Promise.all([
+    db().from("capital_call_lines").select("*").eq("capital_call_id", callId).order("created_at"),
+    db().from("offerings").select("id, name").eq("id", call.offering_id).maybeSingle(),
+  ]);
+  const rows = (lines ?? []) as any[];
+  const profileIds = Array.from(new Set(rows.map((r) => r.investment_profile_id).filter(Boolean)));
+  const labels = new Map<string, string>();
+  if (profileIds.length) {
+    const { data: profiles } = await db().from("investment_profiles").select("id, display_label").in("id", profileIds);
+    for (const p of (profiles ?? []) as any[]) labels.set(String(p.id), String(p.display_label ?? ""));
+  }
+  const lineView = rows.map((r) => {
+    const feeCents = Number(r.fee_cents ?? 0);
+    const calledCents = Number(r.called_cents ?? 0);
+    const totalDueCents = Number(r.total_due_cents ?? calledCents + feeCents);
+    const receivedCents = Number(r.received_cents ?? 0);
+    return {
+      id: r.id,
+      name: String(r.display_name || labels.get(String(r.investment_profile_id)) || "Investor"),
+      participating: r.participating !== false,
+      commitmentCents: Number(r.commitment_cents ?? 0),
+      previouslyContributedCents: Number(r.previously_contributed_cents ?? 0),
+      calledCents,
+      feeCents,
+      fees: (Array.isArray(r.fee_detail) ? r.fee_detail : []) as { label: string; cents: number }[],
+      totalDueCents,
+      receivedCents,
+      remainingCents: Math.max(0, totalDueCents - receivedCents),
+      status: String(r.status ?? ""),
+      dueDate: r.due_date ?? null,
+    };
+  });
+  const detail = {
+    id: call.id,
+    offeringId: call.offering_id,
+    fundName: String(offering?.name ?? "the Fund"),
+    callNumber: call.call_number,
+    version: call.version,
+    status: call.status,
+    title: call.title ?? null,
+    purpose: call.purpose ?? null,
+    noticeDate: call.notice_date ?? null,
+    dueDate: call.due_date ?? null,
+    basis: call.basis,
+    callType: call.call_type,
+    percentageMicro: call.percentage_micro ?? (call.percentage_bps != null ? Number(call.percentage_bps) * 10000 : null),
+    fixedAmountCents: call.fixed_amount_cents ?? null,
+    requestedTotalCents: call.requested_total_cents ?? null,
+    allocationBasis: call.allocation_basis ?? null,
+    preparedBy: actor.isStaff ? call.prepared_by ?? null : null,
+    createdAt: call.created_at ?? null,
+    totals: {
+      investors: lineView.filter((l) => l.participating).length,
+      notTakingPart: lineView.filter((l) => !l.participating).length,
+      calledCents: lineView.reduce((s, l) => s + l.calledCents, 0),
+      feeCents: lineView.reduce((s, l) => s + l.feeCents, 0),
+      totalDueCents: lineView.reduce((s, l) => s + l.totalDueCents, 0),
+      receivedCents: lineView.reduce((s, l) => s + l.receivedCents, 0),
+      remainingCents: lineView.reduce((s, l) => s + l.remainingCents, 0),
+    },
+    lines: lineView,
+  };
+  return actor.isStaff ? detail : managerSafeFunding(detail);
+}

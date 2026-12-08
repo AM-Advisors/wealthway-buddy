@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -14,6 +15,7 @@ import { Textarea } from "@/components/ui/textarea";
 import {
   cancelCapitalCallFn,
   capitalCallBoardFn,
+  capitalCallDetailForStaffFn,
   capitalCallLettersFn,
   prepareCapitalCallFn,
   previewCapitalCallFn,
@@ -110,6 +112,7 @@ export function CapitalCallsCard({ fundId, staff = false }: { fundId: string; st
                   </div>
                   <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
                     <Badge variant="outline">{STATUS_LABEL[c.status] ?? c.status}</Badge>
+                    <OpenCallDialog call={c} staff={staff} />
                     {removable && (
                       <Button size="sm" variant="outline" disabled={busy || !!editing} onClick={() => { setOpen(false); setEditing(c); }}>Edit</Button>
                     )}
@@ -419,4 +422,125 @@ function StaffLettersButton({ callId, callNumber }: { callId: string; callNumber
       {dl.isPending ? "Preparing letters…" : "Download letters"}
     </Button>
   );
+}
+
+/** Opens one capital call in full: every investor's amount, fees, what has arrived and what is still owed. */
+function OpenCallDialog({ call, staff }: { call: any; staff: boolean }) {
+  const [open, setOpen] = useState(false);
+  const detailFn = useServerFn(capitalCallDetailForStaffFn);
+  const q = useQuery({
+    queryKey: ["capital-call-detail", call.id],
+    queryFn: () => detailFn({ data: { callId: call.id } }),
+    enabled: open,
+    retry: false,
+  });
+
+  return (
+    <>
+      <Button size="sm" variant="outline" onClick={() => setOpen(true)}>Open</Button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="max-h-[90vh] max-w-4xl overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>
+              {call.title || `Capital call ${call.callNumber}`}{call.version > 1 ? ` (version ${call.version})` : ""}
+            </DialogTitle>
+            <DialogDescription>
+              {STATUS_LABEL[call.status] ?? call.status} · {call.investors} investor{call.investors === 1 ? "" : "s"} taking part · {usd(call.calledCents)} called
+            </DialogDescription>
+          </DialogHeader>
+          {q.isLoading ? (
+            <p className="text-sm text-muted-foreground">Loading this capital call…</p>
+          ) : q.isError ? (
+            <p className="text-sm text-destructive">{errText(q.error)}</p>
+          ) : q.data ? (
+            <CallDetail detail={q.data} />
+          ) : null}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setOpen(false)}>Close</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
+
+function CallDetail({ detail }: { detail: any }) {
+  const t = detail.totals ?? {};
+  const lines = (detail.lines ?? []) as any[];
+  return (
+    <div className="space-y-4">
+      <div className="grid gap-3 rounded-md border bg-muted/30 p-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
+        <Fact label="Fund" value={String(detail.fundName ?? "-")} />
+        <Fact label="Notice date" value={fmtDate(detail.noticeDate)} />
+        <Fact label="Due date" value={fmtDate(detail.dueDate)} />
+        <Fact label="How the amount was split" value={basisText(detail)} />
+        {detail.purpose ? <div className="sm:col-span-2 lg:col-span-4"><Fact label="Reason for the call" value={String(detail.purpose)} /></div> : null}
+      </div>
+
+      <div className="overflow-x-auto rounded-md border">
+        <table className="w-full text-sm">
+          <thead className="text-left text-xs text-muted-foreground">
+            <tr className="border-b">
+              <th className="px-3 py-2">Investor</th>
+              <th className="px-3 py-2">Taking part</th>
+              <th className="px-3 py-2 text-right">Capital</th>
+              <th className="px-3 py-2 text-right">Fees</th>
+              <th className="px-3 py-2 text-right">Total due</th>
+              <th className="px-3 py-2 text-right">Received</th>
+              <th className="px-3 py-2 text-right">Remaining</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y">
+            {lines.map((l) => (
+              <tr key={l.id} className={l.participating ? "" : "text-muted-foreground"}>
+                <td className="px-3 py-2">
+                  <span className="block max-w-56 truncate">{l.name}</span>
+                  {(l.fees ?? []).length > 1 ? (
+                    <span className="text-xs text-muted-foreground">{(l.fees as any[]).map((f) => `${f.label} ${usd(f.cents)}`).join(" · ")}</span>
+                  ) : null}
+                </td>
+                <td className="px-3 py-2">{l.participating ? "Yes" : "Not taking part"}</td>
+                <td className="px-3 py-2 text-right">{l.participating ? usd(l.calledCents) : "-"}</td>
+                <td className="px-3 py-2 text-right">{l.participating ? usd(l.feeCents) : "-"}</td>
+                <td className="px-3 py-2 text-right font-medium">{l.participating ? usd(l.totalDueCents) : "-"}</td>
+                <td className="px-3 py-2 text-right">{l.participating ? usd(l.receivedCents) : "-"}</td>
+                <td className="px-3 py-2 text-right">{l.participating ? usd(l.remainingCents) : "-"}</td>
+              </tr>
+            ))}
+            <tr className="font-semibold">
+              <td className="px-3 py-2">Total</td>
+              <td className="px-3 py-2">{t.investors ?? 0} taking part{t.notTakingPart ? `, ${t.notTakingPart} not` : ""}</td>
+              <td className="px-3 py-2 text-right">{usd(t.calledCents)}</td>
+              <td className="px-3 py-2 text-right">{usd(t.feeCents)}</td>
+              <td className="px-3 py-2 text-right">{usd(t.totalDueCents)}</td>
+              <td className="px-3 py-2 text-right">{usd(t.receivedCents)}</td>
+              <td className="px-3 py-2 text-right">{usd(t.remainingCents)}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p className="text-xs text-muted-foreground">
+        This is what the call says today. Nothing here changes the call: use the buttons on the call for that.
+      </p>
+    </div>
+  );
+}
+
+function Fact({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="min-w-0">
+      <p className="text-xs text-muted-foreground">{label}</p>
+      <p className="font-medium">{value}</p>
+    </div>
+  );
+}
+
+function basisText(d: any): string {
+  if (d.basis === "percentage_of_commitment" && d.percentageMicro != null) return `${Number(d.percentageMicro) / 1_000_000}% of each commitment`;
+  if (d.basis === "fund_total" && d.requestedTotalCents != null) {
+    return `Fund total ${usd(Number(d.requestedTotalCents))}, split by ${d.allocationBasis === "remaining_commitment_pro_rata" ? "what each investor still owes" : "each investor's full commitment"}`;
+  }
+  if (d.basis === "fixed_amount_per_investor" && d.fixedAmountCents != null) return `${usd(Number(d.fixedAmountCents))} from each investor`;
+  if (d.basis === "exact_per_investor") return "An exact amount for each investor";
+  return "Not set";
 }
