@@ -5,7 +5,6 @@ import { SIGNING_PHASE_LABEL } from "@/lib/investment-lifecycle";
  * recorded states, and every item links to a canonical review surface without
  * granting authority by itself.
  */
-import { identityScreeningSummary } from "@/lib/verification-status";
 import { MANAGER_REVIEW_KINDS } from "@/lib/investor-upload-review.server";
 
 const RECOVERED_LEGACY_DOCUMENT_NOTE = "recovered from the previous onboarding system";
@@ -84,11 +83,8 @@ export function buildInvestorTodos(args: {
     if (countersign.has(inv.onboardingId)) push("countersign", SIGNING_PHASE_LABEL.awaiting_countersign);
     else if (approve.has(inv.onboardingId)) push("signature", SIGNING_PHASE_LABEL.awaiting_approval);
     else if (inv.stage === "harmonious_review") push("admission", "Approve the signed investor", "They signed; approval releases wire instructions");
-    if (inv.started) {
-      const v = identityScreeningSummary(inv.kyc, inv.aml);
-      if (!v.ok) push("verification", v.label);
-      if (!inv.questionnaireSubmitted) push("questionnaire", "Investor questionnaire not submitted yet");
-    }
+    // Only real reviews belong here. Steps waiting on the investor (questionnaire,
+    // identity check) are shown in onboarding progress, not as manager reviews.
   }
   return items.sort(
     (a, b) =>

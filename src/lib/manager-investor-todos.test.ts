@@ -56,27 +56,14 @@ describe("buildInvestorTodos", () => {
     expect(counter.map((i) => i.label)).toEqual(["Investor signed: awaiting fund countersignature"]);
   });
 
-  it("summarizes verification in one plain line and skips investors who never started", () => {
+  it("lists only real reviews, never steps waiting on the investor", () => {
     const items = buildInvestorTodos({
-      investors: [inv({ kyc: "approved", aml: "in_review", onboardingId: "ob1", investorName: "A" }), inv({ started: false, kyc: "not_started", aml: "not_started", onboardingId: "ob2", investorName: "B" })],
+      investors: [inv({ kyc: "approved", aml: "in_review", questionnaireSubmitted: false, onboardingId: "ob1", investorName: "A", stage: "harmonious_review" })],
       newDocs: [],
       accreditationPendingApplicationIds: new Set<string>(),
       signaturePending: [],
     });
-    expect(items).toHaveLength(1);
-    expect(items[0]!.label).toBe("ID approved · screening under review");
-    expect(items[0]!.investorName).toBe("A");
-  });
-
-  it("never leaks screening detail into labels", () => {
-    const items = buildInvestorTodos({
-      investors: [inv({ kyc: "declined", aml: "hit" })],
-      newDocs: [],
-      accreditationPendingApplicationIds: new Set<string>(),
-      signaturePending: [],
-    });
-    expect(items[0]!.label).toBe("Check needs review");
-    expect(JSON.stringify(items)).not.toContain("hit");
+    expect(items.map((i) => i.label)).toEqual(["Approve the signed investor"]);
   });
 
   it("deduplicates two uploads of the same kind", () => {
