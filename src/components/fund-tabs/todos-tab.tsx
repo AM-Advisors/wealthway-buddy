@@ -19,7 +19,7 @@ export function TodosTab({ steps, hasApprovedTerms = false, onNavigate }: {
         <p className="text-sm text-muted-foreground">{open.length ? `${open.length} setup ${open.length === 1 ? "item needs" : "items need"} attention.` : "No setup items waiting on you."}</p>
       </div>
       <div className="divide-y border-y">
-        {[...open, ...items.filter((item) => item.complete)].map(({ step, complete, review, action }) => (
+        {open.map(({ step, complete, review, action }) => (
           <div key={step.id} className="flex flex-wrap items-center gap-3 py-4">
             {complete ? <CheckCircle2 className="size-5 shrink-0 text-primary" /> : review ? <Clock className="size-5 shrink-0 text-muted-foreground" /> : <Circle className="size-5 shrink-0 text-muted-foreground" />}
             <div className="min-w-0 flex-1 basis-48">
