@@ -1,13 +1,14 @@
 import { routineReviewer } from "./fund-routine-access.server";
 import { STAFF_ROLES } from "./fund-tabs.server";
 
-export type ReviewKind = "terms" | "questions" | "document" | "side_letter" | "fee_change";
+export type ReviewKind = "terms" | "questions" | "document" | "side_letter" | "fee_change" | "capital_call";
 const SOURCES = {
   terms: { table: "fund_economics_versions", pending: "draft", label: "Fees and terms" },
   questions: { table: "fund_questionnaire_sections", pending: "draft", label: "Additional fund questions" },
   document: { table: "offering_document_versions", pending: "uploaded_review_required", label: "Fund document" },
   side_letter: { table: "side_letter_change_requests", pending: "pending", label: "Side letter" },
   fee_change: { table: "fund_fee_terms", pending: "pending_approval", label: "Fee and carry change" },
+  capital_call: { table: "capital_calls", pending: "requested", label: "Capital call" },
 } as const;
 
 /** Saved-item only, one authorized recipient, no pending-work sweep. */
@@ -32,6 +33,31 @@ export async function sendFundReview(db: any, kind: ReviewKind, id: string) {
   if (!offeringId) return { sent: false };
   const { data: fund, error: fundError } = await db.from("offerings").select("name,routine_review_user_id").eq("id", offeringId).maybeSingle();
   if (fundError || !fund) return { sent: false };
+  if (kind === "capital_call") {
+    // Money review remains exact-fund manager-only, never a routine reviewer or preparer.
+    const { data: managers, error: managerError } = await db.from("fund_managers").select("user_id").eq("offering_id", offeringId).order("user_id");
+    if (managerError) throw new Error("Review owner unavailable");
+    const eligible = [...new Set<string>((managers ?? []).map((m: any) => String(m.user_id)))].filter(id => id !== row.prepared_by);
+    const assigned = row.assigned_to ?? fund.routine_review_user_id;
+    const ordered = assigned && eligible.includes(assigned) ? [assigned, ...eligible.filter(id => id !== assigned)] : eligible;
+    for (const recipientId of ordered) {
+      const { data: auth, error: authError } = await db.auth.admin.getUserById(recipientId);
+      if (authError) throw new Error("Review owner unavailable");
+      if (!auth?.user?.email_confirmed_at || !auth.user.email || (auth.user.banned_until && new Date(auth.user.banned_until).getTime() > Date.now())) continue;
+      const { sendTemplateEmail } = await import("./email-templates/send-email");
+      const amount = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(Number(row.total_called_cents ?? 0) / 100);
+      return sendTemplateEmail("fund-review", auth.user.email, {
+        managed: true,
+        idempotencyKey: `fund-review:capital_call:${id}:${recipientId}:${row.requested_at}`,
+        templateData: {
+          fundName: fund.name,
+          item: `Capital call ${row.call_number} · ${amount}`,
+          portalUrl: `https://app.harmonious.co/client/funds/${offeringId}?tab=banking#capital-calls`,
+        },
+      });
+    }
+    return { sent: false };
+  }
   // Explicit saved assignment wins only if still eligible; otherwise a manager owns it.
   let recipientId: string | null = null;
   const assigned = row.assigned_to ?? fund.routine_review_user_id;

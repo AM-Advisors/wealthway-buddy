@@ -52,8 +52,11 @@ export function CapitalCallsCard({ fundId, staff = false }: { fundId: string; st
       const fn = kind === "request" ? request : kind === "review" ? review : publish;
       return fn({ data: { callId } });
     },
-    onSuccess: (_d, v) => {
-      toast.success(v.kind === "request" ? "Sent to the fund manager for approval." : v.kind === "review" ? "Approved. It's ready to publish." : "Published. Investors can now see it.");
+    onSuccess: (data, v) => {
+      if (v.kind === "request" && "notification" in data) {
+        if (data.notification.sent) toast.success("Review requested. The fund manager has been emailed.");
+        else toast.warning("Review request saved, but no email was sent. Check the manager's email or retry the review email.");
+      } else toast.success(v.kind === "review" ? "Approved. It's ready to publish." : "Published. Investors can now see it.");
       refresh();
     },
     onError: (e) => toast.error(errText(e)),
@@ -62,7 +65,7 @@ export function CapitalCallsCard({ fundId, staff = false }: { fundId: string; st
   const calls = (callsQ.data ?? []) as any[];
 
   return (
-    <Card>
+    <Card id="capital-calls">
       <CardHeader className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 space-y-0">
         <div className="min-w-0">
           <CardTitle className="text-base">Capital calls</CardTitle>
@@ -97,6 +100,9 @@ export function CapitalCallsCard({ fundId, staff = false }: { fundId: string; st
                     <Badge variant="outline">{STATUS_LABEL[c.status] ?? c.status}</Badge>
                     {c.status === "draft" && (
                       <Button size="sm" disabled={busy} onClick={() => act.mutate({ kind: "request", callId: c.id })}>Send for review</Button>
+                    )}
+                    {c.status === "requested" && (staff || c.canApprove) && (
+                      <Button size="sm" variant="outline" disabled={busy} onClick={() => act.mutate({ kind: "request", callId: c.id })}>Retry review email</Button>
                     )}
                     {c.canApprove && c.status === "requested" && (
                       <Button size="sm" disabled={busy} onClick={() => act.mutate({ kind: "review", callId: c.id })}>Approve</Button>

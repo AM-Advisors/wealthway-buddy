@@ -425,11 +425,15 @@ async function moveCall(
   const problem = capitalCallTransitionError(String(call.status), to);
   if (problem) fail(problem);
 
-  const { error } = await db()
+  const update = db()
     .from("capital_calls")
     .update({ status: to, ...extra })
     .eq("id", callId);
+  const { error, data: changed } = action === "request"
+    ? await update.eq("status", call.status).select("id").maybeSingle()
+    : await update;
   if (error) fail(error.message);
+  if (action === "request" && !changed) fail("This capital call changed. Refresh before sending it for review.");
 
   await recordEvent({
     offeringId: call.offering_id,
@@ -467,11 +471,21 @@ async function assertCallTotals(callId: string) {
 
 export async function requestCapitalCall(userId: string, callId: string) {
   await assertCallTotals(callId);
-  await moveCall(userId, callId, "requested", "request", {
-    requested_by: userId,
-    requested_at: nowIso(),
-  });
-  return { requested: true };
+  const call = await callRow(callId);
+  if (call.status === "requested") {
+    // Retry delivery without rewriting the review request or duplicating its event.
+    const { role } = await roleForOffering(userId, call.offering_id);
+    const gate = canActOnCapitalCall(role, "request");
+    if (!gate.allowed) forbid(gate.reason ?? "you cannot request this review.");
+  } else {
+    await moveCall(userId, callId, "requested", "request", {
+      requested_by: userId,
+      requested_at: nowIso(),
+    });
+  }
+  const { notifyFundReview } = await import("./fund-review-notify.server");
+  const notification = await notifyFundReview("capital_call", callId);
+  return { requested: true, notification };
 }
 
 /** The fund's own manager (exact-fund grant) reviews and publishes; never the preparer. */

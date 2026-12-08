@@ -1557,3 +1557,8 @@
 - [x] Save imported W-9/W-8 files only as manual-style investor uploads; reasoned withdrawals hide exact legacy Wix tax entries from signed agreements without deleting files or history.
 - [x] Sixty-seven focused copy, migration, display, retry and authorization regressions pass; TypeScript and preview builds are clean.
 - [ ] Signed-in durable verification requires the project's reviewed isolated QA evidence and synthetic sessions; no production imports or publishing.
+
+## Automatic capital-call manager review emails (2026-12-08)
+- [x] Send an event-specific managed email after an authorized capital-call review request, with exact-fund recipient and review link, preserving approval/publish safeguards. Saved pending requests support idempotent delivery retry without a new review event.
+- [x] Verify recipient selection, request integration, rendered managed sends, suppression/failure handling and retry deduplication using fictional offline tests. No real email or capital-call mutation was performed.
+- [ ] Live email delivery and signed-in review readback: blocked by isolated-QA/session requirements and existing no-publishing instruction; do not touch real calls.
