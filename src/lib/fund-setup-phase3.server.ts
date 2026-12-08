@@ -258,6 +258,15 @@ export async function reviewBankVersion(sb: any, userId: string, input: { offeri
   if (error) throw new Error(error.message);
   const label = input.decision === "verify" ? "Bank instructions verified" : input.decision === "reject" ? "Bank instructions returned for correction" : "Account ownership accepted after review";
   await activity(input.offeringId, userId, `bank_${input.decision}`, `${label} (version ${input.version})`);
+  // The wire instructions are the bank account's details: verifying them confirms the account is in use.
+  if (input.decision === "verify") {
+    const sid = await setupId(input.offeringId);
+    if (sid) {
+      const { markExistingAccountActive } = await import("@/lib/fund-setup.server");
+      try { await markExistingAccountActive(userId, sb, { setupId: sid, reason: `Wire instructions version ${input.version} verified as this account's bank details` }); }
+      catch (e) { console.error("bank account status not updated after verification", e instanceof Error ? e.message : e); }
+    }
+  }
   return { ok: true };
 }
 

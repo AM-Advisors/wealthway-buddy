@@ -245,7 +245,7 @@ function BankingCard({ d, offeringId, onChanged, reviewOnly = false }: { d: D; o
                 {current.ownershipReview === "review_required"
                   ? <p className="text-xs text-muted-foreground">Mark verified turns on after account ownership is accepted.</p>
                   : !method.trim() && <p className="text-xs text-muted-foreground">Type how you verified to turn on Mark verified.</p>}
-                <p className="text-xs text-muted-foreground">Someone other than the person who entered the instructions must verify them.</p>
+                <p className="text-xs text-muted-foreground">Verifying these details also marks the fund's bank account as active. Releasing them to investors stays a separate step.</p>
               </div>
             )}
 
