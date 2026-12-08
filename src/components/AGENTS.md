@@ -42,3 +42,4 @@
 - CapitalCallApprovalAlert sits at the top of the manager fund overview and client fund page, listing calls the viewer canApprove (requested/in_review) with a link to Money → Capital activity; display only — why: managers could not find calls waiting on them.
 
 - FundCommandCenter renders responsibility counts and task holds in one section; filters replace the hold list, onboarding retains its dashboard link, and no detached Waiting on others card is rendered. Why: one discoverable breakdown without duplicate views.
+- FundSetupMoreDetails names its edit button after what it changes (one field: "Edit <field>"; several: "Edit these details"); never a bare "Edit" inside a card that already has one — why: two identical Edit buttons in one card left people unsure which part each opens.

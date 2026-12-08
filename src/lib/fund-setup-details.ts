@@ -102,3 +102,12 @@ export const detailLabel = (key: SetupDetailKey, value: string | null | undefine
   if (!value) return "";
   return f?.options?.find(([v]) => v === value)?.[1] ?? value;
 };
+
+/**
+ * Names the request-answers edit button after what it changes. The Setup card this sits in already
+ * has its own Edit button, so a bare "Edit" here left people unsure which part each one opens.
+ */
+export function setupDetailsEditLabel(labels: readonly string[]): string {
+  if (labels.length === 1 && labels[0]) return `Edit ${labels[0].toLowerCase()}`;
+  return "Edit these details";
+}

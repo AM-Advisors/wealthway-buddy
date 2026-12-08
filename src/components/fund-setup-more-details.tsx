@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { fundSetupDetailsFn, saveFundSetupDetailsFn } from "@/lib/fund-setup-canonical.functions";
-import { PROVIDER_FIELDS, SETUP_DETAIL_FIELDS, detailLabel, type SetupDetailKey } from "@/lib/fund-setup-details";
+import { PROVIDER_FIELDS, SETUP_DETAIL_FIELDS, detailLabel, setupDetailsEditLabel, type SetupDetailKey } from "@/lib/fund-setup-details";
 
 export const setupDetailsKey = (offeringId: string) => ["fund-setup-details", offeringId] as const;
 
@@ -69,6 +69,8 @@ export function FundSetupMoreDetails({ offeringId, onSaved, only }: { offeringId
     ...detailFields.map((f) => [f.label, detailLabel(f.key, cur[`d:${f.key}`])] as [string, string]),
   ];
   const hasEditable = rows.length > 0;
+  // The card this sits in already has its own Edit button, so this one names what it changes.
+  const editLabel = setupDetailsEditLabel(rows.map(([label]) => label));
 
   return (
     <div className="space-y-3">
@@ -89,7 +91,7 @@ export function FundSetupMoreDetails({ offeringId, onSaved, only }: { offeringId
               <p className="mt-1 text-xs text-muted-foreground">Active services and pricing are managed under the fund's services and agreements.</p>
             </div>
           )}
-          {d.canEdit && hasEditable && <div className="flex justify-end"><Button size="sm" variant="outline" onClick={() => setEditing(true)}>Edit</Button></div>}
+          {d.canEdit && hasEditable && <div className="flex justify-end"><Button size="sm" variant="outline" onClick={() => setEditing(true)}>{editLabel}</Button></div>}
         </>
       ) : (
         <div className="space-y-3">
