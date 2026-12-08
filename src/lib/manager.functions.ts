@@ -14,8 +14,12 @@ async function assertReviewer(supabase: any, userId: string) {
     .eq("user_id", userId)
     .in("role", ["admin", "fund_manager"]);
   if (error) throw new Error(error.message);
-  if (!data || data.length === 0) throw new Error("Forbidden: reviewer access required.");
-  return (data as any[]).map((r) => r.role as string);
+  const roles = (data ?? []).map((r: any) => r.role as string);
+  if (roles.length > 0) return roles;
+  // Someone on a fund's manager list is a reviewer for that fund even without the platform-wide role.
+  const { exactManagerFundIds, fundAccessDb } = await import("@/lib/fund-access.server");
+  if ((await exactManagerFundIds(await fundAccessDb(), userId)).length > 0) return ["fund_manager"];
+  throw new Error("Forbidden: reviewer access required.");
 }
 
 /**
