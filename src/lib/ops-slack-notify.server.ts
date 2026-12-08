@@ -29,6 +29,8 @@ export type SubmissionNotice = {
   once?: boolean;
   /** Recorded by the platform (sync, webhook, reconciliation), not a person's action. */
   automatic?: boolean;
+  /** Header word in place of "New submission", e.g. "Action required" for platform-raised review work. */
+  heading?: string;
 };
 
 const INVESTOR_EVENT_TITLES: Record<string, (who: string, automatic: boolean) => string> = {
@@ -78,9 +80,9 @@ export function dedupeKey(n: Pick<SubmissionNotice, "kind" | "ref" | "offeringId
 }
 
 /** Only the allow-listed fields ever reach Slack. Pure, for tests. */
-export function buildMessage(n: { title: string; place: string; submitter: string | null; mention: string | null; url: string; when: string; completed?: boolean; automatic?: boolean }) {
+export function buildMessage(n: { title: string; place: string; submitter: string | null; mention: string | null; url: string; when: string; completed?: boolean; automatic?: boolean; heading?: string }) {
   const tag = n.mention ?? "_No Operations owner assigned._";
-  const head = n.completed ? "Completed" : "New submission";
+  const head = n.completed ? "Completed" : (n.heading ?? "New submission");
   const text = `${tag} ${head} · ${n.place}`;
   return {
     text,
@@ -160,7 +162,7 @@ export async function notifySubmission(n: SubmissionNotice): Promise<void> {
     const when = new Date().toLocaleString("en-US", { timeZone: "America/Chicago", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
     const url = operationsNoticeUrl(n.path, n.offeringId);
     const submitter = n.submittedBy ? (sub.name || sub.email || "a signed-in user") : null;
-    const msg = buildMessage({ title: n.title, place, submitter, mention, url, when, completed: n.completed ?? false, automatic: n.automatic ?? false });
+    const msg = buildMessage({ title: n.title, place, submitter, mention, url, when, completed: n.completed ?? false, automatic: n.automatic ?? false, ...(n.heading ? { heading: n.heading } : {}) });
     const r = await slack("chat.postMessage", { channel: OPS_SLACK_CHANNEL, unfurl_links: false, ...msg });
     await db.from("ops_slack_notifications").update({ status: r?.ok ? "sent" : "failed", error: r?.ok ? null : String(r?.error ?? "unknown"), slack_ts: r?.ts ?? null, tagged_user_id: owner?.userId ?? null, client_id: clientId }).eq("dedupe_key", key);
   } catch (e) {
