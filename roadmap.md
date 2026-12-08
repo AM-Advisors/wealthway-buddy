@@ -1,5 +1,9 @@
 # Roadmap
 
+## Consolidated fund overview responsibility breakdown
+- [x] Move investor and third-party task holds beneath the responsibility metrics and remove the detached card; preserve investor onboarding navigation and all existing counts.
+- [x] Sixteen responsibility/health/manager regressions pass; fictional desktop and 522px phone checks confirm combined holds, third-party filtering, clear filter and investor navigation without overflow or page errors. Preview build OK. Sandbox validated; production verification pending. No production records or publishing.
+
 ## Flagger master-account recognition (2026-12-07)
 - [x] Recognize the exact recorded series master as an allowed beneficiary without renaming the account holder.
 - [x] Distinguish the known account-service/partner-bank name pair only when the account endings match.

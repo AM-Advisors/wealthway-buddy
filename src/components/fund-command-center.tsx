@@ -172,31 +172,46 @@ export function FundCommandCenter({ fundId, onNavigate, nextActionOnly = false, 
         </Card>
       </div>
 
-      {/* 3. Responsibility counts */}
-      <section className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5" aria-label="Responsibility summary">
+      {/* Responsibility counts and their task details share one section. */}
+      <section className="space-y-4" aria-label="Responsibility summary">
+        <h3 className="text-base font-semibold">Responsibility summary</h3>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
         {(["HARMONIOUS_HANDLING", "CLIENT_APPROVAL_REQUIRED", "CLIENT_INFORMATION_REQUIRED", "WAITING_ON_INVESTOR", "WAITING_ON_THIRD_PARTY"] as const).map((s) => (
-          <button key={s} type="button" onClick={() => {
+          <Button key={s} variant="outline" onClick={() => {
             if (s === "CLIENT_APPROVAL_REQUIRED" && onNavigate) return onNavigate("approvals");
             if (s === "WAITING_ON_INVESTOR" && onNavigate) return onNavigate("investors");
             setFilter(filter === s ? null : s);
           }} aria-pressed={filter === s}
-            className={cn("rounded-xl border bg-card p-3 text-left hover:bg-muted", filter === s && "border-primary ring-1 ring-primary")}>
+            className={cn("h-auto min-h-28 min-w-0 flex-col items-start justify-start whitespace-normal rounded-lg bg-card p-3 text-left", filter === s && "border-primary ring-1 ring-primary")}>
             <span className="block text-[11px] uppercase tracking-wide text-muted-foreground">{RESPONSIBILITY_LABEL[s]}</span>
             <span className="text-2xl font-semibold">{s === "CLIENT_APPROVAL_REQUIRED" ? approvalCount : s === "CLIENT_INFORMATION_REQUIRED" ? informationCount : s === "WAITING_ON_INVESTOR" ? investorQ.isPending ? "…" : investorQ.isError ? "Not available" : investorWaiting ?? 0 : d.counts[s]}</span>
             {s === "WAITING_ON_INVESTOR" ? <span className="mt-1 block text-[11px] normal-case tracking-normal text-muted-foreground">Investor onboarding</span> : null}
-          </button>
+          </Button>
         ))}
-      </section>
-      {filter && (
-        <Card title={RESPONSIBILITY_LABEL[filter]} action={<Button size="sm" variant="ghost" onClick={() => setFilter(null)}>Close</Button>}>
-          {filtered.length || filteredSetup.length ? <ul className="divide-y text-sm">
+        </div>
+        <div className="border-t pt-4">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <h4 className="text-sm font-semibold">{filter ? RESPONSIBILITY_LABEL[filter] : "Fund task holds"}</h4>
+            {filter && <Button size="sm" variant="ghost" onClick={() => setFilter(null)}>Clear filter</Button>}
+          </div>
+          {filter ? (
+          filtered.length || filteredSetup.length ? <ul className="divide-y text-sm">
             {filteredSetup.map((item) => <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 py-2"><span><span className="font-medium">Setup: {item.label}</span><span className="block text-xs text-muted-foreground">{item.description || "Fund setup item waiting on you"}</span></span>{onNavigate && <Button size="sm" variant="outline" onClick={() => onNavigate(item.target as CommandTarget)}>{item.actionLabel}</Button>}</li>)}
             {filtered.map((t) => (
               <li key={t.id} className="py-2"><span className="font-medium">{t.title}</span>{t.waitingOn ? <span className="text-muted-foreground"> · {t.waitingOn}</span> : null}<p className={cn("text-xs", t.overdueDays ? "text-destructive" : "text-muted-foreground")}>{dueText(t.due_date, d.today)}{t.priority === "high" || t.priority === "urgent" ? ` · ${titleCase(t.priority)} priority` : ""}</p></li>
             ))}
-          </ul> : <p className="text-sm text-muted-foreground">No items in this state.</p>}
-        </Card>
-      )}
+          </ul> : <p className="text-sm text-muted-foreground">No items in this state.</p>
+          ) : d.waiting.length ? (
+            <ul className="divide-y text-sm">{d.waiting.map((t) => (
+              <li key={t.id} className="py-2">
+                <div className="flex flex-wrap items-center gap-2"><span className="min-w-0 break-words font-medium">{t.title}</span><ResponsibilityBadge status={t.responsibility_status} /></div>
+                {t.waitingOn && <p className="break-words text-muted-foreground">{t.waitingOn}</p>}
+                <p className={cn("text-xs", t.overdueDays ? "text-destructive" : "text-muted-foreground")}>{dueText(t.due_date, d.today)}</p>
+              </li>
+            ))}</ul>
+          ) : <p className="text-sm text-muted-foreground">No fund tasks are waiting on investors or third parties.</p>}
+        </div>
+      </section>
 
       <div className="grid gap-4 lg:grid-cols-3">
         {/* 4. Deadlines */}
@@ -223,12 +238,6 @@ export function FundCommandCenter({ fundId, onNavigate, nextActionOnly = false, 
       </div>
 
       <div className="grid gap-4 lg:grid-cols-3">
-        <Card title="Waiting on others">
-          {d.waiting.length ? <ul className="space-y-2 text-sm">{d.waiting.map((t) => (
-            <li key={t.id}><div className="flex flex-wrap items-center gap-2"><span className="font-medium">{t.title}</span><ResponsibilityBadge status={t.responsibility_status} /></div>{t.waitingOn && <p className="text-xs text-muted-foreground">{t.waitingOn}</p>}</li>
-          ))}</ul> : <Empty title="No additional investor or third-party holds" body="No separate fund tasks are waiting on investors or outside parties. Investor onboarding progress is shown separately on this page." />}
-        </Card>
-
         {/* 6. Capital activity — only when it exists */}
         {d.capital.length > 0 && (
           <Card title="Capital activity" action={onNavigate ? <Button size="sm" variant="ghost" onClick={() => onNavigate("capital")}>View</Button> : undefined}>

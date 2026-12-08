@@ -40,3 +40,5 @@
 - PlanAccessContent projects the purchase gate; a validated exact-fund staff Client View omits personal-purchase messaging only, retaining fund server checks and read-only behavior — why: staff preview is not a personal service purchase.
 - Company cap tables use only the ct_* ledger (classes via saveCapSecurityClass, reports CSV + client-side jsPDF from the same rows); legacy cap_holdings/FounderCapTable UI is retired — why: one ownership record feeding every report.
 - CapitalCallApprovalAlert sits at the top of the manager fund overview and client fund page, listing calls the viewer canApprove (requested/in_review) with a link to Money → Capital activity; display only — why: managers could not find calls waiting on them.
+
+- FundCommandCenter renders responsibility counts and task holds in one section; filters replace the hold list, onboarding retains its dashboard link, and no detached Waiting on others card is rendered. Why: one discoverable breakdown without duplicate views.
