@@ -41,6 +41,7 @@ import {
   isAuthoritativelyFunded,
   managerBucket,
   managerSafeFunding,
+  isRemovableCallStatus,
   proposeFundingMatch,
   selfReportEffect,
   capitalCallSegregationError,
@@ -273,11 +274,20 @@ export async function prepareCapitalCall(
     exactAmounts?: Record<string, number> | null;
     excluded?: string[] | null;
     fees?: CallFeeInput[] | null;
+    /** Edit: the not-yet-approved call this new draft replaces (kept as history, never deleted). */
+    replacesCallId?: string | null;
   },
 ) {
   const { actor, role } = await roleForOffering(userId, input.offeringId);
   const gate = canActOnCapitalCall(role, "prepare");
   if (!gate.allowed) forbid(gate.reason ?? "you cannot prepare capital calls for this fund.");
+  const replaced = input.replacesCallId ? await callRow(input.replacesCallId) : null;
+  if (replaced) {
+    if (replaced.offering_id !== input.offeringId) fail("That capital call belongs to a different fund.");
+    if (!isRemovableCallStatus(String(replaced.status))) fail("Only calls that haven't been approved or sent can be edited.");
+    const cancelGate = canActOnCapitalCall(role, "cancel");
+    if (!cancelGate.allowed) forbid(cancelGate.reason ?? "you cannot edit this capital call.");
+  }
 
   const snapshot = await commitmentSnapshot(input.offeringId);
   const computed = computeCallLines({
@@ -313,14 +323,21 @@ export async function prepareCapitalCall(
     .order("call_number", { ascending: false })
     .limit(1)
     .maybeSingle();
-  const callNumber = Number(latest?.call_number ?? 0) + 1;
+  const callNumber = replaced ? Number(replaced.call_number) : Number(latest?.call_number ?? 0) + 1;
+  let version = 1;
+  if (replaced) {
+    const { data: top } = await db().from("capital_calls").select("version")
+      .eq("offering_id", input.offeringId).eq("call_number", callNumber)
+      .order("version", { ascending: false }).limit(1).maybeSingle();
+    version = Number(top?.version ?? replaced.version ?? 1) + 1;
+  }
 
   const { data: call, error } = await db()
     .from("capital_calls")
     .insert({
       offering_id: input.offeringId,
       call_number: callNumber,
-      version: 1,
+      version,
       title: input.title ?? `Capital call ${callNumber}`,
       purpose: input.purpose ?? null,
       call_type: input.callType,
@@ -400,6 +417,21 @@ export async function prepareCapitalCall(
     actorUserId: actor.userId,
     actorRole: role,
   });
+  if (replaced) {
+    const reason = "Replaced by an edited version";
+    const { data: moved } = await db().from("capital_calls")
+      .update({ status: "cancelled", cancel_reason: reason })
+      .eq("id", replaced.id).eq("status", replaced.status).select("id").maybeSingle();
+    if (!moved) {
+      await db().from("capital_calls").update({ status: "cancelled", cancel_reason: "Edit abandoned: original changed" }).eq("id", call.id);
+      fail("This capital call changed while you were editing. Refresh and try again.");
+    }
+    await recordEvent({
+      offeringId: input.offeringId, capitalCallId: replaced.id, event: "capital_call_cancel",
+      fromStatus: replaced.status, toStatus: "cancelled", reason,
+      detail: { replacedBy: call.id }, actorUserId: actor.userId, actorRole: role,
+    });
+  }
   return { callId: call.id as string, totalCalledCents: computed.totalCalledCents, lines: lineRows.length };
 }
 
@@ -627,6 +659,8 @@ export async function superseteCapitalCall(userId: string, callId: string, reaso
 
 export async function cancelCapitalCall(userId: string, callId: string, reason: string) {
   if (reason.trim().length < 4) fail("Say why this capital call is being cancelled.");
+  const current = await callRow(callId);
+  if (!isRemovableCallStatus(String(current.status))) fail("Only calls that haven't been approved or sent can be removed.");
   await moveCall(userId, callId, "cancelled", "cancel", { cancel_reason: reason }, reason);
   return { cancelled: true };
 }
@@ -1694,6 +1728,10 @@ export async function capitalCallBoard(userId: string, offeringId?: string | nul
       callType: call.call_type,
       noticeDate: call.notice_date,
       dueDate: call.due_date,
+      percentageMicro: call.percentage_micro ?? (call.percentage_bps != null ? Number(call.percentage_bps) * 10000 : null),
+      fixedAmountCents: call.fixed_amount_cents ?? null,
+      requestedTotalCents: call.requested_total_cents ?? null,
+      allocationBasis: call.allocation_basis ?? null,
       investors: rows.filter((r) => r.participating !== false).length,
       notTakingPart: rows.filter((r) => r.participating === false).length,
       calledCents: rows.reduce((s, r) => s + Number(r.called_cents), 0),

@@ -978,3 +978,8 @@ export function creditDispositionError(i: {
   if (!i.approvedBy || i.approvedBy === i.preparedBy) return "A second person must approve this disposition.";
   return null;
 }
+
+/** Calls not yet approved or sent (draft, waiting for manager) may be removed or edited; history is kept. */
+export function isRemovableCallStatus(status: string): boolean {
+  return status === "draft" || status === "requested";
+}

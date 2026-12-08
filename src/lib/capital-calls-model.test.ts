@@ -481,3 +481,14 @@ describe("exact percent of commitment (Jenner's 23.7024%)", () => {
     expect(r.lines[2]!.investorUserId).toBeNull();
   });
 });
+
+import { isRemovableCallStatus as removable } from "./capital-calls-model";
+describe("removing or editing capital calls", () => {
+  it("allows only calls not yet approved or sent", () => {
+    expect(removable("draft")).toBe(true);
+    expect(removable("requested")).toBe(true);
+    expect(removable("in_review")).toBe(false);
+    expect(removable("published")).toBe(false);
+    expect(removable("cancelled")).toBe(false);
+  });
+});

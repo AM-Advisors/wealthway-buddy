@@ -12,6 +12,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import {
+  cancelCapitalCallFn,
   capitalCallBoardFn,
   prepareCapitalCallFn,
   previewCapitalCallFn,
@@ -42,6 +43,13 @@ export function CapitalCallsCard({ fundId, staff = false }: { fundId: string; st
   const board = useServerFn(capitalCallBoardFn);
   const callsQ = useQuery({ queryKey: ["capital-calls", fundId], queryFn: () => board({ data: { offeringId: fundId } }) });
   const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState<any | null>(null);
+  const cancelCall = useServerFn(cancelCapitalCallFn);
+  const remove = useMutation({
+    mutationFn: (callId: string) => cancelCall({ data: { callId, reason: "Removed before approval" } }),
+    onSuccess: () => { toast.success("Capital call removed. It stays in the fund's history."); refresh(); },
+    onError: (e) => toast.error(errText(e)),
+  });
 
   const refresh = () => qc.invalidateQueries({ queryKey: ["capital-calls", fundId] });
   const request = useServerFn(requestCapitalCallFn);
@@ -73,10 +81,11 @@ export function CapitalCallsCard({ fundId, staff = false }: { fundId: string; st
             Ask investors for money against their commitments. Harmonious or the fund manager can prepare a call. The fund manager approves and publishes it, and the person who prepared it can't approve it. No money moves on its own.
           </CardDescription>
         </div>
-        {!open && <Button size="sm" className="shrink-0" onClick={() => setOpen(true)}>New capital call</Button>}
+        {!open && !editing && <Button size="sm" className="shrink-0" onClick={() => setOpen(true)}>New capital call</Button>}
       </CardHeader>
       <CardContent className="space-y-4">
         {open && <NewCallForm fundId={fundId} onDone={() => { setOpen(false); refresh(); }} onCancel={() => setOpen(false)} />}
+        {editing && <NewCallForm key={editing.id} fundId={fundId} initial={editing} onDone={() => { setEditing(null); refresh(); }} onCancel={() => setEditing(null)} />}
         {callsQ.isLoading ? (
           <p className="text-sm text-muted-foreground">Loading capital calls…</p>
         ) : callsQ.isError ? (
@@ -86,7 +95,8 @@ export function CapitalCallsCard({ fundId, staff = false }: { fundId: string; st
         ) : (
           <div className="divide-y rounded-md border">
             {calls.map((c) => {
-              const busy = act.isPending && act.variables?.callId === c.id;
+              const busy = (act.isPending && act.variables?.callId === c.id) || (remove.isPending && remove.variables === c.id);
+              const removable = c.status === "draft" || c.status === "requested";
               return (
                 <div key={c.id} className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 p-3 text-sm sm:flex sm:items-center sm:justify-between">
                   <div className="min-w-0">
@@ -98,6 +108,12 @@ export function CapitalCallsCard({ fundId, staff = false }: { fundId: string; st
                   </div>
                   <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
                     <Badge variant="outline">{STATUS_LABEL[c.status] ?? c.status}</Badge>
+                    {removable && (
+                      <Button size="sm" variant="outline" disabled={busy || !!editing} onClick={() => { setOpen(false); setEditing(c); }}>Edit</Button>
+                    )}
+                    {removable && (
+                      <Button size="sm" variant="outline" disabled={busy} onClick={() => { if (confirm("Remove this capital call? It hasn't been approved or sent, so investors never saw it. It stays in the fund's history.")) remove.mutate(c.id); }}>Remove</Button>
+                    )}
                     {c.status === "draft" && (
                       <Button size="sm" disabled={busy} onClick={() => act.mutate({ kind: "request", callId: c.id })}>Send for review</Button>
                     )}
@@ -121,17 +137,25 @@ export function CapitalCallsCard({ fundId, staff = false }: { fundId: string; st
   );
 }
 
-function NewCallForm({ fundId, onDone, onCancel }: { fundId: string; onDone: () => void; onCancel: () => void }) {
-  const [basis, setBasis] = useState<Basis>("percentage_of_commitment");
-  const [amount, setAmount] = useState("");
-  const [allocation, setAllocation] = useState<"commitment_pro_rata" | "remaining_commitment_pro_rata">("commitment_pro_rata");
+function initialAmount(c: any): string {
+  if (!c) return "";
+  if (c.basis === "percentage_of_commitment" && c.percentageMicro != null) return String(Number(c.percentageMicro) / 1_000_000);
+  if (c.basis === "fund_total" && c.requestedTotalCents != null) return (Number(c.requestedTotalCents) / 100).toFixed(2);
+  if (c.basis === "fixed_amount_per_investor" && c.fixedAmountCents != null) return (Number(c.fixedAmountCents) / 100).toFixed(2);
+  return "";
+}
+
+function NewCallForm({ fundId, onDone, onCancel, initial }: { fundId: string; onDone: () => void; onCancel: () => void; initial?: any }) {
+  const [basis, setBasis] = useState<Basis>((initial?.basis as Basis) ?? "percentage_of_commitment");
+  const [amount, setAmount] = useState(initialAmount(initial));
+  const [allocation, setAllocation] = useState<"commitment_pro_rata" | "remaining_commitment_pro_rata">(initial?.allocationBasis ?? "commitment_pro_rata");
   const [excluded, setExcluded] = useState<string[]>([]);
   const [exact, setExact] = useState<Record<string, string>>({});
   const [fees, setFees] = useState<FeeDraft[]>([]);
-  const [title, setTitle] = useState("");
-  const [purpose, setPurpose] = useState("");
-  const [noticeDate, setNoticeDate] = useState(new Date().toISOString().slice(0, 10));
-  const [dueDate, setDueDate] = useState("");
+  const [title, setTitle] = useState(initial?.title ?? "");
+  const [purpose, setPurpose] = useState(initial?.purpose ?? "");
+  const [noticeDate, setNoticeDate] = useState(initial?.noticeDate ?? new Date().toISOString().slice(0, 10));
+  const [dueDate, setDueDate] = useState(initial?.dueDate ?? "");
 
   const preview = useServerFn(previewCapitalCallFn);
   const prepare = useServerFn(prepareCapitalCallFn);
@@ -177,9 +201,12 @@ function NewCallForm({ fundId, onDone, onCancel }: { fundId: string; onDone: () 
   const save = useMutation({
     mutationFn: () =>
       prepare({
-        data: { ...payload, confirmedAggregateCents: basis === "fixed_amount_per_investor" ? p?.totalCalledCents ?? null : null },
+        data: { ...payload, replacesCallId: initial?.id ?? null, confirmedAggregateCents: basis === "fixed_amount_per_investor" ? p?.totalCalledCents ?? null : null },
       }),
-    onSuccess: () => { toast.success("Capital call saved as a draft. Send it for review when it looks right."); onDone(); },
+    onSuccess: () => {
+      toast.success(initial ? "Changes saved as a new draft. Send it for review when it looks right." : "Capital call saved as a draft. Send it for review when it looks right.");
+      onDone();
+    },
     onError: (e) => toast.error(errText(e)),
   });
 
@@ -192,6 +219,11 @@ function NewCallForm({ fundId, onDone, onCancel }: { fundId: string; onDone: () 
 
   return (
     <div className="space-y-4 rounded-md border bg-muted/30 p-4">
+      {initial && (
+        <p className="text-sm">
+          Editing {initial.title || `Capital call ${initial.callNumber}`}. Saving makes a new draft and removes the old one. Please check fees and any investors left out, then send it for review again.
+        </p>
+      )}
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-1.5">
           <Label htmlFor="cc-title">Name (optional)</Label>
@@ -353,7 +385,7 @@ function NewCallForm({ fundId, onDone, onCancel }: { fundId: string; onDone: () 
 
       <div className="flex flex-wrap justify-end gap-2">
         <Button variant="outline" onClick={onCancel}>Cancel</Button>
-        <Button disabled={!canSave} onClick={() => save.mutate()}>{save.isPending ? "Saving…" : "Save draft"}</Button>
+        <Button disabled={!canSave} onClick={() => save.mutate()}>{save.isPending ? "Saving…" : initial ? "Save changes" : "Save draft"}</Button>
       </div>
       {!dueDate && <p className="text-right text-xs text-muted-foreground">Add a due date to save.</p>}
       <p className="text-right text-xs text-muted-foreground">After saving, use Send for review to send it for approval.</p>

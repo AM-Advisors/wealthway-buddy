@@ -47,6 +47,7 @@ export const prepareCapitalCallFn = createServerFn({ method: "POST" })
       purpose: z.string().nullish(),
       title: z.string().nullish(),
       includeOnly: z.array(z.string()).nullish(),
+      replacesCallId: z.string().nullish(),
     }).parse,
   )
   .handler(async ({ data, context }) =>
@@ -68,6 +69,7 @@ export const prepareCapitalCallFn = createServerFn({ method: "POST" })
       exactAmounts: data.exactAmounts ?? null,
       excluded: data.excluded ?? null,
       fees: data.fees ?? null,
+      replacesCallId: data.replacesCallId ?? null,
     }),
   );
 
