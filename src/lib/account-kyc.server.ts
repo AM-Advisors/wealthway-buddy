@@ -226,7 +226,10 @@ export async function decideAccountCheck(uid: string, checkId: string, action: "
   await db().from("account_identity_checks").update({ status: to, decided_by: uid, decided_at: now(), decision_note: note?.trim() || null, updated_at: now() }).eq("id", checkId);
   await logEvent(c, `staff_${action}`, c.status, to, uid, note?.trim() || null);
   await emailReviewOutcome(c, to, action === "approve" ? null : note?.trim() || null);
-  if (c.session_id && action !== "send_back") await pushProviderStatus(String(c.session_id), action === "approve" ? "Approved" : "Declined", note);
+  if (c.session_id && action !== "send_back") {
+    const { pushDiditSessionStatus } = await import("@/lib/didit.server");
+    await pushDiditSessionStatus(String(c.session_id), action === "approve" ? "Approved" : "Declined", note);
+  }
   if (action === "approve" && outside && c.person_id) {
     // Outside verification report: identity only. Screening stays as recorded until it's actually done.
     const { data: person } = await db().from("persons").select("kyc_status, onboarding_state").eq("id", c.person_id).maybeSingle();
@@ -250,16 +253,6 @@ export async function decideAccountCheck(uid: string, checkId: string, action: "
     } catch (e) { console.error("[account-kyc] auto-apply after approval", e instanceof Error ? e.message : String(e)); }
   }
   return { ok: true };
-}
-
-/** Best-effort: mirror a Harmonious decision back to the verification provider. */
-async function pushProviderStatus(sessionId: string, status: "Approved" | "Declined", note: string | null) {
-  const key = process.env["DIDIT_API_KEY"];
-  if (!key) return;
-  try {
-    const r = await fetch(`${DIDIT_SESSION_URL}${encodeURIComponent(sessionId)}/update-status/`, { method: "PATCH", headers: { "content-type": "application/json", "x-api-key": key }, body: JSON.stringify({ new_status: status, comment: note?.trim() || "Decided in Harmonious" }) });
-    if (!r.ok) console.error("[account-kyc] provider status push failed", r.status);
-  } catch (e) { console.error("[account-kyc] provider status push", e instanceof Error ? e.message : String(e)); }
 }
 
 /** Short-lived provider image links for a reviewer. Never stored; each view is logged. */

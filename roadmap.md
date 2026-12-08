@@ -1,5 +1,9 @@
 # Roadmap
 
+## Verification provider decision sync (2026-12-08)
+- [x] Mirror authorized Harmonious account and investor KYC approvals/declines through the provider's supported status endpoint.
+- [x] Added focused request and failure-path tests; 62 verification tests and TypeScript pass, and the preview build is clean. No live verification decision was changed during testing.
+
 ## Benjamin Garrison duplicate person (2026-12-08)
 - [x] Confirmed People & Access contains an original pre-login investor person and an empty access-created duplicate sharing one confirmed login email; Eradivir and Intublade remain on the original.
 - [x] Repaired Benjamin through the canonical person merge, linked both investments to his confirmed login and closed both duplicate-match work items; his identity review and client_readonly Kudu membership are unchanged.

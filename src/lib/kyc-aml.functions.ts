@@ -315,6 +315,21 @@ export const decideComplianceCheck = createServerFn({ method: "POST" })
           updated_at: now,
         })
         .eq("application_id", application.id);
+      if (data.decision !== "info_requested") {
+        const { data: verification } = await supabaseAdmin
+          .from("kyc_verifications")
+          .select("session_id")
+          .eq("application_id", application.id)
+          .maybeSingle();
+        if (verification?.session_id) {
+          const { pushDiditSessionStatus } = await import("@/lib/didit.server");
+          await pushDiditSessionStatus(
+            String(verification.session_id),
+            data.decision === "approved" ? "Approved" : "Declined",
+            data.note || null,
+          );
+        }
+      }
     } else if (data.checkKind === "aml") {
       await supabaseAdmin
         .from("aml_screenings")

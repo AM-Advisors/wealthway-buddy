@@ -182,6 +182,35 @@ export async function fetchDiditSessionDecision(
   }
 }
 
+/** Best-effort write-back after an authorized Harmonious reviewer decides a check. */
+export async function pushDiditSessionStatus(
+  sessionId: string,
+  status: "Approved" | "Declined",
+  note?: string | null,
+): Promise<boolean> {
+  const apiKey = process.env["DIDIT_API_KEY"]?.trim();
+  if (!apiKey || !sessionId) return false;
+  try {
+    const res = await fetch(
+      `https://verification.didit.me/v3/session/${encodeURIComponent(sessionId)}/update-status/`,
+      {
+        method: "PATCH",
+        headers: { "content-type": "application/json", "x-api-key": apiKey },
+        body: JSON.stringify({ new_status: status, comment: note?.trim() || "Decided in Harmonious" }),
+        signal: AbortSignal.timeout(8000),
+      },
+    );
+    if (!res.ok) {
+      console.error("[didit] status write-back failed", res.status);
+      return false;
+    }
+    return true;
+  } catch (e) {
+    console.error("[didit] status write-back error", e instanceof Error ? e.message : String(e));
+    return false;
+  }
+}
+
 /** Pulls any email addresses found in a Didit payload/decision object. */
 export function collectEmails(value: unknown, depth = 0): string[] {
   if (depth > 6 || value == null) return [];
