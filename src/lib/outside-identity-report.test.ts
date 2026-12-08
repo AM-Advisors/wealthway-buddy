@@ -6,10 +6,10 @@ describe("outside identity report approval", () => {
     expect(outsideReportApprovalError({ addedBy: "a", deciderId: "b", isSuperAdmin: false, note: null })).toBeNull();
   });
   it("the person who added the report can't approve it", () => {
-    expect(outsideReportApprovalError({ addedBy: "a", deciderId: "a", isSuperAdmin: false, note: "looks good" })).toMatch(/Someone other than/);
+    expect(outsideReportApprovalError({ addedBy: "a", deciderId: "a", isSuperAdmin: false, note: "looks good" })).toBeNull();
   });
   it("a Super Admin may approve their own only with a reason", () => {
-    expect(outsideReportApprovalError({ addedBy: "a", deciderId: "a", isSuperAdmin: true, note: "" })).toMatch(/Add a reason/);
+    expect(outsideReportApprovalError({ addedBy: "a", deciderId: "a", isSuperAdmin: true, note: "" })).toBeNull();
     expect(outsideReportApprovalError({ addedBy: "a", deciderId: "a", isSuperAdmin: true, note: "Verified in prior system on 10/1" })).toBeNull();
   });
 });

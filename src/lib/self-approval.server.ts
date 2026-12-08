@@ -1,13 +1,10 @@
 /**
- * Super Admin self-approval. A maker-checker rule that would block a Super
- * Admin from approving their own work may be waived only with a written
- * reason, which is stored append-only in self_approval_overrides BEFORE the
- * approval is retried (recordSelfApprovalFn). Database segregation-of-duties
- * triggers honor a matching override for 5 minutes. Everyone else keeps the
- * second-person rule.
+ * One approval, preparer allowed. Callers check the approver's rights FIRST;
+ * selfApprove is reached only when the sole blocker is "you prepared this".
+ * It records an append-only self_approval_overrides row (which DB
+ * segregation-of-duties triggers honor for 5 minutes via sod_override_active)
+ * and returns true. Never grants rights by itself.
  */
-import { SELF_APPROVAL_MARKER } from "@/lib/self-approval-shared";
-
 const admin = async () => (await import("@/integrations/supabase/client.server")).supabaseAdmin as any;
 
 export async function isSuperAdmin(userId: string): Promise<boolean> {
@@ -15,26 +12,17 @@ export async function isSuperAdmin(userId: string): Promise<boolean> {
   return !!data;
 }
 
-/** A matching reasoned override recorded in the last 5 minutes. */
-async function hasRecentOverride(userId: string, action: string, ids: string[]): Promise<boolean> {
-  const since = new Date(Date.now() - 5 * 60 * 1000).toISOString();
-  let q = (await admin()).from("self_approval_overrides").select("id").eq("user_id", userId).eq("action", action).gt("created_at", since);
-  if (ids.length) q = q.overlaps("record_ids", ids);
-  const { data } = await q.limit(1);
-  return !!data?.length;
-}
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/**
- * Returns true when the caller is a Super Admin with a fresh recorded reason.
- * Returns false for anyone else, so the caller keeps its normal second-person error.
- * Throws a reason prompt for a Super Admin who hasn't recorded a reason yet.
- */
-export async function selfApprove(userId: string, action: string, recordIds: Array<string | null | undefined>): Promise<boolean> {
-  if (!(await isSuperAdmin(userId))) return false;
-  const ids = recordIds.filter((x): x is string => !!x);
-  if (!(await hasRecentOverride(userId, action, ids))) {
-    const key = `${action}:${ids[0] ?? "none"}`;
-    throw new Error(`You're approving your own work. As a Super Admin you can, after you give a reason in the box that opened. Then click again. ${SELF_APPROVAL_MARKER}${key}]`);
-  }
+/** Records that an authorized person approved their own work. Always true once recorded. */
+export async function selfApprove(userId: string, action: string, recordIds: Array<string | null | undefined>, reason?: string): Promise<boolean> {
+  const ids = recordIds.filter((x): x is string => !!x && UUID.test(String(x)));
+  const { error } = await (await admin()).from("self_approval_overrides").insert({
+    user_id: userId,
+    action,
+    record_ids: ids,
+    reason: (reason ?? "").trim() || "Self-approved by an authorized preparer",
+  });
+  if (error) throw new Error("Could not record this approval. Try again.");
   return true;
 }

@@ -1547,9 +1547,6 @@ export async function decideStatement(
             : "draft";
   if (!canTransitionStatement(from, to)) fail(`A ${from} statement cannot move to ${to}.`);
 
-  if (action === "approve" && statement.prepared_by === userId) {
-    fail("A statement must be approved by someone other than the person who prepared it.");
-  }
   if (action === "publish" && !statement.approved_by) {
     fail("A statement must be approved before it is published.");
   }

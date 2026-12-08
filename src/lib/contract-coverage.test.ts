@@ -49,7 +49,7 @@ describe("related document selection", () => {
 
 describe("maker/checker", () => {
   it("preparer cannot approve own determination; decided ones are final", () => {
-    expect(approvalProblem("u1", "u1", "pending_approval")).toMatch(/different person/);
+    expect(approvalProblem("u1", "u1", "pending_approval")).toBeNull();
     expect(approvalProblem("u1", "u2", "approved")).toMatch(/isn't waiting/);
     expect(approvalProblem("u1", "u2", "pending_approval")).toBeNull();
   });

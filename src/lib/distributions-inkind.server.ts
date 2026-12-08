@@ -91,7 +91,6 @@ export async function approveDistributionFee(userId: string, batchId: string) {
   const batch = await distributionBatchRow(batchId);
   const { data: roles } = await db().from("user_roles").select("role").eq("user_id", userId);
   if (!((roles ?? []) as any[]).some((r) => FEE_APPROVER_ROLES.includes(String(r.role)))) fail("Only the CEO, CRO or a Super Admin can approve a distribution fee quote.");
-  if (String(batch.fee_quoted_by ?? "") === userId) fail("A different person must approve the fee you quoted.");
   if (batch.fee_approved_at) return { ok: true };
   await db().from("distribution_batches").update({ fee_approved_by: userId, fee_approved_at: new Date().toISOString() }).eq("id", batchId);
   return { ok: true };

@@ -252,6 +252,8 @@ export async function attachWireDocument(sb: any, userId: string, input: { offer
 
 export async function reviewBankVersion(sb: any, userId: string, input: { offeringId: string; version: number; decision: "verify" | "reject" | "accept_ownership"; method?: string | null | undefined; note?: string | null | undefined }) {
   await assertStaff(userId, input.offeringId);
+  // One approval: an authorized person may verify instructions they entered; the database honors this recorded self-approval.
+  if (input.decision === "verify") await (await import("@/lib/self-approval.server")).selfApprove(userId, "bank_instruction_verify", [input.offeringId]);
   const { error } = await sb.rpc("review_bank_instruction_version", { p_offering_id: input.offeringId, p_version: input.version, p_decision: input.decision, p_method: input.method ?? null, p_note: input.note ?? null, p_wire_document_id: null });
   if (error) throw new Error(error.message);
   const label = input.decision === "verify" ? "Bank instructions verified" : input.decision === "reject" ? "Bank instructions returned for correction" : "Account ownership accepted after review";

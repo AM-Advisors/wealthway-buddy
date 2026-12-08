@@ -297,9 +297,6 @@ export function manualAdjustmentError(input: {
   if (!input.approvedByUserId) {
     return "A manual change to an investor's economics needs Harmonious approval.";
   }
-  if (input.approvedByUserId === input.requestedByUserId) {
-    return "The person requesting a manual change cannot also approve it.";
-  }
   return null;
 }
 
@@ -791,9 +788,6 @@ export function instructionChangeBlockers(state: {
   }
   if (!state.harmoniousNotifiedAt) blockers.push("Harmonious has not been notified of this change.");
   if (!state.reviewedBy) blockers.push("Harmonious has not reviewed this change.");
-  if (state.approverUserId && state.approverUserId === state.requestedBy) {
-    blockers.push("The person who requested this change cannot approve it.");
-  }
   return blockers;
 }
 

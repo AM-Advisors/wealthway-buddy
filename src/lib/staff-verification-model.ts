@@ -159,9 +159,7 @@ export function approvalError(input: {
   const { entry } = input;
   if (entry.status !== "review") return "Only entries waiting for review can be approved.";
   if (input.subjectUserId && input.subjectUserId === input.deciderId) return "You can't approve your own verification.";
-  if (entry.entered_by === input.deciderId && !(input.deciderIsSuperAdmin && note)) {
-    return input.deciderIsSuperAdmin ? "Add a reason to approve details you entered yourself." : "Someone other than the person who entered these details must approve them.";
-  }
+  // One approval: an authorized reviewer may approve details they entered.
   if (entry.aml?.result === "confirmed_match") return "A confirmed watchlist match can't be cleared here. Decline it and escalate to compliance.";
   if (entry.screening?.status === "declined") return "The fresh screening found a high-risk match. Decline it and escalate to compliance.";
   if (entry.screening?.status === "review" && !note) return "The fresh screening found possible matches. Add a note explaining why each one was ruled out.";

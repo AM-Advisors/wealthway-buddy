@@ -193,7 +193,7 @@ function TemplateCard({ t, funds }: { t: T; funds: { id: string; name: string }[
               </div>
               {v.note ? <p className="text-xs text-muted-foreground">Change: {v.note}</p> : null}
               {v.decidedBy ? <p className="text-xs text-muted-foreground">{STATUS[v.status]} by {v.decidedBy}{v.decidedAt ? ` on ${new Date(v.decidedAt).toLocaleDateString()}` : ""}{v.decisionNote ? ` · "${v.decisionNote}"` : ""}</p> : null}
-              {v.status === "pending_approval" && (v.mine && !isSuper ? (
+              {v.status === "pending_approval" && (false ? (
                 <p className="text-xs text-muted-foreground">You added this version, so a different Harmonious team member must approve it.</p>
               ) : (
                 <div className="flex flex-wrap gap-2">

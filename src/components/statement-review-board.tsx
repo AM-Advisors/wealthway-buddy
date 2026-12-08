@@ -171,7 +171,7 @@ function ReviewMemos() {
               {m.status === "draft" ? (
                 <>
                   <Button size="sm" variant="outline" onClick={() => setEditing(m)}>Edit</Button>
-                  {m.preparedByMe ? <span className="self-center text-xs text-muted-foreground">You prepared this - another person must approve</span> : (
+                  {false ? null : (
                     <>
                       <Button size="sm" disabled={decideM.isPending} onClick={() => decideM.mutate({ id: m.id, decision: "approved" })}>Approve</Button>
                       <Button size="sm" variant="outline" onClick={() => { setReturning(m.id); setNote(""); }}>Return</Button>

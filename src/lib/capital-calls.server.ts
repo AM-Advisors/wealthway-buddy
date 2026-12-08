@@ -1450,12 +1450,10 @@ export async function postFundingMatch(userId: string, matchId: string) {
   if (journalStatus === "draft" || journalStatus === "reviewed") {
     if (journalStatus === "draft") await advanceReconciliationJournal(actor.userId, String(match.reconciliation_id), "reviewed");
     await advanceReconciliationJournal(actor.userId, String(match.reconciliation_id), "approved");
-    return { posted: false, awaitingPostingBy: "a different Harmonious approver", commitmentEventId: null };
+    return { posted: false, awaitingPostingBy: "an authorized Harmonious approver", commitmentEventId: null };
   }
   if (journalStatus !== "approved") fail(`The contribution journal is ${journalStatus}; it cannot be posted.`);
-  if (String(journal?.approved_by ?? "") === actor.userId) {
-    fail("Maker/checker: the person who approved the contribution journal cannot also post it.");
-  }
+  // One approval: the approver may also post.
   await advanceReconciliationJournal(actor.userId, String(match.reconciliation_id), "posted");
 
   const { data: expected } = await db()
@@ -1725,7 +1723,7 @@ export async function capitalCallBoard(userId: string, offeringId?: string | nul
       offeringId: call.offering_id,
       callNumber: call.call_number,
       version: call.version,
-      canApprove: (actor.isStaff || actor.managedOfferingIds.includes(call.offering_id)) && String(call.prepared_by ?? "") !== String(actor.userId),
+      canApprove: actor.isStaff || actor.managedOfferingIds.includes(call.offering_id),
       title: call.title,
       purpose: call.purpose,
       status: call.status,

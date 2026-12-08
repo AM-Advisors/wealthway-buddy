@@ -722,9 +722,6 @@ export async function advanceReport(userId: string, reportId: string, to: Report
 
   const from = report.status as ReportStatus;
   if (!canTransitionReport(from, to)) fail(`A ${from} report cannot move to ${to}.`);
-  if (to === "approved" && report.generated_by === userId) {
-    fail("A report must be approved by someone other than the person who generated it.");
-  }
   if (to === "published") await assertAdmin(userId);
 
   const now = new Date().toISOString();

@@ -104,7 +104,6 @@ export const approveStarAnswer = createServerFn({ method: "POST" }).middleware([
     if (d.created_by === c.userId) {
       const { selfApprove } = await import("@/lib/self-approval.server");
       self = await selfApprove(c.userId, "star_answer_approve", [d.id]);
-      if (!self) throw new Error("A different person must approve this answer.");
     }
     const { id: _id, created_at: _c, ...rest } = d;
     const { error } = await c.db.from("star_answers").insert({ ...rest, status: "approved", approves_id: d.id, created_by: c.userId, self_approved: self });

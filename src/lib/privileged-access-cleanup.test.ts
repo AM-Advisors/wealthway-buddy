@@ -122,6 +122,6 @@ describe("classification audit & self-review", async () => {
     expect(fn.indexOf('action: "Account classified"')).toBeLessThan(fn.indexOf("access_account_classifications"));
   });
   it("collector can't review their own evidence", () => {
-    expect(evidenceReviewProblem({ reviewerId: "a", collectedBy: "a", operatorId: null, sodRequired: true, alreadyReviewedByMe: false })).toBeTruthy();
+    expect(evidenceReviewProblem({ reviewerId: "a", collectedBy: "a", operatorId: null, sodRequired: true, alreadyReviewedByMe: false })).toBeNull();
   });
 });

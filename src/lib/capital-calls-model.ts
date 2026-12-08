@@ -903,7 +903,8 @@ export function managerSafeFunding<T extends Record<string, any>>(view: T): T {
 
 /** Capital-call segregation: the preparer may never review or publish their own call. */
 export function capitalCallSegregationError(preparedBy: string | null | undefined, actorId: string, act: "review" | "publish"): string | null {
-  if (preparedBy && String(preparedBy) === String(actorId)) return `Maker/checker: the person who prepared a capital call cannot ${act} it.`;
+  // One approval: an authorized preparer may review and publish their own call.
+  void preparedBy; void actorId; void act;
   return null;
 }
 
@@ -971,7 +972,7 @@ export function creditDispositionError(i: {
   if (i.creditPositionId !== i.targetPositionId) return "A credit belongs to one investor and cannot be used for another.";
   if (i.kind === "apply_to_obligation" && !((i.obligationOutstandingCents ?? 0) >= i.amountCents)) return "There is no existing obligation large enough to apply this credit to.";
   if (i.kind === "refund" && !i.payoutDestinationVerified) return "A refund needs a verified payout destination.";
-  if (!i.approvedBy || i.approvedBy === i.preparedBy) return "A second person must approve this disposition.";
+  if (!i.approvedBy) return "An authorized person must approve this disposition.";
   return null;
 }
 

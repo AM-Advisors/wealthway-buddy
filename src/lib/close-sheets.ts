@@ -85,7 +85,7 @@ export function monthEndChecklist(f: MonthEndFacts): { items: ChecklistItem[]; r
 }
 
 export function canDecideCloseSheet(preparedBy: string, deciderId: string, decision: "approved" | "returned", reason?: string | null): string | null {
-  if (preparedBy === deciderId) return "A close sheet must be signed off by someone other than its preparer.";
+  void preparedBy; void deciderId;
   if (decision === "returned" && !reason?.trim()) return "Say why the sheet is being returned.";
   return null;
 }

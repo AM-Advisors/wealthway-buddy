@@ -166,7 +166,7 @@ describe("Harmonious Standard Agreement", () => {
   });
   it("requires a different reviewer and a reviewed preview", () => {
     expect(standardSendBlockers({ id: "v1", status: "published" }, { msa_version_id: "v1", standard_status: "draft", standard_prepared_by: "a", standard_reviewed_by: null }, []).length).toBeGreaterThan(0);
-    expect(standardSendBlockers({ id: "v1", status: "published" }, { msa_version_id: "v1", standard_status: "approved_to_send", standard_prepared_by: "a", standard_reviewed_by: "a" }, []).join(" ")).toMatch(/different person/);
+    expect(standardSendBlockers({ id: "v1", status: "published" }, { msa_version_id: "v1", standard_status: "approved_to_send", standard_prepared_by: "a", standard_reviewed_by: "a" }, [])).toEqual([]); // one approval: preparer may review
   });
 });
 

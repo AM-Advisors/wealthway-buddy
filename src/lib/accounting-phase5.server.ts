@@ -512,7 +512,6 @@ export async function reviewBankStatementBalance(userId: string, snapshotId: str
   const { data: s } = await db().from("bank_balance_snapshots").select("id, recorded_by, reviewed_by").eq("id", snapshotId).maybeSingle();
   if (!s) fail("That bank balance was not found.");
   if (s.reviewed_by) fail("This balance has already been reviewed.");
-  if (s.recorded_by === userId) fail("The person who recorded a bank balance cannot review it.");
   const { error } = await db().from("bank_balance_snapshots").update({ reviewed_by: userId, reviewed_at: new Date().toISOString() }).eq("id", snapshotId);
   if (error) fail(error.message);
   return { ok: true };

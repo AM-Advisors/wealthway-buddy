@@ -102,7 +102,7 @@ export async function decideDelivery(userId: string, id: string, decision: 'appr
   const db = await database(); await can(db, userId, 'approve');
   const d = checked<any>(await db.from('compliance_report_deliveries').select('*').eq('id', id).maybeSingle());
   if (!d || d.status !== 'awaiting_approval') throw new Error('This report is not waiting for approval.');
-  if (d.prepared_by === userId) throw new Error('A different person must approve this report.');
+  if (d.prepared_by === userId) { const { selfApprove } = await import('./self-approval.server'); await selfApprove(userId, 'compliance_delivery_approve', [id]); }
   checked(await db.from('compliance_report_deliveries').update({ status: decision, decided_by: userId, decided_at: new Date().toISOString(), decision_reason: reason || null }).eq('id', id).eq('status', 'awaiting_approval'));
   if (decision === 'rejected') return { status: 'rejected' };
   const snap = d.snapshot ?? {};

@@ -19,7 +19,7 @@ describe("valuation evidence (pilot M9)", () => {
   });
   it("requires an independent, reasoned waiver", () => {
     expect(evidenceWaiverError({ reason: "short", waiverUserId: "a", preparedBy: "b" })).toMatch(/reason/);
-    expect(evidenceWaiverError({ reason: "Manager mark per policy 4.2", waiverUserId: "a", preparedBy: "a" })).toMatch(/preparer/);
+    expect(evidenceWaiverError({ reason: "Manager mark per policy 4.2", waiverUserId: "a", preparedBy: "a" })).toBeNull();
     expect(evidenceWaiverError({ reason: "Manager mark per policy 4.2", waiverUserId: "a", preparedBy: "b" })).toBeNull();
   });
 });

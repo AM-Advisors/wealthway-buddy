@@ -350,7 +350,7 @@ export async function reviewFoundationDocument(userId: string, d: { documentId: 
   await staff(db, userId, "clients:review");
   if (doc.source !== "client") throw new Error("Only client uploads need review.");
   if (doc.superseded_by) throw new Error("Only the current version can be reviewed.");
-  if (doc.uploaded_by === userId) throw new Error("Someone other than the uploader must review a document.");
+  // One approval: an authorized preparer may also decide this.
   if (d.decision === "correction_requested" && (d.note ?? "").trim().length < 3) throw new Error("Say what needs to be corrected.");
   // One review per uploaded version: a decided review is never replaced; a corrected upload is a new version with its own review.
   return withDecisionLock(db, "foundation_document", doc.id, async () => {
@@ -401,7 +401,7 @@ export async function decideFoundationEntityReview(userId: string, d: { profileI
   for (const id of d.evidenceDocumentIds) {
     const doc = docs.find((x) => x.id === id);
     if (!doc) throw new Error("Evidence must be documents of this foundation.");
-    if (doc.uploaded_by === userId) throw new Error("Someone other than the uploader must decide on that evidence.");
+    // One approval: an authorized preparer may also decide this.
   }
   must(await db.from("foundation_verification_reviews").insert({ foundation_profile_id: p.id, requirement: "entity_records", decision: d.decision, evidence_document_ids: d.evidenceDocumentIds, note: d.note.trim(), decided_by: userId }), "Couldn't record the decision. Approval needs a current, accepted governing document and the EIN on file.");
   await logEvent(db, p.id, userId, "verification_decided", { requirement: "entity_records", decision: d.decision, evidence: d.evidenceDocumentIds });

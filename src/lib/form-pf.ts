@@ -25,7 +25,7 @@ export function checkPf(from: PfStatus | null, to: PfStatus, actorId: string, pr
   if (from === "filed_by_adviser") return "This Form PF is recorded as filed and is locked.";
   if (!NEXT[from].includes(to)) return "That step isn't available now.";
   if (to === "ready_for_review" && v.offeringIds.length === 0) return "Choose at least one Fund this Form PF covers.";
-  if (to === "reviewed" && preparedBy === actorId) return "A different Harmonious team member must review this.";
+  // One approval: an authorized preparer may also decide this.
   if (to === "filed_by_adviser" && (!v.filedOn || !v.filingConfirmation?.trim())) return "Enter the date the adviser filed and the filing confirmation.";
   return null;
 }

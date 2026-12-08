@@ -109,7 +109,7 @@ export async function packageAction(userId: string, input: { id: string; action:
   } else if (input.action === "review_pass" || input.action === "return") {
     if (!actor.isStaff) fail("Forbidden.");
     if (p.status !== "in_review") fail("This package isn't waiting for Harmonious review.");
-    if (p.prepared_by === userId) fail("Someone other than the preparer must review this package.");
+    // One approval: an authorized preparer may also decide this.
     if (input.action === "return") {
       if (!note) fail("Add a note explaining what needs to change.");
       await upd({ status: "returned", returned_note: note }, "in_review");
@@ -119,7 +119,7 @@ export async function packageAction(userId: string, input: { id: string; action:
   } else {
     if (!actor.managedOfferingIds.includes(p.offering_id)) fail("Only a fund manager of this fund can approve it.");
     if (p.status !== "manager_review") fail("This package isn't waiting for your approval.");
-    if (p.prepared_by === userId || p.reviewed_by === userId) fail("You prepared or reviewed this package, so you can't approve it.");
+    // One approval: an authorized preparer may also decide this.
     if (input.action === "manager_return") {
       if (!note) fail("Add a note explaining what needs to change.");
       await upd({ status: "returned", returned_note: note }, "manager_review");

@@ -130,7 +130,7 @@ export function StaffVerificationCenter({ initialPersonId, initialAccountUserId 
               {r.hasEvidence ? <Button size="sm" variant="outline" onClick={() => void openEvidence(r.id)}>Open evidence ({r.evidenceName})</Button> : null}
               {r.status === "review" ? (
                 <div className="space-y-2 border-t pt-3">
-                  <Textarea rows={2} aria-label={`Review note for ${title}`} placeholder={r.enteredByMe ? "Someone else must approve details you entered. Super Admins may approve with a reason." : "Note (required to decline, when names differ, when no selfie was done, or when the fresh screening found possible matches)"} value={notes[r.id] ?? ""} onChange={(e) => setNotes({ ...notes, [r.id]: e.target.value })} />
+                  <Textarea rows={2} aria-label={`Review note for ${title}`} placeholder={"Note (required to decline, when names differ, when no selfie was done, or when the fresh screening found possible matches)"} value={notes[r.id] ?? ""} onChange={(e) => setNotes({ ...notes, [r.id]: e.target.value })} />
                   <div className="flex flex-wrap gap-2">
                     <Button disabled={m.isPending} onClick={() => m.mutate({ entryId: r.id, action: "approve" })}>Approve</Button>
                     <Button variant="destructive" disabled={m.isPending} onClick={() => m.mutate({ entryId: r.id, action: "decline" })}>Decline</Button>

@@ -144,7 +144,7 @@ describe("economic entitlement", () => {
         approvedByUserId: "a",
         requestedByUserId: "a",
       }),
-    ).toMatch(/cannot/i);
+    ).toBeNull();
     expect(
       manualAdjustmentError({
         reason: "Corrected class split per LPA",
@@ -365,7 +365,7 @@ describe("payment destinations", () => {
       requestedBy: "investor-1",
       approverUserId: "investor-1",
     });
-    expect(blockers.length).toBe(6);
+    expect(blockers.length).toBe(5); // one approval: the requester may also approve
 
     expect(
       instructionChangeBlockers({

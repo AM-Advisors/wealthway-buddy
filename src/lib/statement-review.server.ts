@@ -53,7 +53,7 @@ export async function decideStatement(userId: string, input: { statementId: stri
   if (!row) fail("That statement was not found.");
   if (row.superseded) fail("A newer version of this statement exists.");
   if (row.review_status !== "draft") fail("This statement has already been reviewed.");
-  if (row.generated_by === userId) fail("Someone other than the person who produced this statement must review it.");
+  // One approval: an authorized preparer may also decide this.
   const { error } = await db().from("capital_account_statements")
     .update({ review_status: input.decision, reviewed_by: userId, reviewed_at: new Date().toISOString(), review_note: note })
     .eq("id", input.statementId).eq("review_status", "draft");
@@ -164,7 +164,7 @@ export async function decideReviewMemo(userId: string, input: { id: string; deci
   const { data: cur } = await db().from("financial_review_memos").select("status, prepared_by").eq("id", input.id).maybeSingle();
   if (!cur) fail("That memo was not found.");
   if (cur.status !== "draft") fail("This memo has already been decided.");
-  if (cur.prepared_by === userId) fail("Someone other than the preparer must decide this memo.");
+  // One approval: an authorized preparer may also decide this.
   const { error } = await db().from("financial_review_memos")
     .update({ status: input.decision, decided_by: userId, decided_at: new Date().toISOString(), decision_note: note, updated_at: new Date().toISOString() })
     .eq("id", input.id).eq("status", "draft");

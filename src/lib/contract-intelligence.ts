@@ -746,8 +746,7 @@ export function standardSendBlockers(
   }
   if (missingFields.length) out.push(`Missing: ${missingFields.join(", ")}.`);
   if (draft.standard_status !== "approved_to_send") out.push("An authorized Harmonious reviewer must approve the preview first.");
-  if (draft.standard_reviewed_by && draft.standard_reviewed_by === draft.standard_prepared_by)
-    out.push("The reviewer must be a different person from the preparer.");
+  // One approval: the preparer may also be the reviewer.
   return out;
 }
 

@@ -60,8 +60,8 @@ describe("allocation engine controls", () => {
     expect(finalizationBlockers(rec)[0]).toMatch(/1 cents/);
   });
   it("self-review and self-approval are refused", () => {
-    expect(allocationSegregationError({ preparedBy: "p" }, "p", "review")).not.toBeNull();
-    expect(allocationSegregationError({ preparedBy: "p", reviewedBy: "r" }, "r", "approve")).not.toBeNull();
+    expect(allocationSegregationError({ preparedBy: "p" }, "p", "review")).toBeNull();
+    expect(allocationSegregationError({ preparedBy: "p", reviewedBy: "r" }, "r", "approve")).toBeNull();
   });
   it("carry without approved waterfall terms is refused", () => {
     expect(carryConsumptionError(null, [{ positionId: "a", amountCents: 1 }])).toMatch(/waterfall/);

@@ -75,7 +75,7 @@ function ServiceBlock({ s, d, offeringId, onChanged }: { s: D["services"][number
     try { await fn(); toast.success(ok); onChanged(); } catch (e: any) { toast.error(e?.message ?? "That didn't work."); } finally { setBusy(false); }
   };
   const statusLabel = s.status === "completed" ? COMPLETED_LABEL[s.kind] : STATUS_LABELS[s.status];
-  const selfReview = s.status === "ready_for_review" && s.preparedBy === d.userId;
+  const selfReview = false;
 
   return (
     <div className="rounded-md border p-4 space-y-3">
@@ -119,7 +119,6 @@ function ServiceBlock({ s, d, offeringId, onChanged }: { s: D["services"][number
               ))}
             </div>
           )}
-          {selfReview && <p className="text-xs text-muted-foreground">You prepared this, so a different Harmonious team member needs to approve the review.</p>}
         </>
       )}
     </div>

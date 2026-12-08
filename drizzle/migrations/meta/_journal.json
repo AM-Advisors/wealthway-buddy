@@ -3242,6 +3242,20 @@
       "when": 1796687133956,
       "tag": "0462_recognize_recorded_series_master_bank_owner",
       "breakpoints": true
+    },
+    {
+      "idx": 463,
+      "version": "7",
+      "when": 1796751784550,
+      "tag": "0463_single_approval_preparer_allowed",
+      "breakpoints": true
+    },
+    {
+      "idx": 464,
+      "version": "7",
+      "when": 1796751978081,
+      "tag": "0464_single_approval_more_guards",
+      "breakpoints": true
     }
   ]
 }

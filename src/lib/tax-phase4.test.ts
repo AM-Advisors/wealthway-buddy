@@ -27,7 +27,7 @@ describe("1065 detail", () => {
 describe("Form PF and IRS", () => {
   it("needs funds, a different reviewer, and filing evidence", () => {
     expect(checkPf("draft", "ready_for_review", "a", null, { offeringIds: [] })).toMatch(/Fund/);
-    expect(checkPf("ready_for_review", "reviewed", "a", "a", { offeringIds: ["f"] })).toMatch(/different/);
+    expect(checkPf("ready_for_review", "reviewed", "a", "a", { offeringIds: ["f"] })).toBeNull();
     expect(checkPf("reviewed", "filed_by_adviser", "b", "a", { offeringIds: ["f"] })).toMatch(/confirmation/);
     expect(checkPf("filed_by_adviser", "draft", "b", "a", { offeringIds: ["f"] })).toMatch(/locked/);
   });

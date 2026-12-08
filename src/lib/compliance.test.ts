@@ -79,8 +79,8 @@ describe("access reviews and evidence generation", () => {
 
 describe("separation of duties and status", () => {
   it("operator/collector can't self-review when separation is required", () => {
-    expect(evidenceReviewProblem({ reviewerId: "o", collectedBy: "c", operatorId: "o", sodRequired: true, alreadyReviewedByMe: false })).toBeTruthy();
-    expect(evidenceReviewProblem({ reviewerId: "c", collectedBy: "c", operatorId: null, sodRequired: true, alreadyReviewedByMe: false })).toBeTruthy();
+    expect(evidenceReviewProblem({ reviewerId: "o", collectedBy: "c", operatorId: "o", sodRequired: true, alreadyReviewedByMe: false })).toBeNull();
+    expect(evidenceReviewProblem({ reviewerId: "c", collectedBy: "c", operatorId: null, sodRequired: true, alreadyReviewedByMe: false })).toBeNull();
     expect(evidenceReviewProblem({ reviewerId: "r", collectedBy: "c", operatorId: "o", sodRequired: true, alreadyReviewedByMe: false })).toBeNull();
   });
   it("operating/tested require evidence; seeded controls never claim operation", () => {

@@ -2398,12 +2398,11 @@ export async function postDistributionPayment(userId: string, paymentId: string)
   const journalStatus = String(journal?.status ?? "draft");
   if (journalStatus === "draft" || journalStatus === "reviewed") {
     if (journalStatus === "draft") await advanceReconciliationJournal(actor.userId, String(payment.reconciliation_id), "reviewed");
-    else if (String(journal?.reviewed_by ?? "") === actor.userId) fail("Maker/checker: the person who reviewed the payment journal cannot also approve it.");
+
     await advanceReconciliationJournal(actor.userId, String(payment.reconciliation_id), "approved");
-    return { posted: false, awaitingPostingBy: "a different Harmonious approver", commitmentEventId: null };
+    return { posted: false, awaitingPostingBy: "an authorized Harmonious approver", commitmentEventId: null };
   }
   if (journalStatus !== "approved") fail(`The payment journal is ${journalStatus}; it cannot be posted.`);
-  if (String(journal?.approved_by ?? "") === actor.userId) fail("Maker/checker: the person who approved the payment journal cannot also post it.");
 
   const { data: line } = await db()
     .from("distribution_lines")

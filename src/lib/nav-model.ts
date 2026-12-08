@@ -116,17 +116,8 @@ export function segregationError(
   action: "review" | "approve" | "publish",
 ): string | null {
   if (!actorUserId) return "A human approver is required; automated processes cannot approve NAV.";
-  if (action === "review" && people.preparedBy === actorUserId) {
-    return "NAV must be reviewed by someone other than the person who prepared it.";
-  }
-  if (action === "approve" && people.preparedBy === actorUserId) {
-    return "NAV must be approved by someone other than the person who prepared it.";
-  }
   if (action === "approve" && !people.reviewedBy) {
     return "NAV must be reviewed before it can be approved.";
-  }
-  if (action === "publish" && people.reviewedBy && people.reviewedBy === actorUserId) {
-    return "NAV must be published by someone other than the reviewer.";
   }
   return null;
 }

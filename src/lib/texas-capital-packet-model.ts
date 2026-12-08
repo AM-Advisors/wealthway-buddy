@@ -85,11 +85,10 @@ export function missingForReview(a: PacketAnswers, docs: Record<string, boolean>
   return out;
 }
 
-/** Any authorized approver may approve, never the person who prepared it. */
+/** Any authorized approver may approve, including the preparer. */
 export function approvalBlocker(input: { status: PacketStatus; preparedBy: string | null; approverId: string; authorized: boolean }): string | null {
   if (!input.authorized) return "You can't approve packages for this fund.";
   if (input.status !== "ready") return "Only a package that's ready for review can be approved.";
-  if (input.preparedBy && input.preparedBy === input.approverId) return "Someone other than the preparer has to approve this package.";
   return null;
 }
 

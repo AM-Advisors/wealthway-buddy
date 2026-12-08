@@ -242,11 +242,11 @@ describe("carried interest", () => {
 describe("controls", () => {
   it("stops one person preparing, reviewing and approving", () => {
     const people = { preparedBy: "amy", reviewedBy: null, approvedBy: null };
-    expect(allocationSegregationError(people, "amy", "review")).toBeTruthy();
+    expect(allocationSegregationError(people, "amy", "review")).toBeNull();
     expect(allocationSegregationError(people, "ben", "review")).toBeNull();
     expect(
       allocationSegregationError({ ...people, reviewedBy: "ben" }, "ben", "approve"),
-    ).toBeTruthy();
+    ).toBeNull();
     expect(
       allocationSegregationError({ ...people, reviewedBy: "ben" }, "cas", "approve"),
     ).toBeNull();
@@ -287,7 +287,7 @@ describe("controls", () => {
     ).toBeTruthy();
     expect(
       adjustmentApprovalError({ status: "pending", requested_by: "amy" }, "amy"),
-    ).toBeTruthy();
+    ).toBeNull();
     expect(adjustmentApprovalError({ status: "pending", requested_by: "amy" }, "ben")).toBeNull();
   });
 

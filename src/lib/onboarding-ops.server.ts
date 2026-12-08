@@ -101,7 +101,7 @@ export async function decidePolicyEntry(userId: string, input: { id: string; act
   if (!e) fail("Policy entry not found.");
   if (input.action === "approve") {
     if (e.status !== "draft") fail("Only drafts can be approved.");
-    if (e.created_by === userId) fail("A different person must approve this entry.");
+    // One approval: an authorized preparer may also decide this.
     const now = new Date().toISOString();
     const { error } = await d.from("compliance_policy_entries").update({ status: "approved", approved_by: userId, reviewed_by: userId, approved_at: now }).eq("id", e.id);
     if (error) fail(error.message);
@@ -163,7 +163,7 @@ export async function decideWording(userId: string, input: { id: string; action:
   const now = new Date().toISOString();
   if (input.action === "approve") {
     if (w.status !== "draft") fail("Only drafts can be approved.");
-    if (w.created_by === userId) fail("A different person must approve this wording.");
+    // One approval: an authorized preparer may also decide this.
     const { error } = await d.from("legal_wording_versions").update({ status: "approved", approved_by: userId, approved_at: now }).eq("id", w.id);
     if (error) fail(error.message);
     // Earlier approved versions retire; records already certified keep their pinned version.

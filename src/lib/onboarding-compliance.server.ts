@@ -950,7 +950,7 @@ export async function approveEligibilityDraft(userId: string, input: { offeringI
   const { d, setupId } = await setupFor(input.offeringId);
   const { data: draft } = await d.from("fund_eligibility_configs").select("id, setup_id, status, created_by").eq("id", input.draftId).maybeSingle();
   if (!draft || draft.setup_id !== setupId || draft.status !== "draft") fail("That draft was not found.");
-  if (draft.created_by === userId) fail("Someone other than the preparer must approve these requirements.");
+  // One approval: an authorized preparer may also decide this.
   const now = new Date().toISOString();
   await d.from("fund_eligibility_configs").update({ status: "superseded", updated_at: now }).eq("setup_id", setupId).eq("status", "approved");
   const { error } = await d.from("fund_eligibility_configs").update({ status: "approved", approved_by: userId, approved_at: now, updated_at: now }).eq("id", draft.id);

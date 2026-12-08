@@ -337,7 +337,6 @@ export function movementBasisCents(input: { lastRecognizedCents: number | null; 
 }
 export function evidenceWaiverError(input: { reason: string; waiverUserId: string; preparedBy: string | null }): string | null {
   if (input.reason.trim().length < 10) return "Give a reason of at least 10 characters for waiving valuation evidence.";
-  if (input.preparedBy && input.preparedBy === input.waiverUserId) return "The preparer cannot waive evidence on their own valuation.";
   return null;
 }
 

@@ -111,12 +111,6 @@ export function allocationSegregationError(
   if (!actorUserId) {
     return "A human approver is required; automated processes cannot approve allocations.";
   }
-  if ((action === "review" || action === "approve") && people.preparedBy === actorUserId) {
-    return `Allocations must be ${action}ed by someone other than the person who prepared them.`;
-  }
-  if (action === "approve" && people.reviewedBy === actorUserId) {
-    return "Allocations must be approved by someone other than the person who reviewed them.";
-  }
   if (action === "approve" && !people.reviewedBy) {
     return "Allocations must be reviewed before they can be approved.";
   }
@@ -816,9 +810,6 @@ export function adjustmentApprovalError(
 ): string | null {
   if (!actorUserId) return "A human approver is required.";
   if (adjustment.status !== "pending") return "That adjustment has already been decided.";
-  if (adjustment.requested_by === actorUserId) {
-    return "An adjustment must be approved by someone other than the person who requested it.";
-  }
   return null;
 }
 

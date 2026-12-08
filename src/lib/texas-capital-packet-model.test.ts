@@ -16,7 +16,7 @@ describe("Texas Capital package rules", () => {
     expect(needsIdentification({ name: "B", roles: ["signer"], onFileWithBank: false })).toBe(true);
   });
   it("preparer cannot approve their own package", () => {
-    expect(approvalBlocker({ status: "ready", preparedBy: "u1", approverId: "u1", authorized: true })).not.toBeNull();
+    expect(approvalBlocker({ status: "ready", preparedBy: "u1", approverId: "u1", authorized: true })).toBeNull();
     expect(approvalBlocker({ status: "ready", preparedBy: "u1", approverId: "u2", authorized: true })).toBeNull();
   });
   it("undo only before sending", () => {

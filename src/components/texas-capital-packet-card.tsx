@@ -90,7 +90,7 @@ export function TexasCapitalPacketCard({ fundId }: { fundId: string }) {
   const next = (() => {
     switch (pk.status) {
       case "draft": return { label: "Save and send for review", go: () => run(async () => { await doSave(); await ready({ data: { id: pk.id } }); }, "Sent for review") };
-      case "ready": return pk.youPrepared ? null : { label: "Approve package", go: () => run(() => approve({ data: { id: pk.id, undo: false } }), "Approved") };
+      case "ready": return { label: "Approve package", go: () => run(() => approve({ data: { id: pk.id, undo: false } }), "Approved") };
       case "approved": return { label: "Send to Texas Capital", go: () => { if (confirm("Send the secure link to the four Texas Capital contacts now?")) run(() => send({ data: { id: pk.id, resend: false } }), "Sent to Texas Capital"); } };
       case "sent": case "opened": return { label: "Mark account opened", go: () => run(() => link({ data: { id: pk.id, action: "account_opened" } }), "Marked opened") };
       default: return null;
@@ -103,7 +103,7 @@ export function TexasCapitalPacketCard({ fundId }: { fundId: string }) {
         <div>
           <CardTitle className="text-lg">Texas Capital account package</CardTitle>
           <CardDescription className="text-base">
-            {pk.status === "ready" && pk.youPrepared ? "Waiting for someone else to approve it." : pk.missing.length && pk.status === "draft" ? `Still needed: ${pk.missing.length}` : "Everything needed is filled in."}
+            {pk.missing.length && pk.status === "draft" ? `Still needed: ${pk.missing.length}` : "Everything needed is filled in."}
           </CardDescription>
         </div>
         <Badge variant="secondary" className="text-sm">{STATUS_LABEL[pk.status]}</Badge>

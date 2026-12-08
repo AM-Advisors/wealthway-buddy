@@ -128,10 +128,10 @@ describe("Walkthrough Phase 2B - first operating period", () => {
     expect(nw.managementFeeCents / nw.openingCents).toBeGreaterThan(cd.managementFeeCents / cd.openingCents);
   });
 
-  it("NAV and allocation segregation is enforced", () => {
-    expect(navSegregationError({ preparedBy: "a" }, "a", "approve")).toMatch(/other than/);
-    expect(allocationSegregationError({ preparedBy: "a" }, "a", "review")).toMatch(/other than/);
-    expect(allocationSegregationError({ preparedBy: "a", reviewedBy: "b" }, "b", "approve")).toMatch(/other than/);
+  it("an authorized preparer may review and approve NAV and allocations", () => {
+    expect(navSegregationError({ preparedBy: "a", reviewedBy: "a" }, "a", "approve")).toBeNull(); // one approval: preparer may approve once reviewed
+    expect(allocationSegregationError({ preparedBy: "a" }, "a", "review")).toBeNull();
+    expect(allocationSegregationError({ preparedBy: "a", reviewedBy: "b" }, "b", "approve")).toBeNull();
   });
 
   it("statements show each investor only their own figures", () => {

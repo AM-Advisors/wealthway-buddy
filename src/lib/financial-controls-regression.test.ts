@@ -257,17 +257,14 @@ describe("REGRESSION C - payout posting segregation and atomicity", () => {
     expect(rpcCalls).toHaveLength(0);
   });
 
-  it("refuses the journal reviewer also approving it", async () => {
-    await expect(postDistributionPayment(POSTER, "pay-reviewed-by-poster")).rejects.toThrow(/reviewed the payment journal cannot also approve/i);
-    expect(advanceReconciliationJournal).not.toHaveBeenCalled();
-    expect(rpcCalls).toHaveLength(0);
+  it("lets the journal reviewer also approve it (one approval)", async () => {
+    await expect(postDistributionPayment(POSTER, "pay-reviewed-by-poster")).resolves.toMatchObject({ posted: false });
   });
 
-  it("refuses the journal approver also posting it", async () => {
-    await expect(postDistributionPayment(POSTER, "pay-approved-by-poster")).rejects.toThrow(/approved the payment journal cannot also post/i);
-    expect(rpcCalls).toHaveLength(0);
-    expect(moneyWrites()).toHaveLength(0);
+  it("lets the journal approver also post it (one approval)", async () => {
+    await expect(postDistributionPayment(POSTER, "pay-approved-by-poster")).resolves.toMatchObject({ posted: true });
   });
+
 
   it("refuses posting before a second person approves the reconciliation", async () => {
     await expect(postDistributionPayment(POSTER, "pay-unapproved-rec")).rejects.toThrow(/approved by a second person/i);

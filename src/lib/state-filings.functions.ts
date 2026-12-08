@@ -93,7 +93,7 @@ export const confirmStateFilingFn = createServerFn({ method: "POST" }).middlewar
     const d = await staffOnly(context.userId, data.fundId);
     const { data: e } = await d.from("fund_state_filing_events").select("*").eq("id", data.eventId).eq("offering_id", data.fundId).eq("kind", "filed").maybeSingle();
     if (!e) throw new Error("Filing not found.");
-    if (e.actor === context.userId) throw new Error("A different person needs to confirm this filing.");
+    // One approval: an authorized preparer may also decide this.
     const { data: done } = await d.from("fund_state_filing_events").select("id").eq("filed_event_id", e.id).eq("kind", "confirmed").limit(1);
     if (done?.length) return { ok: true };
     await d.from("fund_state_filing_events").insert({ offering_id: data.fundId, state: e.state, kind: "confirmed", filing_year: e.filing_year, filed_event_id: e.id, actor: context.userId });

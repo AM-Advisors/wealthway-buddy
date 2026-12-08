@@ -45,6 +45,8 @@ export const reviewPeriodLinkBatch = createServerFn({ method: "POST" })
   .validator((d) => z.object({ batchId: id, decision: z.enum(["approved", "rejected"]), note: z.string().min(3) }).parse(d))
   .handler(async ({ data, context }) => {
     const db = await adminOnly(context.userId);
+    const { data: pb } = await db.from("journal_period_link_batches").select("prepared_by, reviewed_by").eq("id", data.batchId).maybeSingle();
+    if (pb && (pb.prepared_by === context.userId || pb.reviewed_by === context.userId)) await (await import("@/lib/self-approval.server")).selfApprove(context.userId, "period_link_batch", [data.batchId]);
     const { error } = await db.rpc("review_journal_period_link_batch", {
       _batch: data.batchId, _actor: context.userId, _decision: data.decision, _note: data.note,
     });
@@ -57,6 +59,8 @@ export const applyPeriodLinkBatch = createServerFn({ method: "POST" })
   .validator((d) => z.object({ batchId: id, expectedHash: z.string().min(8) }).parse(d))
   .handler(async ({ data, context }) => {
     const db = await adminOnly(context.userId);
+    const { data: pb } = await db.from("journal_period_link_batches").select("prepared_by, reviewed_by").eq("id", data.batchId).maybeSingle();
+    if (pb && (pb.prepared_by === context.userId || pb.reviewed_by === context.userId)) await (await import("@/lib/self-approval.server")).selfApprove(context.userId, "period_link_batch", [data.batchId]);
     const { data: res, error } = await db.rpc("apply_journal_period_link_batch", {
       _batch: data.batchId, _actor: context.userId, _expected_hash: data.expectedHash,
     });

@@ -101,7 +101,7 @@ describe("close sheets", () => {
     expect(monthEndChecklist({ ...base, openBankAlerts: 1 }).ready).toBe(false);
   });
   it("needs a different signer and a reason to return", () => {
-    expect(canDecideCloseSheet("u", "u", "approved")).toMatch(/someone other/);
+    expect(canDecideCloseSheet("u", "u", "approved")).toBeNull();
     expect(canDecideCloseSheet("u", "v", "returned", "")).toMatch(/why/);
     expect(canDecideCloseSheet("u", "v", "approved")).toBeNull();
   });

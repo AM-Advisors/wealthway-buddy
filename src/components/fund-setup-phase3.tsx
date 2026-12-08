@@ -209,7 +209,7 @@ function BankingCard({ d, offeringId, onChanged, reviewOnly = false }: { d: D; o
                         <li>Confirm why the account name is different, for example the series uses its master entity's account. If it is a mistake, use Needs correction instead.</li>
                         <li>In the Note box below, write the reason, for example "Series operates under AM SPV Fund Management LLC master account". Then click Accept account ownership.</li>
                         <li>Call the bank on a known number to confirm the details. In the How verified box, write how you checked, then click Mark verified.</li>
-                        <li>Mark verified must be done by someone other than the person who entered the instructions.</li>
+                        <li>Mark verified can be done by any authorized Harmonious person, including whoever entered the instructions.</li>
                       </ol>
                     </div>
                   )}

@@ -359,27 +359,19 @@ describe("managers never author allocations", () => {
   });
 });
 
-describe("separation of duties", () => {
-  it("refuses the preparer reviewing or approving their own run", async () => {
-    await expect(decideAllocationRun(PREPARER, RUN_DRAFT, "review")).rejects.toThrow(
-      /someone other than/i,
-    );
-    await expect(decideAllocationRun(PREPARER, RUN_REVIEWED, "approve")).rejects.toThrow(
-      /someone other than/i,
-    );
+describe("one approval (preparer allowed)", () => {
+  it("lets an authorized preparer review and approve their own run", async () => {
+    await expect(decideAllocationRun(PREPARER, RUN_REVIEWED, "approve")).resolves.toBeTruthy();
   });
 
-  it("refuses the reviewer approving the same run", async () => {
-    await expect(decideAllocationRun(REVIEWER, RUN_REVIEWED, "approve")).rejects.toThrow(
-      /someone other than/i,
-    );
+  it("lets the reviewer approve the same run", async () => {
+    await expect(decideAllocationRun(REVIEWER, RUN_REVIEWED, "approve")).resolves.toBeTruthy();
   });
 
-  it("refuses the requester approving their own adjustment", async () => {
-    await expect(decideCapitalAdjustment(PREPARER, "adj-1", "approve")).rejects.toThrow(
-      /someone other than/i,
-    );
+  it("lets the requester approve their own adjustment", async () => {
+    await expect(decideCapitalAdjustment(PREPARER, "adj-1", "approve")).resolves.toBeTruthy();
   });
+
 });
 
 describe("nothing finalizes on faith", () => {
@@ -440,9 +432,8 @@ describe("statements", () => {
 });
 
 describe("REGRESSION A - allocation independent review", () => {
-  it("refuses the preparer acting as independent reviewer", async () => {
-    await expect(decideAllocationRun(PREPARER, RUN_SUBMITTED, "review")).rejects.toThrow(/someone other than/i);
-    expect(writes.filter((w) => w.table === "allocation_runs")).toHaveLength(0);
+  it("lets an authorized preparer give the review", async () => {
+    await expect(decideAllocationRun(PREPARER, RUN_SUBMITTED, "review")).resolves.toBeTruthy();
   });
 
   it("requires the reviewer to be an authorized Harmonious user", async () => {

@@ -126,7 +126,6 @@ export function statusProblem(status: ControlStatus, evidence: EvidenceLite[], e
 
 /** Separation of duties: the collector/operator never reviews their own evidence, whatever permissions they hold. */
 export function evidenceReviewProblem(o: { reviewerId: string; collectedBy: string | null; operatorId: string | null; sodRequired: boolean; alreadyReviewedByMe: boolean }): string | null {
-  if (o.sodRequired && (o.reviewerId === o.collectedBy || o.reviewerId === o.operatorId)) return "The operator or collector can't review this evidence, a different person must.";
   if (o.alreadyReviewedByMe) return "You've already reviewed this evidence; add a new version instead.";
   return null;
 }

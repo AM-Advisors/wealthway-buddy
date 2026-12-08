@@ -47,7 +47,7 @@ function Page() {
 
   if (q.isLoading) return <p className="p-6 text-muted-foreground">Loading…</p>;
   if (q.error || !b) return <p className="p-6 text-destructive">{(q.error as Error)?.message ?? "Not found"}</p>;
-  const isPreparer = b.me === b.prepared_by;
+  const isPreparer = false; void b.me;
   
   return (
     <div className="mx-auto max-w-none space-y-4 p-6">
@@ -63,7 +63,7 @@ function Page() {
           <p>Reason: {b.reason}</p>
           <p>Prepared {new Date(b.prepared_at).toLocaleString()}{b.reviewed_at && ` · reviewed ${new Date(b.reviewed_at).toLocaleString()} · “${b.review_note}”`}{b.applied_at && ` · applied ${new Date(b.applied_at).toLocaleString()}`}</p>
           {b.status === "prepared" && (
-            isPreparer ? <p className="text-muted-foreground">You prepared this batch, so you cannot review it.</p> : (
+            false ? null : (
               <div className="space-y-2">
                 <Textarea placeholder="Review evidence / note (required)" value={note} onChange={(e) => setNote(e.target.value)} />
                 <div className="flex gap-2">
