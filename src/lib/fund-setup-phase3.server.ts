@@ -223,6 +223,13 @@ export async function setHarmoniousBankStatus(sb: any, userId: string, input: { 
   const o = await offering(input.offeringId);
   if (o.banking_path !== "harmonious") throw new Error("This fund isn't using a Harmonious-established account.");
   if (input.status === "funding_instructions_ready" && !bankInstructionsReleasable(await bankVersions(sb, input.offeringId))) {
+    // One approval: marking ready verifies and releases the saved, unverified bank details.
+    const current = (await bankVersions(sb, input.offeringId)).sort((a, b) => b.version - a.version)[0];
+    if (current && current.status === "pending_verification" && current.ownershipReview !== "review_required") {
+      await reviewBankVersion(sb, userId, { offeringId: input.offeringId, version: current.version, decision: "verify", method: "Confirmed when marking funding instructions ready" });
+    }
+  }
+  if (input.status === "funding_instructions_ready" && !bankInstructionsReleasable(await bankVersions(sb, input.offeringId))) {
     throw new Error("Verify the wire instructions before marking funding instructions ready.");
   }
   await db().from("offerings").update({ harmonious_bank_status: input.status }).eq("id", input.offeringId);

@@ -131,7 +131,7 @@ export const reviewCapitalCallFn = createServerFn({ method: "POST" })
 export const publishCapitalCallFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator(callId.parse)
-  .handler(async ({ data, context }) => (await engine()).publishCapitalCall(context.userId, data.callId));
+  .handler(async ({ data, context }) => (await engine()).publishCapitalCall(context.userId, data.callId, (context as any).supabase));
 
 export const supersedeCapitalCallFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])

@@ -548,7 +548,7 @@ export async function reviewCapitalCall(userId: string, callId: string) {
  * Publication is the material act: one authorized Harmonious or exact-fund
  * manager approval, and it writes the call into the authoritative commitment ledger.
  */
-export async function publishCapitalCall(userId: string, callId: string) {
+export async function publishCapitalCall(userId: string, callId: string, sb?: any) {
   await assertCallTotals(callId);
   const call = await callRow(callId);
   const actor = await assertCallFundManager(userId, call.offering_id);
@@ -556,7 +556,16 @@ export async function publishCapitalCall(userId: string, callId: string) {
   if (publishSegregation) fail(publishSegregation);
   if (!call.due_date) fail("A published capital call needs a due date.");
 
-  const released = await currentReleasedInstruction(call.offering_id);
+  let released = await currentReleasedInstruction(call.offering_id);
+  // One approval: Harmonious approving the call also verifies and releases the fund's saved, unverified bank details.
+  if (!released && sb && (actor as any).isStaff) {
+    const p3 = await import("@/lib/fund-setup-phase3.server");
+    const current = (await p3.bankVersions(sb, call.offering_id)).sort((a, b) => b.version - a.version)[0];
+    if (current && current.status === "pending_verification" && current.ownershipReview !== "review_required") {
+      await p3.reviewBankVersion(sb, userId, { offeringId: call.offering_id, version: current.version, decision: "verify", method: `Confirmed while approving capital call ${call.call_number}` });
+      released = await currentReleasedInstruction(call.offering_id);
+    }
+  }
   if (!released) fail("Verify this fund's bank details in Money → Accounts & wires (Verify and release to investors) before the call can be published.");
 
   await moveCall(userId, callId, "published", "publish", {
