@@ -7,6 +7,7 @@
  */
 import { retiredWixTaxCopy, withdrawalRefusal, withdrawnPriorDocs } from "@/lib/prior-doc-withdrawal";
 import { priorDocumentTitle, priorDocumentNote } from "@/lib/prior-document-labels";
+import { assignmentDocumentDate } from "@/lib/fund-file-assignment";
 
 const STAFF = ["admin", "super_admin", "operations", "fund_administration"];
 const BUCKET = "signed-documents";
@@ -127,6 +128,45 @@ export async function canAssignFundFiles(db: any, userId: string) {
   const { data, error } = await db.from("user_roles").select("role").eq("user_id", userId);
   if (error) throw new Error("Access could not be checked.");
   return ((data ?? []) as any[]).some((row) => STAFF.includes(row.role));
+}
+
+/** Staff read a stored signed file before assignment. This creates no records or notifications. */
+export async function readFundFileForAssignment(db: any, userId: string, input: { fundId: string; fileId: string }) {
+  if (!(await canAssignFundFiles(db, userId))) throw new Error("Only Harmonious staff can read fund documents for assignment.");
+  const [{ data: file, error: fileError }, { data: existing, error: existingError }] = await Promise.all([
+    db.from("fund_files").select("id, offering_id, file_name, storage_path, content_type, status, deleted_at").eq("id", input.fileId).eq("offering_id", input.fundId).is("deleted_at", null).maybeSingle(),
+    db.from("prior_signed_documents").select("id").eq("source_fund_file_id", input.fileId).maybeSingle(),
+  ]);
+  if (fileError || existingError) throw new Error("The document could not be checked.");
+  if (!file?.storage_path || file.status !== "signed") throw new Error("Only a signed, stored fund document can be read for assignment.");
+  if (existing) throw new Error("That fund document has already been assigned.");
+  const source = await db.storage.from("manager-uploads").download(file.storage_path);
+  if (source.error || !source.data) throw new Error("The original document could not be read. Try again.");
+  const bytes = new Uint8Array(await source.data.arrayBuffer());
+  if (!bytes.byteLength || bytes.byteLength > 20 * 1024 * 1024) throw new Error("The document is empty or too large to read automatically. Enter the signing date shown on it.");
+  const fileName = String(file.file_name ?? "signed-document.pdf").replace(/[^\w.\- ]+/g, "_").slice(0, 120) || "signed-document.pdf";
+  const recordedType = String(file.content_type || source.data.type || "").toLowerCase().split(";", 1)[0] ?? "";
+  const extensionType = /\.pdf$/i.test(fileName) ? "application/pdf" : /\.png$/i.test(fileName) ? "image/png" : /\.(jpe?g)$/i.test(fileName) ? "image/jpeg" : /\.webp$/i.test(fileName) ? "image/webp" : "";
+  const contentType = ["application/pdf", "image/png", "image/jpeg", "image/webp"].includes(recordedType) ? recordedType : extensionType;
+  if (!contentType) throw new Error("This file type cannot be read automatically. Enter the signing date shown on the document.");
+  const base64 = Buffer.from(bytes).toString("base64");
+  const part = contentType === "application/pdf"
+    ? { type: "input_file", filename: fileName.endsWith(".pdf") ? fileName : `${fileName}.pdf`, file_data: `data:application/pdf;base64,${base64}` }
+    : { type: "input_image", image_url: `data:${contentType};base64,${base64}` };
+  const { readDocumentContentWithAi } = await import("@/lib/investor-document-ai.server");
+  const out = await readDocumentContentWithAi(
+    [part, { type: "input_text", text: `File name: ${fileName}` }],
+    " The staff reviewer is assigning this already-signed fund document to an investor. For document_date, return the actual date printed by the investor's signature, never an upload date or a date inferred from the file name. If there are several dates, use the investor's signing date; use null when it is absent or unclear. Include printed investing-party and signer names in names.",
+  );
+  const names = (Array.isArray(out?.names) ? out.names : []).slice(0, 10).map((entry: any) => ({
+    name: String(entry?.name ?? "").replace(/\d{5,}/g, "").slice(0, 200),
+    role: ["person", "entity", "signer"].includes(entry?.role) ? entry.role : "person",
+  })).filter((entry: { name: string }) => entry.name.trim());
+  return {
+    documentDate: assignmentDocumentDate(out?.document_date, new Date().toISOString().slice(0, 10)),
+    names,
+    signed: typeof out?.signed === "boolean" ? out.signed : null,
+  };
 }
 
 /** Staff copy an existing signed fund file into the canonical investor signed-copy engine. */

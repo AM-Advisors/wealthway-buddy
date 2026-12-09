@@ -1,6 +1,8 @@
 # Roadmap
 
 ## Assign signed fund documents to investors (2026-12-09)
+- [x] Reuse the existing AI document reader when the assignment window opens; fill a readable signing date and suggest a unique printed-name match, while staff still confirm everything and unreadable dates retain an explicitly unconfirmed manual fallback.
+- [x] Twenty-three focused tests and TypeScript pass. The real authorized draft scan read 2026-08-26 from a fictional signed PDF, matched the exact fictional investor, and created no assignment. Visual dialog click-through remains blocked by mandatory authenticator setup; no production records or publishing.
 - [x] Add a staff-only Assign to investor action for signed stored fund files, with conservative filename suggestions and explicit investor/type/date confirmation.
 - [x] Copy through the canonical previously-signed document engine, preserve the original, link the records, prevent duplicate assignment, and send no email.
 - [x] Twenty-nine focused tests and TypeScript pass; the real draft action saved one linked copy, rejected a repeat, showed Signed (outside platform), and reopened the intact PDF. Preview build OK. Visual click-through remains blocked by mandatory authenticator setup; no production records or publishing.

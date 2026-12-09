@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { suggestedInvestorForFile } from "./fund-file-assignment";
+import { assignmentDocumentDate, suggestedInvestorForDocumentNames, suggestedInvestorForFile } from "./fund-file-assignment";
 
 const investors = [
   { id: "one", name: "Brett Richards", profileName: null },
@@ -33,5 +33,31 @@ describe("fund file investor suggestion", () => {
         { id: "four", name: "Unnamed investor" },
       ]),
     ).toBeNull();
+  });
+
+  it("uses a unique exact printed-name match from the document", () => {
+    expect(suggestedInvestorForDocumentNames([
+      { name: "Brett Richards" },
+      { name: "Example Fund Manager" },
+    ], investors)).toBe("one");
+  });
+
+  it("does not guess from ambiguous printed names", () => {
+    expect(suggestedInvestorForDocumentNames([
+      { name: "Brett Richards" },
+      { name: "Brett Richardson" },
+    ], investors)).toBeNull();
+  });
+});
+
+describe("document signing date", () => {
+  it("accepts a real date read from the document", () => {
+    expect(assignmentDocumentDate("2026-08-26", "2026-12-09")).toBe("2026-08-26");
+  });
+
+  it("rejects impossible, malformed and future dates", () => {
+    expect(assignmentDocumentDate("2026-02-30", "2026-12-09")).toBeNull();
+    expect(assignmentDocumentDate("08/26/2026", "2026-12-09")).toBeNull();
+    expect(assignmentDocumentDate("2027-01-01", "2026-12-09")).toBeNull();
   });
 });

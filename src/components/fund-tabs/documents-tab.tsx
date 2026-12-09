@@ -17,8 +17,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { DOC_TEMPLATES, STARTER_NOTICE, SIDE_LETTER_ITEMS, sideLetterItemsComplete } from "@/lib/fund-doc-templates";
 import { deleteFundFileFn, generateFundDocFn, investorGridFn, listFundFilesFn, setSignatureBoxesFn, uploadFundFileFn } from "@/lib/fund-tabs.functions";
-import { assignFundFileToInvestorFn, fundFileAssignmentAccessFn } from "@/lib/prior-signed-documents.functions";
-import { suggestedInvestorForFile } from "@/lib/fund-file-assignment";
+import { assignFundFileToInvestorFn, fundFileAssignmentAccessFn, readFundFileForAssignmentFn } from "@/lib/prior-signed-documents.functions";
+import { suggestedInvestorForDocumentNames, suggestedInvestorForFile } from "@/lib/fund-file-assignment";
 import { TemplateDocumentsCard } from "./template-documents-card";
 import { listTemplatesFn, templateAutofillCheckFn, useTemplateInFundFn, fundDocumentGenerationAccessFn } from "@/lib/fund-doc-templates.functions";
 import { FundTypeDocumentsCard } from "./fund-type-documents-card";
@@ -352,19 +352,45 @@ function AssignDocumentDialog({ fundId, file, investors, onClose, onAssigned }: 
 }) {
   const grid = useServerFn(investorGridFn);
   const assign = useServerFn(assignFundFileToInvestorFn);
+  const readFile = useServerFn(readFundFileForAssignmentFn);
   const investorQuery = useQuery({ queryKey: ["fund-file-assignment-investors", fundId], queryFn: () => grid({ data: { fundId } }) });
+  const scan = useQuery({
+    queryKey: ["fund-file-assignment-read", fundId, file.id],
+    queryFn: () => readFile({ data: { fundId, fileId: file.id } }),
+    retry: false,
+    staleTime: Infinity,
+    refetchOnWindowFocus: false,
+  });
   const choices = (investorQuery.data ?? []) as { id: string; name: string; profileName: string | null; email: string | null }[];
   const suggestedId = suggestedInvestorForFile(file.file_name || file.title, choices);
+  const documentSuggestedId = suggestedInvestorForDocumentNames(scan.data?.names ?? [], choices);
+  const documentDate = scan.data?.documentDate ?? null;
   const [onboardingId, setOnboardingId] = useState("");
+  const [investorTouched, setInvestorTouched] = useState(false);
   const [kind, setKind] = useState<AssignmentKind>(file.category === "side_letter" ? "side_letter" : "subscription_agreement");
   const [title, setTitle] = useState(file.title as string);
   const [signedOn, setSignedOn] = useState(String(file.created_at ?? "").slice(0, 10) || new Date().toISOString().slice(0, 10));
   const [dateUnconfirmed, setDateUnconfirmed] = useState(true);
+  const [dateTouched, setDateTouched] = useState(false);
   useEffect(() => {
-    if (!onboardingId && suggestedId) setOnboardingId(suggestedId);
-  }, [onboardingId, suggestedId]);
+    if (!investorTouched && !onboardingId && suggestedId) setOnboardingId(suggestedId);
+  }, [investorTouched, onboardingId, suggestedId]);
+  useEffect(() => {
+    if (!investorTouched && !onboardingId && !suggestedId && documentSuggestedId) setOnboardingId(documentSuggestedId);
+  }, [documentSuggestedId, investorTouched, onboardingId, suggestedId]);
+  useEffect(() => {
+    if (!dateTouched && documentDate) {
+      setSignedOn(documentDate);
+      setDateUnconfirmed(false);
+    }
+  }, [dateTouched, documentDate]);
   const selected = choices.find((investor) => investor.id === onboardingId);
   const assignedName = selected?.profileName || selected?.name || investors.find((investor) => investor.onboardingId === onboardingId)?.name;
+  const suggestionMessage = !investorTouched && onboardingId && onboardingId === documentSuggestedId && !suggestedId
+    ? "Suggested from a printed name in the document. Check the investor before saving."
+    : !investorTouched && suggestedId && onboardingId === suggestedId
+      ? "Suggested from the file name. Check the investor before saving."
+      : null;
   const mutation = useMutation({
     mutationFn: () => assign({ data: { fundId, fileId: file.id, onboardingId, kind, title, signedOn, dateUnconfirmed } }),
     onSuccess: () => { toast.success(`Assigned to ${assignedName ?? "the investor"}. No email was sent.`); onAssigned(); },
@@ -384,7 +410,7 @@ function AssignDocumentDialog({ fundId, file, investors, onClose, onAssigned }: 
               id="assign-investor"
               aria-label="Investor for signed document"
               value={onboardingId}
-              onValueChange={setOnboardingId}
+              onValueChange={(value) => { setInvestorTouched(true); setOnboardingId(value); }}
               placeholder="Choose an investor"
               disabled={investorQuery.isPending || mutation.isPending}
               options={choices.map((investor) => ({
@@ -394,7 +420,7 @@ function AssignDocumentDialog({ fundId, file, investors, onClose, onAssigned }: 
                 keywords: [investor.name, investor.profileName ?? ""],
               }))}
             />
-            {suggestedId && onboardingId === suggestedId && <p className="text-xs text-muted-foreground">Suggested from the file name. Check the investor before saving.</p>}
+            {suggestionMessage && <p className="text-xs text-muted-foreground">{suggestionMessage}</p>}
             {investorQuery.isPending && <p className="text-xs text-muted-foreground">Loading this fund's investors…</p>}
             {investorQuery.isError && <p className="text-sm text-destructive">Investors could not be loaded. Close this window and try again.</p>}
             {!investorQuery.isPending && !investorQuery.isError && !choices.length && <p className="text-sm text-muted-foreground">This fund has no investors to assign yet.</p>}
@@ -409,7 +435,15 @@ function AssignDocumentDialog({ fundId, file, investors, onClose, onAssigned }: 
           <div className="space-y-1"><Label htmlFor="assign-title">Document name</Label><Input id="assign-title" value={title} maxLength={200} onChange={(event) => setTitle(event.target.value)} /></div>
           <div className="space-y-1">
             <Label htmlFor="assign-signed-on">Signed or document date</Label>
-            <Input id="assign-signed-on" type="date" value={signedOn} max={new Date().toISOString().slice(0, 10)} onChange={(event) => setSignedOn(event.target.value)} />
+            <Input id="assign-signed-on" type="date" value={signedOn} max={new Date().toISOString().slice(0, 10)} onChange={(event) => { setDateTouched(true); setSignedOn(event.target.value); }} />
+            {scan.isPending && <p role="status" className="text-xs text-muted-foreground">Reading the document for its signing date…</p>}
+            {scan.isError && <div className="rounded-md bg-muted p-2 text-xs">
+              <p>We could not read the date automatically. Enter the date shown on the document.</p>
+              <Button type="button" variant="link" size="sm" className="h-auto px-0 text-xs" disabled={scan.isFetching} onClick={() => void scan.refetch()}>Try reading again</Button>
+            </div>}
+            {scan.isSuccess && documentDate && <p className="text-xs text-muted-foreground">Date read from the document. Check it before saving.</p>}
+            {scan.isSuccess && !documentDate && <p className="text-xs text-muted-foreground">No signing date was clearly readable. The upload date is shown as a starting point; enter the date on the document if it is different.</p>}
+            {scan.data?.signed === false && <p className="text-xs text-destructive">No signature was clearly detected. Check the document before saving.</p>}
             <div className="flex items-start gap-2 pt-1">
               <Checkbox id="assign-date-unconfirmed" checked={dateUnconfirmed} onCheckedChange={(checked) => setDateUnconfirmed(checked === true)} />
               <Label htmlFor="assign-date-unconfirmed" className="font-normal leading-5">This date is not confirmed. Show that it still needs checking.</Label>
@@ -419,7 +453,7 @@ function AssignDocumentDialog({ fundId, file, investors, onClose, onAssigned }: 
         </div>
         <DialogFooter>
           <Button variant="outline" disabled={mutation.isPending} onClick={onClose}>Cancel</Button>
-          <Button disabled={!onboardingId || !title.trim() || !signedOn || mutation.isPending} onClick={() => mutation.mutate()}>{mutation.isPending ? "Assigning…" : "Assign signed copy"}</Button>
+          <Button disabled={!onboardingId || !title.trim() || !signedOn || mutation.isPending || (scan.isPending && !dateTouched)} onClick={() => mutation.mutate()}>{mutation.isPending ? "Assigning…" : "Assign signed copy"}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

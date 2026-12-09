@@ -6,6 +6,8 @@ const state = vi.hoisted(() => ({
   downloads: [] as string[],
   uploads: [] as string[],
   removed: [] as string[],
+  reads: 0,
+  aiResult: null as any,
 }));
 
 vi.mock("@/lib/fund-access.server", () => ({
@@ -18,8 +20,14 @@ vi.mock("@/lib/prior-doc-signatures.server", () => ({
 vi.mock("@/lib/investor-onboarding.server", () => ({
   reconcileInvestmentReadiness: vi.fn(async () => null),
 }));
+vi.mock("@/lib/investor-document-ai.server", () => ({
+  readDocumentContentWithAi: vi.fn(async () => {
+    state.reads += 1;
+    return state.aiResult;
+  }),
+}));
 
-import { assignFundFileToInvestor } from "./prior-signed-documents.server";
+import { assignFundFileToInvestor, readFundFileForAssignment } from "./prior-signed-documents.server";
 
 function fakeDb(tables: Record<string, any[]>) {
   return {
@@ -126,6 +134,12 @@ beforeEach(() => {
   state.downloads = [];
   state.uploads = [];
   state.removed = [];
+  state.reads = 0;
+  state.aiResult = {
+    document_date: "2026-08-26",
+    names: [{ name: "Brett Richards", role: "signer" }],
+    signed: true,
+  };
 });
 
 describe("assign a fund file to an investor", () => {
@@ -181,5 +195,37 @@ describe("assign a fund file to an investor", () => {
     ).rejects.toThrow("can't be in the future");
     expect(state.removed).toHaveLength(1);
     expect(data.prior_signed_documents).toEqual([]);
+  });
+});
+
+describe("read a fund file before assignment", () => {
+  it("returns the printed signing date and names without creating an investor record", async () => {
+    const data = tables();
+    const result = await readFundFileForAssignment(fakeDb(data) as any, "staff", { fundId: "fund-1", fileId: "file-1" });
+    expect(result).toEqual({
+      documentDate: "2026-08-26",
+      names: [{ name: "Brett Richards", role: "signer" }],
+      signed: true,
+    });
+    expect(state.downloads).toEqual(["fund-files/fund-1/original.pdf"]);
+    expect(state.reads).toBe(1);
+    expect(data.prior_signed_documents).toEqual([]);
+    expect(data.investor_onboarding_events).toEqual([]);
+  });
+
+  it("does not read a file for a fund manager without staff assignment rights", async () => {
+    state.managerAllowed = true;
+    const data = tables({ user_roles: [] });
+    await expect(readFundFileForAssignment(fakeDb(data) as any, "manager", { fundId: "fund-1", fileId: "file-1" })).rejects.toThrow(
+      "Only Harmonious staff",
+    );
+    expect(state.downloads).toEqual([]);
+    expect(state.reads).toBe(0);
+  });
+
+  it("leaves an unreadable or future date empty rather than guessing", async () => {
+    state.aiResult = { document_date: "2999-01-01", names: [], signed: null };
+    const result = await readFundFileForAssignment(fakeDb(tables()) as any, "staff", { fundId: "fund-1", fileId: "file-1" });
+    expect(result.documentDate).toBeNull();
   });
 });

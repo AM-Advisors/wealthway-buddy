@@ -62,6 +62,11 @@ async function ai(content: any[], extra = "") {
   try { return JSON.parse(text); } catch { throw new Error("The AI couldn't read that document."); }
 }
 
+/** Shared reader for stored fund-file assignment; uses the same model and document contract. */
+export async function readDocumentContentWithAi(content: any[], extra = "") {
+  return ai(content, extra);
+}
+
 function normalize(kind: Target["kind"], raw: string): unknown {
   const v = raw.trim();
   if (!v) return null;

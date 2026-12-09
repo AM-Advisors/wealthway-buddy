@@ -24,6 +24,10 @@ export const recordPriorDocFn = createServerFn({ method: "POST" }).middleware([r
 export const fundFileAssignmentAccessFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
   .handler(async ({ context }) => ({ allowed: await (await srv()).canAssignFundFiles(await db(), context.userId) }));
 
+export const readFundFileForAssignmentFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
+  .validator(z.object({ fundId: z.string().uuid(), fileId: z.string().uuid() }).parse)
+  .handler(async ({ data, context }) => (await srv()).readFundFileForAssignment(await db(), context.userId, data));
+
 export const assignFundFileToInvestorFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
   .validator(base.extend({
     fileId: z.string().uuid(), kind: z.enum(KINDS), title: z.string().trim().min(1).max(200),
