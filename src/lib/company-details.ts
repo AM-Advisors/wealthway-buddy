@@ -33,6 +33,6 @@ export function companyAddressLines() {
 
 /** Full URL for the logo so a downloaded statement still shows it. */
 export function companyLogoUrl() {
-  const origin = typeof window !== "undefined" ? window.location.origin : "";
+  const origin = typeof window !== "undefined" ? window.location.origin : "https://app.harmonious.co";
   return `${origin}${COMPANY.logoPath}`;
 }

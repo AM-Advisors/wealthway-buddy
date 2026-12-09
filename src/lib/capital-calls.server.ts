@@ -633,6 +633,17 @@ export async function publishCapitalCall(userId: string, callId: string, sb?: an
   return { published: true, notified };
 }
 
+/** Staff or the fund's manager: email the notice for a call that is already open to investors. */
+export async function sendCapitalCallNotices(userId: string, callId: string) {
+  const call = await callRow(callId);
+  const actor = await assertCallFundManager(userId, call.offering_id);
+  if (!["published", "closed"].includes(String(call.status))) fail("Open the call to investors before emailing the notice.");
+  const { data: lines } = await db().from("capital_call_lines").select("*").eq("capital_call_id", callId);
+  const notified = await notifyInvestorsOfCall(call, (lines ?? []) as any[]);
+  await recordEvent({ offeringId: call.offering_id, capitalCallId: callId, event: "capital_call_notified", toStatus: String(call.status), detail: { ...notified, manual: true }, actorUserId: actor.userId, actorRole: actor.isStaff ? "harmonious" : "manager" }).catch(() => undefined);
+  return notified;
+}
+
 async function notifyInvestorsOfCall(call: any, lines: any[]) {
   const { noticeLines, noticeCc, lineDueCents } = await import("@/lib/capital-call-notice-recipients");
   const { sendTemplateEmail } = await import("@/lib/email-templates/send-email");
@@ -650,12 +661,24 @@ async function notifyInvestorsOfCall(call: any, lines: any[]) {
     const email = await emailOf(String(line.investor_user_id));
     if (!email) continue;
     try {
+      const attachments: { filename: string; content: Uint8Array }[] = [];
+      try {
+        const detail: any = await capitalCallForInvestor(String(line.investor_user_id), String(line.id));
+        const { capitalCallLetterSpec } = await import("@/components/capital-call-letter-document");
+        const spec = capitalCallLetterSpec(detail);
+        if (spec) {
+          const { renderPdf } = await import("@/lib/pdf-render");
+          attachments.push({ filename: spec.fileName, content: await renderPdf(spec) });
+        }
+      } catch (e) {
+        console.error("capital call notice PDF failed", e instanceof Error ? e.message : e);
+      }
       await sendTemplateEmail("capital-call-notice", email, {
+        attachments,
         cc: noticeCc(managerEmails, email),
         idempotencyKey: `capital-call-notice:${call.id}:${line.id}`,
         templateData: {
           fundName: fund?.name ?? "Your fund",
-          callNumber: call.call_number,
           amountDue: usd(lineDueCents(line)),
           dueDate,
           portalUrl: line.onboarding_id ? `https://app.harmonious.co/investment/${line.onboarding_id}` : "https://app.harmonious.co",

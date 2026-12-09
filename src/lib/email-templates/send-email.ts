@@ -25,6 +25,8 @@ export interface SendTemplateEmailOptions {
   replyTo?: string
   /** Optional CC recipient(s) (e.g. operations@harmonious.co on client reminders). */
   cc?: string | string[]
+  /** Files to attach (bytes). */
+  attachments?: { filename: string; content: Uint8Array }[]
   /** Also copy into the portal inbox of investors (not only client contacts). */
   inboxForAnyUser?: boolean
   auditTarget?: { kind: string; id: string; actorId: string; label?: string }
@@ -108,6 +110,7 @@ export async function sendTemplateEmail(
       textContent: text,
       tags: [templateName],
       ...(options.replyTo ? { replyTo: { email: options.replyTo } } : {}),
+      ...(options.attachments?.length ? { attachment: options.attachments.map((a) => ({ name: a.filename, content: Buffer.from(a.content).toString('base64') })) } : {}),
       headers: { 'X-Idempotency-Key': options.idempotencyKey || crypto.randomUUID() },
     }),
   })

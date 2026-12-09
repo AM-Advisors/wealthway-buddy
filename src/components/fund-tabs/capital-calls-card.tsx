@@ -23,6 +23,7 @@ import {
   publishCapitalCallFn,
   requestCapitalCallFn,
   reviewCapitalCallFn,
+  sendCapitalCallNoticesFn,
 } from "@/lib/capital-calls.functions";
 import { downloadCapitalCallLettersZip, openCapitalCallLetter } from "@/components/capital-call-letter-document";
 import { fmtDate, toCents, toPct, usdc as usd } from "./shared";
@@ -442,6 +443,20 @@ function StaffLettersButton({ callId, callNumber }: { callId: string; callNumber
 }
 
 /** Opens one capital call: its details, staff PDF letters and the confirmed investor-publication action. */
+function SendNoticeButton({ callId }: { callId: string }) {
+  const sendFn = useServerFn(sendCapitalCallNoticesFn);
+  const m = useMutation({
+    mutationFn: () => sendFn({ data: { callId } }),
+    onSuccess: (r: any) => toast.success(`Notice emailed to ${r?.sent ?? 0} investor${r?.sent === 1 ? "" : "s"}, with fund managers copied.${r?.failed ? ` ${r.failed} could not be sent.` : ""}`),
+    onError: (e) => toast.error(errText(e)),
+  });
+  return (
+    <Button variant="outline" disabled={m.isPending} onClick={() => { if (confirm("Email each investor in this call their notice with the PDF attached? Fund managers are copied.")) m.mutate(); }}>
+      {m.isPending ? "Sending…" : "Send notice email"}
+    </Button>
+  );
+}
+
 function OpenCallDialog({ call, staff, publishing, onPublish }: { call: any; staff: boolean; publishing: boolean; onPublish: () => void }) {
   const [open, setOpen] = useState(false);
   const detailFn = useServerFn(capitalCallDetailForStaffFn);
@@ -481,6 +496,7 @@ function OpenCallDialog({ call, staff, publishing, onPublish }: { call: any; sta
             <div>
               {showLetters ? <StaffLettersButton callId={call.id} callNumber={call.callNumber} /> : null}
             </div>
+            {["published", "closed"].includes(currentStatus) && (staff || call.canApprove) ? <SendNoticeButton callId={call.id} /> : null}
             <div className="flex flex-wrap justify-end gap-2">
               {currentStatus === "in_review" && call.canApprove ? (
                 <Button

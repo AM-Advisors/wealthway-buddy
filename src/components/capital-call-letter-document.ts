@@ -20,7 +20,7 @@ export function capitalCallLetterSpec(d: any): PdfDocSpec | null {
   const ins = d?.funding?.unlocked ? d.funding.instructions : null;
   if (!ins) return null;
   const fund = String(d?.fund?.name ?? "the Fund");
-  const callName = `Capital call${d?.callNumber ? ` #${d.callNumber}` : ""}${d?.title ? `: ${d.title}` : ""}`;
+  const callName = d?.title ? `Capital call: ${d.title}` : `Capital call due ${day(d?.dueDate)}`;
 
   const amounts: PdfRow[] = [{ label: "Capital called", value: money(d.calledCents) }];
   for (const f of (d.fees ?? []) as { label: string; cents: number }[]) amounts.push({ label: f.label, value: money(f.cents) });
@@ -55,7 +55,7 @@ export function capitalCallLetterSpec(d: any): PdfDocSpec | null {
       "Confirm wire instructions in the portal before sending. Harmonious never sends changed bank details by email. Your bank may charge a fee; make sure the full amount arrives, then mark the transfer as sent in the portal.",
       `${COMPANY.legalName} provides administrative services to the fund and never moves investor money. Questions: ${COMPANY.email}.`,
     ],
-    fileName: `Capital-call-${d?.callNumber ?? ""}-${fund_}.pdf`.replace(/--+/g, "-"),
+    fileName: `Capital-call-${fund_}-${String(d?.dueDate ?? "").slice(0, 10)}.pdf`.replace(/--+/g, "-"),
   };
 }
 

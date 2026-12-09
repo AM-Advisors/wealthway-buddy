@@ -322,3 +322,10 @@ export const capitalCallLettersFn = createServerFn({ method: "POST" })
   .handler(async ({ data, context }): Promise<any> =>
     (await engine()).capitalCallLettersForStaff(context.userId, data.callId),
   );
+
+export const sendCapitalCallNoticesFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator(callId.parse)
+  .handler(async ({ data, context }): Promise<any> =>
+    (await engine()).sendCapitalCallNotices(context.userId, data.callId),
+  );
