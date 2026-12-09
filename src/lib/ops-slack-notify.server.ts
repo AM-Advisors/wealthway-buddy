@@ -8,6 +8,8 @@ import { operationsNoticeUrl, verificationNotice, type VerificationCheck } from 
 const GATEWAY = "https://connector-gateway.lovable.dev/slack/api";
 export const OPS_SLACK_CHANNEL = "C057SPLASCR"; // #operations
 export const COMPLIANCE_SLACK_CHANNEL = "C0C9TBQTXNY"; // #compliance-regulatory
+/** Tagged (and given the to-do) when a fund or client has no Operations owner or Account Manager. */
+export const FALLBACK_OWNER_EMAIL = "jenner@harmonious.co";
 export const TECH_SLACK_CHANNEL = "C0CKHUVVB32"; // #harmonious-platform: Tech section reports and error spikes
 
 const admin = async () => (await import("@/integrations/supabase/client.server")).supabaseAdmin as any;
@@ -171,6 +173,11 @@ export async function notifySubmission(n: SubmissionNotice): Promise<void> {
     // Never tag the submitter as their own reviewer.
     const others = members.filter((m) => m.userId !== n.submittedBy);
     const owners = n.completed ? pickOwners(others) : (() => { const o = pickOwner(others); return o ? [o] : []; })();
+    if (!owners.length) {
+      // No Operations owner or Account Manager on this fund/client: Jenner Smith covers it.
+      const { data: fb } = await db.from("profiles").select("user_id").eq("email", FALLBACK_OWNER_EMAIL).maybeSingle();
+      if (fb?.user_id) owners.push({ userId: fb.user_id, role: "operations" });
+    }
     const owner = owners[0] ?? null;
     const tags: string[] = [];
     for (const o of owners) {
