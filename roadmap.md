@@ -1,5 +1,10 @@
 # Roadmap
 
+## Assign signed fund documents to investors (2026-12-09)
+- [x] Add a staff-only Assign to investor action for signed stored fund files, with conservative filename suggestions and explicit investor/type/date confirmation.
+- [x] Copy through the canonical previously-signed document engine, preserve the original, link the records, prevent duplicate assignment, and send no email.
+- [x] Twenty-nine focused tests and TypeScript pass; the real draft action saved one linked copy, rejected a repeat, showed Signed (outside platform), and reopened the intact PDF. Preview build OK. Visual click-through remains blocked by mandatory authenticator setup; no production records or publishing.
+
 ## Capital call notices without a login (2026-12-09)
 - [x] Resolve each included investor's email from the exact investment/person, preserving login-only legacy notices and released-bank PDF checks.
 - [x] Notify exact-fund managers independently of investor email success and report skipped/failed sends honestly.

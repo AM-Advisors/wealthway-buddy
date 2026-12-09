@@ -276,11 +276,18 @@ export const BUCKET = "manager-uploads";
 export async function listFiles(fundId: string, includeSetupEvidence = false) {
   const d = await db();
   const { data } = await d.from("fund_files").select("*").eq("offering_id", fundId).is("deleted_at", null).order("created_at", { ascending: false });
+  const fileIds = ((data ?? []) as any[]).map((file) => file.id);
+  const { data: assignments, error: assignmentError } = fileIds.length
+    ? await d.from("prior_signed_documents").select("id, source_fund_file_id, onboarding_id, document_kind").in("source_fund_file_id", fileIds)
+    : { data: [] as any[], error: null };
+  if (assignmentError) throw new Error("Document assignments could not be loaded.");
+  const assignmentByFile = new Map(((assignments ?? []) as any[]).map((assignment) => [assignment.source_fund_file_id, assignment]));
   const out = [] as any[];
   for (const r of (data ?? []) as any[]) {
     let url: string | null = null;
     if (r.storage_path) url = (await d.storage.from(BUCKET).createSignedUrl(r.storage_path, 600)).data?.signedUrl ?? null;
-    out.push({ ...r, url });
+    const assignment = assignmentByFile.get(r.id);
+    out.push({ ...r, url, assigned_document_id: assignment?.id ?? null, assigned_onboarding_id: assignment?.onboarding_id ?? null, assigned_document_kind: assignment?.document_kind ?? null });
   }
   if (includeSetupEvidence) {
     const { data: setup } = await d.from("fund_setups").select("id").eq("offering_id", fundId).maybeSingle();

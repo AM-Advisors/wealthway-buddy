@@ -81,7 +81,7 @@ export async function startPriorUpload(db: any, userId: string, input: { fundId:
   return { path, token: data.token as string, signedUrl: data.signedUrl as string };
 }
 
-export async function recordPriorDoc(db: any, userId: string, input: { fundId: string; onboardingId: string; path: string; fileName: string; kind: PriorDocKind; title: string; signedOn: string; dateUnconfirmed?: boolean; note?: string | null | undefined; replacesId?: string | null | undefined }) {
+export async function recordPriorDoc(db: any, userId: string, input: { fundId: string; onboardingId: string; path: string; fileName: string; kind: PriorDocKind; title: string; signedOn: string; dateUnconfirmed?: boolean | undefined; note?: string | null | undefined; replacesId?: string | null | undefined; sourceFundFileId?: string | null | undefined }) {
   const role = await access(db, userId, input.fundId, input.onboardingId);
   const prefix = `prior-imports/${input.fundId}/${input.onboardingId}/`;
   if (!input.path.startsWith(prefix) || input.path.includes("..")) throw new Error("That file isn't for this investor.");
@@ -95,12 +95,16 @@ export async function recordPriorDoc(db: any, userId: string, input: { fundId: s
     if (!(input.note ?? "").trim()) throw new Error("Give a reason for the replacement.");
     if ((await withdrawnPriorDocIds(db, [input.onboardingId])).has(input.replacesId)) throw new Error("That document was undone. Load a new document instead.");
   }
+  if (input.sourceFundFileId) {
+    const { data: source, error: sourceError } = await db.from("fund_files").select("id, offering_id, status, deleted_at").eq("id", input.sourceFundFileId).maybeSingle();
+    if (sourceError || !source || source.offering_id !== input.fundId || source.status !== "signed" || source.deleted_at) throw new Error("The original fund document is not available for assignment.");
+  }
   const { data, error } = await db.from("prior_signed_documents").insert({
     offering_id: input.fundId, onboarding_id: input.onboardingId, document_kind: input.kind, title: input.title.trim(),
     signed_on: input.signedOn, signed_on_confirmed: !input.dateUnconfirmed, storage_path: input.path, file_name: input.fileName, note: input.note?.trim() || null,
-    uploaded_by: userId, uploaded_by_role: role, replaces_id: input.replacesId ?? null,
+    uploaded_by: userId, uploaded_by_role: role, replaces_id: input.replacesId ?? null, source_fund_file_id: input.sourceFundFileId ?? null,
   }).select("id").single();
-  if (error) throw new Error("The document could not be saved.");
+  if (error) throw new Error(error.code === "23505" ? "That fund document has already been assigned." : "The document could not be saved.");
   // Loaded per investor = completed outside the platform: read the signatures now.
   const { analyzePriorDoc } = await import("@/lib/prior-doc-signatures.server");
   await analyzePriorDoc(data.id, userId).catch((e) => console.error("signature check skipped", (e as Error).message));
@@ -115,8 +119,46 @@ export async function recordPriorDoc(db: any, userId: string, input: { fundId: s
     }
     await reconcileOutside(input.onboardingId, userId);
   }
-  await db.from("investor_onboarding_events").insert({ onboarding_id: input.onboardingId, offering_id: input.fundId, event: "prior_signed_document_loaded", actor_user_id: userId, actor_role: role, detail: { document_id: data.id, kind: input.kind, replaces: input.replacesId ?? null } }).then(() => null, () => null);
+  await db.from("investor_onboarding_events").insert({ onboarding_id: input.onboardingId, offering_id: input.fundId, event: "prior_signed_document_loaded", actor_user_id: userId, actor_role: role, detail: { document_id: data.id, kind: input.kind, replaces: input.replacesId ?? null, source_fund_file_id: input.sourceFundFileId ?? null } }).then(() => null, () => null);
   return { id: data.id as string };
+}
+
+export async function canAssignFundFiles(db: any, userId: string) {
+  const { data, error } = await db.from("user_roles").select("role").eq("user_id", userId);
+  if (error) throw new Error("Access could not be checked.");
+  return ((data ?? []) as any[]).some((row) => STAFF.includes(row.role));
+}
+
+/** Staff copy an existing signed fund file into the canonical investor signed-copy engine. */
+export async function assignFundFileToInvestor(db: any, userId: string, input: { fundId: string; fileId: string; onboardingId: string; kind: PriorDocKind; title: string; signedOn: string; dateUnconfirmed?: boolean | undefined }) {
+  const role = await access(db, userId, input.fundId, input.onboardingId);
+  if (role !== "harmonious") throw new Error("Only Harmonious staff can assign fund documents to investors.");
+  const [{ data: file, error: fileError }, { data: existing, error: existingError }] = await Promise.all([
+    db.from("fund_files").select("id, offering_id, title, file_name, storage_path, content_type, status, deleted_at").eq("id", input.fileId).eq("offering_id", input.fundId).is("deleted_at", null).maybeSingle(),
+    db.from("prior_signed_documents").select("id").eq("source_fund_file_id", input.fileId).maybeSingle(),
+  ]);
+  if (fileError || existingError) throw new Error("The document assignment could not be checked.");
+  if (!file?.storage_path || file.status !== "signed") throw new Error("Only a signed, stored fund document can be assigned.");
+  if (existing) throw new Error("That fund document has already been assigned.");
+
+  const source = await db.storage.from("manager-uploads").download(file.storage_path);
+  if (source.error || !source.data) throw new Error("The original document could not be read. Try again.");
+  const bytes = new Uint8Array(await source.data.arrayBuffer());
+  if (!bytes.byteLength || bytes.byteLength > 20 * 1024 * 1024) throw new Error("The original document is empty or too large to assign.");
+  const fileName = String(file.file_name ?? `${input.title}.pdf`).slice(0, 255);
+  const start = await startPriorUpload(db, userId, { fundId: input.fundId, onboardingId: input.onboardingId, fileName });
+  const copied = await db.storage.from(BUCKET).uploadToSignedUrl(start.path, start.token, bytes, { contentType: file.content_type || source.data.type || "application/octet-stream" });
+  if (copied.error) throw new Error("The investor's signed copy could not be saved.");
+  try {
+    return await recordPriorDoc(db, userId, {
+      fundId: input.fundId, onboardingId: input.onboardingId, path: start.path, fileName,
+      kind: input.kind, title: input.title, signedOn: input.signedOn, dateUnconfirmed: input.dateUnconfirmed,
+      note: "Assigned from Fund Documents by Harmonious", sourceFundFileId: input.fileId,
+    });
+  } catch (error) {
+    await db.storage.from(BUCKET).remove([start.path]).catch(() => null);
+    throw error;
+  }
 }
 
 export async function openPriorDoc(db: any, userId: string, input: { fundId: string; onboardingId: string; documentId: string }) {

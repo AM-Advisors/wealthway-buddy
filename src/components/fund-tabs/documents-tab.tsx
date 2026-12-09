@@ -1,6 +1,7 @@
 import { SearchablePeoplePicker } from "@/components/ui/searchable-people-picker";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 import { invalidateFund } from "@/lib/fund-query-keys";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
@@ -15,7 +16,9 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { DOC_TEMPLATES, STARTER_NOTICE, SIDE_LETTER_ITEMS, sideLetterItemsComplete } from "@/lib/fund-doc-templates";
-import { deleteFundFileFn, generateFundDocFn, listFundFilesFn, setSignatureBoxesFn, uploadFundFileFn } from "@/lib/fund-tabs.functions";
+import { deleteFundFileFn, generateFundDocFn, investorGridFn, listFundFilesFn, setSignatureBoxesFn, uploadFundFileFn } from "@/lib/fund-tabs.functions";
+import { assignFundFileToInvestorFn, fundFileAssignmentAccessFn } from "@/lib/prior-signed-documents.functions";
+import { suggestedInvestorForFile } from "@/lib/fund-file-assignment";
 import { TemplateDocumentsCard } from "./template-documents-card";
 import { listTemplatesFn, templateAutofillCheckFn, useTemplateInFundFn, fundDocumentGenerationAccessFn } from "@/lib/fund-doc-templates.functions";
 import { FundTypeDocumentsCard } from "./fund-type-documents-card";
@@ -57,6 +60,9 @@ export function DocumentsTab({ fundId }: { fundId: string }) {
   const [busy, setBusy] = useState(false);
   const [gen, setGen] = useState<string | null>(null);
   const [boxes, setBoxes] = useState<any | null>(null);
+  const [assigning, setAssigning] = useState<any | null>(null);
+  const assignmentAccess = useServerFn(fundFileAssignmentAccessFn);
+  const assignmentPermission = useQuery({ queryKey: ["fund-file-assignment-access"], queryFn: () => assignmentAccess(), staleTime: 60_000 });
   const [mode, setMode] = useState<"pick" | null>(null);
   const [preview, setPreview] = useState<{ title: string; body: string } | null>(null);
   const listTpl = useServerFn(listTemplatesFn);
@@ -165,8 +171,10 @@ export function DocumentsTab({ fundId }: { fundId: string }) {
                   </div>
                   <div className="flex items-center gap-2">
                     {permission.data?.staff && f.template_key === 'operating_agreement' && f.signing_order === 'manager_only' && f.url && <Button size="sm" variant="outline" onClick={() => { setReplacement(f); setReplacementDocument(''); }}>Use as replacement</Button>}
+                    {assignmentPermission.data?.allowed && f.status === "signed" && f.storage_path && !f.assigned_document_id && <Button size="sm" variant="outline" onClick={() => setAssigning(f)}>Assign to investor</Button>}
                     {f.status !== "signed" && f.body && <Button size="sm" variant="outline" onClick={() => openSend(f)}>{f.status === "out_for_signature" ? "Resend" : "Send for signature"}</Button>}
                     <Badge variant={f.status === "signed" ? "default" : "outline"}>{STATUS[f.status] ?? f.status}</Badge>
+                    {f.assigned_document_id && <Badge variant="outline">Assigned</Badge>}
                     {f.status !== "signed" && <Button size="sm" variant="outline" onClick={() => setBoxes(f)}>Signature boxes</Button>}
                     {f.status === "draft" && <Button size="sm" variant="ghost" disabled={rm.isPending} onClick={() => { if (confirm(`Delete "${f.title}"?`)) rm.mutate(f.id); }}>Delete</Button>}
                   </div>
@@ -319,9 +327,102 @@ export function DocumentsTab({ fundId }: { fundId: string }) {
           </DialogContent>
         </Dialog>
       )}
+      {assigning && <AssignDocumentDialog fundId={fundId} file={assigning} investors={sig.data?.investors ?? []} onClose={() => setAssigning(null)} onAssigned={() => { setAssigning(null); refresh(); }} />}
       <ArchivedDocuments fundId={fundId} />
       {boxes && <BoxesDialog fundId={fundId} file={boxes} onClose={() => { setBoxes(null); refresh(); }} />}
     </div>
+  );
+}
+
+const ASSIGNMENT_KINDS = [
+  { value: "subscription_agreement", label: "Subscription Agreement or top-up addendum" },
+  { value: "side_letter", label: "Side letter" },
+  { value: "operating_agreement", label: "Operating / Partnership Agreement" },
+  { value: "ppm_acknowledgment", label: "PPM acknowledgment" },
+  { value: "other", label: "Other signed document" },
+] as const;
+type AssignmentKind = (typeof ASSIGNMENT_KINDS)[number]["value"];
+
+function AssignDocumentDialog({ fundId, file, investors, onClose, onAssigned }: {
+  fundId: string;
+  file: { id: string; title: string; file_name: string | null; category: string; created_at: string };
+  investors: { onboardingId: string; name: string; email: string | null }[];
+  onClose: () => void;
+  onAssigned: () => void;
+}) {
+  const grid = useServerFn(investorGridFn);
+  const assign = useServerFn(assignFundFileToInvestorFn);
+  const investorQuery = useQuery({ queryKey: ["fund-file-assignment-investors", fundId], queryFn: () => grid({ data: { fundId } }) });
+  const choices = (investorQuery.data ?? []) as { id: string; name: string; profileName: string | null; email: string | null }[];
+  const suggestedId = suggestedInvestorForFile(file.file_name || file.title, choices);
+  const [onboardingId, setOnboardingId] = useState("");
+  const [kind, setKind] = useState<AssignmentKind>(file.category === "side_letter" ? "side_letter" : "subscription_agreement");
+  const [title, setTitle] = useState(file.title as string);
+  const [signedOn, setSignedOn] = useState(String(file.created_at ?? "").slice(0, 10) || new Date().toISOString().slice(0, 10));
+  const [dateUnconfirmed, setDateUnconfirmed] = useState(true);
+  useEffect(() => {
+    if (!onboardingId && suggestedId) setOnboardingId(suggestedId);
+  }, [onboardingId, suggestedId]);
+  const selected = choices.find((investor) => investor.id === onboardingId);
+  const assignedName = selected?.profileName || selected?.name || investors.find((investor) => investor.onboardingId === onboardingId)?.name;
+  const mutation = useMutation({
+    mutationFn: () => assign({ data: { fundId, fileId: file.id, onboardingId, kind, title, signedOn, dateUnconfirmed } }),
+    onSuccess: () => { toast.success(`Assigned to ${assignedName ?? "the investor"}. No email was sent.`); onAssigned(); },
+    onError: (error: Error) => toast.error(error.message),
+  });
+  return (
+    <Dialog open onOpenChange={(open) => !open && !mutation.isPending && onClose()}>
+      <DialogContent className="max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Assign to investor</DialogTitle>
+          <DialogDescription>Add a previously signed copy to one investor's record. The original stays in Fund Documents, and no email is sent.</DialogDescription>
+        </DialogHeader>
+        <div className="space-y-4">
+          <div className="space-y-1">
+            <Label htmlFor="assign-investor">Investor</Label>
+            <SearchableSelect
+              id="assign-investor"
+              aria-label="Investor for signed document"
+              value={onboardingId}
+              onValueChange={setOnboardingId}
+              placeholder="Choose an investor"
+              disabled={investorQuery.isPending || mutation.isPending}
+              options={choices.map((investor) => ({
+                value: investor.id,
+                label: investor.profileName ? `${investor.profileName} · ${investor.name}` : investor.name,
+                detail: investor.email,
+                keywords: [investor.name, investor.profileName ?? ""],
+              }))}
+            />
+            {suggestedId && onboardingId === suggestedId && <p className="text-xs text-muted-foreground">Suggested from the file name. Check the investor before saving.</p>}
+            {investorQuery.isPending && <p className="text-xs text-muted-foreground">Loading this fund's investors…</p>}
+            {investorQuery.isError && <p className="text-sm text-destructive">Investors could not be loaded. Close this window and try again.</p>}
+            {!investorQuery.isPending && !investorQuery.isError && !choices.length && <p className="text-sm text-muted-foreground">This fund has no investors to assign yet.</p>}
+          </div>
+          <div className="space-y-1">
+            <Label htmlFor="assign-kind">Document type</Label>
+            <Select value={kind} onValueChange={(value) => setKind(value as AssignmentKind)}>
+              <SelectTrigger id="assign-kind"><SelectValue /></SelectTrigger>
+              <SelectContent>{ASSIGNMENT_KINDS.map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}</SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-1"><Label htmlFor="assign-title">Document name</Label><Input id="assign-title" value={title} maxLength={200} onChange={(event) => setTitle(event.target.value)} /></div>
+          <div className="space-y-1">
+            <Label htmlFor="assign-signed-on">Signed or document date</Label>
+            <Input id="assign-signed-on" type="date" value={signedOn} max={new Date().toISOString().slice(0, 10)} onChange={(event) => setSignedOn(event.target.value)} />
+            <div className="flex items-start gap-2 pt-1">
+              <Checkbox id="assign-date-unconfirmed" checked={dateUnconfirmed} onCheckedChange={(checked) => setDateUnconfirmed(checked === true)} />
+              <Label htmlFor="assign-date-unconfirmed" className="font-normal leading-5">This date is not confirmed. Show that it still needs checking.</Label>
+            </div>
+          </div>
+          <p className="rounded-md bg-muted p-3 text-sm text-muted-foreground">This records signed paperwork only. It does not mark funds as received or change identity verification.</p>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" disabled={mutation.isPending} onClick={onClose}>Cancel</Button>
+          <Button disabled={!onboardingId || !title.trim() || !signedOn || mutation.isPending} onClick={() => mutation.mutate()}>{mutation.isPending ? "Assigning…" : "Assign signed copy"}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 

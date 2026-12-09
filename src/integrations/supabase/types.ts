@@ -42345,6 +42345,7 @@ export type Database = {
           replaces_id: string | null
           signed_on: string
           signed_on_confirmed: boolean
+          source_fund_file_id: string | null
           storage_path: string
           title: string
           uploaded_by: string
@@ -42361,6 +42362,7 @@ export type Database = {
           replaces_id?: string | null
           signed_on: string
           signed_on_confirmed?: boolean
+          source_fund_file_id?: string | null
           storage_path: string
           title: string
           uploaded_by: string
@@ -42377,6 +42379,7 @@ export type Database = {
           replaces_id?: string | null
           signed_on?: string
           signed_on_confirmed?: boolean
+          source_fund_file_id?: string | null
           storage_path?: string
           title?: string
           uploaded_by?: string
@@ -42402,6 +42405,13 @@ export type Database = {
             columns: ["replaces_id"]
             isOneToOne: false
             referencedRelation: "prior_signed_documents"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "prior_signed_documents_source_fund_file_id_fkey"
+            columns: ["source_fund_file_id"]
+            isOneToOne: false
+            referencedRelation: "fund_files"
             referencedColumns: ["id"]
           },
         ]
