@@ -74,7 +74,10 @@ export function MsaSigningPanel({
         <Card>
           <CardHeader>
             <CardTitle className="text-base">What changed in this version</CardTitle>
-            <CardDescription>{data.version.summary}</CardDescription>
+            <CardDescription>
+              {/* Correct the informational heading only; retained agreement text stays untouched. */}
+              {data.version.summary.replace(/^Snowhill Master Service Agreement\./i, "Harmonious Master Services Agreement.")}
+            </CardDescription>
           </CardHeader>
         </Card>
       )}
