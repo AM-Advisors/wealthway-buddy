@@ -265,6 +265,10 @@ export async function reviewBankVersion(sb: any, userId: string, input: { offeri
       const { markExistingAccountActive } = await import("@/lib/fund-setup.server");
       try { await markExistingAccountActive(userId, sb, { setupId: sid, reason: `Wire instructions version ${input.version} verified as this account's bank details` }); }
       catch (e) { console.error("bank account status not updated after verification", e instanceof Error ? e.message : e); }
+      // One approval: verification releases this exact version to investors in the same step.
+      const { releaseBankingInstructions } = await import("@/lib/fund-setup.server");
+      try { await releaseBankingInstructions(userId, sid); }
+      catch (e) { throw new Error(`Bank details were verified, but could not be shown to investors yet: ${e instanceof Error ? e.message : "please try again."}`); }
     }
   }
   return { ok: true };

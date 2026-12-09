@@ -208,8 +208,8 @@ function BankingCard({ d, offeringId, onChanged, reviewOnly = false }: { d: D; o
                       <ol className="mt-1 list-decimal space-y-1 pl-4">
                         <li>Confirm why the account name is different, for example the series uses its master entity's account. If it is a mistake, use Needs correction instead.</li>
                         <li>In the Note box below, write the reason, for example "Series operates under AM SPV Fund Management LLC master account". Then click Accept account ownership.</li>
-                        <li>Call the bank on a known number to confirm the details. In the How verified box, write how you checked, then click Mark verified.</li>
-                        <li>Mark verified can be done by any authorized Harmonious person, including whoever entered the instructions.</li>
+                        <li>Call the bank on a known number to confirm the details. In the How verified box, write how you checked, then click Verify and release to investors.</li>
+                        <li>Verify and release to investors can be done by any authorized Harmonious person, including whoever entered the instructions.</li>
                       </ol>
                     </div>
                   )}
@@ -219,7 +219,7 @@ function BankingCard({ d, offeringId, onChanged, reviewOnly = false }: { d: D; o
                 </div>
               ))}
               <p className="text-xs text-muted-foreground">
-                {b.releasable ? "Current instructions verified. Investor release status is shown below." : "Investors don't receive funding instructions until the current version is verified."}
+                {b.releasable ? "Current instructions verified. They are shown to investors." : "Investors don't receive funding instructions until the current version is verified."}
               </p>
             </div>
 
@@ -239,13 +239,13 @@ function BankingCard({ d, offeringId, onChanged, reviewOnly = false }: { d: D; o
                 )}
                 <Input placeholder="How verified, e.g. call-back to bank on known number" value={method} onChange={(e) => setMethod(e.target.value)} />
                 <div className="flex flex-wrap gap-2">
-                  <Button size="sm" disabled={busy || !method.trim() || current.ownershipReview === "review_required"} onClick={() => run(() => review({ data: { offeringId, version: current.version, decision: "verify", method } }), "Verified")}>Mark verified</Button>
+                  <Button size="sm" disabled={busy || !method.trim() || current.ownershipReview === "review_required"} onClick={() => { if (!window.confirm("These bank details are correct and will be shown to investors on capital calls and funding steps. This does not move money.")) return; run(() => review({ data: { offeringId, version: current.version, decision: "verify", method } }), "Verified and released to investors"); }}>Verify and release to investors</Button>
                   <Button size="sm" variant="ghost" disabled={busy || !note.trim()} onClick={() => run(() => review({ data: { offeringId, version: current.version, decision: "reject", note } }), "Returned for correction")}>Needs correction</Button>
                 </div>
                 {current.ownershipReview === "review_required"
-                  ? <p className="text-xs text-muted-foreground">Mark verified turns on after account ownership is accepted.</p>
-                  : !method.trim() && <p className="text-xs text-muted-foreground">Type how you verified to turn on Mark verified.</p>}
-                <p className="text-xs text-muted-foreground">Verifying these details also marks the fund's bank account as active. Releasing them to investors stays a separate step.</p>
+                  ? <p className="text-xs text-muted-foreground">Verify and release turns on after account ownership is accepted.</p>
+                  : !method.trim() && <p className="text-xs text-muted-foreground">Type how you verified to turn on Verify and release.</p>}
+                <p className="text-xs text-muted-foreground">Verifying these details marks the fund's bank account active and shows them to investors in one step. Changed details stay hidden until verified again.</p>
               </div>
             )}
 

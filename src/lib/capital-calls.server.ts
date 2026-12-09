@@ -557,7 +557,7 @@ export async function publishCapitalCall(userId: string, callId: string) {
   if (!call.due_date) fail("A published capital call needs a due date.");
 
   const released = await currentReleasedInstruction(call.offering_id);
-  if (!released) fail("Harmonious needs to verify and release this fund's bank details in Money → Accounts & wires before the call can be published.");
+  if (!released) fail("Verify this fund's bank details in Money → Accounts & wires (Verify and release to investors) before the call can be published.");
 
   await moveCall(userId, callId, "published", "publish", {
     published_by: actor.userId,
