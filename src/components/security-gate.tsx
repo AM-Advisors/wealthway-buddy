@@ -299,7 +299,12 @@ function MfaVerify({
   async function viaTotp() {
     if (!totp) return;
     setBusy(true);
-    const { error } = await auth.mfa.challengeAndVerify({ factorId: totp.id, code: code.trim() });
+    // An account can hold more than one authenticator entry; try each before rejecting the code.
+    let error: unknown = null;
+    for (const f of factors.filter((x) => x.factor_type === "totp")) {
+      ({ error } = await auth.mfa.challengeAndVerify({ factorId: f.id, code: code.trim() }));
+      if (!error) break;
+    }
     setBusy(false);
     if (error) {
       onFail();
