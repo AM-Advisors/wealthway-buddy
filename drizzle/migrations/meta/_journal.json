@@ -3277,6 +3277,13 @@
       "when": 1796814791866,
       "tag": "0467_edit_capital_call_dates_lines",
       "breakpoints": true
+    },
+    {
+      "idx": 468,
+      "version": "7",
+      "when": 1796834983701,
+      "tag": "0468_auto_link_uses_contact_designations",
+      "breakpoints": true
     }
   ]
 }
