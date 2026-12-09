@@ -15,7 +15,7 @@ export function FundMoneyApprovals({ fundId, staff }: { fundId: string; staff: b
   const bank = useQuery({ queryKey: ["fund-setup-p3", fundId], queryFn: () => p3({ data: { offeringId: fundId } }), enabled: staff, retry: false });
   const pendingCalls = ((calls.data ?? []) as any[]).filter((c) => c.canApprove && (c.status === "requested" || c.status === "in_review"));
   const current = (bank.data as any)?.banking?.versions?.[0];
-  const bankPending = staff && (bank.data as any)?.canEdit && current?.status === "pending_verification";
+  const bankPending = false; // Saving bank details is the approval; nothing to verify separately.
   if (pendingCalls.length === 0 && !bankPending) return <p className="text-sm text-muted-foreground">Nothing about money is waiting for approval.</p>;
   const open = (label: string, hash: string) => staff
     ? <Button asChild size="sm" className="shrink-0"><Link to="/ops/fund/$fundId" params={{ fundId }} search={{ tab: hash === "capital-calls" ? "transactions" : "banking" }} hash={hash}>{label}</Link></Button>

@@ -10,7 +10,6 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { BankFeedPanel } from "@/components/bank-feed-panel";
 import { WireFromBankForm } from "@/components/wire-from-bank-form";
 import { LEDGER_CATEGORIES } from "@/lib/fund-doc-templates";
 import { STATEMENT_CATEGORIES, ruleCategory } from "@/lib/fund-books-model";
@@ -18,43 +17,21 @@ import { addLedgerEntryFn, categorizeTransactionFn, fundBooksFn, tagTransactionF
 import { fmtDate, toCents, usd } from "./shared";
 import { StatementUpload } from "./statement-upload";
 import { ManualTransactionForm } from "./manual-books-entry";
-import { FundBankingReview } from "@/components/fund-setup-phase3";
 import { CapitalCallsCard } from "./capital-calls-card";
 
 const NONE = "__none";
 
 /** The fund's banking home: how to share the account, the statements and transactions on it, and the receiving details. */
 export function BankingTab({ fundId, staff = false }: { fundId: string; staff?: boolean }) {
-  const [mode, setMode] = useState<"upload" | "connect">("upload");
   return (
     <div className="space-y-5">
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">How do you want to share banking?</CardTitle>
-          <CardDescription>Connecting the bank is optional. You can instead upload the wire instructions and bank statements.</CardDescription>
+          <CardTitle className="text-base">Bank account</CardTitle>
+          <CardDescription>The fund's bank details and whether it takes wire, ACH or both. Once saved, investors see them on capital calls.</CardDescription>
         </CardHeader>
-        <CardContent className="flex flex-wrap gap-2">
-          <Button size="sm" variant={mode === "upload" ? "default" : "outline"} onClick={() => setMode("upload")}>Upload documents (no bank connection)</Button>
-          <Button size="sm" variant={mode === "connect" ? "default" : "outline"} onClick={() => setMode("connect")}>Connect bank</Button>
-        </CardContent>
+        <CardContent><WireFromBankForm fundId={fundId} allowPrefill={false} /></CardContent>
       </Card>
-      {mode === "connect" && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Connect your bank</CardTitle>
-            <CardDescription>Connect the fund's bank account through our secure connection. This is read-only: no money can be moved from here.</CardDescription>
-          </CardHeader>
-          <CardContent><BankFeedPanel fundId={fundId} /></CardContent>
-        </Card>
-      )}
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Wire instructions</CardTitle>
-          <CardDescription>{mode === "connect" ? "Pre-filled from the connected bank, or" : "Upload the bank's wire instructions letter, or"} enter them by hand. Investors only see these after Harmonious verifies them.</CardDescription>
-        </CardHeader>
-        <CardContent><WireFromBankForm fundId={fundId} allowPrefill={mode === "connect"} /></CardContent>
-      </Card>
-      <FundBankingReview offeringId={fundId} />
       <CapitalCallsCard fundId={fundId} staff={staff} />
     </div>
   );

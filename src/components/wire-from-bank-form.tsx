@@ -12,10 +12,10 @@ import { listManagedWireInstructions, saveManagedWireInstructions } from "@/lib/
 
 const FIELDS = [
   ["bank_name", "Bank name"], ["bank_address", "Bank address"], ["account_name", "Beneficiary (account name)"],
-  ["account_number", "Account number"], ["routing_number", "Wire routing (ABA)"], ["swift", "SWIFT (international, optional)"], ["memo", "Reference / memo"],
+  ["account_number", "Account number"], ["routing_number", "Routing number (ABA)"], ["swift", "SWIFT (international, optional)"], ["memo", "Reference / memo"],
 ] as const;
-type Form = Record<(typeof FIELDS)[number][0], string>;
-const empty = Object.fromEntries(FIELDS.map(([k]) => [k, ""])) as Form;
+type Form = Record<(typeof FIELDS)[number][0] | "accepts_wire" | "accepts_ach", string>;
+const empty = { ...Object.fromEntries(FIELDS.map(([k]) => [k, ""])), accepts_wire: "", accepts_ach: "" } as Form;
 const mask = (v?: string) => (v ? `••••${String(v).slice(-4)}` : "-");
 
 /** Wire instructions pre-filled from the connected bank; Harmonious saves and verifies them. */
@@ -38,7 +38,7 @@ export function WireFromBankForm({ fundId, allowPrefill = true }: { fundId: stri
     try {
       await uploadFile({ data: { fundId, title: "Wire instructions", category: "banking", fileName: file.name, contentType: file.type || "application/octet-stream", base64: await fileToBase64(file) } });
       setUploaded(file.name);
-      toast.success("Wire instructions uploaded. Harmonious will verify them.");
+      toast.success("Bank letter saved to Documents.");
       qc.invalidateQueries();
     } catch (e) { toast.error((e as Error).message); } finally { setUploading(false); }
   };
@@ -50,7 +50,7 @@ export function WireFromBankForm({ fundId, allowPrefill = true }: { fundId: stri
   });
   const s = useMutation({
     mutationFn: () => save({ data: { offering_id: fundId, ...f! } as any }),
-    onSuccess: () => { toast.success("Wire instructions saved."); setF(null); qc.invalidateQueries({ queryKey: ["wire-instructions"] }); },
+    onSuccess: () => { toast.success("Bank details saved. Investors can now see them."); setF(null); qc.invalidateQueries(); },
     onError: (e) => toast.error((e as Error).message),
   });
   return (
@@ -61,15 +61,16 @@ export function WireFromBankForm({ fundId, allowPrefill = true }: { fundId: stri
           <dt className="text-muted-foreground">Beneficiary</dt><dd>{saved["account_name"] ?? "-"}</dd>
           <dt className="text-muted-foreground">Account</dt><dd>{mask(saved["account_number"])}</dd>
           <dt className="text-muted-foreground">Routing</dt><dd>{mask(saved["routing_number"])}</dd>
+          <dt className="text-muted-foreground">Accepts</dt><dd>{[saved["accepts_wire"] === "yes" && "Wire", saved["accepts_ach"] === "yes" && "ACH"].filter(Boolean).join(" and ") || "Not set"}</dd>
         </dl>
-      ) : <p className="text-muted-foreground">No wire instructions saved yet.</p>}
+      ) : <p className="text-muted-foreground">No bank details saved yet.</p>}
       {!f ? (
         <div className="flex flex-wrap items-center gap-2">
           <label className="inline-flex">
             <input type="file" accept=".pdf,.png,.jpg,.jpeg,.doc,.docx" className="sr-only" disabled={uploading} onChange={(e) => { void onLetter(e.target.files?.[0]); e.target.value = ""; }} />
-            <span className="inline-flex h-8 cursor-pointer items-center rounded-md border px-3 text-sm font-medium hover:bg-muted">{uploading ? "Uploading…" : "Upload wire instructions"}</span>
+            <span className="inline-flex h-8 cursor-pointer items-center rounded-md border px-3 text-sm font-medium hover:bg-muted">{uploading ? "Uploading…" : "Attach bank letter"}</span>
           </label>
-          {isAdmin && <Button size="sm" variant="outline" onClick={manual}>Enter manually</Button>}
+          {isAdmin && <Button size="sm" variant="outline" onClick={manual}>{Object.keys(saved).length ? "Edit bank details" : "Enter bank details"}</Button>}
           {allowPrefill && <Button size="sm" variant="outline" onClick={() => fill.mutate()} disabled={fill.isPending}>{fill.isPending ? "Reading bank…" : "Fill wire form from connected bank"}</Button>}
           {uploaded && <span className="text-xs text-muted-foreground">Uploaded {uploaded} · saved to Documents</span>}
         </div>
@@ -79,8 +80,16 @@ export function WireFromBankForm({ fundId, allowPrefill = true }: { fundId: stri
             <div key={k} className="grid gap-1"><Label htmlFor={`w-${k}`}>{label}</Label>
               <Input id={`w-${k}`} value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} disabled={!isAdmin} /></div>
           ))}
+          <div className="flex flex-wrap gap-4 pt-1">
+            {(["accepts_wire", "accepts_ach"] as const).map((k) => (
+              <label key={k} className="inline-flex items-center gap-2">
+                <input type="checkbox" checked={f[k] === "yes"} disabled={!isAdmin} onChange={(e) => setF({ ...f, [k]: e.target.checked ? "yes" : "" })} />
+                {k === "accepts_wire" ? "Accepts wire" : "Accepts ACH"}
+              </label>
+            ))}
+          </div>
           {isAdmin ? (
-            <div className="flex gap-2"><Button size="sm" onClick={() => s.mutate()} disabled={s.isPending}>Save wire instructions</Button><Button size="sm" variant="ghost" onClick={() => setF(null)}>Cancel</Button></div>
+            <div className="flex gap-2"><Button size="sm" onClick={() => { if (f.accepts_wire !== "yes" && f.accepts_ach !== "yes") { toast.error("Choose wire, ACH, or both."); return; } s.mutate(); }} disabled={s.isPending}>Save bank details</Button><Button size="sm" variant="ghost" onClick={() => setF(null)}>Cancel</Button></div>
           ) : (
             <p className="text-xs text-muted-foreground">Bank details are verified and saved by Harmonious. Your team can see this pre-filled form; ask Harmonious to confirm it.</p>
           )}

@@ -24,6 +24,8 @@ const wireSchema = z.object({
   intermediary_routing: z.string().trim().max(64).default(""),
   intermediary_account: z.string().trim().max(64).default(""),
   intl_memo: z.string().trim().max(240).default(""),
+  accepts_wire: z.enum(["yes", ""]).default(""),
+  accepts_ach: z.enum(["yes", ""]).default(""),
 });
 
 async function managedOfferingIds(supabase: any, userId: string) {
@@ -128,6 +130,14 @@ export const saveManagedWireInstructions = createServerFn({ method: "POST" })
     });
     if (error) throw new Error(error.message);
     await (await import("@/lib/fund-setup.server")).syncFundFacts(data.offering_id);
+    // One step: the authorized person saving the bank details is the approval; the new version is active for investors at once.
+    {
+      const p3 = await import("@/lib/fund-setup-phase3.server");
+      const latest = (await p3.bankVersions(context.supabase, data.offering_id)).sort((a, b) => b.version - a.version)[0];
+      if (latest && latest.status === "pending_verification") {
+        await p3.reviewBankVersion(context.supabase, context.userId, { offeringId: data.offering_id, version: latest.version, decision: "verify", method: "Entered by an authorized person" });
+      }
+    }
 
     const changes = diffRecords(previous, next, [...WIRE_FIELDS]);
     if (changes.length > 0) {
