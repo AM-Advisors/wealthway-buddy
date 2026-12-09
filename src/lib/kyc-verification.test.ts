@@ -66,6 +66,26 @@ describe("provider results are inputs, not conclusions", () => {
     expect(decision.reviewRequired).toBe(false);
   });
 
+  it("reads approved ID, liveness, face match and AML results delivered as lists", () => {
+    const single = approvedDecision();
+    const normalized = normalizeDiditDecision({
+      ...single,
+      id_verification: undefined,
+      liveness: undefined,
+      face_match: undefined,
+      aml: undefined,
+      id_verifications: [{ ...single.id_verification, document_type: "Driver's License" }],
+      liveness_checks: [{ status: "Approved", score: 99.91, warnings: [] }],
+      face_matches: [{ status: "Approved", score: 96.72, warnings: [] }],
+      aml_screenings: [{ status: "Approved", total_hits: 0, hits: [], warnings: [] }],
+    });
+
+    expect(normalized.document).toMatchObject({ status: "approved", documentType: "Driver's License", numberLast4: "4567" });
+    expect(normalized.liveness.status).toBe("approved");
+    expect(normalized.faceMatch).toMatchObject({ status: "approved", score: 96.72 });
+    expect(normalized.aml).toMatchObject({ status: "approved", hitCount: 0 });
+  });
+
   it("an expired government ID can never produce a current verification", () => {
     const decision = decide(
       approvedDecision({

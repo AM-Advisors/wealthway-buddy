@@ -237,6 +237,18 @@ function pick(source: any, keys: string[]): any {
   return undefined;
 }
 
+function firstSection(source: any, singularKeys: string[], pluralKeys: string[]): any {
+  const direct = pick(source, singularKeys);
+  if (direct && typeof direct === "object" && !Array.isArray(direct)) return direct;
+  for (const key of pluralKeys) {
+    const entries = source?.[key];
+    if (!Array.isArray(entries)) continue;
+    const first = entries.find((entry) => entry && typeof entry === "object" && !Array.isArray(entry));
+    if (first) return first;
+  }
+  return {};
+}
+
 function str(value: unknown): string | null {
   if (value === null || value === undefined) return null;
   const s = String(value).trim();
@@ -281,9 +293,9 @@ function warningsOf(section: any): string[] {
 
 export function normalizeDiditDecision(decision: any): NormalizedVerification {
   const d = decision && typeof decision === "object" ? decision : {};
-  const id = pick(d, ["id_verification", "id_document", "document_verification", "kyc"]) ?? {};
-  const liveness = pick(d, ["liveness"]) ?? {};
-  const face = pick(d, ["face_match", "facematch"]) ?? {};
+  const id = firstSection(d, ["id_verification", "id_document", "document_verification", "kyc"], ["id_verifications"]);
+  const liveness = firstSection(d, ["liveness"], ["liveness_checks"]);
+  const face = firstSection(d, ["face_match", "facematch"], ["face_matches"]);
   const poa = pick(d, ["poa", "proof_of_address", "address_verification"]) ?? {};
   const amlSection = pick(d, ["aml", "aml_screening"]) ?? {};
   const screenings = Array.isArray(d["aml_screenings"]) ? d["aml_screenings"] : [];

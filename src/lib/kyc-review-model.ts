@@ -43,6 +43,26 @@ const num = (v: unknown): number | null => (v == null || v === "" || Number.isNa
 const bool = (v: unknown): boolean | null => (typeof v === "boolean" ? v : null);
 const last4 = (v: unknown) => { const s = str(v)?.replace(/\s/g, ""); return s ? s.slice(-4) : null; };
 const arr = (v: unknown): any[] => (Array.isArray(v) ? v : []);
+const record = (v: unknown): any => v && typeof v === "object" && !Array.isArray(v) ? v : null;
+
+/** Provider decisions have used both single objects and lists for the same check. */
+function firstDetail(d: Record<string, any>, singularKeys: string[], pluralKeys: string[]): any {
+  for (const key of singularKeys) {
+    const value = record(d[key]);
+    if (value) return value;
+  }
+  for (const key of pluralKeys) {
+    const value = arr(d[key]).map(record).find(Boolean);
+    if (value) return value;
+  }
+  return null;
+}
+
+function detailSections(d: Record<string, any>, singularKeys: string[], pluralKeys: string[]): Record<string, any>[] {
+  const singular = singularKeys.map((key) => record(d[key])).filter(Boolean) as Record<string, any>[];
+  if (singular.length) return singular;
+  return pluralKeys.flatMap((key) => arr(d[key]).map(record).filter(Boolean) as Record<string, any>[]);
+}
 
 export function reviewStatus(v: unknown): ReviewStatus {
   const s = String(v ?? "").toLowerCase();
@@ -60,7 +80,23 @@ const warns = (v: unknown) => arr(v).map(warnText).slice(0, 20);
 
 export function buildReviewDetails(d: Record<string, any> | null | undefined, capturedAt = new Date().toISOString()): ReviewDetails | null {
   if (!d || typeof d !== "object") return null;
-  const iv = d["id_verification"]; const lv = d["liveness"]; const fm = d["face_match"]; const aml = d["aml"];
+  const iv = firstDetail(d, ["id_verification"], ["id_verifications"]);
+  const lv = firstDetail(d, ["liveness"], ["liveness_checks"]);
+  const fm = firstDetail(d, ["face_match", "facematch"], ["face_matches"]);
+  const amlSections = detailSections(d, ["aml", "aml_screening"], ["aml_screenings"]);
+  const statusRank: Record<ReviewStatus, number> = { none: 0, pass: 1, review: 2, fail: 3 };
+  const amlStatus = amlSections.map((section) => str(section["status"])).reduce<string | null>((current, status) => {
+    if (!status) return current;
+    if (!current || statusRank[reviewStatus(status)] > statusRank[reviewStatus(current)]) return status;
+    return current;
+  }, null);
+  const aml = amlSections.length ? {
+    status: amlStatus,
+    total_hits: amlSections.reduce((total, section) => total + (num(section["total_hits"]) ?? arr(section["hits"]).length), 0),
+    entity_type: amlSections.map((section) => str(section["entity_type"])).find(Boolean) ?? null,
+    hits: amlSections.flatMap((section) => arr(section["hits"])),
+    warnings: amlSections.flatMap((section) => arr(section["warnings"])),
+  } : null;
   const poa = d["poa"]; const ph = d["phone"]; const em = d["email"]; const ip = d["ip_analysis"];
   const allWarnings = [iv, lv, fm, aml, poa, ph, em, ip].flatMap((s) => warns(s?.warnings));
   return {
@@ -115,13 +151,16 @@ export function buildReviewDetails(d: Record<string, any> | null | undefined, ca
 /** Provider image URLs (short-lived). Returned to authorized reviewers only, never stored. */
 export function extractImages(d: Record<string, any> | null | undefined): Array<{ label: string; url: string }> {
   if (!d) return [];
+  const iv = firstDetail(d, ["id_verification"], ["id_verifications"]);
+  const lv = firstDetail(d, ["liveness"], ["liveness_checks"]);
+  const fm = firstDetail(d, ["face_match", "facematch"], ["face_matches"]);
   const pick: Array<[string, unknown]> = [
-    ["ID front", d["id_verification"]?.full_front_image ?? d["id_verification"]?.front_image],
-    ["ID back", d["id_verification"]?.full_back_image ?? d["id_verification"]?.back_image],
-    ["ID portrait", d["id_verification"]?.portrait_image],
-    ["Live selfie", d["liveness"]?.reference_image],
-    ["Face match: ID", d["face_match"]?.source_image],
-    ["Face match: selfie", d["face_match"]?.target_image],
+    ["ID front", iv?.["full_front_image"] ?? iv?.["front_image"]],
+    ["ID back", iv?.["full_back_image"] ?? iv?.["back_image"]],
+    ["ID portrait", iv?.["portrait_image"]],
+    ["Live selfie", lv?.["reference_image"]],
+    ["Face match: ID", fm?.["source_image"]],
+    ["Face match: selfie", fm?.["target_image"]],
   ];
   return pick.filter(([, u]) => typeof u === "string" && /^https:\/\//.test(u as string)).map(([label, url]) => ({ label, url: url as string }));
 }

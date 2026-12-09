@@ -26,6 +26,10 @@ export const verificationImagesFn = createServerFn({ method: "POST" }).middlewar
   .validator(z.object({ checkId: z.string().uuid() }).parse)
   .handler(async ({ data, context }) => (await srv()).verificationImages(context.userId, data.checkId));
 
+export const refreshAccountCheckDetailsFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuthUnverified])
+  .validator(z.object({ checkId: z.string().uuid() }).parse)
+  .handler(async ({ data, context }) => (await srv()).refreshAccountCheckDetails(context.userId, data.checkId));
+
 export const backfillReviewDetailsFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuthUnverified])
   .handler(async ({ context }) => (await srv()).backfillReviewDetails(context.userId));
 

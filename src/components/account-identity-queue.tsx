@@ -8,7 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
-import { accountCheckQueueFn, decideAccountCheckFn, useIdNameForCheckFn, addOutsideIdentityReportFn, outsideReportLinkFn } from "@/lib/account-kyc.functions";
+import { accountCheckQueueFn, decideAccountCheckFn, useIdNameForCheckFn, addOutsideIdentityReportFn, outsideReportLinkFn, refreshAccountCheckDetailsFn } from "@/lib/account-kyc.functions";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { AmlMatchReview } from "@/components/aml-match-review";
@@ -38,6 +38,16 @@ export function AccountIdentityQueue({ userId, investorName, investorEmail }: { 
     onSuccess: () => { toast.success("Legal name updated to the name on the ID."); qc.invalidateQueries({ queryKey: ["account-identity-queue"] }); qc.invalidateQueries({ queryKey: ["investor-record"] }); },
     onError: (e: Error) => toast.error(e.message),
   });
+  const refreshDetails = useServerFn(refreshAccountCheckDetailsFn);
+  const refreshM = useMutation({
+    mutationFn: (checkId: string) => refreshDetails({ data: { checkId } }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["account-identity-queue"] }); },
+    onError: () => toast.error("Couldn't refresh the latest results. Showing the recorded details."),
+  });
+  const openReview = (checkId: string) => {
+    setSelectedId(checkId);
+    refreshM.mutate(checkId);
+  };
   const norm = (s: unknown) => String(s ?? "").toLowerCase().replace(/[^a-z]/g, "");
   const extras = (r: any) => (
     <>
@@ -97,10 +107,10 @@ export function AccountIdentityQueue({ userId, investorName, investorEmail }: { 
           const d = r.decision_summary ?? {};
           return (
             <div key={r.id} className="space-y-2 rounded-md border p-3 text-sm">
-              <div className="flex flex-wrap items-center justify-between gap-2"><Button variant="link" className="h-auto min-w-0 max-w-full justify-start whitespace-normal p-0 text-left" onClick={() => setSelectedId(r.id)} aria-label={`Review identity check for ${investorName || r.email}`}><span className="break-words">{investorName || r.email}</span><ChevronRight className="ml-1 h-4 w-4 shrink-0" /></Button><Badge variant={r.status === "review" ? "destructive" : "outline"}>{LABEL[r.status] ?? r.status}</Badge></div>
+              <div className="flex flex-wrap items-center justify-between gap-2"><Button variant="link" className="h-auto min-w-0 max-w-full justify-start whitespace-normal p-0 text-left" onClick={() => openReview(r.id)} aria-label={`Review identity check for ${investorName || r.email}`}><span className="break-words">{investorName || r.email}</span><ChevronRight className="ml-1 h-4 w-4 shrink-0" /></Button><Badge variant={r.status === "review" ? "destructive" : "outline"}>{LABEL[r.status] ?? r.status}</Badge></div>
               {investorName && investorEmail ? <p className="break-all text-muted-foreground">{investorEmail}</p> : null}
               <p className="text-xs text-muted-foreground">Started {new Date(r.created_at).toLocaleDateString()} · ID {d.document?.type ?? "Not recorded"} {d.document?.country ?? ""}{d.document?.last4 ? ` ••••${d.document.last4}` : ""} · Liveness {d.liveness ?? "Not recorded"} · Face {d.faceMatch ?? "Not recorded"} · Address {d.address ?? "Not recorded"} · AML {d.aml?.status ?? "Not recorded"}{d.aml?.hits ? ` (${d.aml.hits} hit${d.aml.hits > 1 ? "s" : ""})` : ""}</p>
-              <Button size="sm" variant="outline" onClick={() => setSelectedId(r.id)}>Review details<ChevronRight className="ml-1 h-4 w-4" /></Button>
+              <Button size="sm" variant="outline" onClick={() => openReview(r.id)}>Review details<ChevronRight className="ml-1 h-4 w-4" /></Button>
               {!!(r.warnings ?? []).length && <ul className="list-disc pl-5 text-xs text-destructive">{r.warnings.slice(0, 6).map((w: string) => <li key={w}>{w}</li>)}</ul>}
               {r.decision_note && <p className="text-xs">Note: {r.decision_note}</p>}
               {(d.aml?.hits ?? 0) > 0 && <Button size="sm" variant="outline" onClick={() => setOpenMatches(openMatches === r.id ? null : r.id)}>{openMatches === r.id ? "Hide possible matches" : `Review ${d.aml.hits} possible match${d.aml.hits > 1 ? "es" : ""}`}</Button>}
@@ -119,7 +129,7 @@ export function AccountIdentityQueue({ userId, investorName, investorEmail }: { 
             <DialogDescription className="break-words">{investorName || selected?.email}{investorName && investorEmail ? ` · ${investorEmail}` : ""}</DialogDescription>
           </DialogHeader>
           {selected && <div className="min-w-0 space-y-4">
-            <div className="flex flex-wrap items-center gap-2"><Badge variant={selected.status === "review" ? "destructive" : "outline"}>{LABEL[selected.status] ?? selected.status}</Badge><span className="text-xs text-muted-foreground">Updated {new Date(selected.updated_at).toLocaleString()}</span></div>
+            <div className="flex flex-wrap items-center gap-2"><Badge variant={selected.status === "review" ? "destructive" : "outline"}>{LABEL[selected.status] ?? selected.status}</Badge><span className="text-xs text-muted-foreground">Updated {new Date(selected.updated_at).toLocaleString()}</span>{refreshM.isPending && <span className="text-xs text-muted-foreground">Refreshing verification results…</span>}</div>
             {selected.review_details?.outsideReport ? outsideBlock(selected) : selected.review_details ? <details className="rounded-md border p-3"><summary className="cursor-pointer text-sm font-medium">Original verification evidence</summary><p className="my-3 text-sm text-muted-foreground">Names and email addresses below were captured when this check began. They are historical evidence, not current investor details. The current Harmonious decision is shown above.</p><KycReviewPanel key={selected.id} rd={selected.review_details} checkId={selected.id} /></details> : <p className="text-sm text-muted-foreground">Detailed evidence has not been recorded for this check.</p>}
             {!!selected.warnings?.length && <section><h3 className="mb-2 text-sm font-semibold">Recorded warnings</h3><ul className="list-disc space-y-1 pl-5 text-sm text-destructive">{selected.warnings.map((w: string, i: number) => <li key={i}>{w}</li>)}</ul></section>}
             {(selected.review_details?.aml?.totalHits ?? selected.decision_summary?.aml?.hits ?? 0) > 0 && <AmlMatchReview key={selected.id} checkId={selected.id} />}

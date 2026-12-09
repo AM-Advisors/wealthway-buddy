@@ -8,6 +8,16 @@ const db = () => supabaseAdmin as any;
 const now = () => new Date().toISOString();
 const DIDIT_SESSION_URL = "https://verification.didit.me/v2/session/";
 
+function decisionSummary(n: any) {
+  return {
+    document: { type: n.document.documentType, country: n.document.issuingCountry, last4: n.document.numberLast4, expires: n.document.expirationDate },
+    liveness: n.liveness.status,
+    faceMatch: n.faceMatch.status,
+    address: n.proofOfAddress.status,
+    aml: { status: n.aml.status, hits: n.aml.hitCount },
+  };
+}
+
 async function roles(uid: string): Promise<string[]> {
   const { data } = await db().from("user_roles").select("role").eq("user_id", uid);
   return ((data ?? []) as any[]).map((r) => String(r.role));
@@ -129,7 +139,7 @@ export async function applyAccountDecision(c: any, decision: Record<string, any>
     } catch (e) { console.error("[account-kyc] self-duplicate", e instanceof Error ? e.message : String(e)); }
   }
   if (to === c.status) return c;
-  const summary = { document: { type: n.document.documentType, country: n.document.issuingCountry, last4: n.document.numberLast4, expires: n.document.expirationDate }, liveness: n.liveness.status, faceMatch: n.faceMatch.status, address: n.proofOfAddress.status, aml: { status: n.aml.status, hits: n.aml.hitCount } };
+  const summary = decisionSummary(n);
   await db().from("account_identity_checks").update({ status: to, decision_summary: summary, warnings: n.warnings.slice(0, 20), updated_at: now() }).eq("id", c.id);
   await logEvent(c, "provider_decision", c.status, to, null, selfDupNote);
   if (c.status === "review") await emailReviewOutcome(c, to, null);
@@ -265,6 +275,28 @@ export async function verificationImages(uid: string, checkId: string) {
   const d = await fetchSessionDecision(String(c.session_id));
   await logEvent(c, "images_viewed", c.status, c.status, uid);
   return extractImages(d);
+}
+
+/** Refresh one check's display evidence without changing its provider or Harmonious decision. */
+export async function refreshAccountCheckDetails(uid: string, checkId: string) {
+  await assertDecider(uid);
+  const { data: c } = await db().from("account_identity_checks").select("id, session_id").eq("id", checkId).maybeSingle();
+  if (!c?.session_id) throw new Error("No verification session on this check.");
+  const { fetchSessionDecision } = await import("@/lib/kyc-verification.server");
+  const decision = await fetchSessionDecision(String(c.session_id));
+  if (!isSessionDecisionFor(c, decision)) throw new Error("The verification session could not be matched.");
+  const { normalizeDiditDecision } = await import("@/lib/kyc-verification");
+  const { buildReviewDetails } = await import("@/lib/kyc-review-model");
+  const n = normalizeDiditDecision(decision);
+  const reviewDetails = buildReviewDetails(decision);
+  if (!reviewDetails) throw new Error("No verification details are available yet.");
+  const { error } = await db().from("account_identity_checks").update({
+    review_details: reviewDetails,
+    decision_summary: decisionSummary(n),
+    warnings: n.warnings.slice(0, 20),
+  }).eq("id", checkId);
+  if (error) throw new Error("Couldn't save the refreshed verification details.");
+  return { ok: true };
 }
 
 /** Refresh stored review details for every check with a session (read-only from the provider). */
