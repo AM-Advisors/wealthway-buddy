@@ -94,7 +94,10 @@ export function FundSetupPhase3({ offeringId, onChanged, hideBanking = false, sh
   return (
     <div className="space-y-6">
       <EntityEinCard d={d} offeringId={offeringId} onChanged={refresh} />
-      {!hideBanking && <BankingCard d={d} offeringId={offeringId} onChanged={refresh} />}
+      {!hideBanking && <div className="rounded-md border p-4">
+        <p className="text-sm font-medium">Bank details</p>
+        <p className="text-sm text-muted-foreground">Bank details, verification and investor wire instructions are all handled in one place: this fund's Money → Accounts & wires.</p>
+      </div>}
       <AdminCard d={d} offeringId={offeringId} onChanged={refresh} />
       {d.canEdit && showClasses && <ClassAssignmentCard offeringId={offeringId} />}
       <ReviewCard d={d} />
@@ -110,7 +113,7 @@ export function FundBankingReview({ offeringId }: { offeringId: string }) {
   const q = useQuery({ queryKey: ["fund-setup-p3", offeringId], queryFn: () => load({ data: { offeringId } }) });
   if (q.isPending) return <p className="text-sm text-muted-foreground">Loading bank review…</p>;
   if (q.isError) return <p role="alert" className="text-sm text-destructive">{q.error.message}</p>;
-  return <BankingCard d={q.data} offeringId={offeringId} onChanged={() => { void invalidateFund(qc, offeringId); }} reviewOnly />;
+  return <BankingCard d={q.data} offeringId={offeringId} onChanged={() => { void invalidateFund(qc, offeringId); }} />;
 }
 
 function BankingCard({ d, offeringId, onChanged, reviewOnly = false }: { d: D; offeringId: string; onChanged: () => void; reviewOnly?: boolean }) {

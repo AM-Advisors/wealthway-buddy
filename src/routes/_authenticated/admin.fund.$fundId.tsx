@@ -444,7 +444,7 @@ function FundPage() {
               )}
               <div className="flex flex-wrap gap-2">
                 <Button asChild size="sm">
-                  <Link to="/admin/fund-banking/$fundId" params={{ fundId }}>
+                  <Link to="/ops/fund/$fundId" params={{ fundId }} search={{ tab: "banking" }}>
                     Open fund banking
                   </Link>
                 </Button>

@@ -276,7 +276,7 @@ export function BankAccountsBoard() {
                   ) : null}
 
                   <Button asChild variant="ghost" size="sm">
-                    <Link to="/admin/fund-banking/$fundId" params={{ fundId: fund.fundId }}>
+                    <Link to="/ops/fund/$fundId" params={{ fundId: fund.fundId }} search={{ tab: "banking" }}>
                       Fund banking
                     </Link>
                   </Button>
