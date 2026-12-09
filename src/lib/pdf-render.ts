@@ -17,7 +17,7 @@ const MUTED = rgb(0.15, 0.15, 0.15);
 const LINE = rgb(0.9, 0.92, 0.94);
 
 export type PdfRow = { label: string; value: string };
-export type PdfSection = { heading?: string; rows?: PdfRow[]; text?: string };
+export type PdfSection = { heading?: string; rows?: PdfRow[]; text?: string; /** Compact layout only: place in the left or right column. */ column?: "left" | "right" };
 
 export interface PdfDocSpec {
   /** Small label above the title, e.g. "Invoice". */
@@ -33,6 +33,8 @@ export interface PdfDocSpec {
   fileName: string;
   /** Stamped at the top and diagonally across every page; cannot be omitted once set. */
   watermark?: string;
+  /** One-page layout: tighter spacing, two columns, text shrinks to fit. */
+  compact?: boolean;
 }
 
 function sanitize(text: string): string {
@@ -83,6 +85,7 @@ async function loadLogo(pdf: PDFDocument) {
 
 /** Renders a document spec as PDF bytes. */
 export async function renderPdf(spec: PdfDocSpec): Promise<Uint8Array> {
+  if (spec.compact) return renderCompactPdf(spec);
   const pdf = await PDFDocument.create();
   const regular = await pdf.embedFont(StandardFonts.Helvetica);
   const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
@@ -293,4 +296,110 @@ export async function openPdfDoc(spec: PdfDocSpec): Promise<boolean> {
   const win = window.open(url, "_blank", "noopener,noreferrer");
   setTimeout(() => URL.revokeObjectURL(url), 60000);
   return Boolean(win);
+}
+
+
+/** One-page renderer: lays out at full size, shrinking until everything fits on a single page. */
+async function renderCompactPdf(spec: PdfDocSpec): Promise<Uint8Array> {
+  const pdf = await PDFDocument.create();
+  const regular = await pdf.embedFont(StandardFonts.Helvetica);
+  const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
+  const logo = await loadLogo(pdf);
+  pdf.setTitle(`${spec.title}${spec.subtitle ? ` - ${spec.subtitle}` : ""}`);
+  pdf.setAuthor(COMPANY.legalName);
+  pdf.setProducer(COMPANY.name);
+  pdf.setCreator(COMPANY.name);
+  const M = 44;
+  const W = PAGE_W - M * 2;
+  const bottom = M + 14;
+  const page = pdf.addPage([PAGE_W, PAGE_H]);
+
+  const layout = (k: number, draw: boolean): number => {
+    let y = PAGE_H - M;
+    const put = (value: string, x: number, yy: number, size: number, font: any, color: any) => {
+      if (draw) page.drawText(sanitize(value), { x, y: yy, size, font, color });
+    };
+    const rule = (x: number, yy: number, w: number, h = 0.6, color: any = LINE) => {
+      if (draw) page.drawRectangle({ x, y: yy, width: w, height: h, color });
+    };
+    // Header
+    const top = y;
+    if (logo) {
+      const w = 100 * k;
+      const h = (logo.height / logo.width) * w;
+      if (draw) page.drawImage(logo, { x: M, y: top - h, width: w, height: h });
+      y = top - h;
+    } else {
+      put(COMPANY.name, M, top - 14 * k, 14 * k, bold, NAVY);
+      y = top - 18 * k;
+    }
+    let ry = top - 8 * k;
+    for (const line of [COMPANY.legalName, COMPANY.email, COMPANY.website].filter(Boolean) as string[]) {
+      const c = sanitize(line);
+      put(c, PAGE_W - M - regular.widthOfTextAtSize(c, 8 * k), ry, 8 * k, regular, MUTED);
+      ry -= 10 * k;
+    }
+    y = Math.min(y, ry) - 8 * k;
+    rule(M, y, W, 1.5, NAVY);
+    y -= 20 * k;
+    if (spec.kicker) { put(spec.kicker.toUpperCase(), M, y, 8 * k, bold, TEAL); y -= 18 * k; }
+    for (const line of wrap(spec.title, bold, 17 * k, W)) { put(line, M, y, 17 * k, bold, NAVY); y -= 20 * k; }
+    if (spec.subtitle) for (const line of wrap(spec.subtitle, regular, 9.5 * k, W)) { put(line, M, y, 9.5 * k, regular, MUTED); y -= 12 * k; }
+    y -= 8 * k;
+
+    const block = (sec: PdfSection, x: number, w: number, start: number) => {
+      let yy = start;
+      if (sec.heading) { put(sec.heading.toUpperCase(), x, yy, 8 * k, bold, TEAL); yy -= 13 * k; }
+      if (sec.text) {
+        for (const line of wrap(sec.text, regular, 9.5 * k, w)) { put(line, x, yy, 9.5 * k, regular, INK); yy -= 12.5 * k; }
+        yy -= 4 * k;
+      }
+      for (const row of sec.rows ?? []) {
+        const size = 9.5 * k;
+        const valueLines = wrap(row.value, bold, size, w * 0.55);
+        put(row.label, x, yy, size, regular, MUTED);
+        for (const vl of valueLines) {
+          put(vl, x + w - bold.widthOfTextAtSize(vl, size), yy, size, bold, INK);
+          yy -= 12 * k;
+        }
+        yy += 6 * k;
+        rule(x, yy, w);
+        yy -= 11 * k;
+      }
+      return yy - 8 * k;
+    };
+
+    const full = spec.sections.filter((s) => !s.column);
+    const left = spec.sections.filter((s) => s.column === "left");
+    const right = spec.sections.filter((s) => s.column === "right");
+    for (const sec of full) y = block(sec, M, W, y);
+    if (left.length || right.length) {
+      const gap = 22;
+      const cw = (W - gap) / 2;
+      let ly = y, ryy = y;
+      for (const sec of left) ly = block(sec, M, cw, ly);
+      for (const sec of right) ryy = block(sec, M + cw + gap, cw, ryy);
+      y = Math.min(ly, ryy);
+    }
+    if (spec.notes?.length) {
+      rule(M, y, W);
+      y -= 13 * k;
+      for (const note of spec.notes) {
+        for (const line of wrap(note, regular, 8 * k, W)) { put(line, M, y, 8 * k, regular, MUTED); y -= 10 * k; }
+        y -= 4 * k;
+      }
+    }
+    return y;
+  };
+
+  let k = 1;
+  while (k > 0.55 && layout(k, false) < bottom) k -= 0.05;
+  layout(k, true);
+  if (spec.watermark) {
+    const mark = sanitize(spec.watermark);
+    page.drawRectangle({ x: 0, y: PAGE_H - 22, width: PAGE_W, height: 22, color: rgb(0.75, 0.1, 0.1) });
+    page.drawText(mark, { x: M, y: PAGE_H - 15, size: 8, font: bold, color: rgb(1, 1, 1) });
+  }
+  page.drawText(sanitize(`${COMPANY.legalName} · ${COMPANY.website}`), { x: M, y: M - 12, size: 7, font: regular, color: MUTED });
+  return await pdf.save();
 }

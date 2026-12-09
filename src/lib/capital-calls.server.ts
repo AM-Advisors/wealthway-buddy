@@ -616,7 +616,58 @@ export async function publishCapitalCall(userId: string, callId: string, sb?: an
     actorUserId: actor.userId,
     actorRole: "manager",
   });
-  return { published: true };
+  // Email each included investor, copying the fund's managers. A failed email never undoes the publish.
+  const notified = await notifyInvestorsOfCall(call, (lines ?? []) as any[]).catch((e) => {
+    console.error("capital call notice emails failed", e instanceof Error ? e.message : e);
+    return { sent: 0, failed: -1 };
+  });
+  await recordEvent({
+    offeringId: call.offering_id,
+    capitalCallId: callId,
+    event: "capital_call_notified",
+    toStatus: "published",
+    detail: notified,
+    actorUserId: actor.userId,
+    actorRole: "manager",
+  }).catch(() => undefined);
+  return { published: true, notified };
+}
+
+async function notifyInvestorsOfCall(call: any, lines: any[]) {
+  const { noticeLines, noticeCc, lineDueCents } = await import("@/lib/capital-call-notice-recipients");
+  const { sendTemplateEmail } = await import("@/lib/email-templates/send-email");
+  const { data: fund } = await db().from("offerings").select("name").eq("id", call.offering_id).maybeSingle();
+  const { data: managers } = await db().from("fund_managers").select("user_id").eq("offering_id", call.offering_id);
+  const emailOf = async (uid: string) => {
+    const { data } = await db().auth.admin.getUserById(uid);
+    return (data?.user?.email as string | undefined) ?? null;
+  };
+  const managerEmails = await Promise.all([...new Set<string>((managers ?? []).map((m: any) => String(m.user_id)))].map(emailOf));
+  const usd = (c: number) => (c / 100).toLocaleString("en-US", { style: "currency", currency: "USD" });
+  const dueDate = call.due_date ? new Date(`${String(call.due_date).slice(0, 10)}T00:00:00`).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" }) : undefined;
+  let sent = 0, failed = 0;
+  for (const line of noticeLines(lines)) {
+    const email = await emailOf(String(line.investor_user_id));
+    if (!email) continue;
+    try {
+      await sendTemplateEmail("capital-call-notice", email, {
+        cc: noticeCc(managerEmails, email),
+        idempotencyKey: `capital-call-notice:${call.id}:${line.id}`,
+        templateData: {
+          fundName: fund?.name ?? "Your fund",
+          callNumber: call.call_number,
+          amountDue: usd(lineDueCents(line)),
+          dueDate,
+          portalUrl: line.onboarding_id ? `https://app.harmonious.co/investment/${line.onboarding_id}` : "https://app.harmonious.co",
+        },
+      });
+      sent++;
+    } catch (e) {
+      failed++;
+      console.error("capital call notice email failed", e instanceof Error ? e.message : e);
+    }
+  }
+  return { sent, failed };
 }
 
 /** Corrections never edit a published call; they supersede it. */

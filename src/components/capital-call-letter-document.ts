@@ -39,23 +39,20 @@ export function capitalCallLetterSpec(d: any): PdfDocSpec | null {
 
   const fund_ = fund.replace(/[^A-Za-z0-9]+/g, "-");
   return {
+    compact: true,
     kicker: "Capital call notice",
     title: fund,
-    subtitle: `${callName} · Notice date ${day(d.noticeDate)}${d.callVersion > 1 ? ` · version ${d.callVersion}` : ""}`,
+    subtitle: `${callName} · Notice date ${day(d.noticeDate)}${d.callVersion > 1 ? ` · version ${d.callVersion}` : ""} · Investing as ${String(d?.profile?.label ?? "-")}`,
     sections: [
-      { heading: "Investor", rows: [{ label: "Investing as", value: String(d?.profile?.label ?? "-") }] },
       {
-        text: `In accordance with the fund's governing documents, ${fund} is calling capital from its investors. Please send the amount below by wire transfer by the due date.${d.purpose ? ` Purpose of this call: ${d.purpose}.` : ""}`,
+        text: `Under the fund's governing documents, ${fund} is calling capital. Please wire the total due below by ${day(d.dueDate)}, including your reference.${d.purpose ? ` Purpose: ${d.purpose}.` : ""}`,
       },
-      { heading: "Amount due", rows: amounts },
-      ...(commitment.length ? [{ heading: "Your commitment", rows: commitment }] : []),
-      { heading: "Wire instructions", rows: wire },
-      {
-        text: "Include your reference with the wire so it can be matched to you. Your bank may charge a fee; please make sure the full amount arrives. Once sent, you can mark the transfer as sent in the portal.",
-      },
+      { heading: "Amount due", rows: amounts, column: "left" as const },
+      ...(commitment.length ? [{ heading: "Your commitment", rows: commitment, column: "left" as const }] : []),
+      { heading: "Wire instructions", rows: wire, column: "right" as const },
     ],
     notes: [
-      "Always confirm wire instructions inside the portal before sending. Harmonious will never send changed bank details by email. If anything differs from what the portal shows, do not send and contact us.",
+      "Confirm wire instructions in the portal before sending. Harmonious never sends changed bank details by email. Your bank may charge a fee; make sure the full amount arrives, then mark the transfer as sent in the portal.",
       `${COMPANY.legalName} provides administrative services to the fund and never moves investor money. Questions: ${COMPANY.email}.`,
     ],
     fileName: `Capital-call-${d?.callNumber ?? ""}-${fund_}.pdf`.replace(/--+/g, "-"),
