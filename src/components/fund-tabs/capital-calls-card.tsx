@@ -489,7 +489,13 @@ function SendNoticeButton({ callId }: { callId: string }) {
   const sendFn = useServerFn(sendCapitalCallNoticesFn);
   const m = useMutation({
     mutationFn: () => sendFn({ data: { callId } }),
-    onSuccess: (r: any) => toast.success(`Notice emailed to ${r?.sent ?? 0} investor${r?.sent === 1 ? "" : "s"}, with fund managers copied.${r?.failed ? ` ${r.failed} could not be sent.` : ""}`),
+    onSuccess: (r: any) => {
+      const attention = Number(r?.failed ?? 0) + Number(r?.skipped ?? 0) + Number(r?.suppressed ?? 0);
+      const managerAttention = Number(r?.managersFailed ?? 0) + Number(r?.managersSuppressed ?? 0);
+      const message = `Notice emails accepted for ${r?.sent ?? 0} investor${r?.sent === 1 ? "" : "s"}. Fund manager notices accepted: ${r?.managersSent ?? 0}.${attention ? ` ${attention} investor notice${attention === 1 ? " needs" : "s need"} attention.` : ""}${managerAttention ? ` ${managerAttention} manager notice${managerAttention === 1 ? " needs" : "s need"} attention.` : ""}`;
+      if (attention || managerAttention || !r?.sent || !r?.managersSent) toast.warning(message);
+      else toast.success(message);
+    },
     onError: (e) => toast.error(errText(e)),
   });
   return (

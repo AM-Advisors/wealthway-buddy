@@ -1,5 +1,10 @@
 # Roadmap
 
+## Capital call notices without a login (2026-12-09)
+- [x] Resolve each included investor's email from the exact investment/person, preserving login-only legacy notices and released-bank PDF checks.
+- [x] Notify exact-fund managers independently of investor email success and report skipped/failed sends honestly.
+- [x] Thirty-three fictional sender and related regressions pass; preview build OK. Live delivery remains unverified and requires publishing plus an authorized real send; no production QA sends or publishing performed.
+
 ## Verification provider decision sync (2026-12-08)
 - [x] Mirror authorized Harmonious account and investor KYC approvals/declines through the provider's supported status endpoint.
 - [x] Added focused request and failure-path tests; 62 verification tests and TypeScript pass, and the preview build is clean. No live verification decision was changed during testing.

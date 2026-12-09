@@ -6,6 +6,9 @@ const state = vi.hoisted(() => ({
   managedFunds: [] as string[],
   released: false,
   wireAvailable: false,
+  emailFailure: false,
+  emailSuppressed: false,
+  sends: [] as { template: string; email: string; options: Record<string, any> }[],
 }));
 
 vi.mock("./investor-onboarding.server", () => ({
@@ -16,6 +19,15 @@ vi.mock("./accounting.server", () => ({ ledgerBookForOffering: vi.fn(), seedChar
 vi.mock("./client-inbox.server", () => ({ recordClientInboxCopy: vi.fn(async () => null) }));
 vi.mock("@/lib/wire-release.server", () => ({ wireReleaseState: async () => ({ available: state.wireAvailable }) }));
 vi.mock("@lovable.dev/email-js", () => ({ sendLovableEmail: vi.fn() }));
+vi.mock("@/lib/pdf-render", () => ({ renderPdf: vi.fn(async () => new Uint8Array([37, 80, 68, 70])), downloadPdfDoc: vi.fn(), openPdfDoc: vi.fn() }));
+vi.mock("@/lib/email-templates/send-email", () => ({
+  sendTemplateEmail: async (template: string, email: string, options: Record<string, any>) => {
+    state.sends.push({ template, email, options });
+    if (!options["templateData"]?.managerNotice && state.emailFailure) throw new Error("Fictional send failure");
+    if (!options["templateData"]?.managerNotice && state.emailSuppressed) return { sent: false, reason: "recipient_suppressed" };
+    return { sent: true };
+  },
+}));
 vi.mock("@/integrations/supabase/client.server", () => ({
   supabaseAdmin: {
     from(table: string) {
@@ -48,17 +60,20 @@ vi.mock("@/integrations/supabase/client.server", () => ({
         error: null,
       }),
     }),
-    auth: { admin: { getUserById: async () => ({ data: { user: null }, error: null }) } },
+    auth: { admin: { getUserById: async (id: string) => ({ data: { user: id === "manager" ? { email: "nick@example.com" } : null }, error: null }) } },
   },
 }));
 
-import { capitalCallDetailForStaff, capitalCallLetterForStaff } from "./capital-calls.server";
+import { capitalCallDetailForStaff, capitalCallLetterForStaff, capitalCallForInvestor, sendCapitalCallNotices } from "./capital-calls.server";
 
 beforeEach(() => {
   state.staff = true;
   state.managedFunds = [];
   state.released = false;
   state.wireAvailable = false;
+  state.emailFailure = false;
+  state.emailSuppressed = false;
+  state.sends = [];
   state.tables = {
     capital_calls: [{
       id: "call", offering_id: "fund", status: "requested", prepared_by: "preparer", call_number: 9, version: 1,
@@ -79,6 +94,84 @@ beforeEach(() => {
     ledger_books: [],
     funding_instruction_versions: [],
   };
+});
+
+function noticeFixture() {
+  const call = state.tables["capital_calls"]?.[0];
+  const line = state.tables["capital_call_lines"]?.[0];
+  if (!call || !line) throw new Error("Missing fictional notice fixture");
+  call["status"] = "published";
+  Object.assign(line, { offering_id: "fund", investor_user_id: null, onboarding_id: "investment", position_id: null });
+  state.tables["capital_call_lines"] = [line];
+  state.tables["investor_onboardings"] = [{ id: "investment", offering_id: "fund", person_id: "person", investor_user_id: null, investment_profile_id: "p1" }];
+  state.tables["persons"] = [{ id: "person", email: "investor@example.com" }];
+  state.tables["fund_managers"] = [{ offering_id: "fund", user_id: "manager" }, { offering_id: "other-fund", user_id: "outside-manager" }];
+  state.released = true;
+  state.wireAvailable = true;
+  return { call, line };
+}
+
+describe("capital call notice delivery without a login", () => {
+  it("sends to the exact recorded investor with a PDF and Nick copied, plus a manager notice", async () => {
+    noticeFixture();
+    const result = await sendCapitalCallNotices("staff-user", "call");
+    expect(result).toMatchObject({ sent: 1, failed: 0, skipped: 0, managersSent: 1 });
+    expect(state.sends[0]).toMatchObject({ template: "capital-call-notice", email: "investor@example.com", options: { cc: ["nick@example.com"], idempotencyKey: "capital-call-notice:call:l1", templateData: { amountDue: "$6,192.27", portalUrl: "https://app.harmonious.co/investment/investment" } } });
+    const attachments = state.sends[0]?.options["attachments"];
+    expect(attachments).toHaveLength(1);
+    expect(attachments?.[0]?.content).toBeInstanceOf(Uint8Array);
+    expect(state.sends[1]).toMatchObject({ email: "nick@example.com", options: { idempotencyKey: "capital-call-manager-notice:call:nick@example.com", templateData: { managerNotice: true, sentCount: 1, attentionCount: 0 } } });
+    expect(state.sends[1]?.options["attachments"]).toBeUndefined();
+    expect(state.tables["capital_call_events"]?.at(-1)?.["detail"]).toMatchObject({ sent: 1, managersSent: 1, manual: true });
+  });
+
+  it("notifies Nick even when no included investor has an email", async () => {
+    noticeFixture();
+    state.tables["persons"] = [{ id: "person", email: null }];
+    expect(await sendCapitalCallNotices("staff-user", "call")).toMatchObject({ sent: 0, failed: 0, skipped: 1, managersSent: 1 });
+    expect(state.sends).toHaveLength(1);
+    expect(state.sends[0]).toMatchObject({ email: "nick@example.com", options: { templateData: { managerNotice: true, attentionCount: 1 } } });
+  });
+
+  it("notifies Nick if investor sending fails, without undoing publication", async () => {
+    const { call } = noticeFixture();
+    state.emailFailure = true;
+    expect(await sendCapitalCallNotices("staff-user", "call")).toMatchObject({ sent: 0, failed: 1, managersSent: 1 });
+    expect(call["status"]).toBe("published");
+  });
+
+  it("counts suppressed emails separately instead of claiming they were sent", async () => {
+    noticeFixture();
+    state.emailSuppressed = true;
+    expect(await sendCapitalCallNotices("staff-user", "call")).toMatchObject({ sent: 0, failed: 0, suppressed: 1, managersSent: 1 });
+  });
+
+  it("refuses a cross-fund investment rather than emailing its person", async () => {
+    noticeFixture();
+    state.tables["investor_onboardings"] = [{ id: "investment", offering_id: "other-fund", person_id: "person" }];
+    expect(await sendCapitalCallNotices("staff-user", "call")).toMatchObject({ sent: 0, failed: 1, managersSent: 1 });
+    expect(state.sends).toHaveLength(1);
+    expect(state.sends[0]?.email).toBe("nick@example.com");
+  });
+
+  it("does not send an investor notice without its released-bank PDF", async () => {
+    noticeFixture();
+    state.wireAvailable = false;
+    expect(await sendCapitalCallNotices("staff-user", "call")).toMatchObject({ sent: 0, failed: 1, managersSent: 1 });
+    expect(state.sends).toHaveLength(1);
+  });
+
+  it("allows the exact fund manager to send but not another fund's manager", async () => {
+    noticeFixture();
+    state.staff = false;
+    state.managedFunds = ["fund"];
+    expect(await sendCapitalCallNotices("manager", "call")).toMatchObject({ sent: 1, managersSent: 1 });
+    state.sends = [];
+    state.managedFunds = ["other-fund"];
+    await expect(sendCapitalCallNotices("outside", "call")).rejects.toThrow("Forbidden");
+    expect(state.sends).toHaveLength(0);
+    await expect(capitalCallForInvestor("outside", "l1")).rejects.toThrow("not yours");
+  });
 });
 
 describe("opening one capital call", () => {

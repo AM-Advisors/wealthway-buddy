@@ -664,36 +664,48 @@ export async function sendCapitalCallNotices(userId: string, callId: string) {
 }
 
 async function notifyInvestorsOfCall(call: any, lines: any[]) {
-  const { noticeLines, noticeCc, lineDueCents } = await import("@/lib/capital-call-notice-recipients");
+  const { noticeLines, noticeCc, noticeRecipientEmail, lineDueCents } = await import("@/lib/capital-call-notice-recipients");
   const { sendTemplateEmail } = await import("@/lib/email-templates/send-email");
   const { data: fund } = await db().from("offerings").select("name").eq("id", call.offering_id).maybeSingle();
-  const { data: managers } = await db().from("fund_managers").select("user_id").eq("offering_id", call.offering_id);
+  const { data: managers, error: managerError } = await db().from("fund_managers").select("user_id").eq("offering_id", call.offering_id);
+  if (managerError) fail("Could not load this fund's manager recipients.");
   const emailOf = async (uid: string) => {
-    const { data } = await db().auth.admin.getUserById(uid);
+    const { data, error } = await db().auth.admin.getUserById(uid);
+    if (error) fail("Could not load the recorded login email.");
     return (data?.user?.email as string | undefined) ?? null;
   };
-  const managerEmails = await Promise.all([...new Set<string>((managers ?? []).map((m: any) => String(m.user_id)))].map(emailOf));
+  const managerEmails = noticeCc(await Promise.all([...new Set<string>((managers ?? []).map((m: any) => String(m.user_id)))].map(emailOf)), "");
   const usd = (c: number) => (c / 100).toLocaleString("en-US", { style: "currency", currency: "USD" });
   const dueDate = call.due_date ? new Date(`${String(call.due_date).slice(0, 10)}T00:00:00`).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" }) : undefined;
-  let sent = 0, failed = 0;
+  let sent = 0, failed = 0, skipped = 0, suppressed = 0;
   for (const line of noticeLines(lines)) {
-    const email = await emailOf(String(line.investor_user_id));
-    if (!email) continue;
     try {
-      const attachments: { filename: string; content: Uint8Array }[] = [];
-      try {
-        const detail: any = await capitalCallForInvestor(String(line.investor_user_id), String(line.id));
-        const { capitalCallLetterSpec } = await import("@/components/capital-call-letter-document");
-        const spec = capitalCallLetterSpec(detail);
-        if (spec) {
-          const { renderPdf } = await import("@/lib/pdf-render");
-          attachments.push({ filename: spec.fileName, content: await renderPdf(spec) });
+      if (line.capital_call_id !== call.id || line.offering_id !== call.offering_id) fail("The notice does not belong to this fund's call.");
+      let recordedEmail: string | null = null;
+      let loginId: string | null = line.investor_user_id ?? null;
+      if (line.onboarding_id) {
+        const { data: investment, error } = await db().from("investor_onboardings")
+          .select("id, offering_id, person_id, investor_user_id, investment_profile_id")
+          .eq("id", line.onboarding_id).eq("offering_id", call.offering_id).maybeSingle();
+        if (error || !investment) fail("The notice's exact investment could not be found.");
+        if (line.investment_profile_id && investment.investment_profile_id !== line.investment_profile_id) fail("The notice's investing party does not match the investment.");
+        loginId = investment.investor_user_id ?? null;
+        if (investment.person_id) {
+          const { data: person, error: personError } = await db().from("persons").select("email").eq("id", investment.person_id).maybeSingle();
+          if (personError) fail("Could not load the recorded investor email.");
+          recordedEmail = person?.email ?? null;
         }
-      } catch (e) {
-        console.error("capital call notice PDF failed", e instanceof Error ? e.message : e);
       }
-      await sendTemplateEmail("capital-call-notice", email, {
-        attachments,
+      const email = noticeRecipientEmail(recordedEmail, !recordedEmail?.trim() && loginId ? await emailOf(loginId) : null);
+      if (!email) { skipped++; continue; }
+      // Only this already-authorized call's exact line is rendered. No login or public PDF access is created.
+      const detail = await capitalCallDetailForNotice(line, call, "harmonious");
+      const { capitalCallLetterSpec } = await import("@/components/capital-call-letter-document");
+      const spec = capitalCallLetterSpec(detail);
+      if (!spec) fail("The notice PDF is not ready: bank details are not released or nothing is owed.");
+      const { renderPdf } = await import("@/lib/pdf-render");
+      const result = await sendTemplateEmail("capital-call-notice", email, {
+        attachments: [{ filename: spec.fileName, content: await renderPdf(spec) }],
         cc: noticeCc(managerEmails, email),
         idempotencyKey: `capital-call-notice:${call.id}:${line.id}`,
         templateData: {
@@ -703,13 +715,33 @@ async function notifyInvestorsOfCall(call: any, lines: any[]) {
           portalUrl: line.onboarding_id ? `https://app.harmonious.co/investment/${line.onboarding_id}` : "https://app.harmonious.co",
         },
       });
-      sent++;
+      if (result.sent) sent++;
+      else suppressed++;
     } catch (e) {
       failed++;
       console.error("capital call notice email failed", e instanceof Error ? e.message : e);
     }
   }
-  return { sent, failed };
+  // Every exact-fund manager gets a call-level notice even if all investor sends were skipped or failed.
+  let managersSent = 0, managersFailed = 0, managersSuppressed = 0;
+  for (const email of managerEmails) {
+    try {
+      const result = await sendTemplateEmail("capital-call-notice", email, {
+        idempotencyKey: `capital-call-manager-notice:${call.id}:${email}`,
+        templateData: {
+          fundName: fund?.name ?? "Your fund", dueDate, managerNotice: true,
+          sentCount: sent, attentionCount: failed + skipped + suppressed,
+          portalUrl: `https://app.harmonious.co/manager/fund/${call.offering_id}/transactions#capital-calls`,
+        },
+      });
+      if (result.sent) managersSent++;
+      else managersSuppressed++;
+    } catch (e) {
+      managersFailed++;
+      console.error("capital call manager notice failed", e instanceof Error ? e.message : e);
+    }
+  }
+  return { sent, failed, skipped, suppressed, managersSent, managersFailed, managersSuppressed };
 }
 
 /** Corrections never edit a published call; they supersede it. */
@@ -993,7 +1025,11 @@ export async function capitalCallForInvestor(userId: string, lineId: string) {
   if (role === "investor" && !["published", "closed"].includes(String(call.status))) {
     fail("This capital call has not been issued yet.");
   }
+  return capitalCallDetailForNotice(line, call, role);
+}
 
+/** Private shared renderer, used only after exact-line read authorization or exact-call send authorization. */
+async function capitalCallDetailForNotice(line: any, call: any, role: "investor" | "manager" | "harmonious") {
   const [{ data: offering }, { data: profile }] = await Promise.all([
     db().from("offerings").select("id, name, slug").eq("id", line.offering_id).maybeSingle(),
     line.investment_profile_id
