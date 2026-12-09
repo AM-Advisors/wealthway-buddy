@@ -329,3 +329,16 @@ export const sendCapitalCallNoticesFn = createServerFn({ method: "POST" })
   .handler(async ({ data, context }): Promise<any> =>
     (await engine()).sendCapitalCallNotices(context.userId, data.callId),
   );
+
+export const editPublishedCallDetailsFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((d: unknown) =>
+    z.object({
+      callId: z.string().min(1),
+      dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+      noticeDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+      title: z.string().max(200).nullable().optional(),
+      purpose: z.string().max(2000).nullable().optional(),
+    }).parse(d),
+  )
+  .handler(async ({ data, context }): Promise<any> => (await engine()).editPublishedCallDetails(context.userId, data));

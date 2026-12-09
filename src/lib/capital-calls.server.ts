@@ -633,6 +633,25 @@ export async function publishCapitalCall(userId: string, callId: string, sb?: an
   return { published: true, notified };
 }
 
+/** Staff or the fund's manager: change an open call's dates, title or purpose in place. Amounts stay locked. */
+export async function editPublishedCallDetails(userId: string, input: { callId: string; dueDate: string; noticeDate?: string | null | undefined; title?: string | null | undefined; purpose?: string | null | undefined }) {
+  const call = await callRow(input.callId);
+  const actor = await assertCallFundManager(userId, call.offering_id);
+  if (String(call.status) !== "published") fail("Only calls that are open to investors are edited here. Use Edit on drafts.");
+  const { data, error } = await db().rpc("edit_published_capital_call_details", {
+    _call: input.callId,
+    _due_date: input.dueDate,
+    _notice_date: input.noticeDate || null,
+    _title: input.title ?? call.title,
+    _purpose: input.purpose ?? call.purpose,
+    _actor: actor.userId,
+    _actor_role: actor.isStaff ? "harmonious" : "manager",
+    _reason: "Details edited on an open call",
+  });
+  if (error) fail(error.message);
+  return data as { edited: boolean };
+}
+
 /** Staff or the fund's manager: email the notice for a call that is already open to investors. */
 export async function sendCapitalCallNotices(userId: string, callId: string) {
   const call = await callRow(callId);

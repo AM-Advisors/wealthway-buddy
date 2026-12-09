@@ -24,6 +24,7 @@ import {
   requestCapitalCallFn,
   reviewCapitalCallFn,
   sendCapitalCallNoticesFn,
+  editPublishedCallDetailsFn,
 } from "@/lib/capital-calls.functions";
 import { downloadCapitalCallLettersZip, openCapitalCallLetter } from "@/components/capital-call-letter-document";
 import { fmtDate, toCents, toPct, usdc as usd } from "./shared";
@@ -146,6 +147,7 @@ export function CapitalCallsCard({ fundId, staff = false }: { fundId: string; st
                     {c.canApprove && c.status === "requested" && (
                       <Button size="sm" disabled={busy} onClick={() => act.mutate({ kind: "review", callId: c.id })}>Approve</Button>
                     )}
+                    {c.status === "published" && (staff || c.canApprove) && <EditOpenCallButton call={c} />}
                     {staff && (c.status === "published" || c.status === "closed") && (
                       <StaffLettersButton callId={c.id} callNumber={c.callNumber} />
                     )}
@@ -443,6 +445,46 @@ function StaffLettersButton({ callId, callNumber }: { callId: string; callNumber
 }
 
 /** Opens one capital call: its details, staff PDF letters and the confirmed investor-publication action. */
+function EditOpenCallButton({ call }: { call: any }) {
+  const [open, setOpen] = useState(false);
+  const [dueDate, setDueDate] = useState(String(call.dueDate ?? "").slice(0, 10));
+  const [noticeDate, setNoticeDate] = useState(String(call.noticeDate ?? "").slice(0, 10));
+  const [title, setTitle] = useState(call.title ?? "");
+  const [purpose, setPurpose] = useState(call.purpose ?? "");
+  const qc = useQueryClient();
+  const editFn = useServerFn(editPublishedCallDetailsFn);
+  const m = useMutation({
+    mutationFn: () => editFn({ data: { callId: call.id, dueDate, noticeDate: noticeDate || null, title: title.trim() || null, purpose: purpose.trim() || null } }),
+    onSuccess: () => { toast.success("Capital call updated."); setOpen(false); qc.invalidateQueries(); },
+    onError: (e) => toast.error(errText(e)),
+  });
+  return (
+    <>
+      <Button size="sm" variant="outline" onClick={() => setOpen(true)}>Edit</Button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Edit capital call</DialogTitle>
+            <DialogDescription>Change the dates, title or purpose. Amounts and investors stay as sent. The change is saved in the call's history.</DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-3">
+            <div className="grid gap-1"><Label htmlFor="ec-title">Title</Label><Input id="ec-title" value={title} onChange={(e) => setTitle(e.target.value)} /></div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="grid gap-1"><Label htmlFor="ec-notice">Notice date</Label><Input id="ec-notice" type="date" value={noticeDate} onChange={(e) => setNoticeDate(e.target.value)} /></div>
+              <div className="grid gap-1"><Label htmlFor="ec-due">Due date</Label><Input id="ec-due" type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} /></div>
+            </div>
+            <div className="grid gap-1"><Label htmlFor="ec-purpose">Purpose</Label><Textarea id="ec-purpose" value={purpose} onChange={(e) => setPurpose(e.target.value)} /></div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
+            <Button disabled={!dueDate || m.isPending} onClick={() => m.mutate()}>{m.isPending ? "Saving…" : "Save changes"}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
+
 function SendNoticeButton({ callId }: { callId: string }) {
   const sendFn = useServerFn(sendCapitalCallNoticesFn);
   const m = useMutation({

@@ -3263,6 +3263,20 @@
       "when": 1796772188474,
       "tag": "0465_recheck_bank_owner_on_pending_versions",
       "breakpoints": true
+    },
+    {
+      "idx": 466,
+      "version": "7",
+      "when": 1796814737132,
+      "tag": "0466_edit_published_capital_call_dates",
+      "breakpoints": true
+    },
+    {
+      "idx": 467,
+      "version": "7",
+      "when": 1796814791866,
+      "tag": "0467_edit_capital_call_dates_lines",
+      "breakpoints": true
     }
   ]
 }

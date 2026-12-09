@@ -54632,6 +54632,19 @@ export type Database = {
         Args: { _document_id: string }
         Returns: boolean
       }
+      edit_published_capital_call_details: {
+        Args: {
+          _actor: string
+          _actor_role: string
+          _call: string
+          _due_date: string
+          _notice_date: string
+          _purpose: string
+          _reason: string
+          _title: string
+        }
+        Returns: Json
+      }
       ensure_exact_investment_application: {
         Args: { p_onboarding_id: string }
         Returns: string
