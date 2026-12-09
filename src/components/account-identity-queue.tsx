@@ -83,7 +83,15 @@ export function AccountIdentityQueue({ userId, investorName, investorEmail }: { 
   const [addOpen, setAddOpen] = useState(false);
   const rows = (q.data ?? []).filter((r: any) => (!userId || r.user_id === userId) && (userId ? true : filter === "all" || r.status === "review"));
   const selected = (q.data ?? []).find((r: any) => r.id === selectedId);
-  const decisionControls = (r: any) => ["review", "approved", "declined", "expired"].includes(r.status) ? (
+  const decisionControls = (r: any) => r.status === "approved" || r.status === "declined" ? (
+    <details className="rounded-md border p-2 text-xs">
+      <summary className="cursor-pointer text-muted-foreground">Decision recorded{r.decided_at ? ` ${new Date(r.decided_at).toLocaleDateString()}` : ""}. Nothing to review. Need a new check?</summary>
+      <div className="mt-2 space-y-2">
+        <Textarea rows={2} aria-label={`Reason to verify again for ${r.email}`} placeholder="Reason (required)" value={notes[r.id] ?? ""} onChange={(e) => setNotes({ ...notes, [r.id]: e.target.value })} />
+        <Button size="sm" variant="outline" disabled={m.isPending} onClick={() => m.mutate({ checkId: r.id, action: "send_back" })}>Ask to verify again</Button>
+      </div>
+    </details>
+  ) : ["review", "expired"].includes(r.status) ? (
     <div className="space-y-2">
       <Textarea rows={2} aria-label={`Review note for ${r.email}`} placeholder="Note (required to decline or send back)" value={notes[r.id] ?? ""} onChange={(e) => setNotes({ ...notes, [r.id]: e.target.value })} />
       <div className="flex flex-wrap gap-2">
@@ -96,7 +104,7 @@ export function AccountIdentityQueue({ userId, investorName, investorEmail }: { 
   return (
     <Card>
       <CardHeader className="flex-row flex-wrap items-start justify-between gap-3 space-y-0">
-        <div><CardTitle className="text-base">{userId ? "Identity & compliance screening" : "Account identity checks"}</CardTitle><CardDescription>{userId ? "Review the results, then approve to confirm it's good. You can't decide your own." : "Everyone except Harmonious staff must pass before using the portal. Approve or decline checks marked Needs review. You can't decide your own."}</CardDescription></div>
+        <div><CardTitle className="text-base">{userId ? "Identity & compliance screening" : "Account identity checks"}</CardTitle><CardDescription>{userId ? (rows.length && rows.every((r: any) => r.status === "approved") ? "Approved. No review needed." : "Review the results, then approve to confirm it's good. You can't decide your own.") : "Everyone except Harmonious staff must pass before using the portal. Approve or decline checks marked Needs review. You can't decide your own."}</CardDescription></div>
         <div className="flex flex-wrap gap-1">
           {!userId && <><Button size="sm" variant={filter === "review" ? "default" : "outline"} onClick={() => setFilter("review")}>Needs review</Button><Button size="sm" variant={filter === "all" ? "default" : "outline"} onClick={() => setFilter("all")}>All</Button></>}
           <Button size="sm" variant="outline" onClick={() => setAddOpen(true)}>Add outside report</Button>
@@ -134,7 +142,7 @@ export function AccountIdentityQueue({ userId, investorName, investorEmail }: { 
             {!!selected.warnings?.length && <section><h3 className="mb-2 text-sm font-semibold">Recorded warnings</h3><ul className="list-disc space-y-1 pl-5 text-sm text-destructive">{selected.warnings.map((w: string, i: number) => <li key={i}>{w}</li>)}</ul></section>}
             {(selected.review_details?.aml?.totalHits ?? selected.decision_summary?.aml?.hits ?? 0) > 0 && <AmlMatchReview key={selected.id} checkId={selected.id} />}
             {selected.decision_note && <p className="break-words text-sm">Decision note: {selected.decision_note}</p>}
-            <section className="space-y-2 border-t pt-4"><h3 className="text-sm font-semibold">Review decision</h3>{decisionControls(selected)}</section>
+            <section className="space-y-2 border-t pt-4"><h3 className="text-sm font-semibold">{selected.status === "approved" || selected.status === "declined" ? "Decision" : "Review decision"}</h3>{decisionControls(selected)}</section>
           </div>}
         </DialogContent>
       </Dialog>
