@@ -41,3 +41,14 @@ describe("investor Slack wording", () => {
     expect(JSON.stringify(buildMessage({ title: "t", place: "p", submitter: null, mention: null, url: "https://x", when: "now", completed: true }))).not.toContain("someone");
   });
 });
+
+import { alertTaskRows } from "./ops-slack-notify.server";
+describe("alert to-do tasks", () => {
+  it("gives each tagged person one open task linking to the item", () => {
+    const rows = alertTaskRows({ key: "k1", owners: ["u1", "u1", "u2"], title: "Approval needed: Capital call", place: "Flagger", url: "https://x/ops", offeringId: "f", clientId: null, createdBy: null });
+    expect(rows.map((r) => r.assignee_user_id)).toEqual(["u1", "u2"]);
+    expect(rows[0]!.status).toBe("open");
+    expect(rows[0]!.description).toContain("https://x/ops");
+    expect(rows[0]!.source_ref).not.toBe(rows[1]!.source_ref);
+  });
+});

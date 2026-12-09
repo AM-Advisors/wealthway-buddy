@@ -123,6 +123,30 @@ async function slackIdFor(db: any, userId: string): Promise<string | null> {
   return id;
 }
 
+/** To-do rows for each person tagged on an alert; one per person per alert, best-effort. Pure inputs, for tests. */
+export function alertTaskRows(a: { key: string; owners: string[]; title: string; place: string; url: string; offeringId: string | null; clientId: string | null; createdBy: string | null }) {
+  return [...new Set(a.owners)].map((assignee) => ({
+    title: `${a.title.split("\n")[0]} · ${a.place}`.slice(0, 240),
+    description: `${a.title}\n\nOpen in Harmonious: ${a.url}`,
+    priority: "normal", status: "open", source: "workflow", source_ref: `slack_alert:${a.key}:${assignee}`,
+    assignee_user_id: assignee, offering_id: a.offeringId, client_id: a.clientId, created_by: a.createdBy,
+  }));
+}
+
+async function createAlertTasks(db: any, a: Parameters<typeof alertTaskRows>[0]) {
+  try {
+    for (const row of alertTaskRows(a)) {
+      const { data: existing } = await db.from("staff_tasks").select("id").eq("source", "workflow").eq("source_ref", row.source_ref).maybeSingle();
+      if (existing) continue;
+      const { data, error } = await db.from("staff_tasks").insert(row).select("id").single();
+      if (error) { console.error("alert task", error.message); continue; }
+      await db.from("staff_task_events").insert({ task_id: data.id, actor_user_id: a.createdBy ?? row.assignee_user_id, kind: "created", detail: { assignee: row.assignee_user_id, source: "slack_alert" } }).then(() => null, () => null);
+    }
+  } catch (e) {
+    console.error("alert tasks", e);
+  }
+}
+
 export async function notifySubmission(n: SubmissionNotice): Promise<void> {
   try {
     const db = await admin();
@@ -164,6 +188,7 @@ export async function notifySubmission(n: SubmissionNotice): Promise<void> {
     const submitter = n.submittedBy ? (sub.name || sub.email || "a signed-in user") : null;
     const msg = buildMessage({ title: n.title, place, submitter, mention, url, when, completed: n.completed ?? false, automatic: n.automatic ?? false, ...(n.heading ? { heading: n.heading } : {}) });
     const r = await slack("chat.postMessage", { channel: OPS_SLACK_CHANNEL, unfurl_links: false, ...msg });
+    await createAlertTasks(db, { key, owners: owners.map((o) => o.userId), title: n.title, place, url, offeringId: n.offeringId ?? null, clientId, createdBy: n.submittedBy ?? null });
     await db.from("ops_slack_notifications").update({ status: r?.ok ? "sent" : "failed", error: r?.ok ? null : String(r?.error ?? "unknown"), slack_ts: r?.ts ?? null, tagged_user_id: owner?.userId ?? null, client_id: clientId }).eq("dedupe_key", key);
   } catch (e) {
     console.error("ops slack notify", e);
