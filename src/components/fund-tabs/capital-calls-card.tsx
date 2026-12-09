@@ -76,7 +76,11 @@ export function CapitalCallsCard({ fundId, staff = false }: { fundId: string; st
     onError: (e) => toast.error(errText(e)),
   });
 
-  const calls = (callsQ.data ?? []) as any[];
+  const allCalls = (callsQ.data ?? []) as any[];
+  const [showRemoved, setShowRemoved] = useState(false);
+  const removedCount = allCalls.filter((c) => c.status === "cancelled").length;
+  // Removed calls stay on record but are hidden from the list unless asked for.
+  const calls = showRemoved ? allCalls : allCalls.filter((c) => c.status !== "cancelled");
 
   return (
     <Card id="capital-calls">
@@ -98,7 +102,13 @@ export function CapitalCallsCard({ fundId, staff = false }: { fundId: string; st
           <p className="text-sm text-destructive">{errText(callsQ.error)}</p>
         ) : calls.length === 0 ? (
           <p className="text-sm text-muted-foreground">No capital calls yet.</p>
-        ) : (
+        ) : null}
+        {removedCount > 0 && !callsQ.isLoading && (
+          <button type="button" className="text-sm text-muted-foreground underline" onClick={() => setShowRemoved((v) => !v)}>
+            {showRemoved ? "Hide removed calls" : `Show ${removedCount} removed call${removedCount === 1 ? "" : "s"}`}
+          </button>
+        )}
+        {callsQ.isLoading || callsQ.isError || calls.length === 0 ? null : (
           <div className="divide-y rounded-md border">
             {calls.map((c) => {
               const busy = (act.isPending && act.variables?.callId === c.id) || (remove.isPending && remove.variables === c.id);
