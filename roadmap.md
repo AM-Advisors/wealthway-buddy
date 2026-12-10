@@ -1,5 +1,10 @@
 # Roadmap
 
+## Hide redundant outside-verification action (2026-12-10)
+- [x] Reuse the investor record’s existing identity status to hide the outside-verification button and its form after approval; keep document-copy review and all saved decisions unchanged.
+- [x] All 43 focused verification and upload-review tests pass; preview build OK. No verification decisions or document-copy statuses changed.
+- [ ] Signed-in visual readback requires reviewed isolated QA/session evidence; no production records or publishing.
+
 ## Remove redundant subscription acceptance (2026-12-10)
 - [x] Reuse recorded same-fund countersignatures with live authority checks to accept and close through the existing admission safeguards; retry previously accepted records without duplicating acceptance.
 - [x] Remove the manual acceptance form and redundant acceptance task; retain actual countersignature work and all verification/funding/minimum checks. 155 focused tests pass and the preview build is clean.

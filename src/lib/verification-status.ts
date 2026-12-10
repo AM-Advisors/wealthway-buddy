@@ -20,6 +20,11 @@ export function canonicalVerificationStatus(status: string | null | undefined): 
   return "pending";
 }
 
+/** Display only: do not offer repeat outside verification for an approved identity. */
+export function showOutsideVerification(status: string | null | undefined) {
+  return status != null && canonicalVerificationStatus(status) !== "approved";
+}
+
 /** Person record wins whenever it holds a real result; otherwise use the application copy. */
 export function effectiveCheckStatus(
   personStatus: string | null | undefined,

@@ -1,5 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { canonicalVerificationStatus, effectiveCheckStatus, personStatusByUser, withCanonicalVerification } from "./verification-status";
+import { canonicalVerificationStatus, effectiveCheckStatus, personStatusByUser, withCanonicalVerification, showOutsideVerification } from "./verification-status";
+
+describe("outside verification presentation", () => {
+  it.each(["approved", "clear", "passed", "verified", "complete", "completed"])("hides repeat verification for %s identity", status => {
+    expect(showOutsideVerification(status)).toBe(false);
+  });
+  it.each(["not_started", "review", "declined", "in_progress"])("retains outside verification for %s identity", status => {
+    expect(showOutsideVerification(status)).toBe(true);
+  });
+  it("does not offer verification while identity status is unavailable", () => {
+    expect(showOutsideVerification(undefined)).toBe(false);
+    expect(showOutsideVerification(null)).toBe(false);
+  });
+});
 
 describe("canonicalVerificationStatus", () => {
   it("treats every historical success word as approved", () => {
