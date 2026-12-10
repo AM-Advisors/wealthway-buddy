@@ -18,7 +18,8 @@ export const rememberThisDeviceFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((d) => z.object({ deviceId: z.string().max(100).optional() }).parse(d))
   .handler(async ({ data, context }) => {
-    if ((context.claims as any)?.aal !== "aal2") throw new Error("Verify your second step first.");
+    const { hasSecondStep } = await import("./mfa-email-session.server");
+    if (!(await hasSecondStep(context.userId, context.claims as never))) throw new Error("Verify your second step first.");
     return (await srv()).createTrustedDevice(context.userId, data.deviceId ?? null);
   });
 
@@ -92,3 +93,57 @@ export const verifyMfaSmsCodeFn = createServerFn({ method: "POST" })
     z.object({ code: z.string().trim().regex(/^\d{6}$/), purpose: z.string().trim().max(60).default("step_up") }).parse(d),
   )
   .handler(async ({ data, context }) => (await srv()).verifySmsCode(context.userId, data.code, data.purpose));
+
+// ------------------------------------------------ email as a second step
+// A complete alternative to the authenticator app: a passed code clears this
+// sign-in session exactly as the app does (see mfa-email-session.server.ts).
+const emailSrv = () => import("./mfa-email-session.server");
+
+export const getMfaEmailStatusFn = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuthUnverified])
+  .handler(async ({ context }) => {
+    const s = await emailSrv();
+    const { maskEmail } = await import("./mfa-ease");
+    const claims = context.claims as { email?: string };
+    const [cleared, preferred, waitSeconds] = await Promise.all([
+      s.hasEmailClearance(context.userId, context.claims as never),
+      s.getMfaPreference(context.userId),
+      s.resendWaitSeconds(context.userId),
+    ]);
+    return { cleared, preferred, waitSeconds, to: claims.email ? maskEmail(claims.email) : null };
+  });
+
+export const sendMfaLoginEmailCodeFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuthUnverified])
+  .handler(async ({ context }) => {
+    const claims = context.claims as { email?: string; email_verified?: boolean };
+    if (claims.email_verified === false) throw new Error("Confirm your email address first.");
+    const s = await emailSrv();
+    const wait = await s.resendWaitSeconds(context.userId);
+    if (wait > 0) throw new Error(`Please wait ${wait} seconds before asking for another code.`);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: person } = await supabaseAdmin
+      .from("persons")
+      .select("legal_first_name")
+      .eq("user_id", context.userId)
+      .maybeSingle();
+    const { maskEmail } = await import("./mfa-ease");
+    const r = await (await srv()).sendFallbackCode(context.userId, claims.email ?? null, s.MFA_LOGIN_PURPOSE, person?.legal_first_name ?? null);
+    return { ...r, to: claims.email ? maskEmail(claims.email) : null };
+  });
+
+export const verifyMfaLoginEmailCodeFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuthUnverified])
+  .validator((d) => z.object({ code: z.string().trim().regex(/^\d{6}$/), remember: z.boolean().default(false) }).parse(d))
+  .handler(async ({ data, context }) => {
+    const s = await emailSrv();
+    await (await srv()).verifyFallbackCode(context.userId, data.code, s.MFA_LOGIN_PURPOSE);
+    await s.grantEmailClearance(context.userId, context.claims as never);
+    if (data.remember) await s.setMfaPreference(context.userId, "email");
+    return { ok: true as const };
+  });
+
+export const setMfaPreferenceFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuthUnverified])
+  .validator((d) => z.object({ method: z.enum(["totp", "email"]) }).parse(d))
+  .handler(async ({ data, context }) => (await emailSrv()).setMfaPreference(context.userId, data.method));

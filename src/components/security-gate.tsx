@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { generateRecoveryCodes, logSecurityEvent, useRecoveryCode } from "@/lib/account-security.functions";
+import { getMfaEmailStatusFn, sendMfaLoginEmailCodeFn, setMfaPreferenceFn, verifyMfaLoginEmailCodeFn } from "@/lib/mfa-ease.functions";
 
 const IDLE_MS = 30 * 60_000;
 const WARN_MS = 2 * 60_000;
@@ -47,7 +48,7 @@ function getGps(): Promise<Gps> {
   });
 }
 
-type Stage = "loading" | "setup" | "verify" | "error" | "codes" | "ok";
+type Stage = "loading" | "setup" | "verify" | "email" | "error" | "codes" | "ok";
 
 export function SecurityGate({
   children,
@@ -62,6 +63,9 @@ export function SecurityGate({
   const [stage, setStage] = useState<Stage>("loading");
   const [codes, setCodes] = useState<string[]>([]);
   const log = useServerFn(logSecurityEvent);
+  const emailStatus = useServerFn(getMfaEmailStatusFn);
+  // Where to return when someone leaves the email option ("setup" or "verify").
+  const [emailBack, setEmailBack] = useState<"setup" | "verify">("verify");
 
   const check = useCallback(async () => {
     // Only the real sign-in service can have a head start, matched to this exact session.
@@ -70,6 +74,17 @@ export function SecurityGate({
       : null;
     const next = await takeGateStage(auth, key);
     if (next === "ok") return setStage((s) => (s === "codes" ? s : "ok"));
+    // Email verification is a full alternative: a session cleared by an emailed code
+    // enters exactly as an authenticator-verified one does.
+    if ((next === "verify" || next === "setup") && key) {
+      try {
+        const st = await emailStatus();
+        if (st.cleared) return setStage("ok");
+        if (st.preferred === "email") { setEmailBack(next); return setStage("email"); }
+      } catch {
+        /* the authenticator path still works */
+      }
+    }
     setStage(next);
   }, [auth]);
 
@@ -122,6 +137,7 @@ export function SecurityGate({
       <Shell onSignOut={onSignOut}>
         <MfaSetup
           auth={auth}
+          onEmail={key0(auth) ? () => { setEmailBack("setup"); setStage("email"); } : undefined}
           onDone={async () => {
             await auth.refreshSession();
             void send("mfa_enrolled");
@@ -141,6 +157,7 @@ export function SecurityGate({
       <Shell onSignOut={onSignOut}>
         <MfaVerify
           auth={auth}
+          onEmail={key0(auth) ? () => { setEmailBack("verify"); setStage("email"); } : undefined}
           onDone={async () => {
             await auth.refreshSession();
             void send("mfa_verified");
@@ -151,6 +168,19 @@ export function SecurityGate({
             await auth.refreshSession();
             setStage("setup");
           }}
+        />
+      </Shell>
+    );
+  if (stage === "email")
+    return (
+      <Shell onSignOut={onSignOut}>
+        <EmailCodeVerify
+          onBack={() => setStage(emailBack)}
+          onDone={() => {
+            void send("mfa_verified", { method: "email_otp" });
+            setStage("ok");
+          }}
+          onFail={() => void send("mfa_failed", { method: "email_otp" })}
         />
       </Shell>
     );
@@ -183,7 +213,108 @@ function Shell({ children, onSignOut }: { children: ReactNode; onSignOut: () => 
 
 const passkeysSupported = () => typeof window !== "undefined" && !!window.PublicKeyCredential;
 
-function MfaSetup({ onDone, auth }: { onDone: () => void; auth: GateAuth }) {
+/** Email codes need the real sign-in service; the QA sandbox's fictional one has no server session. */
+function key0(auth: GateAuth) {
+  return auth === (supabase.auth as unknown as GateAuth);
+}
+
+function EmailCodeVerify({ onDone, onFail, onBack }: { onDone: () => void; onFail: () => void; onBack: () => void }) {
+  const status = useServerFn(getMfaEmailStatusFn);
+  const sendCode = useServerFn(sendMfaLoginEmailCodeFn);
+  const verify = useServerFn(verifyMfaLoginEmailCodeFn);
+  const setPref = useServerFn(setMfaPreferenceFn);
+  const [to, setTo] = useState<string | null>(null);
+  const [sent, setSent] = useState(false);
+  const [wait, setWait] = useState(0);
+  const [code, setCode] = useState("");
+  const [remember, setRemember] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    void status().then((s) => { setTo(s.to); setWait(s.waitSeconds); setRemember(s.preferred === "email"); }).catch(() => {});
+  }, [status]);
+  useEffect(() => {
+    if (wait <= 0) return;
+    const t = setTimeout(() => setWait((w) => w - 1), 1000);
+    return () => clearTimeout(t);
+  }, [wait]);
+
+  async function request() {
+    setBusy(true);
+    try {
+      const r = await sendCode();
+      if (r.to) setTo(r.to);
+      setSent(true);
+      setCode("");
+      setWait(60);
+      toast.success(`Code sent to ${r.to ?? "your email"}`);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "The code didn't send. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function confirm() {
+    setBusy(true);
+    try {
+      await verify({ data: { code: code.trim(), remember } });
+      if (!remember) await setPref({ data: { method: "totp" } }).catch(() => {});
+      onDone();
+    } catch (e) {
+      onFail();
+      toast.error(e instanceof Error ? e.message : "That code is not correct.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="font-heading">Verify with your email</CardTitle>
+        <CardDescription>
+          {sent
+            ? <>We sent a 6-digit code to <strong>{to ?? "your email"}</strong>. It expires in 10 minutes and works once.</>
+            : <>We'll send a 6-digit code to <strong>{to ?? "your email"}</strong>.</>}
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {!sent ? (
+          <Button className="w-full" disabled={busy || wait > 0} onClick={request}>
+            {wait > 0 ? `Send code in ${wait}s` : "Send code"}
+          </Button>
+        ) : (
+          <div className="space-y-3">
+            <Input
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              placeholder="6-digit code from your email"
+              maxLength={6}
+              value={code}
+              onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
+            />
+            <Button className="w-full" disabled={busy || code.length !== 6} onClick={confirm}>
+              Verify code
+            </Button>
+            <Button variant="outline" className="w-full" disabled={busy || wait > 0} onClick={request}>
+              {wait > 0 ? `Resend code in ${wait}s` : "Resend code"}
+            </Button>
+          </div>
+        )}
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
+          Use email verification by default
+        </label>
+        <Button variant="link" className="w-full" onClick={onBack}>
+          Use an authenticator app instead
+        </Button>
+      </CardContent>
+    </Card>
+  );
+}
+
+function MfaSetup({ onDone, auth, onEmail }: { onDone: () => void; auth: GateAuth; onEmail?: (() => void) | undefined }) {
   const [totp, setTotp] = useState<{ id: string; qr: string; secret: string } | null>(null);
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
@@ -233,6 +364,11 @@ function MfaSetup({ onDone, auth }: { onDone: () => void; auth: GateAuth }) {
             <Button variant="outline" className="w-full" disabled={busy} onClick={startTotp}>
               Use an authenticator app
             </Button>
+            {onEmail && (
+              <Button variant="outline" className="w-full" disabled={busy} onClick={onEmail}>
+                Use email verification
+              </Button>
+            )}
           </>
         )}
         {totp && (
@@ -262,8 +398,10 @@ function MfaVerify({
   onDone,
   onFail,
   onRecovered,
+  onEmail,
 }: {
   auth: GateAuth;
+  onEmail?: (() => void) | undefined;
   onDone: () => void;
   onFail: () => void;
   onRecovered: () => void;
@@ -347,6 +485,11 @@ function MfaVerify({
               Verify code
             </Button>
           </div>
+        )}
+        {onEmail && (
+          <Button variant="outline" className="w-full" disabled={busy} onClick={onEmail}>
+            Send a code to my email instead
+          </Button>
         )}
         {!showRecovery ? (
           <Button variant="link" className="w-full" onClick={() => setShowRecovery(true)}>

@@ -130,8 +130,8 @@ export const signOutOtherSessions = createServerFn({ method: "POST" })
 export const generateRecoveryCodes = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuthUnverified])
   .handler(async ({ context }) => {
-    const claims = context.claims as { aal?: string };
-    if (claims.aal !== "aal2") throw new Error("Verify your second step first.");
+    const { hasSecondStep } = await import("@/lib/mfa-email-session.server");
+    if (!(await hasSecondStep(context.userId, context.claims as never))) throw new Error("Verify your second step first.");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const now = new Date().toISOString();
     await supabaseAdmin

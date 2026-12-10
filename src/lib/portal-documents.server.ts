@@ -59,6 +59,13 @@ async function activeFreezes(): Promise<FreezeRow[]> {
   return (data ?? []) as FreezeRow[];
 }
 
+/** Authenticator/passkey (aal2) or an email second step on this session count the same. */
+async function secondStep(userId: string, claims: unknown): Promise<boolean> {
+  if (hasAal2(claims as any)) return true;
+  const { hasEmailClearance } = await import("./mfa-email-session.server");
+  return hasEmailClearance(userId, claims as never);
+}
+
 async function entitlementsFor(docIds: string[]): Promise<Record<string, EntitlementRow[]>> {
   if (!docIds.length) return {};
   const { data } = await db().from("document_entitlements").select("document_id, principal_type, principal_id, action, created_at").in("document_id", docIds);
@@ -70,7 +77,7 @@ async function entitlementsFor(docIds: string[]): Promise<Record<string, Entitle
 // --------------------------------------------------------------- investor --
 
 export async function investorTaxView(userId: string, claims: unknown) {
-  if (!hasAal2(claims as any)) {
+  if (!(await secondStep(userId, claims))) {
     await log(userId, null, "list", "deny", "mfa_required");
     return { mfaRequired: true as const, investments: [] };
   }
@@ -113,7 +120,7 @@ async function decide(userId: string, claims: unknown, documentId: string, inten
   const doc = await docRow(documentId);
   if (!doc) return { doc: null, decision: { allow: false, reason: "not_found" } };
   const [profileIds, freezes, ents] = await Promise.all([myAuthorizedProfiles(userId), activeFreezes(), entitlementsFor([documentId])]);
-  const decision = decideAccess({ userId, aal2: hasAal2(claims as any), doc, entitlements: ents[documentId] ?? [], authorizedProfileIds: profileIds, freezes, intent, stepUpVerified });
+  const decision = decideAccess({ userId, aal2: await secondStep(userId, claims), doc, entitlements: ents[documentId] ?? [], authorizedProfileIds: profileIds, freezes, intent, stepUpVerified });
   return { doc, decision };
 }
 

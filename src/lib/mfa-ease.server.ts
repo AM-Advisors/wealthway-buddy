@@ -160,8 +160,10 @@ export async function sendFallbackCode(
     await sendTemplateEmail("manager-alert", email, {
       templateData: {
         managerName: firstName ?? "there",
-        headline: "Your Harmonious confirmation code",
-        intro: `Use ${code} to confirm it's you. It expires in ten minutes and works once. If this was not you, do not use it - and contact operations@harmonious.co.`,
+        headline: purpose === "mfa_login" ? `Your Harmonious verification code: ${code}` : "Your Harmonious confirmation code",
+        intro: purpose === "mfa_login"
+          ? `Enter ${code} to finish signing in to Harmonious. This code expires in 10 minutes and can only be used once. If you did not try to sign in, do not share this code and contact us right away at operations@harmonious.co.`
+          : `Use ${code} to confirm it's you. It expires in ten minutes and works once. If this was not you, do not use it, and contact operations@harmonious.co.`,
         details: [],
         portalUrl: "https://app.harmonious.co/security",
       },
