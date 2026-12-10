@@ -10,7 +10,7 @@ async function scope(userId: string, onboardingId: string) {
   const actor = await onboardingActor(userId);
   const { data: ob } = await db().from("investor_onboardings").select("id, offering_id, application_id, investor_user_id, investment_profile_id").eq("id", onboardingId).maybeSingle();
   if (!ob) fail("That investment couldn't be found.");
-  if (!actor.isStaff && !actor.managedOfferingIds.includes(ob.offering_id)) {
+  if (!actor.isStaff && !actor.managedOfferingIds.includes(ob.offering_id) && !(ob.investor_user_id && ob.investor_user_id === userId)) {
     const { fundAccessFor, fundAccessDb } = await import("@/lib/fund-access.server");
     const a = await fundAccessFor(await fundAccessDb(), userId, ob.offering_id).catch(() => null);
     if (!a?.canView) fail("You don't have access to this investment.");
@@ -75,4 +75,30 @@ export async function inviteCoOwner(userId: string, input: { onboardingId: strin
   if (!p?.email) fail("Add this person's email first.");
   const { assignParticipant } = await import("@/lib/onboarding-participants.server");
   return assignParticipant(userId, { onboardingId: input.onboardingId, role: "contact", fullName: `${p.legal_first_name ?? ""} ${p.legal_last_name ?? ""}`.trim(), email: p.email });
+}
+
+/**
+ * Add a missing email for another person listed on this investment (e.g. a joint owner), then
+ * send their view-and-own-signing invite. Only blank emails; an address already on another person is refused.
+ */
+export async function setCoOwnerEmail(userId: string, input: { onboardingId: string; personId: string; email: string }) {
+  const { actor, ob } = await scope(userId, input.onboardingId);
+  const email = input.email.trim().toLowerCase();
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) fail("Enter a valid email.");
+  const { data: ip } = await db().from("investment_profiles").select("id, person_id").eq("id", ob.investment_profile_id).maybeSingle();
+  if (!ip) fail("That investment couldn't be found.");
+  if (ip.person_id === input.personId) fail("Change the main investor's email from their account instead.");
+  const { data: rel } = await db().from("investment_profile_relationships").select("id").eq("profile_id", ip.id).eq("person_id", input.personId).neq("status", "removed").maybeSingle();
+  if (!rel) fail("That person isn't listed on this investment.");
+  const { data: p } = await db().from("persons").select("id, email").eq("id", input.personId).maybeSingle();
+  if (!p) fail("That person couldn't be found.");
+  if (p.email) fail("This person already has an email. Ask Harmonious to change it.");
+  const { data: taken } = await db().from("persons").select("id").ilike("email", email).neq("id", input.personId).limit(1);
+  if ((taken ?? []).length) fail("That email already belongs to someone else. Use their own email address.");
+  const { error } = await db().from("persons").update({ email }).eq("id", input.personId).is("email", null);
+  if (error) fail("The email couldn't be saved.");
+  const role = actor.isStaff ? "harmonious" : actor.managedOfferingIds.includes(ob.offering_id) ? "manager" : "investor";
+  await db().from("investor_onboarding_events").insert({ onboarding_id: ob.id, offering_id: ob.offering_id, event: "co_owner_email_added", actor_user_id: userId, actor_role: role, detail: { person_id: input.personId, email } }).then(() => null, () => null);
+  const sent: any = await inviteCoOwner(userId, { onboardingId: input.onboardingId, personId: input.personId }).catch(() => null);
+  return { saved: true, emailSent: Boolean(sent?.emailSent) };
 }

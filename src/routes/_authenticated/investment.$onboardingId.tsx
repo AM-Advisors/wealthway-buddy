@@ -1,3 +1,4 @@
+import { InvestmentPartiesCard } from "@/components/investment-parties-card";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
@@ -85,6 +86,7 @@ function InvestmentPage() {
         <>
           <InvestorOnboardingJourney onboardingId={onboardingId} requestedStep={search.step} />
           {ctx.data?.executedSnapshot ? <InvestorSignedDocuments onboardingId={onboardingId} /> : null}
+          <InvestmentPartiesCard onboardingId={onboardingId} />
           {tab === "onboarding" ? <ConfirmYourInformation onboardingId={onboardingId} /> : null}
         </>
       ) : null}

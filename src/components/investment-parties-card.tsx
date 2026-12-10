@@ -4,7 +4,9 @@ import { toast } from "sonner";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { investmentPartiesFn, inviteCoOwnerFn } from "@/lib/investment-parties.functions";
+import { useState } from "react";
+import { Input } from "@/components/ui/input";
+import { investmentPartiesFn, inviteCoOwnerFn, setCoOwnerEmailFn } from "@/lib/investment-parties.functions";
 
 const STATUS: Record<string, string> = { approved: "Done", review: "In review", pending: "In progress", not_started: "Not started" };
 
@@ -46,6 +48,7 @@ export function InvestmentPartiesCard({ onboardingId }: { onboardingId: string }
                 <ul className="mt-1 space-y-0.5">{p.activity.map((a, i) => <li key={i}>{new Date(a.at).toLocaleString()} · {a.text}</li>)}</ul>
               </details>
             )}
+            {!p.email && p.access !== "investor" && <AddEmail onboardingId={onboardingId} personId={p.personId} name={p.name} onDone={() => qc.invalidateQueries({ queryKey: key })} />}
             {p.nextAction === "invite" && (
               <Button size="sm" onClick={async () => {
                 try { const r: any = await invite({ data: { onboardingId, personId: p.personId } }); toast.success(r?.emailSent ? `Done and saved: invite sent to ${p.email}.` : "Saved, but the email didn't send."); qc.invalidateQueries({ queryKey: key }); }
@@ -58,5 +61,26 @@ export function InvestmentPartiesCard({ onboardingId }: { onboardingId: string }
         ))}
       </CardContent>
     </Card>
+  );
+}
+
+/** Add a missing email for a joint owner or other listed person; saving sends their invite. */
+function AddEmail({ onboardingId, personId, name, onDone }: { onboardingId: string; personId: string; name: string; onDone: () => void }) {
+  const save = useServerFn(setCoOwnerEmailFn);
+  const [email, setEmail] = useState("");
+  const [busy, setBusy] = useState(false);
+  return (
+    <form className="flex flex-wrap items-end gap-2" onSubmit={async (e) => {
+      e.preventDefault(); setBusy(true);
+      try { const r = await save({ data: { onboardingId, personId, email } }); toast.success(r.emailSent ? `Saved. ${name} has been sent an invite to start their identity check.` : "Saved, but the invite email didn't send."); onDone(); }
+      catch (err: any) { toast.error(err?.message ?? "Couldn't save the email."); }
+      finally { setBusy(false); }
+    }}>
+      <label className="grid min-w-0 flex-1 gap-1 text-sm">
+        <span>{name}'s email</span>
+        <Input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@example.com" className="h-11 text-base" />
+      </label>
+      <Button type="submit" className="h-11" disabled={busy || !email.trim()}>{busy ? "Saving…" : "Save and send invite"}</Button>
+    </form>
   );
 }
