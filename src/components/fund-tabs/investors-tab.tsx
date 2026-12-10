@@ -687,13 +687,16 @@ function UploadedDocRow({ doc, onboardingId }: { doc: { id: string; file_name: s
   return <div className="flex flex-wrap items-center justify-between gap-2 border-b py-3">
     <div className="min-w-0">
       <p className="break-words font-medium">{doc.file_name}</p>
-      <p className="text-xs text-muted-foreground">{kind}{doc.uploaded_at ? ` · Uploaded ${fmtDate(doc.uploaded_at)}` : ""}{status ? ` · ${status}` : ""}</p>
+      <p className="text-xs text-muted-foreground">{doc.uploaded_at ? `Uploaded ${fmtDate(doc.uploaded_at)}` : ""}{doc.uploaded_at && status ? " · " : ""}{status ?? ""}</p>
     </div>
+    <div className="flex shrink-0 items-center gap-2">
+    <Badge variant="secondary">{kind}</Badge>
     {canOpen && <Button size="sm" variant="outline" disabled={busy} onClick={async () => {
       setBusy(true);
       try { const r = await open({ data: { onboardingId: onboardingId!, id: doc.id } }); const a = document.createElement("a"); a.href = r.url; a.download = ""; a.rel = "noreferrer"; a.click(); }
       catch (e) { toast.error(e instanceof Error ? e.message : "The document could not be opened."); }
       finally { setBusy(false); }
     }}>{busy ? "Opening…" : "Download"}</Button>}
+    </div>
   </div>;
 }
