@@ -150,7 +150,10 @@ export function InvestorRecordDocuments({ offeringId, onboardingId }: { offering
   const prior = useQuery({ queryKey: ["prior-signed-docs", onboardingId], queryFn: () => listPrior({ data: { fundId: offeringId, onboardingId } }) });
   const inv = data?.investors.find((i) => i.onboardingId === onboardingId);
   const slots = (inv?.documents ?? []).map((d) => ({ docType: data?.documents.find((x) => x.id === d.documentId)?.docType ?? null, outsideSigned: d.outsideSigned }));
-  const outside = outsideDocsForRecord(prior.data ?? [], slots);
+  // Every retained outside copy is listed with its own Download button; the matching
+  // "signed outside" slot row is hidden so the copy is never covered by a row that can't open it.
+  const outside = outsideDocsForRecord(prior.data ?? [], []);
+  void slots;
   const loading = isLoading || prior.isLoading;
   const empty = !inv?.documents.length && !outside.length;
   return (
@@ -162,7 +165,7 @@ export function InvestorRecordDocuments({ offeringId, onboardingId }: { offering
           : <ul className="divide-y">
               {(inv?.documents ?? []).map((d) => {
                 const doc = data?.documents.find((x) => x.id === d.documentId);
-                if (!doc) return null;
+                if (!doc || (!d.signed && d.outsideSigned && outside.some((p) => p.kind === doc.docType))) return null;
                 return <DocRow key={d.documentId} offeringId={offeringId} onboardingId={onboardingId} title={doc.title} version={doc.version} d={d} />;
               })}
               {outside.map((p) => (
@@ -174,8 +177,10 @@ export function InvestorRecordDocuments({ offeringId, onboardingId }: { offering
                   <div className="flex flex-wrap items-center gap-2">
                     <Badge>Signed outside the platform</Badge>
                     <Button size="sm" variant="outline" onClick={async () => {
-                      try { const r = await openPrior({ data: { fundId: offeringId, onboardingId, documentId: p.id } }); window.open(r.url, "_blank", "noopener"); }
-                      catch (e) { toast.error((e as Error).message); }
+                      // Open the tab during the tap so iPhone Safari doesn't block it, then point it at the file.
+                      const tab = window.open("", "_blank");
+                      try { const r = await openPrior({ data: { fundId: offeringId, onboardingId, documentId: p.id } }); if (tab) tab.location.href = r.url; else window.location.assign(r.url); }
+                      catch (e) { tab?.close(); toast.error((e as Error).message); }
                     }}>Download copy</Button>
                   </div>
                 </li>
