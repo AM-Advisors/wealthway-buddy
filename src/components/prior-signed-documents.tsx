@@ -168,7 +168,7 @@ function OutsideSubscription({ fundId, onboardingId, onLoad }: { fundId: string;
       {!s.marked ? (
         !open ? (s.copySignedOn
           ? <div className="space-y-2"><p className="text-xs text-muted-foreground">The signed copy is already on file, signed {s.copySignedOn}. Confirm to use that date.</p><div className="flex flex-wrap gap-2"><Button size="sm" disabled={busy} onClick={() => submit(true, s.copySignedOn!)}>{busy ? "Saving…" : `Mark signed outside the platform on ${s.copySignedOn}`}</Button><Button size="sm" variant="ghost" disabled={busy} onClick={() => { setSignedOn(s.copySignedOn!); setOpen(true); }}>Use a different date</Button></div></div>
-          : <div className="space-y-2"><p className="text-xs text-muted-foreground">Use this if the investor already signed their Subscription Agreement in another system.</p><Button size="sm" variant="outline" onClick={() => setOpen(true)}>Mark as signed outside the platform</Button></div>)
+          : <div className="space-y-2"><p className="text-xs text-muted-foreground">Signed in another system? Load the signed PDF with its signing date in one step. That records it as signed outside the platform.</p><Button size="sm" variant="outline" onClick={() => onLoad()}>Load the signed Subscription Agreement</Button></div>)
         : <div className="space-y-2">
           <label className="block text-xs text-muted-foreground">Date signed<Input type="date" value={signedOn} max={new Date().toISOString().slice(0, 10)} onChange={(e) => setSignedOn(e.target.value)} /></label>
           <Input aria-label="Note" placeholder="Note (optional), e.g. where it was signed" value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} />
@@ -180,7 +180,7 @@ function OutsideSubscription({ fundId, onboardingId, onLoad }: { fundId: string;
           {s.complete ? <p className="text-xs text-muted-foreground">{`Signed copy loaded by ${s.copyLoadedBy === "Harmonious" ? "Harmonious" : "the fund manager"}. The Sign step counts as done; funding is unchanged.`}</p>
             : <p className="text-xs text-muted-foreground">Upload the signed copy above. Until then the Sign step stays open.</p>}
           <div className="flex flex-wrap gap-2">
-            {!s.complete && s.isHarmonious && <Button size="sm" onClick={() => onLoad(s.signedOn)}>Load the signed copy</Button>}
+            {!s.complete && <Button size="sm" onClick={() => onLoad(s.signedOn)}>Load the signed copy</Button>}
             {!open ? <Button size="sm" variant="ghost" onClick={() => setOpen(true)}>Undo</Button>
               : <><Input aria-label="Reason" placeholder="Reason for undoing (required)" value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} /><Button size="sm" variant="outline" disabled={busy || !note.trim()} onClick={() => submit(false)}>Confirm undo</Button><Button size="sm" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button></>}
           </div>
