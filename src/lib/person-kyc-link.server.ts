@@ -83,7 +83,7 @@ export async function applyPersonKycLinkSession(sessionId: string | null): Promi
   const now = new Date().toISOString();
   const up = await d.from("person_kyc_requests").update({ status: kyc, id_status: dec.status ?? null, aml_status: aml, updated_at: now }).in("id", reqs.map((r: any) => r.id));
   if (up.error) throw new Error("person_link_write_failed");
-  const personIds = [...new Set(reqs.map((r: any) => r.person_id as string))];
+  const personIds: string[] = [...new Set<string>(reqs.map((r: any) => String(r.person_id)))];
   if (kyc === "approved") {
     await d.from("persons").update({ kyc_status: "approved", kyc_verified_at: now, identity_verified_at: now, ...(aml ? { aml_status: aml, aml_screened_at: now } : {}) }).in("id", personIds);
     const { recheckTinsForPerson } = await import("@/lib/account-connect.server");
