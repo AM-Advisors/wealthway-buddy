@@ -31,6 +31,8 @@ export type InKindSetup = {
   custodianCostCents?: number | null | undefined;
   feeNote?: string | null | undefined;
   feePaidOn?: string | null | undefined;
+  saleShareCount?: number | null | undefined;
+  salePricePerShare?: number | null | undefined;
 };
 
 export async function setupDistribution(userId: string, input: InKindSetup) {
@@ -67,6 +69,8 @@ export async function setupDistribution(userId: string, input: InKindSetup) {
     fee_approved_at: fee.needsApproval ? null : new Date().toISOString(),
     fee_paid_on: input.feePaidOn || null,
     fee_paid_recorded_by: input.feePaidOn ? userId : null,
+    sale_share_count: input.saleShareCount ?? null,
+    sale_price_per_share: input.salePricePerShare ?? null,
   }).eq("id", batchId);
   if (be) fail("Could not save the distribution details.");
 
@@ -100,7 +104,7 @@ export async function approveDistributionFee(userId: string, batchId: string) {
 }
 
 /** Staff correct the fee or record that the fund already paid it. Never moves money. */
-export async function updateDistributionFee(userId: string, input: { batchId: string; feeCents: number; paidOn: string | null }) {
+export async function updateDistributionFee(userId: string, input: { batchId: string; feeCents: number; paidOn: string | null; saleShareCount?: number | null | undefined; salePricePerShare?: number | null | undefined }) {
   const batch = await distributionBatchRow(input.batchId);
   const { role } = await distributionRole(userId, String(batch.offering_id));
   if (role !== "harmonious") fail("Only Harmonious staff can change the distribution fee.");
@@ -111,6 +115,7 @@ export async function updateDistributionFee(userId: string, input: { batchId: st
     harmonious_fee_cents: fee.harmoniousFeeCents,
     ...(changed ? { fee_quoted_by: userId, fee_approved_at: fee.needsApproval ? null : new Date().toISOString(), fee_approved_by: null } : {}),
     fee_paid_on: input.paidOn, fee_paid_recorded_by: input.paidOn ? userId : null,
+    sale_share_count: input.saleShareCount ?? null, sale_price_per_share: input.salePricePerShare ?? null,
   }).eq("id", input.batchId);
   if (error) fail("Could not save the fee.");
   return { ok: true };
@@ -145,6 +150,8 @@ export async function distributionSheet(userId: string, batchId: string) {
       shareCustodian: batch.share_custodian, harmoniousFeeCents: Number(batch.harmonious_fee_cents ?? 0),
       custodianCostCents: Number(batch.custodian_cost_cents ?? 0), feeNote: batch.fee_note ?? null,
       feePaidOn: (batch.fee_paid_on as string | null) ?? null,
+      saleShareCount: batch.sale_share_count == null ? null : Number(batch.sale_share_count),
+      salePricePerShare: batch.sale_price_per_share == null ? null : Number(batch.sale_price_per_share),
       feeApproved: Boolean(batch.fee_approved_at), managerApproved: Boolean(batch.manager_approved_at), finalApproved: Boolean(batch.final_approved_at),
     },
     canApproveFee: role === "harmonious",

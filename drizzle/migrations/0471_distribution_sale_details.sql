@@ -1,0 +1,1 @@
+alter table public.distribution_batches add column if not exists sale_share_count bigint, add column if not exists sale_price_per_share numeric(18,4);

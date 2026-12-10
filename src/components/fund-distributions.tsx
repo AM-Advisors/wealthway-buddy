@@ -17,12 +17,15 @@ import {
   setupDistributionFn, fundDistributionsFn, distributionSheetFn, approveDistributionFeeFn,
   setShareDestinationFn, distributionBankFileFn, recordShareTransferFn, updateDistributionFeeFn,
 } from "@/lib/distributions-inkind.functions";
-import { DISTRIBUTION_KIND_LABELS, CASH_DISTRIBUTION_FEE_CENTS, type DistributionKind } from "@/lib/distributions-inkind-model";
+import { DISTRIBUTION_KIND_LABELS, CASH_DISTRIBUTION_FEE_CENTS, saleTotalCents, type DistributionKind } from "@/lib/distributions-inkind-model";
 import { downloadDistributionSheetPdf } from "@/components/distribution-sheet-pdf";
 import { DISTRIBUTION_TYPES, DISTRIBUTION_TYPE_LABELS, type DistributionType } from "@/lib/distributions-model";
 
 const usd = (c: number | null | undefined) => c == null ? "-" : (c / 100).toLocaleString("en-US", { style: "currency", currency: "USD" });
 const toCents = (s: string) => { const n = Number(s.replace(/[$,\s]/g, "")); return Number.isFinite(n) && n > 0 ? Math.round(n * 100) : null; };
+const toNum = (s: string) => { const n = Number(s.replace(/[$,\s]/g, "")); return Number.isFinite(n) && n > 0 ? n : null; };
+const toCount = (s: string) => { const n = toNum(s); return n == null ? null : Math.floor(n); };
+const perShare = (p: number | null | undefined) => p == null ? "-" : p.toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 4 });
 const err = (e: unknown) => toast.error((e as Error).message);
 
 export function FundDistributions({ fundId, mode }: { fundId: string; mode: "client" | "harmonious" }) {
@@ -70,7 +73,7 @@ function NewDistributionDialog({ fundId, open, onOpenChange, onCreated }: { fund
   const setup = useServerFn(setupDistributionFn);
   const [kind, setKind] = useState<DistributionKind>("cash");
   const [type, setType] = useState<DistributionType>("ordinary");
-  const [f, setF] = useState({ title: "", paymentDate: "", cash: "", issuer: "", cls: "", count: "", price: "", isPublic: "private", custodian: "", fee: "", custodianCost: "", feeNote: "", feePaid: false, feePaidOn: "" });
+  const [f, setF] = useState({ title: "", paymentDate: "", cash: "", issuer: "", cls: "", count: "", price: "", isPublic: "private", custodian: "", fee: "", custodianCost: "", feeNote: "", feePaid: false, feePaidOn: "", saleShares: "", salePrice: "" });
   const [busy, setBusy] = useState(false);
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setF({ ...f, [k]: e.target.value });
   const shares = kind !== "cash";
@@ -86,6 +89,7 @@ function NewDistributionDialog({ fundId, open, onOpenChange, onCreated }: { fund
         sharePriceCents: shares ? toCents(f.price) : null, shareIsPublic: shares ? f.isPublic === "public" : null,
         shareCustodian: shares ? f.custodian : null,
         harmoniousFeeCents: shares ? toCents(f.fee) ?? 0 : (f.fee.trim() ? toCents(f.fee) : null),
+        saleShareCount: kind === "shares" ? null : toCount(f.saleShares), salePricePerShare: kind === "shares" ? null : toNum(f.salePrice),
         feePaidOn: f.feePaid ? (f.feePaidOn || new Date().toISOString().slice(0, 10)) : null, custodianCostCents: shares ? toCents(f.custodianCost) ?? 0 : null,
         feeNote: shares ? f.feeNote : null,
       } });
@@ -111,6 +115,7 @@ function NewDistributionDialog({ fundId, open, onOpenChange, onCreated }: { fund
             <div><Label>Payment date</Label><Input type="date" value={f.paymentDate} onChange={set("paymentDate")} /></div>
           </div>
           {kind !== "shares" && <div><Label>Cash to distribute (USD)</Label><Input inputMode="decimal" value={f.cash} onChange={set("cash")} placeholder="250,000" /></div>}
+          {kind !== "shares" && <SaleFields shares={f.saleShares} price={f.salePrice} onChange={(saleShares, salePrice) => setF({ ...f, saleShares, salePrice })} />}
           {shares && <>
             <div className="grid grid-cols-2 gap-3">
               <div><Label>Company</Label><Input value={f.issuer} onChange={set("issuer")} /></div>
@@ -172,6 +177,7 @@ function DistributionDetail({ batchId, fundId, mode, isStaff, onClose }: { batch
     data.push({ Investor: "Harmonious fee (fund expense)", "Ownership %": 0, Cash: 0, Withholding: 0, Net: -(b.harmoniousFeeCents + b.custodianCostCents) / 100, "Wire destination": b.feeNote ?? "", Verified: "" } as any);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(data), "Distribution");
+    if (b.saleShareCount && b.salePricePerShare) XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet([{ "Shares sold": b.saleShareCount, "Price per share": b.salePricePerShare, "Sale total": (saleTotalCents(b.saleShareCount, b.salePricePerShare) ?? 0) / 100 }]), "Sale details");
     XLSX.writeFile(wb, `distribution-sheet-${b.id.slice(0, 8)}.xlsx`);
   }
   async function downloadBank() {
@@ -211,13 +217,14 @@ function DistributionDetail({ batchId, fundId, mode, isStaff, onClose }: { batch
           <CardDescription>
             {hasCash && <>Cash {usd(b.cashCents)}. </>}
             {hasShares && <>{b.shareCount?.toLocaleString()} {b.shareClass ?? ""} shares of {b.shareIssuer} ({b.shareIsPublic ? "public" : "private"}) at {usd(b.sharePriceCents)} held by {b.shareCustodian}. </>}
+            {b.saleShareCount && b.salePricePerShare ? <>Sale of {b.saleShareCount.toLocaleString()} shares at {perShare(b.salePricePerShare)} per share ({usd(saleTotalCents(b.saleShareCount, b.salePricePerShare))}). </> : null}
             Fee {usd(b.harmoniousFeeCents)}{b.custodianCostCents ? ` + custodian ${usd(b.custodianCostCents)}` : ""}, paid by the fund{b.feePaidOn ? `, already paid ${b.feePaidOn}` : ""}.
           </CardDescription>
         </div>
         <Button variant="ghost" size="sm" onClick={onClose}>Close</Button>
       </CardHeader>
       <CardContent className="space-y-4">
-        {isStaff && !approved && <FeeEditor batchId={batchId} feeCents={b.harmoniousFeeCents} paidOn={b.feePaidOn} onSaved={refresh} />}
+        {isStaff && !approved && <FeeEditor batchId={batchId} feeCents={b.harmoniousFeeCents} paidOn={b.feePaidOn} saleShareCount={b.saleShareCount} salePricePerShare={b.salePricePerShare} showSale={hasCash} onSaved={refresh} />}
         <ol className="flex flex-wrap gap-2 text-xs">{steps.map((s, i) => <li key={s.l}><Badge variant={s.done ? "default" : "outline"}>{i + 1}. {s.l}</Badge></li>)}</ol>
         <div className="flex flex-wrap gap-2">
           <Button size="sm" onClick={() => downloadDistributionSheetPdf(b, rows, { hasCash, hasShares }).catch(err)}>Download distribution sheet (PDF)</Button>
@@ -277,7 +284,22 @@ function FeePaidFields({ paid, paidOn, onChange }: { paid: boolean; paidOn: stri
   );
 }
 
-function FeeEditor({ batchId, feeCents, paidOn, onSaved }: { batchId: string; feeCents: number; paidOn: string | null; onSaved: () => void }) {
+function SaleFields({ shares, price, onChange }: { shares: string; price: string; onChange: (shares: string, price: string) => void }) {
+  const total = saleTotalCents(toCount(shares), toNum(price));
+  return (
+    <div className="space-y-1">
+      <div className="grid grid-cols-2 gap-3">
+        <div><Label>Shares sold</Label><Input inputMode="numeric" value={shares} onChange={(e) => onChange(e.target.value, price)} placeholder="Optional" /></div>
+        <div><Label>Price per share (USD)</Label><Input inputMode="decimal" value={price} onChange={(e) => onChange(shares, e.target.value)} placeholder="Optional" /></div>
+      </div>
+      {total != null && <p className="text-xs text-muted-foreground">Sale total {usd(total)}. Shown for reference only; it doesn't change the cash to distribute.</p>}
+    </div>
+  );
+}
+
+function FeeEditor({ batchId, feeCents, paidOn, saleShareCount, salePricePerShare, showSale, onSaved }: { batchId: string; feeCents: number; paidOn: string | null; saleShareCount: number | null; salePricePerShare: number | null; showSale: boolean; onSaved: () => void }) {
+  const [saleShares, setSaleShares] = useState(saleShareCount ? String(saleShareCount) : "");
+  const [salePrice, setSalePrice] = useState(salePricePerShare ? String(salePricePerShare) : "");
   const save = useServerFn(updateDistributionFeeFn);
   const [fee, setFee] = useState((feeCents / 100).toFixed(2));
   const [paid, setPaid] = useState(Boolean(paidOn));
@@ -288,15 +310,19 @@ function FeeEditor({ batchId, feeCents, paidOn, onSaved }: { batchId: string; fe
     if (c == null) { toast.error("Enter the fee amount."); return; }
     setBusy(true);
     try {
-      await save({ data: { batchId, feeCents: c, paidOn: paid ? (date || new Date().toISOString().slice(0, 10)) : null } });
-      toast.success("Fee saved."); onSaved();
+      await save({ data: { batchId, feeCents: c, paidOn: paid ? (date || new Date().toISOString().slice(0, 10)) : null, saleShareCount: showSale ? toCount(saleShares) : null, salePricePerShare: showSale ? toNum(salePrice) : null } });
+      toast.success("Fee and sale details saved."); onSaved();
     } catch (e) { err(e); } finally { setBusy(false); }
   }
   return (
-    <div className="grid gap-3 rounded-md border bg-muted/40 p-3 sm:grid-cols-[minmax(0,12rem)_minmax(0,1fr)_auto] sm:items-end">
+    <div className="space-y-3 rounded-md border bg-muted/40 p-3">
+    <p className="text-sm font-medium">Fee and sale details</p>
+    {showSale && <SaleFields shares={saleShares} price={salePrice} onChange={(a, b) => { setSaleShares(a); setSalePrice(b); }} />}
+    <div className="grid gap-3 sm:grid-cols-[minmax(0,12rem)_minmax(0,1fr)_auto] sm:items-end">
       <div><Label>Harmonious fee (USD)</Label><Input inputMode="decimal" value={fee} onChange={(e) => setFee(e.target.value)} /></div>
       <FeePaidFields paid={paid} paidOn={date} onChange={(p, d) => { setPaid(p); setDate(d); }} />
-      <Button size="sm" onClick={submit} disabled={busy}>{busy ? "Saving…" : "Save fee"}</Button>
+      <Button size="sm" onClick={submit} disabled={busy}>{busy ? "Saving…" : "Save"}</Button>
+    </div>
     </div>
   );
 }

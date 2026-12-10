@@ -12,6 +12,12 @@ export const DISTRIBUTION_KIND_LABELS: Record<DistributionKind, string> = {
 export const CASH_DISTRIBUTION_FEE_CENTS = 250_000;
 
 /** Fee rule: cash is the fixed standard fee (pre-approved); other kinds need an approved custom quote. */
+/** Sale total in cents from shares sold and a per-share price (up to 4 decimals). Reference only. */
+export function saleTotalCents(shares: number | null | undefined, price: number | null | undefined) {
+  if (!shares || !price || shares <= 0 || price <= 0) return null;
+  return Math.round(shares * Math.round(price * 10000) / 100);
+}
+
 export function distributionFee(kind: DistributionKind, quote?: { harmoniousFeeCents?: number | null | undefined; custodianCostCents?: number | null | undefined }) {
   if (kind === "cash") {
     // A typed cash fee replaces the standard one; anything below standard is a quote that needs CEO/CRO approval.

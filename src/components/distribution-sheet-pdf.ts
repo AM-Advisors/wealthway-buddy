@@ -1,3 +1,4 @@
+import { saleTotalCents } from "@/lib/distributions-inkind-model";
 import logo from "@/assets/logo-navy.png.asset.json";
 
 /** Harmonious-branded distribution sheet. Brand values are PDF colors, not UI tokens. */
@@ -11,6 +12,7 @@ type Batch = {
   id: string; title: string | null; kind: string; paymentDate: string | null; cashCents: number; status: string;
   shareIssuer?: string | null; shareClass?: string | null; shareCount?: number | null;
   harmoniousFeeCents: number; custodianCostCents: number; feePaidOn?: string | null;
+  saleShareCount?: number | null; salePricePerShare?: number | null;
 };
 type Row = { investor: string; ownershipPct: number; cashCents: number; shares?: number | null; withholdingCents: number; netCents: number };
 
@@ -61,6 +63,17 @@ export async function downloadDistributionSheetPdf(b: Batch, rows: Row[], o: { h
     doc.setFont("helvetica", "normal");
   });
 
+  let y = 220, page = 1;
+  const saleTotal = saleTotalCents(b.saleShareCount, b.salePricePerShare);
+  if (saleTotal != null) {
+    doc.setFillColor(...TEAL); doc.rect(M, 204, 3, 30, "F");
+    doc.setFontSize(8); doc.setTextColor(...MUTED); doc.text("SALE DETAILS", M + 12, 214);
+    doc.setFont("helvetica", "bold"); doc.setFontSize(10.5); doc.setTextColor(...NAVY);
+    const price = b.salePricePerShare!.toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 4 });
+    doc.text(`${b.saleShareCount!.toLocaleString()} shares sold  ·  ${price} per share  ·  ${usd(saleTotal)} total`, M + 12, 229);
+    doc.setFont("helvetica", "normal");
+    y = 252;
+  }
   // Table
   const cols: { h: string; w: number; a?: "right"; v: (r: Row) => string }[] = [
     { h: "Investor", w: 0, v: (r) => r.investor },
@@ -72,7 +85,6 @@ export async function downloadDistributionSheetPdf(b: Batch, rows: Row[], o: { h
   ];
   const fixed = cols.reduce((s, c) => s + c.w, 0);
   cols[0]!.w = W - 2 * M - fixed;
-  let y = 220, page = 1;
   const head = () => {
     doc.setFillColor(...NAVY); doc.rect(M, y, W - 2 * M, 22, "F");
     doc.setFont("helvetica", "bold"); doc.setFontSize(9); doc.setTextColor(255, 255, 255);

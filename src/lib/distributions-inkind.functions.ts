@@ -24,6 +24,8 @@ export const setupDistributionFn = createServerFn({ method: "POST" }).middleware
     custodianCostCents: cents,
     feeNote: z.string().max(1000).nullish(),
     feePaidOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullish(),
+    saleShareCount: z.number().int().positive().nullish(),
+    salePricePerShare: z.number().positive().max(1e12).nullish(),
   }).parse)
   .handler(async ({ data, context }) => (await import("@/lib/distributions-inkind.server")).setupDistribution(context.userId, data));
 
@@ -52,5 +54,5 @@ export const recordShareTransferFn = createServerFn({ method: "POST" }).middlewa
   .handler(async ({ data, context }) => (await import("@/lib/distributions-inkind.server")).recordShareTransfer(context.userId, data));
 
 export const updateDistributionFeeFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
-  .validator(z.object({ batchId: z.string().uuid(), feeCents: z.number().int().nonnegative(), paidOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable() }).parse)
+  .validator(z.object({ batchId: z.string().uuid(), feeCents: z.number().int().nonnegative(), paidOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(), saleShareCount: z.number().int().positive().nullish(), salePricePerShare: z.number().positive().max(1e12).nullish() }).parse)
   .handler(async ({ data, context }) => (await import("@/lib/distributions-inkind.server")).updateDistributionFee(context.userId, data));

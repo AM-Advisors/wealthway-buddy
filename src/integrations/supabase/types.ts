@@ -14726,6 +14726,8 @@ export type Database = {
           reserve_cents: number
           reviewed_at: string | null
           reviewed_by: string | null
+          sale_price_per_share: number | null
+          sale_share_count: number | null
           share_class: string | null
           share_count: number | null
           share_custodian: string | null
@@ -14804,6 +14806,8 @@ export type Database = {
           reserve_cents?: number
           reviewed_at?: string | null
           reviewed_by?: string | null
+          sale_price_per_share?: number | null
+          sale_share_count?: number | null
           share_class?: string | null
           share_count?: number | null
           share_custodian?: string | null
@@ -14881,6 +14885,8 @@ export type Database = {
           reserve_cents?: number
           reviewed_at?: string | null
           reviewed_by?: string | null
+          sale_price_per_share?: number | null
+          sale_share_count?: number | null
           share_class?: string | null
           share_count?: number | null
           share_custodian?: string | null
