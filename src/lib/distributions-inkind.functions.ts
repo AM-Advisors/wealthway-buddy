@@ -23,6 +23,7 @@ export const setupDistributionFn = createServerFn({ method: "POST" }).middleware
     harmoniousFeeCents: cents,
     custodianCostCents: cents,
     feeNote: z.string().max(1000).nullish(),
+    feePaidOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullish(),
   }).parse)
   .handler(async ({ data, context }) => (await import("@/lib/distributions-inkind.server")).setupDistribution(context.userId, data));
 
@@ -49,3 +50,7 @@ export const distributionBankFileFn = createServerFn({ method: "POST" }).middlew
 export const recordShareTransferFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
   .validator(z.object({ lineId: z.string().uuid(), event: z.enum(["instructed", "confirmed", "failed"]), confirmationRef: z.string().max(200).nullish(), note: z.string().max(1000).nullish() }).parse)
   .handler(async ({ data, context }) => (await import("@/lib/distributions-inkind.server")).recordShareTransfer(context.userId, data));
+
+export const updateDistributionFeeFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
+  .validator(z.object({ batchId: z.string().uuid(), feeCents: z.number().int().nonnegative(), paidOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable() }).parse)
+  .handler(async ({ data, context }) => (await import("@/lib/distributions-inkind.server")).updateDistributionFee(context.userId, data));

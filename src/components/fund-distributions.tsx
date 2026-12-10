@@ -15,9 +15,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import {
   setupDistributionFn, fundDistributionsFn, distributionSheetFn, approveDistributionFeeFn,
-  setShareDestinationFn, distributionBankFileFn, recordShareTransferFn,
+  setShareDestinationFn, distributionBankFileFn, recordShareTransferFn, updateDistributionFeeFn,
 } from "@/lib/distributions-inkind.functions";
 import { DISTRIBUTION_KIND_LABELS, CASH_DISTRIBUTION_FEE_CENTS, type DistributionKind } from "@/lib/distributions-inkind-model";
+import { downloadDistributionSheetPdf } from "@/components/distribution-sheet-pdf";
 import { DISTRIBUTION_TYPES, DISTRIBUTION_TYPE_LABELS, type DistributionType } from "@/lib/distributions-model";
 
 const usd = (c: number | null | undefined) => c == null ? "-" : (c / 100).toLocaleString("en-US", { style: "currency", currency: "USD" });
@@ -52,7 +53,7 @@ export function FundDistributions({ fundId, mode }: { fundId: string; mode: "cli
                   <TableCell>{DISTRIBUTION_KIND_LABELS[b.kind as DistributionKind] ?? b.kind}</TableCell>
                   <TableCell>{b.kind === "shares" ? `${b.shareCount?.toLocaleString()} sh ${b.shareIssuer ?? ""}` : usd(b.declaredCents)}{b.kind === "cash_and_shares" && <div className="text-xs text-muted-foreground">+ {b.shareCount?.toLocaleString()} sh {b.shareIssuer}</div>}</TableCell>
                   <TableCell><Badge variant="secondary" className="capitalize">{b.status.replaceAll("_", " ")}</Badge></TableCell>
-                  <TableCell>{usd(b.feeCents)}{!b.feeApproved && <div className="text-xs text-destructive">Quote needs approval</div>}</TableCell>
+                  <TableCell>{usd(b.feeCents)}{b.feePaidOn && <div className="text-xs text-muted-foreground">Paid {b.feePaidOn}</div>}{!b.feeApproved && <div className="text-xs text-destructive">Quote needs approval</div>}</TableCell>
                   <TableCell><Button size="sm" variant="outline" onClick={() => setSelected(b.id)}>Open</Button></TableCell>
                 </TableRow>))}
               </TableBody>
@@ -69,7 +70,7 @@ function NewDistributionDialog({ fundId, open, onOpenChange, onCreated }: { fund
   const setup = useServerFn(setupDistributionFn);
   const [kind, setKind] = useState<DistributionKind>("cash");
   const [type, setType] = useState<DistributionType>("ordinary");
-  const [f, setF] = useState({ title: "", paymentDate: "", cash: "", issuer: "", cls: "", count: "", price: "", isPublic: "private", custodian: "", fee: "", custodianCost: "", feeNote: "" });
+  const [f, setF] = useState({ title: "", paymentDate: "", cash: "", issuer: "", cls: "", count: "", price: "", isPublic: "private", custodian: "", fee: "", custodianCost: "", feeNote: "", feePaid: false, feePaidOn: "" });
   const [busy, setBusy] = useState(false);
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setF({ ...f, [k]: e.target.value });
   const shares = kind !== "cash";
@@ -84,7 +85,8 @@ function NewDistributionDialog({ fundId, open, onOpenChange, onCreated }: { fund
         shareCount: shares && Number(f.count) > 0 ? Math.floor(Number(f.count)) : null,
         sharePriceCents: shares ? toCents(f.price) : null, shareIsPublic: shares ? f.isPublic === "public" : null,
         shareCustodian: shares ? f.custodian : null,
-        harmoniousFeeCents: shares ? toCents(f.fee) ?? 0 : null, custodianCostCents: shares ? toCents(f.custodianCost) ?? 0 : null,
+        harmoniousFeeCents: shares ? toCents(f.fee) ?? 0 : (f.fee.trim() ? toCents(f.fee) : null),
+        feePaidOn: f.feePaid ? (f.feePaidOn || new Date().toISOString().slice(0, 10)) : null, custodianCostCents: shares ? toCents(f.custodianCost) ?? 0 : null,
         feeNote: shares ? f.feeNote : null,
       } });
       toast.success(`Calculated for ${r.recipients} investor(s)${r.unallocatedShares ? `; ${r.unallocatedShares} share(s) unallocated` : ""}.`);
@@ -124,7 +126,10 @@ function NewDistributionDialog({ fundId, open, onOpenChange, onCreated }: { fund
           </>}
           <div className="rounded-md border p-3 space-y-2">
             <p className="text-sm font-medium">Harmonious fee (paid by the fund)</p>
-            {!shares ? <p className="text-sm">{usd(CASH_DISTRIBUTION_FEE_CENTS)} standard cash distribution fee.</p> : <>
+            {!shares ? <>
+              <div><Label>Fee (USD)</Label><Input inputMode="decimal" value={f.fee} onChange={set("fee")} placeholder={(CASH_DISTRIBUTION_FEE_CENTS / 100).toLocaleString("en-US", { minimumFractionDigits: 2 })} /></div>
+              <p className="text-xs text-muted-foreground">Leave blank for the standard {usd(CASH_DISTRIBUTION_FEE_CENTS)} fee. A lower fee needs CEO or CRO approval.</p>
+            </> : <>
               <div className="grid grid-cols-2 gap-3">
                 <div><Label>Harmonious fee (USD)</Label><Input inputMode="decimal" value={f.fee} onChange={set("fee")} /></div>
                 <div><Label>Custodian cost (USD)</Label><Input inputMode="decimal" value={f.custodianCost} onChange={set("custodianCost")} /></div>
@@ -132,6 +137,7 @@ function NewDistributionDialog({ fundId, open, onOpenChange, onCreated }: { fund
               <div><Label>Quote notes</Label><Textarea value={f.feeNote} onChange={set("feeNote")} placeholder="Private company, transfer agent charges per certificate…" /></div>
               <p className="text-xs text-muted-foreground">The CEO or CRO must approve this quote before final approval.</p>
             </>}
+            <FeePaidFields paid={f.feePaid} paidOn={f.feePaidOn} onChange={(paid, paidOn) => setF({ ...f, feePaid: paid, feePaidOn: paidOn })} />
           </div>
         </div>
         <DialogFooter><Button onClick={submit} disabled={busy}>{busy ? "Calculating…" : "Calculate distribution"}</Button></DialogFooter>
@@ -205,15 +211,17 @@ function DistributionDetail({ batchId, fundId, mode, isStaff, onClose }: { batch
           <CardDescription>
             {hasCash && <>Cash {usd(b.cashCents)}. </>}
             {hasShares && <>{b.shareCount?.toLocaleString()} {b.shareClass ?? ""} shares of {b.shareIssuer} ({b.shareIsPublic ? "public" : "private"}) at {usd(b.sharePriceCents)} held by {b.shareCustodian}. </>}
-            Fee {usd(b.harmoniousFeeCents)}{b.custodianCostCents ? ` + custodian ${usd(b.custodianCostCents)}` : ""}, paid by the fund.
+            Fee {usd(b.harmoniousFeeCents)}{b.custodianCostCents ? ` + custodian ${usd(b.custodianCostCents)}` : ""}, paid by the fund{b.feePaidOn ? `, already paid ${b.feePaidOn}` : ""}.
           </CardDescription>
         </div>
         <Button variant="ghost" size="sm" onClick={onClose}>Close</Button>
       </CardHeader>
       <CardContent className="space-y-4">
+        {isStaff && !approved && <FeeEditor batchId={batchId} feeCents={b.harmoniousFeeCents} paidOn={b.feePaidOn} onSaved={refresh} />}
         <ol className="flex flex-wrap gap-2 text-xs">{steps.map((s, i) => <li key={s.l}><Badge variant={s.done ? "default" : "outline"}>{i + 1}. {s.l}</Badge></li>)}</ol>
         <div className="flex flex-wrap gap-2">
-          <Button size="sm" variant="outline" onClick={exportSheet}>Download distribution sheet</Button>
+          <Button size="sm" onClick={() => downloadDistributionSheetPdf(b, rows, { hasCash, hasShares }).catch(err)}>Download distribution sheet (PDF)</Button>
+          <Button size="sm" variant="outline" onClick={exportSheet}>Excel</Button>
           {isStaff && !b.feeApproved && <Button size="sm" variant="outline" onClick={async () => { try { await approveFee({ data: { batchId } }); toast.success("Fee approved."); refresh(); } catch (e) { err(e); } }}>Approve fee quote</Button>}
           {isStaff && approved && hasCash && <Button size="sm" onClick={downloadBank}>Download bank file</Button>}
           {isStaff && approved && hasShares && <Button size="sm" onClick={transferLetter}>Share transfer letter</Button>}
@@ -254,4 +262,41 @@ function DistributionDetail({ batchId, fundId, mode, isStaff, onClose }: { batch
 function ShareDest({ onSave }: { onSave: (d: string) => void }) {
   const [v, setV] = useState("");
   return <div className="flex gap-1"><Input className="h-8 w-40" value={v} onChange={(e) => setV(e.target.value)} placeholder="Brokerage acct" /><Button size="sm" variant="outline" onClick={() => onSave(v)}>Save</Button></div>;
+}
+
+function FeePaidFields({ paid, paidOn, onChange }: { paid: boolean; paidOn: string; onChange: (paid: boolean, paidOn: string) => void }) {
+  return (
+    <div className="space-y-2">
+      <label className="flex items-center gap-2 text-sm">
+        <input type="checkbox" className="h-4 w-4 accent-primary" checked={paid} onChange={(e) => onChange(e.target.checked, paidOn)} />
+        Already paid by the fund
+      </label>
+      {paid && <div><Label>Date paid</Label><Input type="date" value={paidOn} onChange={(e) => onChange(true, e.target.value)} /></div>}
+      {paid && <p className="text-xs text-muted-foreground">Recorded only. It isn't taken from investors' cash.</p>}
+    </div>
+  );
+}
+
+function FeeEditor({ batchId, feeCents, paidOn, onSaved }: { batchId: string; feeCents: number; paidOn: string | null; onSaved: () => void }) {
+  const save = useServerFn(updateDistributionFeeFn);
+  const [fee, setFee] = useState((feeCents / 100).toFixed(2));
+  const [paid, setPaid] = useState(Boolean(paidOn));
+  const [date, setDate] = useState(paidOn ?? "");
+  const [busy, setBusy] = useState(false);
+  async function submit() {
+    const c = toCents(fee);
+    if (c == null) { toast.error("Enter the fee amount."); return; }
+    setBusy(true);
+    try {
+      await save({ data: { batchId, feeCents: c, paidOn: paid ? (date || new Date().toISOString().slice(0, 10)) : null } });
+      toast.success("Fee saved."); onSaved();
+    } catch (e) { err(e); } finally { setBusy(false); }
+  }
+  return (
+    <div className="grid gap-3 rounded-md border bg-muted/40 p-3 sm:grid-cols-[minmax(0,12rem)_minmax(0,1fr)_auto] sm:items-end">
+      <div><Label>Harmonious fee (USD)</Label><Input inputMode="decimal" value={fee} onChange={(e) => setFee(e.target.value)} /></div>
+      <FeePaidFields paid={paid} paidOn={date} onChange={(p, d) => { setPaid(p); setDate(d); }} />
+      <Button size="sm" onClick={submit} disabled={busy}>{busy ? "Saving…" : "Save fee"}</Button>
+    </div>
+  );
 }

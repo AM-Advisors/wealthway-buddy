@@ -30,6 +30,7 @@ export type InKindSetup = {
   harmoniousFeeCents?: number | null | undefined;
   custodianCostCents?: number | null | undefined;
   feeNote?: string | null | undefined;
+  feePaidOn?: string | null | undefined;
 };
 
 export async function setupDistribution(userId: string, input: InKindSetup) {
@@ -39,7 +40,7 @@ export async function setupDistribution(userId: string, input: InKindSetup) {
   const shareValue = input.kind === "cash" ? 0 : Math.round(Number(input.shareCount) * Number(input.sharePriceCents));
   const declared = input.kind === "shares" ? shareValue : Math.round(Number(input.cashCents));
   const fee = distributionFee(input.kind, input);
-  if (fee.needsApproval && !input.feeNote?.trim()) fail("Explain the share fee quote (public/private, custodian costs).");
+  if (fee.needsApproval && input.kind !== "cash" && !input.feeNote?.trim()) fail("Explain the share fee quote (public/private, custodian costs).");
 
   const res: any = await proposeDistribution(userId, {
     offeringId: input.offeringId,
@@ -64,6 +65,8 @@ export async function setupDistribution(userId: string, input: InKindSetup) {
     fee_note: input.feeNote?.trim() || (input.kind === "cash" ? "Standard cash distribution fee" : null),
     fee_quoted_by: userId,
     fee_approved_at: fee.needsApproval ? null : new Date().toISOString(),
+    fee_paid_on: input.feePaidOn || null,
+    fee_paid_recorded_by: input.feePaidOn ? userId : null,
   }).eq("id", batchId);
   if (be) fail("Could not save the distribution details.");
 
@@ -96,6 +99,23 @@ export async function approveDistributionFee(userId: string, batchId: string) {
   return { ok: true };
 }
 
+/** Staff correct the fee or record that the fund already paid it. Never moves money. */
+export async function updateDistributionFee(userId: string, input: { batchId: string; feeCents: number; paidOn: string | null }) {
+  const batch = await distributionBatchRow(input.batchId);
+  const { role } = await distributionRole(userId, String(batch.offering_id));
+  if (role !== "harmonious") fail("Only Harmonious staff can change the distribution fee.");
+  if (["approved", "executing", "completed"].includes(String(batch.status))) fail("This distribution is already approved, so its fee can't change.");
+  const fee = distributionFee(String(batch.distribution_kind ?? "cash") as any, { harmoniousFeeCents: input.feeCents, custodianCostCents: Number(batch.custodian_cost_cents ?? 0) });
+  const changed = fee.harmoniousFeeCents !== Number(batch.harmonious_fee_cents ?? 0);
+  const { error } = await db().from("distribution_batches").update({
+    harmonious_fee_cents: fee.harmoniousFeeCents,
+    ...(changed ? { fee_quoted_by: userId, fee_approved_at: fee.needsApproval ? null : new Date().toISOString(), fee_approved_by: null } : {}),
+    fee_paid_on: input.paidOn, fee_paid_recorded_by: input.paidOn ? userId : null,
+  }).eq("id", input.batchId);
+  if (error) fail("Could not save the fee.");
+  return { ok: true };
+}
+
 async function loadSheet(batchId: string) {
   const batch = await distributionBatchRow(batchId);
   const { data: lines } = await db().from("distribution_lines").select("*").eq("batch_id", batchId).order("display_name");
@@ -124,6 +144,7 @@ export async function distributionSheet(userId: string, batchId: string) {
       sharePriceCents: batch.share_price_cents == null ? null : Number(batch.share_price_cents), shareIsPublic: batch.share_is_public,
       shareCustodian: batch.share_custodian, harmoniousFeeCents: Number(batch.harmonious_fee_cents ?? 0),
       custodianCostCents: Number(batch.custodian_cost_cents ?? 0), feeNote: batch.fee_note ?? null,
+      feePaidOn: (batch.fee_paid_on as string | null) ?? null,
       feeApproved: Boolean(batch.fee_approved_at), managerApproved: Boolean(batch.manager_approved_at), finalApproved: Boolean(batch.final_approved_at),
     },
     canApproveFee: role === "harmonious",
@@ -200,12 +221,12 @@ export async function recordShareTransfer(userId: string, input: { lineId: strin
 export async function fundDistributions(userId: string, offeringId: string) {
   const { role } = await distributionRole(userId, offeringId);
   if (role === "investor") fail("Not available for this fund.");
-  const { data } = await db().from("distribution_batches").select("id, title, status, distribution_kind, declared_amount_cents, share_count, share_issuer, payment_date, created_at, harmonious_fee_cents, fee_approved_at")
+  const { data } = await db().from("distribution_batches").select("id, title, status, distribution_kind, declared_amount_cents, share_count, share_issuer, payment_date, created_at, harmonious_fee_cents, fee_approved_at, fee_paid_on")
     .eq("offering_id", offeringId).order("created_at", { ascending: false });
   return { isStaff: role === "harmonious", batches: ((data ?? []) as any[]).map((b) => ({
     id: String(b.id), title: b.title ?? null, status: String(b.status), kind: String(b.distribution_kind ?? "cash"),
     declaredCents: Number(b.declared_amount_cents ?? 0), shareCount: b.share_count == null ? null : Number(b.share_count),
     shareIssuer: b.share_issuer ?? null, paymentDate: b.payment_date ?? null, createdAt: String(b.created_at),
-    feeCents: Number(b.harmonious_fee_cents ?? 0), feeApproved: Boolean(b.fee_approved_at),
+    feeCents: Number(b.harmonious_fee_cents ?? 0), feeApproved: Boolean(b.fee_approved_at), feePaidOn: (b.fee_paid_on as string | null) ?? null,
   })) };
 }

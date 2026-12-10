@@ -1,0 +1,1 @@
+alter table public.distribution_batches add column if not exists fee_paid_on date, add column if not exists fee_paid_recorded_by uuid;

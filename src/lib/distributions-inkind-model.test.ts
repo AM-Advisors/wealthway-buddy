@@ -13,6 +13,8 @@ describe("in-kind distributions", () => {
   });
   it("prices cash at the standard fee and quotes others", () => {
     expect(distributionFee("cash")).toEqual({ harmoniousFeeCents: CASH_DISTRIBUTION_FEE_CENTS, custodianCostCents: 0, needsApproval: false });
+    expect(distributionFee("cash", { harmoniousFeeCents: 200000 })).toEqual({ harmoniousFeeCents: 200000, custodianCostCents: 0, needsApproval: true });
+    expect(distributionFee("cash", { harmoniousFeeCents: 300000 }).needsApproval).toBe(false);
     expect(distributionFee("shares", { harmoniousFeeCents: 100, custodianCostCents: 50 }).needsApproval).toBe(true);
   });
   it("validates share inputs", () => {

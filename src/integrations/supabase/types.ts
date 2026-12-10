@@ -14703,6 +14703,8 @@ export type Database = {
           fee_approved_at: string | null
           fee_approved_by: string | null
           fee_note: string | null
+          fee_paid_on: string | null
+          fee_paid_recorded_by: string | null
           fee_quoted_by: string | null
           final_approved_at: string | null
           final_approved_by: string | null
@@ -14779,6 +14781,8 @@ export type Database = {
           fee_approved_at?: string | null
           fee_approved_by?: string | null
           fee_note?: string | null
+          fee_paid_on?: string | null
+          fee_paid_recorded_by?: string | null
           fee_quoted_by?: string | null
           final_approved_at?: string | null
           final_approved_by?: string | null
@@ -14854,6 +14858,8 @@ export type Database = {
           fee_approved_at?: string | null
           fee_approved_by?: string | null
           fee_note?: string | null
+          fee_paid_on?: string | null
+          fee_paid_recorded_by?: string | null
           fee_quoted_by?: string | null
           final_approved_at?: string | null
           final_approved_by?: string | null

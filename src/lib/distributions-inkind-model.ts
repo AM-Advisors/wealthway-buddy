@@ -13,7 +13,12 @@ export const CASH_DISTRIBUTION_FEE_CENTS = 250_000;
 
 /** Fee rule: cash is the fixed standard fee (pre-approved); other kinds need an approved custom quote. */
 export function distributionFee(kind: DistributionKind, quote?: { harmoniousFeeCents?: number | null | undefined; custodianCostCents?: number | null | undefined }) {
-  if (kind === "cash") return { harmoniousFeeCents: CASH_DISTRIBUTION_FEE_CENTS, custodianCostCents: 0, needsApproval: false };
+  if (kind === "cash") {
+    // A typed cash fee replaces the standard one; anything below standard is a quote that needs CEO/CRO approval.
+    const typed = quote?.harmoniousFeeCents;
+    const h = typed == null ? CASH_DISTRIBUTION_FEE_CENTS : Math.max(0, Math.round(typed));
+    return { harmoniousFeeCents: h, custodianCostCents: 0, needsApproval: h < CASH_DISTRIBUTION_FEE_CENTS };
+  }
   const h = Math.max(0, Math.round(quote?.harmoniousFeeCents ?? 0));
   const c = Math.max(0, Math.round(quote?.custodianCostCents ?? 0));
   return { harmoniousFeeCents: h, custodianCostCents: c, needsApproval: true };

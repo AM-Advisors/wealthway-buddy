@@ -3291,6 +3291,13 @@
       "when": 1796840711960,
       "tag": "0469_link_fund_files_to_assigned_signed_copies",
       "breakpoints": true
+    },
+    {
+      "idx": 470,
+      "version": "7",
+      "when": 1796902317865,
+      "tag": "0470_distribution_fee_paid",
+      "breakpoints": true
     }
   ]
 }
