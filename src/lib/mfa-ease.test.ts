@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  FALLBACK_SENDS_PER_HOUR,
   countRecentFallbackSends,
   isTrustedRowValid,
   maskEmail,
@@ -50,6 +51,14 @@ describe("pickStepUpMethod", () => {
 });
 
 describe("email fallback limits", () => {
+  it("allows five codes per hour and blocks the sixth", () => {
+    const now = new Date("2026-12-10T22:44:00Z").getTime();
+    const sends = Array.from({ length: 5 }, (_, i) => new Date(now - (i + 1) * 60_000).toISOString());
+    expect(FALLBACK_SENDS_PER_HOUR).toBe(5);
+    expect(countRecentFallbackSends(sends.slice(0, 4), now) < FALLBACK_SENDS_PER_HOUR).toBe(true);
+    expect(countRecentFallbackSends(sends, now) >= FALLBACK_SENDS_PER_HOUR).toBe(true);
+  });
+
   it("counts only codes sent in the last hour", () => {
     const now = new Date("2026-10-17T12:00:00Z").getTime();
     const sends = [

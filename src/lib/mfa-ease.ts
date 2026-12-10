@@ -15,7 +15,7 @@ export const TRUSTED_DEVICE_DAYS = 30;
 export const TRUSTED_DEVICE_MS = TRUSTED_DEVICE_DAYS * 24 * 60 * 60_000;
 export const FALLBACK_CODE_TTL_MS = 10 * 60_000;
 export const FALLBACK_MAX_ATTEMPTS = 5;
-export const FALLBACK_SENDS_PER_HOUR = 3;
+export const FALLBACK_SENDS_PER_HOUR = 5;
 
 export type StepUpProof = { trustedDeviceToken?: string; emailCode?: string; smsCode?: string };
 export type StepUpMethod = "mfa_reverify" | "trusted_device" | "otp_email" | "otp_sms";
