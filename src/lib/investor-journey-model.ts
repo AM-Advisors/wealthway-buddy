@@ -161,7 +161,8 @@ export function journeyFromReadiness(
     },
     {
       key: "verify",
-      label: JOURNEY_STEP_LABELS.verify,
+      // Once identity is done and only accreditation remains, name the step for what is actually left.
+      label: onlyAccreditation && verify !== "complete" ? "Accreditation" : JOURNEY_STEP_LABELS.verify,
       state: verify,
       message: verify === "complete"
         ? "Verification complete."
