@@ -114,3 +114,23 @@ INSERT INTO public.fund_files (
   'signed',
   'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa0'
 ) ON CONFLICT (id) DO NOTHING;
+
+-- Example login for testing sign-in and second-step verification in drafts.
+INSERT INTO auth.users (
+  instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
+  raw_app_meta_data, raw_user_meta_data, created_at, updated_at,
+  confirmation_token, recovery_token, email_change, email_change_token_new
+) VALUES (
+  '00000000-0000-0000-0000-000000000000', 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1',
+  'authenticated', 'authenticated', 'demo@example.com',
+  extensions.crypt('DraftDemo2026!', extensions.gen_salt('bf')), '2020-01-01T00:00:00Z',
+  '{"provider":"email","providers":["email"]}', '{"full_name":"Demo Tester"}',
+  '2020-01-01T00:00:00Z', '2020-01-01T00:00:00Z', '', '', '', ''
+) ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO auth.identities (id, user_id, provider, provider_id, identity_data, created_at, updated_at)
+VALUES (
+  gen_random_uuid(), 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1', 'email', 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1',
+  '{"sub":"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1","email":"demo@example.com","email_verified":true}',
+  '2020-01-01T00:00:00Z', '2020-01-01T00:00:00Z'
+) ON CONFLICT DO NOTHING;
