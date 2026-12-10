@@ -186,6 +186,7 @@ export type EntitlementBasis =
   | "waterfall"
   | "ownership_bps"
   | "capital_account"
+  | "contributed_capital"
   | "manual";
 
 export type EntitlementLine = {
@@ -240,6 +241,11 @@ export function calculateEntitlements(input: {
     } else {
       basis = "capital_account";
       weights = input.lines.map((l) => Math.max(0, round(l.capitalAccountCents)));
+      // No capital accounts yet: split pro rata by recorded paid-in capital.
+      if (weights.every((w) => w === 0)) {
+        basis = "contributed_capital";
+        weights = input.lines.map((l) => Math.max(0, round(l.contributedCents)));
+      }
     }
   }
 

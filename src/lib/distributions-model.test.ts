@@ -662,3 +662,17 @@ describe("redaction and buckets", () => {
     ).toBe("reconciliation_pending");
   });
 });
+
+describe("contributed capital fallback", () => {
+  it("splits by paid-in capital when no capital accounts exist", () => {
+    const base = { investorUserId: null, investmentProfileId: null, commitmentCents: 0, capitalAccountCents: 0, ownershipBps: 0 };
+    const r = calculateEntitlements({
+      declaredAmountCents: 1000,
+      distributionType: "return_of_capital" as any,
+      lines: [{ ...base, positionId: "a", contributedCents: 300 }, { ...base, positionId: "b", contributedCents: 100 }],
+    });
+    expect(r.error).toBeNull();
+    expect(r.lines.map((l) => l.grossCents)).toEqual([750, 250]);
+    expect(r.lines[0]!.basis).toBe("contributed_capital");
+  });
+});
