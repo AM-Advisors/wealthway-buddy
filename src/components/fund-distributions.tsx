@@ -19,7 +19,7 @@ import {
 } from "@/lib/distributions-inkind.functions";
 import { DISTRIBUTION_KIND_LABELS, CASH_DISTRIBUTION_FEE_CENTS, K1_FEE_CENTS, saleTotalCents, poolAfterDeductions, type DeductionItem, type DistributionKind } from "@/lib/distributions-inkind-model";
 import { buildDistributionSheetPdf, buildInvestorStatementsZip, type SheetExtra } from "@/components/distribution-sheet-pdf";
-import { completeSaleFigures } from "@/lib/distributions-inkind-model";
+import { completeSaleFigures, enrichDistributionRows } from "@/lib/distributions-inkind-model";
 import { deliverFile } from "@/lib/deliver-file";
 import { DISTRIBUTION_TYPES, DISTRIBUTION_TYPE_LABELS, type DistributionType } from "@/lib/distributions-model";
 
@@ -171,8 +171,12 @@ function DistributionDetail({ batchId, fundId, mode, isStaff, onClose }: { batch
 
   async function exportSheet() {
     const XLSX = await import("xlsx");
-    const data = rows.map((r) => ({
-      Investor: r.investor, "Ownership %": r.ownershipPct, Cash: (r.cashCents ?? 0) / 100,
+    const er = enrichDistributionRows(rows, deductions, b.saleShareCount);
+    const data = er.map((r) => ({
+      Investor: r.investor, "Paid in": (r.paidInCents ?? 0) / 100, "Ownership %": r.ownershipPct,
+      ...(b.saleShareCount ? { "Shares sold": r.sharesSold ?? 0 } : {}),
+      "Fee share (paid, info only)": r.paidFeeShareCents / 100, "Fee share (deducted)": r.unpaidFeeShareCents / 100,
+      Cash: (r.cashCents ?? 0) / 100, "Received to date": r.receivedToDateCents / 100, "Returned %": r.returnPct ?? "",
       ...(hasShares ? { Shares: r.shares ?? 0, "Share value": (r.shareValueCents ?? 0) / 100, "Share destination": r.shareDestination ?? "" } : {}),
       Withholding: r.withholdingCents / 100, Net: r.netCents / 100, "Wire destination": r.destination ?? "", Verified: r.destinationVerified ? "Yes" : "No",
     }));

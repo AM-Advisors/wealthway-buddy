@@ -93,3 +93,43 @@ export function lpWaterfall(input: { amountCents: number; contributedCents: numb
   const gp = Math.round((excess * Math.max(0, input.carryBps)) / 10_000);
   return { lpCents: amount - gp, gpCents: gp, returnOfCapitalCents: roc };
 }
+
+/** Split a whole-number total by weights with largest remainders so the parts add up exactly. */
+export function allocateProRata(total: number, weights: number[]): number[] {
+  const sum = weights.reduce((a, w) => a + Math.max(0, w), 0);
+  if (!sum || total <= 0) return weights.map(() => 0);
+  const raw = weights.map((w) => (Math.max(0, w) / sum) * total);
+  const out = raw.map(Math.floor);
+  let left = total - out.reduce((a, b) => a + b, 0);
+  const order = raw.map((r, i) => [r - Math.floor(r), i] as const).sort((a, b) => b[0] - a[0]);
+  for (let k = 0; left > 0 && k < order.length; k++, left--) out[order[k]![1]]! += 1;
+  return out;
+}
+
+/** Received as a percentage of paid in: 100 means all capital back, above 100 is a gain. Null without paid-in. */
+export function returnPct(paidInCents: number, receivedCents: number): number | null {
+  if (!paidInCents || paidInCents <= 0) return null;
+  return Math.round((receivedCents / paidInCents) * 10000) / 100;
+}
+
+/** Per-investor view: pro-rata share of every fee (paid fees informational), shares sold, and return to date. */
+export function enrichDistributionRows<R extends { cashCents: number; netCents: number; paidInCents?: number; priorDistributionsCents?: number }>(
+  rows: R[], deductions: DeductionItem[], saleShareCount: number | null | undefined,
+) {
+  const weights = rows.map((r) => (r.paidInCents && r.paidInCents > 0 ? r.paidInCents : r.cashCents));
+  const fees = deductions.filter((d) => d.kind !== "carry");
+  const paidFees = allocateProRata(fees.filter((d) => d.paidOn).reduce((a, d) => a + d.amountCents, 0), weights);
+  const unpaidFees = allocateProRata(fees.filter((d) => !d.paidOn).reduce((a, d) => a + d.amountCents, 0), weights);
+  const shares = saleShareCount ? allocateProRata(saleShareCount, weights) : rows.map(() => null);
+  return rows.map((r, i) => {
+    const received = (r.priorDistributionsCents ?? 0) + r.cashCents;
+    return {
+      ...r,
+      paidFeeShareCents: paidFees[i]!, unpaidFeeShareCents: unpaidFees[i]!,
+      grossBeforeFeesCents: r.cashCents + unpaidFees[i]!,
+      sharesSold: shares[i],
+      receivedToDateCents: received,
+      returnPct: returnPct(r.paidInCents ?? 0, received),
+    };
+  });
+}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { allocateShares, distributionFee, saleTotalCents, lpWaterfall, poolAfterDeductions, validateSetup, CASH_DISTRIBUTION_FEE_CENTS } from "./distributions-inkind-model";
-import { completeSaleFigures } from "./distributions-inkind-model";
+import { completeSaleFigures, allocateProRata, returnPct, enrichDistributionRows } from "./distributions-inkind-model";
 
 describe("in-kind distributions", () => {
   it("allocates every whole share by weight", () => {
@@ -61,5 +61,24 @@ describe("completeSaleFigures", () => {
   });
   it("leaves a single figure alone", () => {
     expect(completeSaleFigures({ shares: 100 }).derived).toBeNull();
+  });
+});
+
+describe("pro-rata view", () => {
+  it("splits Rumpl's 168,845 shares into whole shares that add up exactly", () => {
+    const parts = allocateProRata(168845, [110000, 95000, 50000, 25000, 25000, 15000, 15000, 10000, 10000, 10000, 10000]);
+    expect(parts.reduce((a, b) => a + b, 0)).toBe(168845);
+    expect(parts.every(Number.isInteger)).toBe(true);
+  });
+  it("shows a paid fee per investor without changing what they receive", () => {
+    const rows = [{ cashCents: 7500, netCents: 7500, paidInCents: 75000 }, { cashCents: 2500, netCents: 2500, paidInCents: 25000 }];
+    const out = enrichDistributionRows(rows, [{ kind: "harmonious_fee", label: "Fee", amountCents: 200000, paidOn: "2026-11-13", note: null }], null);
+    expect(out.map((r) => r.paidFeeShareCents)).toEqual([150000, 50000]);
+    expect(out.map((r) => r.netCents)).toEqual([7500, 2500]);
+  });
+  it("reports percentage returned, with a gain above 100", () => {
+    expect(returnPct(10000000, 1755009)).toBe(17.55);
+    expect(returnPct(100, 150)).toBe(150);
+    expect(returnPct(0, 5)).toBeNull();
   });
 });
