@@ -15,6 +15,8 @@ interface ManagerAlertProps {
   portalUrl?: string
   /** Personal account emails (sign-in codes): no fund box, no fund-alert footer. */
   personal?: boolean
+  /** Optional one-time code, shown large inside the intro copy. */
+  code?: string
 }
 
 function ManagerAlert({
@@ -25,6 +27,7 @@ function ManagerAlert({
   details = [],
   portalUrl = 'https://app.harmonious.co/manager',
   personal = false,
+  code,
 }: ManagerAlertProps) {
   const label = {
     color: '#6b7a90',
@@ -35,6 +38,32 @@ function ManagerAlert({
   }
   const value = { color: '#221F20', fontSize: '15px', fontWeight: 600, margin: '0 0 16px' }
   const rows = details.length ? details : [{ label: 'Fund', value: offeringName }]
+  const introLines = intro
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0)
+
+  // A one-time code reads better large than buried in a sentence.
+  const withCode = (line: string) => {
+    if (!code || !line.includes(code)) return line
+    const at = line.indexOf(code)
+    return (
+      <>
+        {line.slice(0, at)}
+        <span
+          style={{
+            color: '#142647',
+            fontSize: '26px',
+            fontWeight: 700,
+            letterSpacing: '0.12em',
+          }}
+        >
+          {code}
+        </span>
+        {line.slice(at + code.length)}
+      </>
+    )
+  }
 
   return (
     <Html>
@@ -80,9 +109,23 @@ function ManagerAlert({
             {headline}
           </Heading>
 
-          <Text style={{ color: '#221F20', fontSize: '15px', lineHeight: '24px', margin: '0 0 24px' }}>
-            Hi {managerName}, {intro}
+          <Text style={{ color: '#221F20', fontSize: '15px', lineHeight: '24px', margin: '0 0 16px' }}>
+            Hi {managerName},
           </Text>
+
+          {introLines.map((line, i) => (
+            <Text
+              key={`${i}-${line.slice(0, 24)}`}
+              style={{
+                color: '#221F20',
+                fontSize: '15px',
+                lineHeight: '24px',
+                margin: i === introLines.length - 1 ? '0 0 24px' : '0 0 16px',
+              }}
+            >
+              {withCode(line)}
+            </Text>
+          ))}
 
           {!personal && <Section style={{ backgroundColor: '#f8fbfd', border: '1px solid #e6ecf3', padding: '20px' }}>
             {rows.map((row, i) => (
