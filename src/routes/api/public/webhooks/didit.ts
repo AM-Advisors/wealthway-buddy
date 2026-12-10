@@ -98,6 +98,14 @@ export const Route = createFileRoute("/api/public/webhooks/didit")({
           if (status === "Approved" && manual.failed) manualError = "manual_verification_write_incomplete";
         } catch { manualError = "manual_verification_write_failed"; }
 
+        // Person verification links sent from a record apply to that person.
+        let personLinked = 0;
+        try {
+          const { applyPersonKycLinkSession } = await import("@/lib/person-kyc-link.server");
+          personLinked = (await applyPersonKycLinkSession(sessionId)).linked;
+        } catch { manualError = manualError ?? "person_verification_write_failed"; }
+        if (personLinked > 0) manual = { ...manual, linked: manual.linked + personLinked };
+
         // Account-level identity checks (portal access gate) are handled separately.
         try {
           const acct = await import("@/lib/account-kyc.server");

@@ -62,3 +62,34 @@ export async function sendPersonKycLink(person: any, createdBy: string, opts: { 
   }
   return { id: row.id as string, emailed, url: url ?? null };
 }
+
+/**
+ * Applies the provider's latest decision to every person link request for a
+ * session (person verification links sent from a record). Re-reads the
+ * decision server-side; never trusts the webhook body. Returns rows touched.
+ */
+export async function applyPersonKycLinkSession(sessionId: string | null): Promise<{ linked: number; status: string | null }> {
+  if (!sessionId) return { linked: 0, status: null };
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const d = supabaseAdmin as any;
+  const { data: reqs, error } = await d.from("person_kyc_requests").select("id, person_id").eq("mode", "link").eq("session_id", sessionId).limit(20);
+  if (error) throw new Error("person_link_read_failed");
+  if (!reqs?.length) return { linked: 0, status: null };
+  const { fetchDiditSessionDecision, mapDiditStatus, amlStatusFromDecision } = await import("@/lib/didit.server");
+  const dec: any = await fetchDiditSessionDecision(sessionId);
+  if (!dec) return { linked: reqs.length, status: null };
+  const kyc = mapDiditStatus(dec.status)?.kyc ?? "pending";
+  const aml = amlStatusFromDecision(dec)?.status ?? amlStatusFromDecision({ aml_screenings: dec.aml ? [dec.aml] : [] })?.status ?? null;
+  const now = new Date().toISOString();
+  const up = await d.from("person_kyc_requests").update({ status: kyc, id_status: dec.status ?? null, aml_status: aml, updated_at: now }).in("id", reqs.map((r: any) => r.id));
+  if (up.error) throw new Error("person_link_write_failed");
+  const personIds = [...new Set(reqs.map((r: any) => r.person_id as string))];
+  if (kyc === "approved") {
+    await d.from("persons").update({ kyc_status: "approved", kyc_verified_at: now, identity_verified_at: now, ...(aml ? { aml_status: aml, aml_screened_at: now } : {}) }).in("id", personIds);
+    const { recheckTinsForPerson } = await import("@/lib/account-connect.server");
+    for (const p of personIds) await recheckTinsForPerson(p);
+  } else if (kyc === "declined") {
+    await d.from("persons").update({ kyc_status: "declined" }).in("id", personIds);
+  }
+  return { linked: reqs.length, status: kyc };
+}
