@@ -158,7 +158,7 @@ export async function investorDeskActor(userId: string, offeringId: string): Pro
 }
 
 /** Accept & admit: Harmonious staff or a manager of this exact fund, never on their own investment. */
-async function assertAdmitter(userId: string, onboardingId: string): Promise<OnboardingActor & { role: "harmonious" | "fund_manager" }> {
+export async function assertAdmitter(userId: string, onboardingId: string): Promise<OnboardingActor & { role: "harmonious" | "fund_manager" }> {
   const actor = await onboardingActor(userId);
   const row = await onboardingRow(onboardingId);
   if (!actor.isStaff && !actor.managedOfferingIds.includes(row.offering_id)) forbid("Only Harmonious or this fund's manager may accept and admit investors.");
@@ -2505,7 +2505,7 @@ export async function closeInvestment(userId: string, input: { onboardingId: str
     acceptedAmountCents: row.accepted_amount_cents,
     minimumSideLetterMissing: await minimumSideLetterMissing(row, facts.offering),
   });
-  if (!gate.allowed) fail(gate.reasons[0]!);
+  if (!gate.allowed) fail(gate.reasons[0] ?? "The investment is not ready for admission.");
 
   const closingDate = input.closingDate ?? nowIso().slice(0, 10);
   const amount = Number(row.accepted_amount_cents);
@@ -3249,7 +3249,7 @@ export async function reconcileInvestmentReadiness(onboardingId: string, ctx: { 
     }
   }
   // Catch-up: countersigned and funded in either order still admits (same gates; idempotent).
-  if (row.funding_status === "funded" && !row.accepted_at && !row.removed_at) {
+  if (row.funding_status === "funded" && row.stage !== "closed" && !row.removed_at) {
     const { acceptAfterCountersign } = await import("@/lib/fund-countersign-complete.server");
     const admitted = await acceptAfterCountersign(db(), row.id).catch((e: unknown) => { console.error("[countersign] catch-up admit failed", e); return { accepted: false }; });
     if (admitted.accepted) { row = await onboardingRow(onboardingId); ({ result, facts } = await computeReadinessFor(row)); }

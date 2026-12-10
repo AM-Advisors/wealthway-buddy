@@ -357,7 +357,7 @@ export function computeReadiness(input: ReadinessInput): ReadinessResult {
     ...((input.acceptedAt && (input.acceptedAmountCents ?? 0) > 0) || input.priorSubscription
       ? { status: "complete" as const, owner: null, action: null }
       : funded
-        ? { status: "needs_fund_manager" as const, owner: "fund_manager" as const, action: "Accept & admit" }
+        ? { status: "in_progress" as const, owner: null, action: null, reason: "Admission completes automatically after the recorded fund countersignature and required checks are confirmed." }
         : { status: "not_started" as const, owner: null, action: null }),
   });
   if (input.closeAmountCents != null) {

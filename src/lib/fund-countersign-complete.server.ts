@@ -90,9 +90,19 @@ export async function acceptAfterCountersign(db: any, onboardingId: string) {
   if (!ob?.application_id) return { accepted: false };
   const { data: signer } = await db.from("document_signature_signers")
     .select("signer_user_id, signer_name, signed_at").eq("application_id", ob.application_id)
+    .eq("offering_id", ob.offering_id)
     .eq("role_key", "fund_manager").eq("status", "signed").not("signer_user_id", "is", null)
     .order("signed_at", { ascending: false }).limit(1).maybeSingle();
-  const { readinessBlockers } = await import("@/lib/investor-onboarding.server");
+  const { readinessBlockers, assertAdmitter, closeInvestment } = await import("@/lib/investor-onboarding.server");
+  if (!signer?.signer_user_id || signer.signer_user_id === ob.investor_user_id || ob.removed_at) return { accepted: false };
+  // Recheck live exact-fund authority, never infer authority from a stored name.
+  await assertAdmitter(signer.signer_user_id, ob.id);
+  // Retry a previously accepted investment through the same final close gate.
+  if (ob.accepted_at) {
+    if (ob.stage === "closed") return { accepted: true, closed: true };
+    const closed = await closeInvestment(signer.signer_user_id, { onboardingId: ob.id });
+    return { accepted: true, ...closed };
+  }
   const { outstanding, blocking } = await readinessBlockers(ob.id);
   if (!countersignAdmits({ stage: ob.stage, fundingStatus: ob.funding_status, acceptedAt: ob.accepted_at, removedAt: ob.removed_at, investorUserId: ob.investor_user_id, signerUserId: signer?.signer_user_id ?? null, outstanding, blocking })) return { accepted: false };
   const now = new Date().toISOString();
@@ -113,5 +123,6 @@ export async function acceptAfterCountersign(db: any, onboardingId: string) {
   }).then(() => null, () => null);
   const { onInvestmentAccepted } = await import("@/lib/drive.server");
   await onInvestmentAccepted(ob.id, signer.signer_user_id).catch(() => null);
-  return { accepted: true };
+  const closed = await closeInvestment(signer.signer_user_id, { onboardingId: ob.id });
+  return { accepted: true, ...closed };
 }

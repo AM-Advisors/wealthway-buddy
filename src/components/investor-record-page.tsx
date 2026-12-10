@@ -122,9 +122,8 @@ export function InvestorRecordPage({ fundId, onboardingId, initial }: { fundId: 
         setTab("overview");
         setTimeout(() => {
           const card = document.getElementById("accept-admit-card");
-          if (!card) { toast.message("The Accept & admit card is still loading. Try again in a moment."); return; }
+          if (!card) { toast.message("Funding & admission is still loading. Try again in a moment."); return; }
           card.scrollIntoView({ behavior: "smooth", block: "start" });
-          card.querySelector<HTMLInputElement>("input")?.focus({ preventScroll: true });
         }, 80);
       }
       else if (staff) navigate({ to: "/admin/investor-onboarding", search: { onboarding: onboardingId } });

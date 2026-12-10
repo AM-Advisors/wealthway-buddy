@@ -93,7 +93,7 @@ export function waitingDetail(i: any, items: any[] = []): string | null {
     case "approved_to_fund": return "Fund manager approves the subscription to release wire instructions";
     case "manager_approval": return "Funds received; fund manager approves the investor before admission";
     case "funding": return i.status === "needs_harmonious" ? (i.reason ?? "Incoming wire waiting to be reconciled") : "Waiting for the investor to send funds";
-    case "acceptance": return "Funds received; ready to accept & admit";
+    case "acceptance": return "Funds received; admission pending the recorded fund signature and required checks";
   }
   if (i.action === "Prepare subscription documents") return taxDone ? "Documents are ready to prepare" : "Prepares automatically once the tax form is signed";
   return i.reason ?? null;

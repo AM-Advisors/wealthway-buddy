@@ -1,13 +1,10 @@
-import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
-import { acceptSubscriptionFn, applyBankActivityFn, closeInvestmentFn, reviewDetailFn, taggedDepositsFn } from "@/lib/investor-onboarding.functions";
+import { applyBankActivityFn, reviewDetailFn, taggedDepositsFn } from "@/lib/investor-onboarding.functions";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 
 const money = (c?: number | null) => (c == null ? "-" : `$${(c / 100).toLocaleString()}`);
 
@@ -17,10 +14,6 @@ export function AcceptCloseCard({ onboardingId }: { onboardingId: string }) {
   const detailFn = useServerFn(reviewDetailFn);
   const depositsFn = useServerFn(taggedDepositsFn);
   const matchFn = useServerFn(applyBankActivityFn);
-  const acceptFn = useServerFn(acceptSubscriptionFn);
-  const closeFn = useServerFn(closeInvestmentFn);
-  const [signer, setSigner] = useState("");
-  const [capacity, setCapacity] = useState("");
   const q = useQuery({ queryKey: ["onboarding-review", onboardingId], queryFn: () => detailFn({ data: { onboardingId } }) });
   const dq = useQuery({ queryKey: ["onboarding-review", onboardingId, "deposits"], queryFn: () => depositsFn({ data: { onboardingId } }).catch(() => ({ deposits: [] })) });
   const refresh = () => qc.invalidateQueries({ predicate: (x) => ["onboarding-review", "onboarding-queue", "fund-investor", "fund-investor-records", "investor-record", "investment-readiness", "onboarding"].includes(String(x.queryKey[0])) });
@@ -34,29 +27,16 @@ export function AcceptCloseCard({ onboardingId }: { onboardingId: string }) {
     },
     onError: err,
   });
-  // One action: record acceptance (if not yet) and admit. Server gates on close stay authoritative.
-  const accept = useMutation({
-    mutationFn: async () => {
-      await acceptFn({ data: { onboardingId, signerName: signer.trim(), capacity: capacity.trim() } });
-      try { await closeFn({ data: { onboardingId } }); return { closed: true }; }
-      catch (e) { return { closed: false, reason: String((e as Error)?.message ?? e) }; }
-    },
-    onSuccess: (r) => { if (r.closed) toast.success("Accepted and admitted."); else toast.warning(`Accepted. Not admitted yet: ${r.reason}`); refresh(); },
-    onError: (e) => { err(e); refresh(); },
-  });
-  const close = useMutation({ mutationFn: () => closeFn({ data: { onboardingId } }), onSuccess: () => { toast.success("Investment closed and admitted."); refresh(); }, onError: err });
 
   const o: any = (q.data as any)?.onboarding;
   if (!o) return null;
   const funded = o.funding_status === "funded";
-  const accepted = Boolean(o.accepted_at) || o.stage === "accepted";
   const closed = o.stage === "closed";
   const deposits = ((dq.data as any)?.deposits ?? []) as { bankTransactionId: string; postedOn: string; amountCents: number; description: string; source: string; matched: boolean; matchedHere: boolean; suggested?: boolean }[];
-  const unmatched = deposits.filter((d) => !d.matched);
 
   return (
     <Card id="accept-admit-card" className="md:col-span-2 scroll-mt-16">
-      <CardHeader><CardTitle className="text-base">Accept & admit investor</CardTitle></CardHeader>
+      <CardHeader><CardTitle className="text-base">Funding & admission</CardTitle></CardHeader>
       <CardContent className="space-y-3 text-sm">
         <div className="flex flex-wrap gap-2">
           <Badge variant={funded ? "default" : "outline"}>{funded ? "Funds reconciled" : "Funds not reconciled"}</Badge>
@@ -88,13 +68,8 @@ export function AcceptCloseCard({ onboardingId }: { onboardingId: string }) {
           )}
         </div>
 
-        {closed ? <p className="text-muted-foreground">This investment is closed and admitted.</p> : !funded ? <p className="text-muted-foreground">{unmatched.length ? "Match the wire above, then accept & admit here." : "Once the wire is matched, accept & admit here."}</p> : !accepted ? <>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div><Label htmlFor="acc-signer">Accepting signer</Label><Input id="acc-signer" value={signer} onChange={(e) => setSigner(e.target.value)} /></div>
-            <div><Label htmlFor="acc-cap">Capacity</Label><Input id="acc-cap" value={capacity} onChange={(e) => setCapacity(e.target.value)} placeholder="General Partner" /></div>
-          </div>
-          <Button disabled={accept.isPending || signer.trim().length < 2 || capacity.trim().length < 2} onClick={() => accept.mutate()}>{accept.isPending ? "Admitting…" : "Accept & admit"}</Button>
-        </> : <Button disabled={close.isPending} onClick={() => close.mutate()}>{close.isPending ? "Admitting…" : "Admit investor"}</Button>}
+        {closed ? <p className="text-muted-foreground">This investment is closed and admitted.</p> : <p className="text-muted-foreground">{funded ? "Funds received. Admission is pending the recorded fund signature and all required checks." : "Admission is pending funds, the recorded fund signature, and all required checks."}</p>}
+        {o.accepted_at ? <p className="text-muted-foreground">Accepted {new Date(o.accepted_at).toLocaleDateString()}{o.acceptance_capacity ? ` · ${o.acceptance_capacity}` : ""}</p> : null}
       </CardContent>
     </Card>
   );

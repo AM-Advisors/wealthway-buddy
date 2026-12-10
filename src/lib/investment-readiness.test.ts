@@ -98,6 +98,21 @@ describe("investment readiness engine", () => {
 });
 
 describe("audit and tasks", () => {
+  it("automatically finalizes acceptance without queuing another fund manager task", () => {
+    const result = computeReadiness(input({ approvedToFundAt: NOW, fundingStatus: "funded" }));
+    expect(item(result, "acceptance")).toMatchObject({ status: "in_progress", owner: null, action: null, blocking: true });
+    const plan = readinessTaskPlan(new Set(["acceptance"]), result);
+    expect(plan.create.map(t => t.key)).not.toContain("acceptance");
+    expect(plan.resolve).toContain("acceptance");
+    expect(result.closeReady).toBe(false);
+  });
+  it("retains the real fund countersignature task when funds have already arrived", () => {
+    const requirements = reqs({ sig: false }).map(r => r.key === "signature" ? { ...r, awaitingCountersign: true } : r);
+    const result = computeReadiness(input({ fundingStatus: "funded" }, requirements));
+    expect(readinessTaskPlan(new Set(), result).create.map(t => t.key)).toContain("signature");
+    expect(item(result, "signature").owner).toBe("fund_manager");
+    expect(result.closeReady).toBe(false);
+  });
   it("automatic subscription preparation is not assigned to a person or queued as routine work", () => {
     const requirements = reqs({ sig: false }).map(r => r.key === "subscription_documents" ? { ...r, state: "missing" as const } : r);
     const result = computeReadiness(input({}, requirements));

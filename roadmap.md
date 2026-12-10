@@ -1,5 +1,10 @@
 # Roadmap
 
+## Remove redundant subscription acceptance (2026-12-10)
+- [x] Reuse recorded same-fund countersignatures with live authority checks to accept and close through the existing admission safeguards; retry previously accepted records without duplicating acceptance.
+- [x] Remove the manual acceptance form and redundant acceptance task; retain actual countersignature work and all verification/funding/minimum checks. 155 focused tests pass and the preview build is clean.
+- [ ] Signed-in end-to-end verification is blocked: existing QA preflight requires reviewed isolation evidence and an explicit QA origin. No browser navigation, real investor changes, email sends, or publishing performed.
+
 ## Assign signed fund documents to investors (2026-12-09)
 - [x] Reuse the existing AI document reader when the assignment window opens; fill a readable signing date and suggest a unique printed-name match, while staff still confirm everything and unreadable dates retain an explicitly unconfirmed manual fallback.
 - [x] Twenty-three focused tests and TypeScript pass. The real authorized draft scan read 2026-08-26 from a fictional signed PDF, matched the exact fictional investor, and created no assignment. Visual dialog click-through remains blocked by mandatory authenticator setup; no production records or publishing.
