@@ -1,4 +1,4 @@
-import { saleTotalCents } from "@/lib/distributions-inkind-model";
+import { saleTotalCents, type DeductionItem } from "@/lib/distributions-inkind-model";
 import logo from "@/assets/logo-navy.png.asset.json";
 
 /** Harmonious-branded distribution sheet. Brand values are PDF colors, not UI tokens. */
@@ -23,7 +23,7 @@ async function logoData(): Promise<string | null> {
   } catch { return null; }
 }
 
-export async function downloadDistributionSheetPdf(b: Batch, rows: Row[], o: { hasCash: boolean; hasShares: boolean }) {
+export async function downloadDistributionSheetPdf(b: Batch, rows: Row[], o: { hasCash: boolean; hasShares: boolean }, deductions: DeductionItem[] = []) {
   const { jsPDF } = await import("jspdf");
   const doc = new jsPDF({ unit: "pt", format: "letter" });
   const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight(), M = 48;
@@ -109,9 +109,28 @@ export async function downloadDistributionSheetPdf(b: Batch, rows: Row[], o: { h
   doc.text(usd(totalNet), W - M - 8, y + 16, { align: "right" });
   y += 40;
 
+  if (deductions.length) {
+    if (y > H - 160) { footer(page); doc.addPage(); page++; header(); y = 96; }
+    doc.setFont("helvetica", "bold"); doc.setFontSize(11); doc.setTextColor(...NAVY); doc.text("Fees and deductions", M, y); y += 10;
+    doc.setFillColor(...NAVY); doc.rect(M, y, W - 2 * M, 20, "F");
+    doc.setFontSize(9); doc.setTextColor(255, 255, 255);
+    doc.text("Item", M + 8, y + 13.5); doc.text("Status", M + 260, y + 13.5); doc.text("Amount", W - M - 8, y + 13.5, { align: "right" });
+    y += 20; doc.setFont("helvetica", "normal");
+    deductions.forEach((d, i) => {
+      if (y > H - 80) { footer(page); doc.addPage(); page++; header(); y = 96; }
+      if (i % 2) { doc.setFillColor(247, 249, 251); doc.rect(M, y, W - 2 * M, 20, "F"); }
+      doc.setTextColor(...INK);
+      doc.text(doc.splitTextToSize(d.label, 240)[0], M + 8, y + 13.5);
+      doc.text(d.kind === "carry" ? "To the general partner" : d.paidOn ? `Already paid ${d.paidOn}` : "Deducted before split", M + 260, y + 13.5);
+      doc.text(usd(d.amountCents), W - M - 8, y + 13.5, { align: "right" });
+      y += 20;
+    });
+    y += 20;
+  }
   doc.setFont("helvetica", "normal"); doc.setFontSize(8.5); doc.setTextColor(...MUTED);
   const notes = [
-    `The Harmonious fee is a fund expense and is not taken from investors' amounts${b.feePaidOn ? `. It was already paid on ${b.feePaidOn}.` : "."}`,
+    "Fees marked already paid were paid by the fund earlier and are not taken from investors' amounts. Unpaid fees were deducted before the split.",
+    "Carried interest follows the fund agreement: each investor first receives their capital contribution back, then any balance is shared with the general partner.",
     "Shares are each investor's portion of the total paid in. Payments are made only after approval and verified bank details.",
   ];
   for (const n of notes) { const l = doc.splitTextToSize(n, W - 2 * M); if (y > H - 60) { footer(page); doc.addPage(); page++; header(); y = 96; } doc.text(l, M, y); y += l.length * 11 + 4; }

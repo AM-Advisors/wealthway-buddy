@@ -1545,7 +1545,7 @@ export async function adjustDistributionLine(
   return { ok: true, deltaCents: delta };
 }
 
-async function refreshBatchTotals(batchId: string) {
+export async function refreshBatchTotals(batchId: string) {
   const batch = await batchRow(batchId);
   const { data: lines } = await db()
     .from("distribution_lines")

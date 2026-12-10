@@ -14941,6 +14941,51 @@ export type Database = {
           },
         ]
       }
+      distribution_deductions: {
+        Row: {
+          amount_cents: number
+          batch_id: string
+          created_at: string
+          created_by: string | null
+          id: string
+          kind: string
+          label: string
+          note: string | null
+          paid_on: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          amount_cents: number
+          batch_id: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          kind: string
+          label: string
+          note?: string | null
+          paid_on?: string | null
+        }
+        Update: {
+          amount_cents?: number
+          batch_id?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          kind?: string
+          label?: string
+          note?: string | null
+          paid_on?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "distribution_deductions_batch_id_fkey"
+            columns: ["batch_id"]
+            isOneToOne: false
+            referencedRelation: "distribution_batches"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       distribution_events: {
         Row: {
           actor_role: string | null

@@ -3305,6 +3305,13 @@
       "when": 1796902531017,
       "tag": "0471_distribution_sale_details",
       "breakpoints": true
+    },
+    {
+      "idx": 472,
+      "version": "7",
+      "when": 1796903322740,
+      "tag": "0472_distribution_deductions",
+      "breakpoints": true
     }
   ]
 }

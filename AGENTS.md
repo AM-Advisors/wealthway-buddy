@@ -75,3 +75,4 @@
 - Routine reviewers need live exact-fund grants; pending-event emails choose one eligible owner. Protected actions stay unchanged. Why: manager-led work, no implicit powers.
 
 - Fund overview presentation rules live in src/components/AGENTS.md to keep hold views consolidated.
+- Distribution fees/carry: distribution_deductions via distribution-deductions.server.ts; unpaid fees reduce the split, paid ones are record-only; carry uses waterfall_terms with per-LP return of capital first (lpWaterfall) and draft lines re-read current contributions — why: fund agreements pay capital back before carry, and fees already paid must not be charged twice.

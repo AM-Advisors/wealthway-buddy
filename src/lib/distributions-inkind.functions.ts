@@ -56,3 +56,15 @@ export const recordShareTransferFn = createServerFn({ method: "POST" }).middlewa
 export const updateDistributionFeeFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
   .validator(z.object({ batchId: z.string().uuid(), feeCents: z.number().int().nonnegative(), paidOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(), saleShareCount: z.number().int().positive().nullish(), salePricePerShare: z.number().positive().max(1e12).nullish() }).parse)
   .handler(async ({ data, context }) => (await import("@/lib/distributions-inkind.server")).updateDistributionFee(context.userId, data));
+
+const deductionItem = z.object({
+  kind: z.enum(["harmonious_fee", "k1_fee", "carry", "legal", "other"]),
+  label: z.string().max(200), amountCents: z.number().int().nonnegative().max(1e13),
+  paidOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(), note: z.string().max(1000).nullable(),
+});
+export const saveDistributionDeductionsFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
+  .validator(z.object({
+    batchId: z.string().uuid(), cashAvailableCents: z.number().int().positive().max(1e13), items: z.array(deductionItem).max(30),
+    saleShareCount: z.number().int().positive().nullish(), salePricePerShare: z.number().positive().max(1e12).nullish(),
+  }).parse)
+  .handler(async ({ data, context }) => (await import("@/lib/distribution-deductions.server")).saveDeductions(context.userId, data));

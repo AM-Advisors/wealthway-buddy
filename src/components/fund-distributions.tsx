@@ -15,9 +15,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import {
   setupDistributionFn, fundDistributionsFn, distributionSheetFn, approveDistributionFeeFn,
-  setShareDestinationFn, distributionBankFileFn, recordShareTransferFn, updateDistributionFeeFn,
+  setShareDestinationFn, distributionBankFileFn, recordShareTransferFn, updateDistributionFeeFn, saveDistributionDeductionsFn,
 } from "@/lib/distributions-inkind.functions";
-import { DISTRIBUTION_KIND_LABELS, CASH_DISTRIBUTION_FEE_CENTS, saleTotalCents, type DistributionKind } from "@/lib/distributions-inkind-model";
+import { DISTRIBUTION_KIND_LABELS, CASH_DISTRIBUTION_FEE_CENTS, K1_FEE_CENTS, saleTotalCents, poolAfterDeductions, type DeductionItem, type DistributionKind } from "@/lib/distributions-inkind-model";
 import { downloadDistributionSheetPdf } from "@/components/distribution-sheet-pdf";
 import { DISTRIBUTION_TYPES, DISTRIBUTION_TYPE_LABELS, type DistributionType } from "@/lib/distributions-model";
 
@@ -162,7 +162,7 @@ function DistributionDetail({ batchId, fundId, mode, isStaff, onClose }: { batch
   const refresh = () => { q.refetch(); qc.invalidateQueries({ queryKey: ["fund-distributions", fundId] }); };
   if (q.isPending) return <p className="text-sm text-muted-foreground">Loading sheet…</p>;
   if (q.isError) return <p className="text-sm" role="alert">{(q.error as Error).message}</p>;
-  const { batch: b, rows } = q.data;
+  const { batch: b, rows, deductions } = q.data;
   const hasShares = b.kind !== "cash";
   const hasCash = b.kind !== "shares";
   const approved = ["approved", "executing", "completed"].includes(b.status);
@@ -177,6 +177,7 @@ function DistributionDetail({ batchId, fundId, mode, isStaff, onClose }: { batch
     data.push({ Investor: "Harmonious fee (fund expense)", "Ownership %": 0, Cash: 0, Withholding: 0, Net: -(b.harmoniousFeeCents + b.custodianCostCents) / 100, "Wire destination": b.feeNote ?? "", Verified: "" } as any);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(data), "Distribution");
+    if (deductions.length) XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(deductions.map((d) => ({ Item: d.label, Amount: d.amountCents / 100, Status: d.kind === "carry" ? "To general partner" : d.paidOn ? `Paid ${d.paidOn}` : "Deducted before split", Note: d.note ?? "" }))), "Fees and deductions");
     if (b.saleShareCount && b.salePricePerShare) XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet([{ "Shares sold": b.saleShareCount, "Price per share": b.salePricePerShare, "Sale total": (saleTotalCents(b.saleShareCount, b.salePricePerShare) ?? 0) / 100 }]), "Sale details");
     XLSX.writeFile(wb, `distribution-sheet-${b.id.slice(0, 8)}.xlsx`);
   }
@@ -224,10 +225,13 @@ function DistributionDetail({ batchId, fundId, mode, isStaff, onClose }: { batch
         <Button variant="ghost" size="sm" onClick={onClose}>Close</Button>
       </CardHeader>
       <CardContent className="space-y-4">
-        {isStaff && !approved && <FeeEditor batchId={batchId} feeCents={b.harmoniousFeeCents} paidOn={b.feePaidOn} saleShareCount={b.saleShareCount} salePricePerShare={b.salePricePerShare} showSale={hasCash} onSaved={refresh} />}
+        {isStaff && !approved && (b.kind === "cash"
+          ? <DeductionsEditor batchId={batchId} cashCents={b.cashCents} deductions={deductions} feeCents={b.harmoniousFeeCents} feePaidOn={b.feePaidOn} saleShareCount={b.saleShareCount} salePricePerShare={b.salePricePerShare} onSaved={refresh} />
+          : <FeeEditor batchId={batchId} feeCents={b.harmoniousFeeCents} paidOn={b.feePaidOn} saleShareCount={b.saleShareCount} salePricePerShare={b.salePricePerShare} showSale={hasCash} onSaved={refresh} />)}
+        {(approved || !isStaff) && deductions.length > 0 && <DeductionsSummary deductions={deductions} />}
         <ol className="flex flex-wrap gap-2 text-xs">{steps.map((s, i) => <li key={s.l}><Badge variant={s.done ? "default" : "outline"}>{i + 1}. {s.l}</Badge></li>)}</ol>
         <div className="flex flex-wrap gap-2">
-          <Button size="sm" onClick={() => downloadDistributionSheetPdf(b, rows, { hasCash, hasShares }).catch(err)}>Download distribution sheet (PDF)</Button>
+          <Button size="sm" onClick={() => downloadDistributionSheetPdf(b, rows, { hasCash, hasShares }, deductions).catch(err)}>Download distribution sheet (PDF)</Button>
           <Button size="sm" variant="outline" onClick={exportSheet}>Excel</Button>
           {isStaff && !b.feeApproved && <Button size="sm" variant="outline" onClick={async () => { try { await approveFee({ data: { batchId } }); toast.success("Fee approved."); refresh(); } catch (e) { err(e); } }}>Approve fee quote</Button>}
           {isStaff && approved && hasCash && <Button size="sm" onClick={downloadBank}>Download bank file</Button>}
@@ -323,6 +327,117 @@ function FeeEditor({ batchId, feeCents, paidOn, saleShareCount, salePricePerShar
       <FeePaidFields paid={paid} paidOn={date} onChange={(p, d) => { setPaid(p); setDate(d); }} />
       <Button size="sm" onClick={submit} disabled={busy}>{busy ? "Saving…" : "Save"}</Button>
     </div>
+    </div>
+  );
+}
+
+type EditLine = { key: string; kind: DeductionItem["kind"]; label: string; amount: string; include: boolean; paid: boolean; paidOn: string; note: string };
+const dollars = (c: number) => (c / 100).toFixed(2);
+
+function DeductionsSummary({ deductions }: { deductions: DeductionItem[] }) {
+  return (
+    <div className="rounded-md border p-3">
+      <p className="mb-2 text-sm font-medium">Fees and deductions</p>
+      <ul className="space-y-1 text-sm">{deductions.map((d, i) => (
+        <li key={i} className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
+          <span className="min-w-0">{d.label}<span className="block text-xs text-muted-foreground">{d.kind === "carry" ? (d.note ?? "To the general partner") : d.paidOn ? `Already paid ${d.paidOn}` : "Deducted before the split"}</span></span>
+          <span className="shrink-0 tabular-nums">{usd(d.amountCents)}</span>
+        </li>))}</ul>
+    </div>
+  );
+}
+
+function DeductionsEditor({ batchId, cashCents, deductions, feeCents, feePaidOn, saleShareCount, salePricePerShare, onSaved }: {
+  batchId: string; cashCents: number; deductions: DeductionItem[]; feeCents: number; feePaidOn: string | null;
+  saleShareCount: number | null; salePricePerShare: number | null; onSaved: () => void;
+}) {
+  const save = useServerFn(saveDistributionDeductionsFn);
+  const find = (k: DeductionItem["kind"]) => deductions.find((d) => d.kind === k);
+  const mk = (kind: DeductionItem["kind"], label: string, d: DeductionItem | undefined, fallback: number, include: boolean): EditLine => ({
+    key: `${kind}-${Math.random()}`, kind, label: d?.label ?? label, amount: dollars(d?.amountCents ?? fallback), include: Boolean(d) || include,
+    paid: Boolean(d?.paidOn), paidOn: d?.paidOn ?? "", note: d?.note ?? "",
+  });
+  const hf = find("harmonious_fee");
+  const [cash, setCash] = useState(dollars(cashCents));
+  const [saleShares, setSaleShares] = useState(saleShareCount ? String(saleShareCount) : "");
+  const [salePrice, setSalePrice] = useState(salePricePerShare ? String(salePricePerShare) : "");
+  const [items, setItems] = useState<EditLine[]>(() => [
+    { ...mk("harmonious_fee", "Harmonious distribution fee", hf, feeCents, true), paid: Boolean(hf?.paidOn ?? feePaidOn), paidOn: hf?.paidOn ?? feePaidOn ?? "" },
+    mk("k1_fee", "K-1 preparation fee", find("k1_fee"), K1_FEE_CENTS, false),
+    mk("legal", "Legal fees", find("legal"), 0, false),
+    ...deductions.filter((d) => d.kind === "other").map((d) => mk("other", d.label, d, 0, true)),
+  ]);
+  const carry = find("carry");
+  const [carryOverride, setCarryOverride] = useState(Boolean(carry?.note && !carry.note.includes("fund agreement") && !carry.note.includes("No carry terms")));
+  const [carryAmt, setCarryAmt] = useState(dollars(carry?.amountCents ?? 0));
+  const [carryReason, setCarryReason] = useState(carryOverride ? carry?.note ?? "" : "");
+  const [busy, setBusy] = useState(false);
+  const upd = (key: string, patch: Partial<EditLine>) => setItems((xs) => xs.map((x) => (x.key === key ? { ...x, ...patch } : x)));
+  const asItems = (): DeductionItem[] => items.filter((x) => x.include).map((x) => ({
+    kind: x.kind, label: x.label, amountCents: toCents(x.amount) ?? 0,
+    paidOn: x.paid ? (x.paidOn || new Date().toISOString().slice(0, 10)) : null, note: x.note || null,
+  }));
+  const cashC = toCents(cash) ?? 0;
+  const preview = poolAfterDeductions(cashC, asItems());
+
+  async function submit() {
+    if (!cashC) { toast.error("Enter the cash available."); return; }
+    if (carryOverride && !carryReason.trim()) { toast.error("Give a reason for changing the carry."); return; }
+    const list = asItems();
+    if (carryOverride) list.push({ kind: "carry", label: "Carried interest to the general partner", amountCents: toCents(carryAmt) ?? 0, paidOn: null, note: carryReason.trim() });
+    setBusy(true);
+    try {
+      const r = await save({ data: { batchId, cashAvailableCents: cashC, items: list, saleShareCount: toCount(saleShares), salePricePerShare: toNum(salePrice) } });
+      toast.success(`Saved. ${usd(r.toInvestorsCents)} to investors, ${usd(r.carryCents)} carry.`); onSaved();
+    } catch (e) { err(e); } finally { setBusy(false); }
+  }
+
+  return (
+    <div className="space-y-4 rounded-md border bg-muted/40 p-4">
+      <div>
+        <p className="text-sm font-semibold">Fees and deductions</p>
+        <p className="text-xs text-muted-foreground">Already paid items are recorded only. Unpaid items come out of the cash before it's split.</p>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div><Label>Cash available (USD)</Label><Input inputMode="decimal" value={cash} onChange={(e) => setCash(e.target.value)} /></div>
+      </div>
+      <SaleFields shares={saleShares} price={salePrice} onChange={(a, c) => { setSaleShares(a); setSalePrice(c); }} />
+      <ul className="space-y-3">{items.map((x) => (
+        <li key={x.key} className="space-y-2 rounded-md border bg-background p-3">
+          <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
+            {x.kind === "other"
+              ? <Input aria-label="Description" value={x.label} onChange={(e) => upd(x.key, { label: e.target.value })} placeholder="e.g. California Franchise fee" />
+              : <label className="flex min-w-0 items-center gap-2 text-sm font-medium">
+                  {x.kind !== "harmonious_fee" && <input type="checkbox" className="h-4 w-4 accent-primary" checked={x.include} onChange={(e) => upd(x.key, { include: e.target.checked })} />}
+                  <span className="truncate">{x.label}</span>
+                </label>}
+            {x.kind === "other" && <Button size="sm" variant="ghost" onClick={() => setItems((xs) => xs.filter((y) => y.key !== x.key))}>Remove</Button>}
+          </div>
+          {x.include && <div className="grid gap-3 sm:grid-cols-[minmax(0,10rem)_minmax(0,1fr)] sm:items-start">
+            <div><Label>Amount (USD)</Label><Input inputMode="decimal" value={x.amount} onChange={(e) => upd(x.key, { amount: e.target.value })} /></div>
+            <FeePaidFields paid={x.paid} paidOn={x.paidOn} onChange={(paid, paidOn) => upd(x.key, { paid, paidOn })} />
+          </div>}
+          {x.include && x.kind === "harmonious_fee" && (toCents(x.amount) ?? 0) < CASH_DISTRIBUTION_FEE_CENTS && <p className="text-xs text-muted-foreground">Below the standard {usd(CASH_DISTRIBUTION_FEE_CENTS)}, so the CEO or CRO approves it once.</p>}
+        </li>))}
+      </ul>
+      <Button size="sm" variant="outline" onClick={() => setItems((xs) => [...xs, { key: `other-${Math.random()}`, kind: "other", label: "", amount: "", include: true, paid: false, paidOn: "", note: "" }])}>Add other fee</Button>
+      <div className="space-y-2 rounded-md border bg-background p-3">
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 text-sm">
+          <span className="min-w-0 font-medium">Carried interest to the general partner<span className="block text-xs font-normal text-muted-foreground">{carry?.note ?? "Worked out from the fund agreement when you save"}</span></span>
+          <span className="shrink-0 tabular-nums">{usd(carry?.amountCents ?? 0)}</span>
+        </div>
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="h-4 w-4 accent-primary" checked={carryOverride} onChange={(e) => setCarryOverride(e.target.checked)} />Change the carry amount</label>
+        {carryOverride && <div className="grid gap-3 sm:grid-cols-2">
+          <div><Label>Carry (USD)</Label><Input inputMode="decimal" value={carryAmt} onChange={(e) => setCarryAmt(e.target.value)} /></div>
+          <div><Label>Reason</Label><Input value={carryReason} onChange={(e) => setCarryReason(e.target.value)} /></div>
+        </div>}
+      </div>
+      <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1 text-sm">
+        <dt>Cash available</dt><dd className="text-right tabular-nums">{usd(cashC)}</dd>
+        <dt>Unpaid fees deducted</dt><dd className="text-right tabular-nums">−{usd(preview.unpaidCents)}</dd>
+        <dt className="font-semibold">Split among investors, before any carry</dt><dd className="text-right font-semibold tabular-nums">{usd(preview.poolCents)}</dd>
+      </dl>
+      <Button onClick={submit} disabled={busy}>{busy ? "Saving…" : "Save and recalculate"}</Button>
     </div>
   );
 }

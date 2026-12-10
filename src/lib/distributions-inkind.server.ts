@@ -73,6 +73,10 @@ export async function setupDistribution(userId: string, input: InKindSetup) {
     sale_price_per_share: input.salePricePerShare ?? null,
   }).eq("id", batchId);
   if (be) fail("Could not save the distribution details.");
+  if (fee.harmoniousFeeCents > 0) await db().from("distribution_deductions").insert({
+    batch_id: batchId, kind: "harmonious_fee", label: "Harmonious distribution fee", amount_cents: fee.harmoniousFeeCents,
+    paid_on: input.feePaidOn || null, note: input.feeNote?.trim() || null, created_by: userId,
+  });
 
   const { data: lines } = await db().from("distribution_lines").select("id, gross_cents").eq("batch_id", batchId).order("created_at");
   const list = (lines ?? []) as any[];
@@ -141,7 +145,9 @@ export async function distributionSheet(userId: string, batchId: string) {
   const { list, instrById, transfers, totalGross } = await loadSheet(batchId);
   const latestTransfer = new Map<string, any>();
   for (const t of transfers) latestTransfer.set(String(t.distribution_line_id), t);
+  const deductions = await (await import("@/lib/distribution-deductions.server")).listDeductions(batchId);
   return {
+    deductions,
     batch: {
       id: String(batch.id), title: batch.title ?? null, status: String(batch.status), kind: String(batch.distribution_kind ?? "cash"),
       paymentDate: batch.payment_date ?? null, cashCents: Number(batch.cash_amount_cents ?? batch.declared_amount_cents ?? 0),

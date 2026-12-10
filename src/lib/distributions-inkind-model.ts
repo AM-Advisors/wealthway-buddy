@@ -59,3 +59,26 @@ export function validateSetup(input: { kind: DistributionKind; cashCents?: numbe
   }
   return p;
 }
+
+export const K1_FEE_CENTS = 250_000;
+export type DeductionKind = "harmonious_fee" | "k1_fee" | "carry" | "legal" | "other";
+export type DeductionItem = { kind: DeductionKind; label: string; amountCents: number; paidOn: string | null; note: string | null };
+
+/** Unpaid deductions (other than computed carry) come out of cash before the split; paid ones are record-only. */
+export function poolAfterDeductions(cashCents: number, items: DeductionItem[]) {
+  const unpaid = items.filter((i) => i.kind !== "carry" && !i.paidOn).reduce((s, i) => s + Math.max(0, i.amountCents), 0);
+  return { unpaidCents: unpaid, poolCents: cashCents - unpaid };
+}
+
+/**
+ * One limited partner's waterfall for a distribution: 100% to the LP until cumulative
+ * distributions equal contributed capital, then the balance splits by carry (e.g. 2000 bps = 20% GP).
+ */
+export function lpWaterfall(input: { amountCents: number; contributedCents: number; priorDistributedCents: number; carryBps: number }) {
+  const amount = Math.max(0, Math.round(input.amountCents));
+  const capitalLeft = Math.max(0, input.contributedCents - Math.max(0, input.priorDistributedCents));
+  const roc = Math.min(amount, capitalLeft);
+  const excess = amount - roc;
+  const gp = Math.round((excess * Math.max(0, input.carryBps)) / 10_000);
+  return { lpCents: amount - gp, gpCents: gp, returnOfCapitalCents: roc };
+}
