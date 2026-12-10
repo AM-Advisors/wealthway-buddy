@@ -404,27 +404,28 @@ export function DistributionsWorkspace({ batchId }: { batchId?: string } = {}) {
           {((data?.exceptions ?? []) as any[]).length === 0 ? (
             <p className="text-sm text-muted-foreground">No open exceptions.</p>
           ) : null}
-          {((data?.exceptions ?? []) as any[]).map((e) => (
-            <div key={e.id} className="space-y-2 rounded-md border p-3">
+          {groupExceptions((data?.exceptions ?? []) as any[]).map((g) => (
+            <div key={g.key} className="space-y-2 rounded-md border p-3">
               <div className="flex flex-wrap items-center gap-2">
-                <Badge variant={e.severity === "blocking" ? "destructive" : "secondary"}>
-                  {String(e.kind).replace(/_/g, " ")}
+                <Badge variant={g.severity === "blocking" ? "destructive" : "secondary"}>
+                  {String(g.kind).replace(/_/g, " ")}
                 </Badge>
-                <span className="text-sm text-muted-foreground">{e.detail}</span>
+                {g.items.length > 1 && <Badge variant="outline">{g.items.length} investors</Badge>}
+                <span className="text-sm text-muted-foreground">{g.detail}</span>
               </div>
               <Textarea
                 rows={2}
-                value={resolutions[e.id] ?? ""}
+                value={resolutions[g.key] ?? ""}
                 placeholder="How was this resolved?"
-                onChange={(ev) => setResolutions((r) => ({ ...r, [e.id]: ev.target.value }))}
+                onChange={(ev) => setResolutions((r) => ({ ...r, [g.key]: ev.target.value }))}
               />
               <Button
                 size="sm"
-                onClick={() =>
-                  resolveM.run({ exceptionId: e.id, resolution: resolutions[e.id] ?? "" })
-                }
+                onClick={async () => {
+                  for (const e of g.items) resolveM.run({ exceptionId: e.id, resolution: resolutions[g.key] ?? "" });
+                }}
               >
-                Close exception
+                {g.items.length > 1 ? `Close all ${g.items.length}` : "Close exception"}
               </Button>
             </div>
           ))}
@@ -478,4 +479,15 @@ function useMutationLike(fn: (input: any) => Promise<any>, success: string, refr
     onError: (e: any) => toast.error(e?.message ?? "That didn't go through."),
   });
   return { run: (input: any) => mutation.mutate(input), pending: mutation.isPending };
+}
+
+/** Same-kind, same-wording exceptions on one distribution show once with a count. */
+function groupExceptions(list: any[]) {
+  const m = new Map<string, { key: string; kind: string; severity: string; detail: string; items: any[] }>();
+  for (const e of list) {
+    const key = `${e.batchId ?? ""}|${e.kind}|${e.detail}`;
+    const g = m.get(key) ?? { key, kind: e.kind, severity: e.severity, detail: e.detail, items: [] as any[] };
+    g.items.push(e); m.set(key, g);
+  }
+  return [...m.values()];
 }

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { DistributionsWorkspace } from "@/components/distributions-workspace";
@@ -18,7 +18,8 @@ import {
   setShareDestinationFn, distributionBankFileFn, recordShareTransferFn, updateDistributionFeeFn, saveDistributionDeductionsFn,
 } from "@/lib/distributions-inkind.functions";
 import { DISTRIBUTION_KIND_LABELS, CASH_DISTRIBUTION_FEE_CENTS, K1_FEE_CENTS, saleTotalCents, poolAfterDeductions, type DeductionItem, type DistributionKind } from "@/lib/distributions-inkind-model";
-import { downloadDistributionSheetPdf } from "@/components/distribution-sheet-pdf";
+import { buildDistributionSheetPdf } from "@/components/distribution-sheet-pdf";
+import { deliverFile } from "@/lib/deliver-file";
 import { DISTRIBUTION_TYPES, DISTRIBUTION_TYPE_LABELS, type DistributionType } from "@/lib/distributions-model";
 
 const usd = (c: number | null | undefined) => c == null ? "-" : (c / 100).toLocaleString("en-US", { style: "currency", currency: "USD" });
@@ -231,7 +232,7 @@ function DistributionDetail({ batchId, fundId, mode, isStaff, onClose }: { batch
         {(approved || !isStaff) && deductions.length > 0 && <DeductionsSummary deductions={deductions} />}
         <ol className="flex flex-wrap gap-2 text-xs">{steps.map((s, i) => <li key={s.l}><Badge variant={s.done ? "default" : "outline"}>{i + 1}. {s.l}</Badge></li>)}</ol>
         <div className="flex flex-wrap gap-2">
-          <Button size="sm" onClick={() => downloadDistributionSheetPdf(b, rows, { hasCash, hasShares }, deductions).catch(err)}>Download distribution sheet (PDF)</Button>
+          <SheetPdfButton b={b} rows={rows} hasCash={hasCash} hasShares={hasShares} deductions={deductions} />
           <Button size="sm" variant="outline" onClick={exportSheet}>Excel</Button>
           {isStaff && !b.feeApproved && <Button size="sm" variant="outline" onClick={async () => { try { await approveFee({ data: { batchId } }); toast.success("Fee approved."); refresh(); } catch (e) { err(e); } }}>Approve fee quote</Button>}
           {isStaff && approved && hasCash && <Button size="sm" onClick={downloadBank}>Download bank file</Button>}
@@ -439,5 +440,26 @@ function DeductionsEditor({ batchId, cashCents, deductions, feeCents, feePaidOn,
       </dl>
       <Button onClick={submit} disabled={busy}>{busy ? "Saving…" : "Save and recalculate"}</Button>
     </div>
+  );
+}
+
+/** Builds the branded PDF ahead of the click so iPhone/Safari keep the tap and actually save the file. */
+function SheetPdfButton({ b, rows, hasCash, hasShares, deductions }: { b: any; rows: any[]; hasCash: boolean; hasShares: boolean; deductions: any[] }) {
+  const [file, setFile] = useState<{ blob: Blob; filename: string } | null>(null);
+  const [failed, setFailed] = useState(false);
+  const key = JSON.stringify([b, rows, hasCash, hasShares, deductions]);
+  useEffect(() => {
+    let live = true;
+    setFile(null); setFailed(false);
+    buildDistributionSheetPdf(b, rows, { hasCash, hasShares }, deductions)
+      .then((f) => { if (live) setFile(f); })
+      .catch(() => { if (live) setFailed(true); });
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  return (
+    <Button size="sm" disabled={!file} onClick={() => { if (file) void deliverFile(file.blob, file.filename).catch(err); }}>
+      {failed ? "PDF could not be prepared" : file ? "Download distribution sheet (PDF)" : "Preparing PDF…"}
+    </Button>
   );
 }

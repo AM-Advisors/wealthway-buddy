@@ -23,7 +23,7 @@ async function logoData(): Promise<string | null> {
   } catch { return null; }
 }
 
-export async function downloadDistributionSheetPdf(b: Batch, rows: Row[], o: { hasCash: boolean; hasShares: boolean }, deductions: DeductionItem[] = []) {
+export async function buildDistributionSheetPdf(b: Batch, rows: Row[], o: { hasCash: boolean; hasShares: boolean }, deductions: DeductionItem[] = []): Promise<{ blob: Blob; filename: string }> {
   const { jsPDF } = await import("jspdf");
   const doc = new jsPDF({ unit: "pt", format: "letter" });
   const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight(), M = 48;
@@ -135,5 +135,12 @@ export async function downloadDistributionSheetPdf(b: Batch, rows: Row[], o: { h
   ];
   for (const n of notes) { const l = doc.splitTextToSize(n, W - 2 * M); if (y > H - 60) { footer(page); doc.addPage(); page++; header(); y = 96; } doc.text(l, M, y); y += l.length * 11 + 4; }
   footer(page);
-  doc.save(`distribution-sheet-${(b.title ?? b.id.slice(0, 8)).replace(/[^\w-]+/g, "-").toLowerCase()}.pdf`);
+  const filename = `distribution-sheet-${(b.title ?? b.id.slice(0, 8)).replace(/[^\w-]+/g, "-").toLowerCase()}.pdf`;
+  return { blob: doc.output("blob"), filename };
+}
+
+export async function downloadDistributionSheetPdf(...args: Parameters<typeof buildDistributionSheetPdf>) {
+  const { deliverFile } = await import("@/lib/deliver-file");
+  const { blob, filename } = await buildDistributionSheetPdf(...args);
+  await deliverFile(blob, filename);
 }
