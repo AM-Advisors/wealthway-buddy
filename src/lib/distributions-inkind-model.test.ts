@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { allocateShares, distributionFee, saleTotalCents, lpWaterfall, poolAfterDeductions, validateSetup, CASH_DISTRIBUTION_FEE_CENTS } from "./distributions-inkind-model";
+import { completeSaleFigures } from "./distributions-inkind-model";
 
 describe("in-kind distributions", () => {
   it("allocates every whole share by weight", () => {
@@ -45,5 +46,20 @@ describe("poolAfterDeductions", () => {
       { kind: "carry", label: "", amountCents: 999, paidOn: null, note: null },
     ]);
     expect(r).toEqual({ unpaidCents: 250_000, poolCents: 6_331_590 });
+  });
+});
+
+describe("completeSaleFigures", () => {
+  it("works out the Rumpl price from shares and proceeds", () => {
+    expect(completeSaleFigures({ shares: 168845, proceedsCents: 7091490 })).toMatchObject({ price: 0.42, derived: "price" });
+  });
+  it("works out proceeds from shares and price", () => {
+    expect(completeSaleFigures({ shares: 168845, price: 0.42 }).proceedsCents).toBe(7091490);
+  });
+  it("works out shares from price and proceeds", () => {
+    expect(completeSaleFigures({ price: 0.42, proceedsCents: 7091490 }).shares).toBe(168845);
+  });
+  it("leaves a single figure alone", () => {
+    expect(completeSaleFigures({ shares: 100 }).derived).toBeNull();
   });
 });

@@ -1,0 +1,2 @@
+ALTER TABLE public.distribution_batches ADD COLUMN IF NOT EXISTS sale_proceeds_cents bigint, ADD COLUMN IF NOT EXISTS sale_company text, ADD COLUMN IF NOT EXISTS sale_share_class text, ADD COLUMN IF NOT EXISTS sale_date date, ADD COLUMN IF NOT EXISTS sale_buyer text;
+UPDATE public.distribution_batches SET sale_proceeds_cents = round(sale_share_count * sale_price_per_share * 100) WHERE sale_share_count IS NOT NULL AND sale_price_per_share IS NOT NULL AND sale_proceeds_cents IS NULL;

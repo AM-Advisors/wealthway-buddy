@@ -15,10 +15,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import {
   setupDistributionFn, fundDistributionsFn, distributionSheetFn, approveDistributionFeeFn,
-  setShareDestinationFn, distributionBankFileFn, recordShareTransferFn, updateDistributionFeeFn, saveDistributionDeductionsFn,
+  setShareDestinationFn, distributionBankFileFn, recordShareTransferFn, updateDistributionFeeFn, saveDistributionDeductionsFn, saveDistributionSaleDetailsFn,
 } from "@/lib/distributions-inkind.functions";
 import { DISTRIBUTION_KIND_LABELS, CASH_DISTRIBUTION_FEE_CENTS, K1_FEE_CENTS, saleTotalCents, poolAfterDeductions, type DeductionItem, type DistributionKind } from "@/lib/distributions-inkind-model";
-import { buildDistributionSheetPdf } from "@/components/distribution-sheet-pdf";
+import { buildDistributionSheetPdf, buildInvestorStatementsZip, type SheetExtra } from "@/components/distribution-sheet-pdf";
+import { completeSaleFigures } from "@/lib/distributions-inkind-model";
 import { deliverFile } from "@/lib/deliver-file";
 import { DISTRIBUTION_TYPES, DISTRIBUTION_TYPE_LABELS, type DistributionType } from "@/lib/distributions-model";
 
@@ -229,10 +230,12 @@ function DistributionDetail({ batchId, fundId, mode, isStaff, onClose }: { batch
         {isStaff && !approved && (b.kind === "cash"
           ? <DeductionsEditor batchId={batchId} cashCents={b.cashCents} deductions={deductions} feeCents={b.harmoniousFeeCents} feePaidOn={b.feePaidOn} saleShareCount={b.saleShareCount} salePricePerShare={b.salePricePerShare} onSaved={refresh} />
           : <FeeEditor batchId={batchId} feeCents={b.harmoniousFeeCents} paidOn={b.feePaidOn} saleShareCount={b.saleShareCount} salePricePerShare={b.salePricePerShare} showSale={hasCash} onSaved={refresh} />)}
+        {hasCash && <SaleDetailsBox b={b} editable={isStaff && !approved} batchId={batchId} onSaved={refresh} />}
         {(approved || !isStaff) && deductions.length > 0 && <DeductionsSummary deductions={deductions} />}
         <ol className="flex flex-wrap gap-2 text-xs">{steps.map((s, i) => <li key={s.l}><Badge variant={s.done ? "default" : "outline"}>{i + 1}. {s.l}</Badge></li>)}</ol>
         <div className="flex flex-wrap gap-2">
-          <SheetPdfButton b={b} rows={rows} hasCash={hasCash} hasShares={hasShares} deductions={deductions} />
+          <SheetPdfButton b={b} rows={rows} hasCash={hasCash} hasShares={hasShares} deductions={deductions} extra={{ fundName: q.data.fundName, carry: q.data.carry, approvals: q.data.approvals }} />
+          {hasCash && <StatementsButton b={b} rows={rows} deductions={deductions} extra={{ fundName: q.data.fundName, carry: q.data.carry, approvals: q.data.approvals }} />}
           <Button size="sm" variant="outline" onClick={exportSheet}>Excel</Button>
           {isStaff && !b.feeApproved && <Button size="sm" variant="outline" onClick={async () => { try { await approveFee({ data: { batchId } }); toast.success("Fee approved."); refresh(); } catch (e) { err(e); } }}>Approve fee quote</Button>}
           {isStaff && approved && hasCash && <Button size="sm" onClick={downloadBank}>Download bank file</Button>}
@@ -303,8 +306,6 @@ function SaleFields({ shares, price, onChange }: { shares: string; price: string
 }
 
 function FeeEditor({ batchId, feeCents, paidOn, saleShareCount, salePricePerShare, showSale, onSaved }: { batchId: string; feeCents: number; paidOn: string | null; saleShareCount: number | null; salePricePerShare: number | null; showSale: boolean; onSaved: () => void }) {
-  const [saleShares, setSaleShares] = useState(saleShareCount ? String(saleShareCount) : "");
-  const [salePrice, setSalePrice] = useState(salePricePerShare ? String(salePricePerShare) : "");
   const save = useServerFn(updateDistributionFeeFn);
   const [fee, setFee] = useState((feeCents / 100).toFixed(2));
   const [paid, setPaid] = useState(Boolean(paidOn));
@@ -315,14 +316,13 @@ function FeeEditor({ batchId, feeCents, paidOn, saleShareCount, salePricePerShar
     if (c == null) { toast.error("Enter the fee amount."); return; }
     setBusy(true);
     try {
-      await save({ data: { batchId, feeCents: c, paidOn: paid ? (date || new Date().toISOString().slice(0, 10)) : null, saleShareCount: showSale ? toCount(saleShares) : null, salePricePerShare: showSale ? toNum(salePrice) : null } });
-      toast.success("Fee and sale details saved."); onSaved();
+      await save({ data: { batchId, feeCents: c, paidOn: paid ? (date || new Date().toISOString().slice(0, 10)) : null } });
+      toast.success("Fee saved."); onSaved();
     } catch (e) { err(e); } finally { setBusy(false); }
   }
   return (
     <div className="space-y-3 rounded-md border bg-muted/40 p-3">
-    <p className="text-sm font-medium">Fee and sale details</p>
-    {showSale && <SaleFields shares={saleShares} price={salePrice} onChange={(a, b) => { setSaleShares(a); setSalePrice(b); }} />}
+    <p className="text-sm font-medium">Harmonious fee</p>
     <div className="grid gap-3 sm:grid-cols-[minmax(0,12rem)_minmax(0,1fr)_auto] sm:items-end">
       <div><Label>Harmonious fee (USD)</Label><Input inputMode="decimal" value={fee} onChange={(e) => setFee(e.target.value)} /></div>
       <FeePaidFields paid={paid} paidOn={date} onChange={(p, d) => { setPaid(p); setDate(d); }} />
@@ -360,8 +360,6 @@ function DeductionsEditor({ batchId, cashCents, deductions, feeCents, feePaidOn,
   });
   const hf = find("harmonious_fee");
   const [cash, setCash] = useState(dollars(cashCents));
-  const [saleShares, setSaleShares] = useState(saleShareCount ? String(saleShareCount) : "");
-  const [salePrice, setSalePrice] = useState(salePricePerShare ? String(salePricePerShare) : "");
   const [items, setItems] = useState<EditLine[]>(() => [
     { ...mk("harmonious_fee", "Harmonious distribution fee", hf, feeCents, true), paid: Boolean(hf?.paidOn ?? feePaidOn), paidOn: hf?.paidOn ?? feePaidOn ?? "" },
     mk("k1_fee", "K-1 preparation fee", find("k1_fee"), K1_FEE_CENTS, false),
@@ -388,7 +386,7 @@ function DeductionsEditor({ batchId, cashCents, deductions, feeCents, feePaidOn,
     if (carryOverride) list.push({ kind: "carry", label: "Carried interest to the general partner", amountCents: toCents(carryAmt) ?? 0, paidOn: null, note: carryReason.trim() });
     setBusy(true);
     try {
-      const r = await save({ data: { batchId, cashAvailableCents: cashC, items: list, saleShareCount: toCount(saleShares), salePricePerShare: toNum(salePrice) } });
+      const r = await save({ data: { batchId, cashAvailableCents: cashC, items: list } });
       toast.success(`Saved. ${usd(r.toInvestorsCents)} to investors, ${usd(r.carryCents)} carry.`); onSaved();
     } catch (e) { err(e); } finally { setBusy(false); }
   }
@@ -402,7 +400,6 @@ function DeductionsEditor({ batchId, cashCents, deductions, feeCents, feePaidOn,
       <div className="grid gap-3 sm:grid-cols-2">
         <div><Label>Cash available (USD)</Label><Input inputMode="decimal" value={cash} onChange={(e) => setCash(e.target.value)} /></div>
       </div>
-      <SaleFields shares={saleShares} price={salePrice} onChange={(a, c) => { setSaleShares(a); setSalePrice(c); }} />
       <ul className="space-y-3">{items.map((x) => (
         <li key={x.key} className="space-y-2 rounded-md border bg-background p-3">
           <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
@@ -444,22 +441,82 @@ function DeductionsEditor({ batchId, cashCents, deductions, feeCents, feePaidOn,
 }
 
 /** Builds the branded PDF ahead of the click so iPhone/Safari keep the tap and actually save the file. */
-function SheetPdfButton({ b, rows, hasCash, hasShares, deductions }: { b: any; rows: any[]; hasCash: boolean; hasShares: boolean; deductions: any[] }) {
+function usePreparedFile(build: () => Promise<{ blob: Blob; filename: string }>, key: string) {
   const [file, setFile] = useState<{ blob: Blob; filename: string } | null>(null);
   const [failed, setFailed] = useState(false);
-  const key = JSON.stringify([b, rows, hasCash, hasShares, deductions]);
   useEffect(() => {
     let live = true;
     setFile(null); setFailed(false);
-    buildDistributionSheetPdf(b, rows, { hasCash, hasShares }, deductions)
-      .then((f) => { if (live) setFile(f); })
-      .catch(() => { if (live) setFailed(true); });
+    build().then((f) => { if (live) setFile(f); }).catch(() => { if (live) setFailed(true); });
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
+  return { file, failed };
+}
+
+function SheetPdfButton({ b, rows, hasCash, hasShares, deductions, extra }: { b: any; rows: any[]; hasCash: boolean; hasShares: boolean; deductions: any[]; extra: SheetExtra }) {
+  const { file, failed } = usePreparedFile(() => buildDistributionSheetPdf(b, rows, { hasCash, hasShares }, deductions, extra), JSON.stringify([b, rows, hasCash, hasShares, deductions, extra]));
   return (
     <Button size="sm" disabled={!file} onClick={() => { if (file) void deliverFile(file.blob, file.filename).catch(err); }}>
       {failed ? "PDF could not be prepared" : file ? "Download distribution sheet (PDF)" : "Preparing PDF…"}
     </Button>
+  );
+}
+
+function StatementsButton({ b, rows, deductions, extra }: { b: any; rows: any[]; deductions: any[]; extra: SheetExtra }) {
+  const { file, failed } = usePreparedFile(() => buildInvestorStatementsZip(b, rows, deductions, extra), JSON.stringify([b, rows, deductions, extra]));
+  return (
+    <Button size="sm" variant="outline" disabled={!file} onClick={() => { if (file) void deliverFile(file.blob, file.filename).catch(err); }}>
+      {failed ? "Statements could not be prepared" : file ? `Investor statements (${rows.length})` : "Preparing statements…"}
+    </Button>
+  );
+}
+
+/** Sale behind the distribution: any two of shares, price and proceeds fill in the third. Record only. */
+function SaleDetailsBox({ b, editable, batchId, onSaved }: { b: any; editable: boolean; batchId: string; onSaved: () => void }) {
+  const save = useServerFn(saveDistributionSaleDetailsFn);
+  const [v, setV] = useState({
+    shares: b.saleShareCount ? String(b.saleShareCount) : "", price: b.salePricePerShare ? String(b.salePricePerShare) : "",
+    proceeds: b.saleProceedsCents ? (b.saleProceedsCents / 100).toFixed(2) : "", company: b.saleCompany ?? "", shareClass: b.saleShareClass ?? "",
+    saleDate: b.saleDate ?? "", buyer: b.saleBuyer ?? "",
+  });
+  const [busy, setBusy] = useState(false);
+  const calc = completeSaleFigures({ shares: toCount(v.shares), price: toNum(v.price), proceedsCents: toCents(v.proceeds) });
+  const hasAny = b.saleShareCount || b.saleProceedsCents || b.saleCompany;
+  if (!editable) {
+    if (!hasAny) return null;
+    return (
+      <div className="rounded-md border p-3 text-sm">
+        <p className="mb-1 font-medium">Sale details</p>
+        <p className="text-muted-foreground">{[b.saleCompany, b.saleShareClass, b.saleShareCount ? `${b.saleShareCount.toLocaleString()} shares` : null, b.salePricePerShare ? `${perShare(b.salePricePerShare)} per share` : null, b.saleProceedsCents ? `${usd(b.saleProceedsCents)} proceeds` : null, b.saleDate ? `sold ${b.saleDate}` : null, b.saleBuyer ? `to ${b.saleBuyer}` : null].filter(Boolean).join(" · ")}</p>
+      </div>
+    );
+  }
+  async function submit() {
+    setBusy(true);
+    try {
+      await save({ data: { batchId, shares: toCount(v.shares), pricePerShare: toNum(v.price), proceedsCents: toCents(v.proceeds), company: v.company || null, shareClass: v.shareClass || null, saleDate: v.saleDate || null, buyer: v.buyer || null } });
+      toast.success("Sale details saved."); onSaved();
+    } catch (e) { err(e); } finally { setBusy(false); }
+  }
+  const set = (k: keyof typeof v) => (e: { target: { value: string } }) => setV({ ...v, [k]: e.target.value });
+  return (
+    <div className="space-y-3 rounded-md border bg-muted/40 p-3">
+      <p className="text-sm font-medium">Sale details</p>
+      <p className="text-xs text-muted-foreground">Fill in any two of shares, price and proceeds and the third is worked out. Use the amount the sale wire brought in, not the account balance. Record only; it doesn't change the cash to distribute.</p>
+      <div className="grid gap-3 sm:grid-cols-3">
+        <div><Label>Shares sold</Label><Input inputMode="numeric" value={v.shares} onChange={set("shares")} placeholder={calc.derived === "shares" && calc.shares ? calc.shares.toLocaleString() : "Optional"} /></div>
+        <div><Label>Price per share (USD)</Label><Input inputMode="decimal" value={v.price} onChange={set("price")} placeholder={calc.derived === "price" && calc.price ? String(calc.price) : "Optional"} /></div>
+        <div><Label>Sale proceeds received (USD)</Label><Input inputMode="decimal" value={v.proceeds} onChange={set("proceeds")} placeholder={calc.derived === "proceeds" && calc.proceedsCents ? dollars(calc.proceedsCents) : "Optional"} /></div>
+      </div>
+      {calc.derived && <p className="text-xs text-muted-foreground">Worked out: {calc.derived === "price" ? `${perShare(calc.price!)} per share` : calc.derived === "shares" ? `${calc.shares!.toLocaleString()} shares` : `${usd(calc.proceedsCents)} proceeds`}.</p>}
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div><Label>Company</Label><Input value={v.company} onChange={set("company")} placeholder="e.g. Rumpl, Inc." /></div>
+        <div><Label>Share class</Label><Input value={v.shareClass} onChange={set("shareClass")} placeholder="e.g. Series A Preferred" /></div>
+        <div><Label>Sale date</Label><Input type="date" value={v.saleDate} onChange={set("saleDate")} /></div>
+        <div><Label>Buyer</Label><Input value={v.buyer} onChange={set("buyer")} placeholder="Optional" /></div>
+      </div>
+      <Button size="sm" onClick={submit} disabled={busy}>{busy ? "Saving…" : "Save sale details"}</Button>
+    </div>
   );
 }

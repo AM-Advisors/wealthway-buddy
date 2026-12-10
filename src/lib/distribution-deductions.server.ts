@@ -85,7 +85,7 @@ export async function saveDeductions(userId: string, input: {
     declared_amount_cents: lpTotal, cash_amount_cents: input.cashAvailableCents,
     harmonious_fee_cents: fee.harmoniousFeeCents, fee_paid_on: hf?.paidOn ?? null, fee_paid_recorded_by: hf?.paidOn ? userId : null,
     ...(feeChanged ? { fee_quoted_by: userId, fee_approved_by: null, fee_approved_at: fee.needsApproval ? null : new Date().toISOString() } : {}),
-    sale_share_count: input.saleShareCount ?? null, sale_price_per_share: input.salePricePerShare ?? null,
+    ...(input.saleShareCount !== undefined || input.salePricePerShare !== undefined ? { sale_share_count: input.saleShareCount ?? null, sale_price_per_share: input.salePricePerShare ?? null } : {}),
   }).eq("id", input.batchId);
   if (be) fail("Could not save the distribution.");
 

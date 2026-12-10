@@ -18,6 +18,17 @@ export function saleTotalCents(shares: number | null | undefined, price: number 
   return Math.round(shares * Math.round(price * 10000) / 100);
 }
 
+/** Any two of shares, price per share (USD) and proceeds (cents) fill in the third. Price keeps 4 decimals. */
+export function completeSaleFigures(f: { shares?: number | null; price?: number | null; proceedsCents?: number | null }) {
+  const shares = f.shares && f.shares > 0 ? f.shares : null;
+  const price = f.price && f.price > 0 ? f.price : null;
+  const proceeds = f.proceedsCents && f.proceedsCents > 0 ? f.proceedsCents : null;
+  if (shares && price && !proceeds) return { shares, price, proceedsCents: saleTotalCents(shares, price), derived: "proceeds" as const };
+  if (shares && proceeds && !price) return { shares, price: Math.round((proceeds / 100 / shares) * 10000) / 10000, proceedsCents: proceeds, derived: "price" as const };
+  if (price && proceeds && !shares) return { shares: Math.round(proceeds / 100 / price), price, proceedsCents: proceeds, derived: "shares" as const };
+  return { shares, price, proceedsCents: proceeds, derived: null };
+}
+
 export function distributionFee(kind: DistributionKind, quote?: { harmoniousFeeCents?: number | null | undefined; custodianCostCents?: number | null | undefined }) {
   if (kind === "cash") {
     // A typed cash fee replaces the standard one; anything below standard is a quote that needs CEO/CRO approval.

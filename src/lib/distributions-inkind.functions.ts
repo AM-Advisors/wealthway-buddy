@@ -68,3 +68,12 @@ export const saveDistributionDeductionsFn = createServerFn({ method: "POST" }).m
     saleShareCount: z.number().int().positive().nullish(), salePricePerShare: z.number().positive().max(1e12).nullish(),
   }).parse)
   .handler(async ({ data, context }) => (await import("@/lib/distribution-deductions.server")).saveDeductions(context.userId, data));
+
+export const saveDistributionSaleDetailsFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator(z.object({
+    batchId: z.string().uuid(), shares: z.number().int().positive().nullable(), pricePerShare: z.number().positive().max(1e12).nullable(),
+    proceedsCents: z.number().int().positive().nullable(), company: z.string().max(200).nullable(), shareClass: z.string().max(200).nullable(),
+    saleDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(), buyer: z.string().max(200).nullable(),
+  }).parse)
+  .handler(async ({ data, context }) => (await import("@/lib/distributions-inkind.server")).saveSaleDetails(context.userId, data));

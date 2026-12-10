@@ -119,10 +119,32 @@ export async function updateDistributionFee(userId: string, input: { batchId: st
     harmonious_fee_cents: fee.harmoniousFeeCents,
     ...(changed ? { fee_quoted_by: userId, fee_approved_at: fee.needsApproval ? null : new Date().toISOString(), fee_approved_by: null } : {}),
     fee_paid_on: input.paidOn, fee_paid_recorded_by: input.paidOn ? userId : null,
-    sale_share_count: input.saleShareCount ?? null, sale_price_per_share: input.salePricePerShare ?? null,
+    ...(input.saleShareCount !== undefined || input.salePricePerShare !== undefined ? { sale_share_count: input.saleShareCount ?? null, sale_price_per_share: input.salePricePerShare ?? null } : {}),
   }).eq("id", input.batchId);
   if (error) fail("Could not save the fee.");
   return { ok: true };
+}
+
+export type SaleDetailsInput = {
+  batchId: string; shares: number | null; pricePerShare: number | null; proceedsCents: number | null;
+  company: string | null; shareClass: string | null; saleDate: string | null; buyer: string | null;
+};
+
+/** Staff record the sale behind a distribution. Any two of shares/price/proceeds fill in the third. Record only. */
+export async function saveSaleDetails(userId: string, input: SaleDetailsInput) {
+  const batch = await distributionBatchRow(input.batchId);
+  const { role } = await distributionRole(userId, String(batch.offering_id));
+  if (role !== "harmonious") fail("Only Harmonious staff can change the sale details.");
+  if (["approved", "executing", "completed"].includes(String(batch.status))) fail("This distribution is already approved, so its sale details can't change.");
+  const { completeSaleFigures } = await import("@/lib/distributions-inkind-model");
+  const f = completeSaleFigures({ shares: input.shares, price: input.pricePerShare, proceedsCents: input.proceedsCents });
+  const t = (v: string | null) => (v && v.trim() ? v.trim().slice(0, 200) : null);
+  const { error } = await db().from("distribution_batches").update({
+    sale_share_count: f.shares, sale_price_per_share: f.price, sale_proceeds_cents: f.proceedsCents,
+    sale_company: t(input.company), sale_share_class: t(input.shareClass), sale_date: input.saleDate || null, sale_buyer: t(input.buyer),
+  }).eq("id", input.batchId);
+  if (error) fail("Could not save the sale details.");
+  return { ok: true, derived: f.derived };
 }
 
 async function loadSheet(batchId: string) {
@@ -146,8 +168,33 @@ export async function distributionSheet(userId: string, batchId: string) {
   const latestTransfer = new Map<string, any>();
   for (const t of transfers) latestTransfer.set(String(t.distribution_line_id), t);
   const deductions = await (await import("@/lib/distribution-deductions.server")).listDeductions(batchId);
+  const offeringId = String(batch.offering_id);
+  const [{ data: off }, { data: terms }, { data: otherLines }] = await Promise.all([
+    db().from("offerings").select("name, legal_entity_name").eq("id", offeringId).maybeSingle(),
+    db().from("waterfall_terms").select("carry_pct, return_of_capital_first").eq("offering_id", offeringId).is("class_id", null).order("version", { ascending: false }).limit(1),
+    db().from("distribution_lines").select("position_id, gross_cents, batch_id, distribution_batches!inner(status, cancelled_at)").eq("offering_id", offeringId).neq("batch_id", batchId),
+  ]);
+  const prior = new Map<string, number>();
+  for (const l of (otherLines ?? []) as any[]) {
+    const st = String(l.distribution_batches?.status ?? "");
+    if (!["approved", "executing", "completed"].includes(st) || l.distribution_batches?.cancelled_at || !l.position_id) continue;
+    prior.set(String(l.position_id), (prior.get(String(l.position_id)) ?? 0) + Number(l.gross_cents ?? 0));
+  }
+  const ids = [batch.prepared_by, batch.fee_approved_by, batch.manager_approved_by, batch.final_approved_by].filter(Boolean).map(String);
+  const { data: people } = ids.length ? await db().from("profiles").select("user_id, legal_name, email").in("user_id", ids) : { data: [] };
+  const nameOf = (id: unknown) => { if (!id) return null; const p = ((people ?? []) as any[]).find((x) => String(x.user_id) === String(id)); return p ? String(p.legal_name || p.email || "Harmonious") : "Harmonious"; };
+  const t0 = ((terms ?? []) as any[])[0];
+  const approvals = [
+    { step: "Prepared", by: nameOf(batch.prepared_by), at: (batch.prepared_at as string | null) ?? null },
+    { step: "Fee approved", by: batch.fee_approved_by ? nameOf(batch.fee_approved_by) : batch.fee_approved_at ? "Standard fee" : null, at: (batch.fee_approved_at as string | null) ?? null },
+    { step: "Fund manager approved", by: nameOf(batch.manager_approved_by), at: (batch.manager_approved_at as string | null) ?? null },
+    { step: "Final approval", by: nameOf(batch.final_approved_by), at: (batch.final_approved_at as string | null) ?? null },
+  ];
   return {
     deductions,
+    fundName: String(off?.legal_entity_name || off?.name || "Fund"),
+    carry: t0 ? { pct: Number(t0.carry_pct), returnOfCapitalFirst: Boolean(t0.return_of_capital_first) } : null,
+    approvals,
     batch: {
       id: String(batch.id), title: batch.title ?? null, status: String(batch.status), kind: String(batch.distribution_kind ?? "cash"),
       paymentDate: batch.payment_date ?? null, cashCents: Number(batch.cash_amount_cents ?? batch.declared_amount_cents ?? 0),
@@ -158,6 +205,9 @@ export async function distributionSheet(userId: string, batchId: string) {
       feePaidOn: (batch.fee_paid_on as string | null) ?? null,
       saleShareCount: batch.sale_share_count == null ? null : Number(batch.sale_share_count),
       salePricePerShare: batch.sale_price_per_share == null ? null : Number(batch.sale_price_per_share),
+      saleProceedsCents: batch.sale_proceeds_cents == null ? null : Number(batch.sale_proceeds_cents),
+      saleCompany: (batch.sale_company as string | null) ?? null, saleShareClass: (batch.sale_share_class as string | null) ?? null,
+      saleDate: (batch.sale_date as string | null) ?? null, saleBuyer: (batch.sale_buyer as string | null) ?? null,
       feeApproved: Boolean(batch.fee_approved_at), managerApproved: Boolean(batch.manager_approved_at), finalApproved: Boolean(batch.final_approved_at),
     },
     canApproveFee: role === "harmonious",
@@ -172,6 +222,8 @@ export async function distributionSheet(userId: string, batchId: string) {
         shares: l.shares_allocated == null ? null : Number(l.shares_allocated),
         shareValueCents: l.share_value_cents == null ? null : Number(l.share_value_cents),
         withholdingCents: Number(l.withholding_cents ?? 0), netCents: Number(l.net_cents ?? 0),
+        paidInCents: Number(l.contributed_cents ?? 0),
+        priorDistributionsCents: l.position_id ? (prior.get(String(l.position_id)) ?? 0) : 0,
         destination: i ? `${i.bank_name ?? i.method} ${i.masked_account ?? ""}`.trim() : null,
         destinationVerified: Boolean(l.destination_verified),
         shareDestination: l.share_destination ?? null,

@@ -1,20 +1,33 @@
 import { saleTotalCents, type DeductionItem } from "@/lib/distributions-inkind-model";
 import logo from "@/assets/logo-navy.png.asset.json";
 
-/** Harmonious-branded distribution sheet. Brand values are PDF colors, not UI tokens. */
+/** Harmonious-branded distribution sheet and per-investor statements. Brand values are PDF colors, not UI tokens. */
 const NAVY: [number, number, number] = [20, 38, 71];
 const TEAL: [number, number, number] = [93, 198, 209];
 const INK: [number, number, number] = [34, 31, 32];
 const MUTED: [number, number, number] = [110, 116, 128];
 const usd = (c: number | null | undefined) => ((c ?? 0) / 100).toLocaleString("en-US", { style: "currency", currency: "USD" });
+const perShare = (p: number) => p.toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 4 });
+const longDate = (d: string | null | undefined) => (d ? new Date(d.length === 10 ? `${d}T12:00:00` : d).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }) : "Not set");
+const slug = (s: string) => s.replace(/[^\w-]+/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "").toLowerCase();
 
 type Batch = {
   id: string; title: string | null; kind: string; paymentDate: string | null; cashCents: number; status: string;
   shareIssuer?: string | null; shareClass?: string | null; shareCount?: number | null;
   harmoniousFeeCents: number; custodianCostCents: number; feePaidOn?: string | null;
-  saleShareCount?: number | null; salePricePerShare?: number | null;
+  saleShareCount?: number | null; salePricePerShare?: number | null; saleProceedsCents?: number | null;
+  saleCompany?: string | null; saleShareClass?: string | null; saleDate?: string | null; saleBuyer?: string | null;
+  finalApproved?: boolean;
 };
-type Row = { investor: string; ownershipPct: number; cashCents: number; shares?: number | null; withholdingCents: number; netCents: number };
+type Row = {
+  investor: string; ownershipPct: number; cashCents: number; shares?: number | null; withholdingCents: number; netCents: number;
+  paidInCents?: number; priorDistributionsCents?: number; destination?: string | null;
+};
+export type SheetExtra = {
+  fundName: string;
+  carry: { pct: number; returnOfCapitalFirst: boolean } | null;
+  approvals: { step: string; by: string | null; at: string | null }[];
+};
 
 async function logoData(): Promise<string | null> {
   try {
@@ -23,12 +36,14 @@ async function logoData(): Promise<string | null> {
   } catch { return null; }
 }
 
-export async function buildDistributionSheetPdf(b: Batch, rows: Row[], o: { hasCash: boolean; hasShares: boolean }, deductions: DeductionItem[] = []): Promise<{ blob: Blob; filename: string }> {
+const isDraft = (b: Batch) => !b.finalApproved && !["approved", "executing", "completed"].includes(b.status);
+const saleProceeds = (b: Batch) => b.saleProceedsCents ?? saleTotalCents(b.saleShareCount, b.salePricePerShare);
+
+async function newDoc() {
   const { jsPDF } = await import("jspdf");
   const doc = new jsPDF({ unit: "pt", format: "letter" });
-  const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight(), M = 48;
   const img = await logoData();
-
+  const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight(), M = 48;
   const header = () => {
     if (img) { const p = doc.getImageProperties(img); const h = 26; doc.addImage(img, "PNG", M, 34, (p.width / p.height) * h, h); }
     else { doc.setFont("helvetica", "bold"); doc.setFontSize(16); doc.setTextColor(...NAVY); doc.text("Harmonious", M, 54); }
@@ -39,18 +54,106 @@ export async function buildDistributionSheetPdf(b: Batch, rows: Row[], o: { hasC
     doc.text("Prepared by Harmonious · harmonious.co · Confidential", M, H - 28);
     doc.text(`Page ${page}`, W - M, H - 28, { align: "right" });
   };
+  const watermark = () => {
+    const g = (doc as any).GState ? new (doc as any).GState({ opacity: 0.08 }) : null;
+    if (g) (doc as any).setGState(g);
+    doc.setFont("helvetica", "bold"); doc.setFontSize(110); doc.setTextColor(...NAVY);
+    doc.text("DRAFT", W / 2, H / 2 + 40, { align: "center", angle: 35 });
+    if (g) (doc as any).setGState(new (doc as any).GState({ opacity: 1 }));
+    doc.setFont("helvetica", "normal");
+  };
+  return { doc, W, H, M, header, footer, watermark };
+}
 
-  header();
+type Ctx = Awaited<ReturnType<typeof newDoc>>;
+
+/** Two-column label/amount statement with an optional bold total row. Returns new y. */
+function ledger(c: Ctx, y: number, title: string, lines: [string, string, boolean?][]) {
+  const { doc, W, M } = c;
+  doc.setFont("helvetica", "bold"); doc.setFontSize(11); doc.setTextColor(...NAVY); doc.text(title, M, y); y += 8;
+  doc.setDrawColor(...TEAL); doc.setLineWidth(1); doc.line(M, y, W - M, y); y += 4;
+  for (const [k, v, strong] of lines) {
+    if (strong) { doc.setFillColor(242, 246, 250); doc.rect(M, y, W - 2 * M, 20, "F"); }
+    doc.setFont("helvetica", strong ? "bold" : "normal"); doc.setFontSize(9.5); doc.setTextColor(...(strong ? NAVY : INK));
+    doc.text(k, M + 8, y + 13.5); doc.text(v, W - M - 8, y + 13.5, { align: "right" });
+    y += 20;
+  }
+  doc.setFont("helvetica", "normal");
+  return y + 14;
+}
+
+function saleLine(b: Batch) {
+  const proceeds = saleProceeds(b);
+  return [
+    b.saleCompany, b.saleShareClass,
+    b.saleShareCount ? `${b.saleShareCount.toLocaleString()} shares` : null,
+    b.salePricePerShare ? `${perShare(b.salePricePerShare)} per share` : null,
+    proceeds ? `${usd(proceeds)} proceeds` : null,
+    b.saleDate ? `sold ${longDate(b.saleDate)}` : null,
+    b.saleBuyer ? `to ${b.saleBuyer}` : null,
+  ].filter(Boolean).join("  ·  ");
+}
+
+function walkLines(b: Batch, deductions: DeductionItem[], totalNet: number): [string, string, boolean?][] {
+  const out: [string, string, boolean?][] = [];
+  const proceeds = saleProceeds(b);
+  if (proceeds) out.push(["Sale proceeds received", usd(proceeds)]);
+  out.push(["Cash available for this distribution", usd(b.cashCents), true]);
+  for (const d of deductions.filter((x) => x.kind !== "carry")) {
+    out.push([`${d.label}${d.paidOn ? ` (already paid ${longDate(d.paidOn)})` : ""}`, d.paidOn ? "Paid earlier" : `−${usd(d.amountCents)}`]);
+  }
+  const carry = deductions.find((x) => x.kind === "carry");
+  out.push(["Carried interest to the general partner", carry?.amountCents ? `−${usd(carry.amountCents)}` : usd(0)]);
+  out.push(["Distributed to investors", usd(totalNet), true]);
+  return out;
+}
+
+function carryNote(extra: SheetExtra | undefined, rows: Row[], deductions: DeductionItem[]) {
+  const carry = deductions.find((x) => x.kind === "carry");
+  if (!extra?.carry) return carry?.note ?? "No carried interest terms are recorded for this fund.";
+  const paidIn = rows.reduce((s, r) => s + (r.paidInCents ?? 0), 0);
+  const returned = rows.reduce((s, r) => s + (r.priorDistributionsCents ?? 0) + r.cashCents, 0);
+  const base = `Under the fund agreement, investors first receive 100% of their capital contributions back, then the balance is split ${100 - extra.carry.pct}% to investors and ${extra.carry.pct}% carried interest to the general partner.`;
+  if (!carry?.amountCents) return `${base} Carried interest on this distribution is $0: investors have received ${usd(returned)} of their ${usd(paidIn)} back, including this distribution.`;
+  return `${base} ${carry.note ?? ""}`.trim();
+}
+
+function approvalBlock(c: Ctx, y: number, extra: SheetExtra | undefined) {
+  const { doc, W, M } = c;
+  const list = extra?.approvals ?? [];
+  if (!list.length) return y;
+  doc.setFont("helvetica", "bold"); doc.setFontSize(11); doc.setTextColor(...NAVY); doc.text("Approvals", M, y); y += 8;
+  doc.setDrawColor(...TEAL); doc.setLineWidth(1); doc.line(M, y, W - M, y); y += 4;
+  const cw = (W - 2 * M - 3 * 8) / 4;
+  list.forEach((a, i) => {
+    const x = M + i * (cw + 8);
+    doc.setFillColor(242, 246, 250); doc.roundedRect(x, y, cw, 50, 5, 5, "F");
+    doc.setFont("helvetica", "normal"); doc.setFontSize(7.5); doc.setTextColor(...MUTED); doc.text(a.step.toUpperCase(), x + 8, y + 14);
+    doc.setFont("helvetica", "bold"); doc.setFontSize(9); doc.setTextColor(...(a.at ? NAVY : MUTED));
+    doc.text(doc.splitTextToSize(a.at ? (a.by ?? "Recorded") : "Pending", cw - 16)[0], x + 8, y + 29);
+    doc.setFont("helvetica", "normal"); doc.setFontSize(8); doc.setTextColor(...MUTED);
+    if (a.at) doc.text(longDate(a.at), x + 8, y + 42);
+  });
+  return y + 66;
+}
+
+export async function buildDistributionSheetPdf(b: Batch, rows: Row[], o: { hasCash: boolean; hasShares: boolean }, deductions: DeductionItem[] = [], extra?: SheetExtra): Promise<{ blob: Blob; filename: string }> {
+  const c = await newDoc();
+  const { doc, W, H, M, header, footer, watermark } = c;
+  const draft = isDraft(b);
+  let page = 1;
+  const newPage = () => { footer(page); doc.addPage(); page++; header(); if (draft) watermark(); return 96; };
+
+  header(); if (draft) watermark();
   doc.setFont("helvetica", "bold"); doc.setFontSize(20); doc.setTextColor(...NAVY);
   doc.text("Distribution Sheet", M, 106);
   doc.setFont("helvetica", "normal"); doc.setFontSize(11); doc.setTextColor(...INK);
-  doc.text(b.title ?? "Distribution", M, 124);
+  doc.text(`${extra?.fundName ? `${extra.fundName} · ` : ""}${b.title ?? "Distribution"}${draft ? " · Draft for review" : ""}`, M, 124);
 
-  // Summary cards
   const totalNet = rows.reduce((s, r) => s + r.netCents, 0);
   const cards: [string, string][] = [
-    ["Payment date", b.paymentDate ?? "Not set"],
-    [o.hasCash ? "Cash to investors" : "Shares", o.hasCash ? usd(b.cashCents) : (b.shareCount ?? 0).toLocaleString()],
+    ["Payment date", b.paymentDate ? longDate(b.paymentDate) : "Not set"],
+    [o.hasCash ? "To investors" : "Shares", o.hasCash ? usd(totalNet) : (b.shareCount ?? 0).toLocaleString()],
     ["Investors", String(rows.length)],
     ["Harmonious fee", `${usd(b.harmoniousFeeCents + b.custodianCostCents)}${b.feePaidOn ? " · paid" : ""}`],
   ];
@@ -63,80 +166,129 @@ export async function buildDistributionSheetPdf(b: Batch, rows: Row[], o: { hasC
     doc.setFont("helvetica", "normal");
   });
 
-  let y = 220, page = 1;
-  const saleTotal = saleTotalCents(b.saleShareCount, b.salePricePerShare);
-  if (saleTotal != null) {
-    doc.setFillColor(...TEAL); doc.rect(M, 204, 3, 30, "F");
-    doc.setFontSize(8); doc.setTextColor(...MUTED); doc.text("SALE DETAILS", M + 12, 214);
-    doc.setFont("helvetica", "bold"); doc.setFontSize(10.5); doc.setTextColor(...NAVY);
-    const price = b.salePricePerShare!.toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 4 });
-    doc.text(`${b.saleShareCount!.toLocaleString()} shares sold  ·  ${price} per share  ·  ${usd(saleTotal)} total`, M + 12, 229);
+  let y = 214;
+  const sl = saleLine(b);
+  if (sl) {
+    doc.setFont("helvetica", "bold"); doc.setFontSize(9.5);
+    const sLines = doc.splitTextToSize(sl, W - 2 * M - 12).slice(0, 3);
+    doc.setFillColor(...TEAL); doc.rect(M, y, 3, 18 + sLines.length * 12, "F");
+    doc.setFont("helvetica", "normal"); doc.setFontSize(8); doc.setTextColor(...MUTED); doc.text("SALE DETAILS", M + 12, y + 10);
+    doc.setFont("helvetica", "bold"); doc.setFontSize(9.5); doc.setTextColor(...NAVY);
+    doc.text(sLines, M + 12, y + 25);
     doc.setFont("helvetica", "normal");
-    y = 252;
+    y += 36 + sLines.length * 12;
   }
-  // Table
+  if (o.hasCash) y = ledger(c, y + 6, "Where the money goes", walkLines(b, deductions, totalNet));
+
+  // Investor table
+  if (y > H - 200) y = newPage();
+  y += 6;
+  doc.setFont("helvetica", "bold"); doc.setFontSize(11); doc.setTextColor(...NAVY); doc.text("Investors", M, y); y += 10;
   const cols: { h: string; w: number; a?: "right"; v: (r: Row) => string }[] = [
     { h: "Investor", w: 0, v: (r) => r.investor },
-    { h: "Share", w: 60, a: "right", v: (r) => `${r.ownershipPct.toFixed(2)}%` },
-    ...(o.hasCash ? [{ h: "Gross", w: 86, a: "right" as const, v: (r: Row) => usd(r.cashCents) }] : []),
-    ...(o.hasShares ? [{ h: "Shares", w: 70, a: "right" as const, v: (r: Row) => (r.shares ?? 0).toLocaleString() }] : []),
-    { h: "Withholding", w: 76, a: "right", v: (r) => usd(r.withholdingCents) },
-    { h: "Net", w: 86, a: "right", v: (r) => usd(r.netCents) },
+    { h: "Paid in", w: 72, a: "right", v: (r) => usd(r.paidInCents) },
+    { h: "Own %", w: 48, a: "right", v: (r) => `${r.ownershipPct.toFixed(2)}%` },
+    ...(o.hasCash ? [{ h: "This distribution", w: 84, a: "right" as const, v: (r: Row) => usd(r.netCents) }] : []),
+    ...(o.hasShares ? [{ h: "Shares", w: 60, a: "right" as const, v: (r: Row) => (r.shares ?? 0).toLocaleString() }] : []),
+    { h: "To date", w: 72, a: "right", v: (r) => usd((r.priorDistributionsCents ?? 0) + r.cashCents) },
+    { h: "Capital left", w: 72, a: "right", v: (r) => usd(Math.max(0, (r.paidInCents ?? 0) - (r.priorDistributionsCents ?? 0) - r.cashCents)) },
   ];
-  const fixed = cols.reduce((s, c) => s + c.w, 0);
-  cols[0]!.w = W - 2 * M - fixed;
+  cols[0]!.w = W - 2 * M - cols.reduce((s, x) => s + x.w, 0);
   const head = () => {
     doc.setFillColor(...NAVY); doc.rect(M, y, W - 2 * M, 22, "F");
-    doc.setFont("helvetica", "bold"); doc.setFontSize(9); doc.setTextColor(255, 255, 255);
-    let x = M; for (const c of cols) { doc.text(c.h, c.a ? x + c.w - 8 : x + 8, y + 15, { align: c.a ?? "left" }); x += c.w; }
+    doc.setFont("helvetica", "bold"); doc.setFontSize(8.5); doc.setTextColor(255, 255, 255);
+    let x = M; for (const col of cols) { doc.text(col.h, col.a ? x + col.w - 6 : x + 8, y + 15, { align: col.a ?? "left" }); x += col.w; }
     y += 22; doc.setFont("helvetica", "normal");
   };
   head();
   rows.forEach((r, i) => {
-    if (y > H - 110) { footer(page); doc.addPage(); page++; header(); y = 96; head(); }
+    if (y > H - 80) { y = newPage(); head(); }
     if (i % 2) { doc.setFillColor(247, 249, 251); doc.rect(M, y, W - 2 * M, 20, "F"); }
-    doc.setFontSize(9); doc.setTextColor(...INK);
+    doc.setFontSize(8.5); doc.setTextColor(...INK);
     let x = M;
-    for (const c of cols) {
-      const t = c === cols[0] ? doc.splitTextToSize(c.v(r), c.w - 16)[0] : c.v(r);
-      doc.text(t, c.a ? x + c.w - 8 : x + 8, y + 13.5, { align: c.a ?? "left" }); x += c.w;
+    for (const col of cols) {
+      const t = col === cols[0] ? doc.splitTextToSize(col.v(r), col.w - 14)[0] : col.v(r);
+      doc.text(t, col.a ? x + col.w - 6 : x + 8, y + 13.5, { align: col.a ?? "left" }); x += col.w;
     }
     y += 20;
   });
   doc.setDrawColor(...TEAL); doc.setLineWidth(1.5); doc.line(M, y, W - M, y);
-  doc.setFont("helvetica", "bold"); doc.setFontSize(10); doc.setTextColor(...NAVY);
-  doc.text("Total to investors", M + 8, y + 16);
-  doc.text(usd(totalNet), W - M - 8, y + 16, { align: "right" });
+  doc.setFont("helvetica", "bold"); doc.setFontSize(9.5); doc.setTextColor(...NAVY);
+  const paidIn = rows.reduce((s, r) => s + (r.paidInCents ?? 0), 0);
+  doc.text("Totals", M + 8, y + 16);
+  { let x = M; for (const col of cols) { const v = col.h === "Paid in" ? usd(paidIn) : col.h === "This distribution" ? usd(totalNet) : col.h === "Own %" ? "100.00%" : ""; if (v) doc.text(v, x + col.w - 6, y + 16, { align: "right" }); x += col.w; } }
   y += 40;
 
-  if (deductions.length) {
-    if (y > H - 160) { footer(page); doc.addPage(); page++; header(); y = 96; }
-    doc.setFont("helvetica", "bold"); doc.setFontSize(11); doc.setTextColor(...NAVY); doc.text("Fees and deductions", M, y); y += 10;
-    doc.setFillColor(...NAVY); doc.rect(M, y, W - 2 * M, 20, "F");
-    doc.setFontSize(9); doc.setTextColor(255, 255, 255);
-    doc.text("Item", M + 8, y + 13.5); doc.text("Status", M + 260, y + 13.5); doc.text("Amount", W - M - 8, y + 13.5, { align: "right" });
-    y += 20; doc.setFont("helvetica", "normal");
-    deductions.forEach((d, i) => {
-      if (y > H - 80) { footer(page); doc.addPage(); page++; header(); y = 96; }
-      if (i % 2) { doc.setFillColor(247, 249, 251); doc.rect(M, y, W - 2 * M, 20, "F"); }
-      doc.setTextColor(...INK);
-      doc.text(doc.splitTextToSize(d.label, 240)[0], M + 8, y + 13.5);
-      doc.text(d.kind === "carry" ? "To the general partner" : d.paidOn ? `Already paid ${d.paidOn}` : "Deducted before split", M + 260, y + 13.5);
-      doc.text(usd(d.amountCents), W - M - 8, y + 13.5, { align: "right" });
-      y += 20;
-    });
-    y += 20;
-  }
-  doc.setFont("helvetica", "normal"); doc.setFontSize(8.5); doc.setTextColor(...MUTED);
+  // Carry + notes
+  if (y > H - 140) y = newPage();
+  doc.setFont("helvetica", "bold"); doc.setFontSize(11); doc.setTextColor(...NAVY); doc.text("Carried interest", M, y); y += 14;
+  doc.setFont("helvetica", "normal"); doc.setFontSize(9); doc.setTextColor(...INK);
+  { const l = doc.splitTextToSize(carryNote(extra, rows, deductions), W - 2 * M); doc.text(l, M, y); y += l.length * 12 + 16; }
+
+  if (y > H - 140) y = newPage();
+  y = approvalBlock(c, y, extra);
+
+  doc.setFont("helvetica", "normal"); doc.setFontSize(8); doc.setTextColor(...MUTED);
   const notes = [
     "Fees marked already paid were paid by the fund earlier and are not taken from investors' amounts. Unpaid fees were deducted before the split.",
-    "Carried interest follows the fund agreement: each investor first receives their capital contribution back, then any balance is shared with the general partner.",
-    "Shares are each investor's portion of the total paid in. Payments are made only after approval and verified bank details.",
+    "Ownership is each investor's portion of the total paid in. \"To date\" includes this distribution. Payments are made only after approval and verified bank details.",
   ];
-  for (const n of notes) { const l = doc.splitTextToSize(n, W - 2 * M); if (y > H - 60) { footer(page); doc.addPage(); page++; header(); y = 96; } doc.text(l, M, y); y += l.length * 11 + 4; }
+  for (const n of notes) { const l = doc.splitTextToSize(n, W - 2 * M); if (y > H - 60) y = newPage(); doc.text(l, M, y); y += l.length * 10 + 4; }
   footer(page);
-  const filename = `distribution-sheet-${(b.title ?? b.id.slice(0, 8)).replace(/[^\w-]+/g, "-").toLowerCase()}.pdf`;
-  return { blob: doc.output("blob"), filename };
+  return { blob: doc.output("blob"), filename: `distribution-sheet-${slug(b.title ?? b.id.slice(0, 8))}.pdf` };
+}
+
+/** One branded notice for one investor: their amount, history and where it is paid. */
+async function investorStatement(b: Batch, r: Row, deductions: DeductionItem[], extra?: SheetExtra) {
+  const c = await newDoc();
+  const { doc, W, M, header, footer, watermark } = c;
+  header(); if (isDraft(b)) watermark();
+  doc.setFont("helvetica", "bold"); doc.setFontSize(20); doc.setTextColor(...NAVY);
+  doc.text("Distribution Notice", M, 106);
+  doc.setFont("helvetica", "normal"); doc.setFontSize(11); doc.setTextColor(...INK);
+  doc.text(`${extra?.fundName ?? "Fund"} · ${b.title ?? "Distribution"}`, M, 124);
+  doc.setFontSize(10); doc.setTextColor(...MUTED); doc.text(`Prepared for ${r.investor}`, M, 140);
+  let y = 166;
+  const sl = saleLine(b);
+  if (sl) {
+    doc.setFontSize(9.5); doc.setTextColor(...INK);
+    const l = doc.splitTextToSize(`This distribution comes from the sale of the fund's holding: ${sl}.`, W - 2 * M);
+    doc.text(l, M, y); y += l.length * 12 + 12;
+  }
+  const prior = r.priorDistributionsCents ?? 0;
+  y = ledger(c, y, "Your distribution", [
+    ["Your capital paid in", usd(r.paidInCents)],
+    ["Your ownership share", `${r.ownershipPct.toFixed(2)}%`],
+    ["Gross amount", usd(r.cashCents)],
+    ...(r.withholdingCents ? [["Tax withheld", `−${usd(r.withholdingCents)}`] as [string, string]] : []),
+    ["Amount to you", usd(r.netCents), true],
+    ["Payment date", b.paymentDate ? longDate(b.paymentDate) : "Not set"],
+    ["Paid to", r.destination ?? "Bank details to be confirmed"],
+  ]);
+  y = ledger(c, y, "Your history with the fund", [
+    ["Distributions before this one", usd(prior)],
+    ["Total distributed to you, including this one", usd(prior + r.cashCents), true],
+    ["Capital still to be returned before carried interest", usd(Math.max(0, (r.paidInCents ?? 0) - prior - r.cashCents))],
+  ]);
+  doc.setFont("helvetica", "normal"); doc.setFontSize(8.5); doc.setTextColor(...MUTED);
+  const l = doc.splitTextToSize(carryNote(extra, [r], deductions.filter((d) => d.kind === "carry")).replace(/investors have received .*? back/, `you have received ${usd(prior + r.cashCents)} of your ${usd(r.paidInCents)} back`), W - 2 * M);
+  doc.text(l, M, y); y += l.length * 10 + 8;
+  doc.text(doc.splitTextToSize("Questions about this notice? Reply to your Harmonious contact. Harmonious will never ask you to change bank details by email.", W - 2 * M), M, y);
+  footer(1);
+  return new Uint8Array(doc.output("arraybuffer"));
+}
+
+/** Every investor's notice in one ZIP, built ahead of the click. */
+export async function buildInvestorStatementsZip(b: Batch, rows: Row[], deductions: DeductionItem[] = [], extra?: SheetExtra) {
+  const { zipSync } = await import("fflate");
+  const files: Record<string, Uint8Array> = {};
+  for (const r of rows) {
+    let name = `${slug(b.title ?? "distribution")}-${slug(r.investor) || "investor"}.pdf`;
+    for (let i = 2; files[name]; i++) name = `${slug(b.title ?? "distribution")}-${slug(r.investor)}-${i}.pdf`;
+    files[name] = await investorStatement(b, r, deductions, extra);
+  }
+  const zip = zipSync(files);
+  return { blob: new Blob([zip.slice() as unknown as BlobPart], { type: "application/zip" }), filename: `${slug(b.title ?? "distribution")}-investor-statements.zip` };
 }
 
 export async function downloadDistributionSheetPdf(...args: Parameters<typeof buildDistributionSheetPdf>) {
