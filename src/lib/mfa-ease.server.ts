@@ -166,6 +166,7 @@ export async function sendFallbackCode(
           : `Use ${code} to confirm it's you. It expires in ten minutes and works once. If this was not you, do not use it, and contact operations@harmonious.co.`,
         details: [],
         portalUrl: "https://app.harmonious.co/security",
+        personal: true,
       },
     });
   });

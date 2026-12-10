@@ -13,6 +13,8 @@ interface ManagerAlertProps {
   offeringName?: string
   details?: DetailRow[]
   portalUrl?: string
+  /** Personal account emails (sign-in codes): no fund box, no fund-alert footer. */
+  personal?: boolean
 }
 
 function ManagerAlert({
@@ -22,6 +24,7 @@ function ManagerAlert({
   offeringName = 'your fund',
   details = [],
   portalUrl = 'https://app.harmonious.co/manager',
+  personal = false,
 }: ManagerAlertProps) {
   const label = {
     color: '#6b7a90',
@@ -81,14 +84,14 @@ function ManagerAlert({
             Hi {managerName}, {intro}
           </Text>
 
-          <Section style={{ backgroundColor: '#f8fbfd', border: '1px solid #e6ecf3', padding: '20px' }}>
+          {!personal && <Section style={{ backgroundColor: '#f8fbfd', border: '1px solid #e6ecf3', padding: '20px' }}>
             {rows.map((row, i) => (
               <Section key={`${row.label}-${i}`}>
                 <Text style={label}>{row.label}</Text>
                 <Text style={i === rows.length - 1 ? { ...value, margin: 0 } : value}>{row.value}</Text>
               </Section>
             ))}
-          </Section>
+          </Section>}
 
           <Text style={{ margin: '24px 0 0' }}>
             <Link
@@ -107,11 +110,13 @@ function ManagerAlert({
             </Link>
           </Text>
 
+          {!personal && <>
           <Hr style={{ borderColor: '#e6ecf3', margin: '32px 0 16px' }} />
           <Text style={{ color: '#6b7a90', fontSize: '12px', lineHeight: '18px', margin: 0 }}>
             Harmonious, you receive these because you oversee this fund. You can turn fund alerts off in your portal
             settings.
           </Text>
+          </>}
         </Container>
       </Body>
     </Html>
