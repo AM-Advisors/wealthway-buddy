@@ -171,6 +171,8 @@ export function journeyFromReadiness(
             ? "Some verification has expired and needs to be renewed."
             : verify === "action_required"
               ? (onlyAccreditation ? "Identity verified. Confirm your accreditation to continue." : onlyQuestions ? "Identity verified. Answer the eligibility questions to continue." : "Start verification to continue.")
+              : onlyAccreditation && verifyOpen.every((item) => item.waitingOn === "harmonious")
+                ? "Your identity is verified. Harmonious is reviewing your accreditation."
               : verificationAllowsSigning(requirements)
                 ? "Identity approved. Compliance screening is pending; you can continue to Sign."
                 : "Verification in progress.",
