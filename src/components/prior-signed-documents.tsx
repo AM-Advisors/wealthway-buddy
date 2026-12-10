@@ -88,7 +88,7 @@ export function PriorSignedDocuments({ fundId, onboardingId }: { fundId: string;
   const kindOptions = Object.entries(KINDS).filter(([k]) => !(hasActiveSub && !replacesId && k === "subscription_agreement"));
   return (
     <div className="space-y-4">
-    {!outsideDone && <OutsideSubscription fundId={fundId} onboardingId={onboardingId} onLoad={(date) => openForm(() => { setKind("subscription_agreement"); setTitle("Subscription Agreement"); if (date) setSignedOn(date); })} />}
+    {!outsideDone && outsideMarked && <OutsideSubscription fundId={fundId} onboardingId={onboardingId} onLoad={(date) => openForm(() => { setKind("subscription_agreement"); setTitle("Subscription Agreement"); if (date) setSignedOn(date); })} />}
     <section className="space-y-2" aria-label="Previously signed documents">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h4 className="font-medium">Signed before joining Harmonious</h4>
