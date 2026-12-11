@@ -17,8 +17,6 @@ import { OfferingDocumentsSetup } from "@/components/offering-documents-setup";
 import { FORM_SECTIONS, changedBySection, type FieldDef } from "@/lib/fund-setup-form-model";
 
 import { FundOriginControl } from "@/components/fund-origin-control";
-import { FundSetupAiReader } from "@/components/fund-setup-ai-reader";
-import { FundFolderIntake } from "@/components/fund-folder-intake";
 import { FormationEvidenceSection } from "@/components/fund-setup-extras";
 import { FundW9Card } from "@/components/fund-w9-card";
 import { FundTeamAccessBox } from "@/components/fund-team-access-box";
@@ -51,7 +49,6 @@ export function FundSetupForm({ offeringId, mode, staffExtras, workspace = false
   const [vals, setVals] = useState<Record<string, string>>({});
   const [open, setOpen] = useState<Record<string, boolean>>({ basic: true, details: true, jurisdiction: true });
   const [busy, setBusy] = useState(false);
-  const [showReader, setShowReader] = useState(false);
   const [editingSection, setEditingSection] = useState<string | null>(null);
   const isStaff = mode === "staff" && !!d?.isStaff;
   const seriesMaster = useSeriesMaster(offeringId);
@@ -168,10 +165,7 @@ export function FundSetupForm({ offeringId, mode, staffExtras, workspace = false
 
       <div className="flex flex-wrap items-center gap-3">
         <div className="min-w-0 flex-1"><FundOriginControl offeringId={offeringId} origin={d.fundOrigin} editable={isStaff} /></div>
-        {isStaff && <Button className="ml-auto shrink-0" variant={showReader ? "default" : "outline"} onClick={() => setShowReader((v) => !v)}>{showReader ? "Close AI reader" : "AI reader: load fund details"}</Button>}
       </div>
-      {isStaff && showReader && <FundFolderIntake offeringId={offeringId} />}
-      {isStaff && showReader && <FundSetupAiReader offeringId={offeringId} />}
       {fieldSection("basic")}
       {fieldSection("details")}
       {fieldSection("jurisdiction")}

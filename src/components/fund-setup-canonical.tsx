@@ -34,7 +34,6 @@ import {
   type TermDocumentKey,
 } from "@/lib/fund-setup-canonical";
 import { OfferingDocumentsSetup } from "@/components/offering-documents-setup";
-import { FundSetupAiReader } from "@/components/fund-setup-ai-reader";
 import { FundFolderIntake } from "@/components/fund-folder-intake";
 import { ClassAssignmentCard, FundSetupPhase3 } from "@/components/fund-setup-phase3";
 import { FundServicesCard } from "@/components/fund-services-card";
@@ -120,7 +119,6 @@ export function FundSetupCanonical({ offeringId, staffOnly = false, hideLaunch =
       </Card>
 
       <FundFolderIntake offeringId={offeringId} />
-      <FundSetupAiReader offeringId={offeringId} />
 
       <GuidedSetup
         steps={[
