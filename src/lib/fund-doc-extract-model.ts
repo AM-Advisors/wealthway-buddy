@@ -10,6 +10,10 @@
  * so the cap bounds both the run and the review list. Set at 30 on 2026-12-11.
  */
 export const FUND_DOC_MAX_FILES = 30;
+/** Largest single file the setup reader takes; PDFs over one AI part are split by pages. */
+export const SETUP_FILE_MAX_BYTES = 25 * 1024 * 1024;
+/** Largest part sent in one AI read. */
+export const SETUP_PART_MAX_BYTES = 9 * 1024 * 1024;
 
 export type FundFieldKind = "text" | "cents" | "percent" | "date" | "months" | "fye" | "cik" | "secret";
 export type FundFieldGroup = "details" | "fees" | "tax" | "banking" | "questions" | "sec";
@@ -237,4 +241,30 @@ export function editableFieldValue(kind: FundFieldKind, v: string | null): strin
 export function missingFundDetails(rows: FieldRow[], current: Partial<Record<FundFieldKey, string | null>>): string[] {
   const found = new Set(rows.map((r) => r.key));
   return FUND_FIELDS.filter((f) => f.target !== "reference" && f.target !== "regulatory" && !found.has(f.key) && (current[f.key] ?? null) == null).map((f) => f.label);
+}
+
+/** Combines readings of parts of one document: first value per field wins, pages shifted by each part's start. */
+export function combinePartReadings(parts: Array<{ reading: FundDocReading; pageOffset: number }>): FundDocReading {
+  const fields: FundDocReading["fields"] = {};
+  const notes: string[] = [];
+  for (const { reading, pageOffset } of parts) {
+    for (const [k, r] of Object.entries(reading.fields) as Array<[FundFieldKey, FieldReading]>) {
+      if (!fields[k] && r?.value) fields[k] = { value: r.value, page: r.page == null ? null : r.page + pageOffset };
+    }
+    notes.push(...reading.notes);
+  }
+  const kind = parts.find((p) => p.reading.documentKind !== "other")?.reading.documentKind ?? "other";
+  return { documentKind: kind, fields, notes: notes.slice(0, 10) };
+}
+
+/** Money amounts that contradict the fund's other figures; flagged rows need a person to look before approving. */
+export function amountSanityFlags(rows: FieldRow[], current: Partial<Record<FundFieldKey, string | null>>): Partial<Record<FundFieldKey, string>> {
+  const val = (k: FundFieldKey) => { const r = rows.find((x) => x.key === k); const v = r && r.candidates.length === 1 ? r.candidates[0]!.value : current[k] ?? null; return v == null ? null : Number(v); };
+  const min = val("minInvestmentCents"), max = val("maxOfferingCents"), target = val("targetRaiseCents");
+  const out: Partial<Record<FundFieldKey, string>> = {};
+  const cap = max ?? target;
+  if (min != null && cap != null && min > cap) out.minInvestmentCents = "Check this amount: the minimum is larger than the offering.";
+  else if (min != null && min > 1_000_000_000) out.minInvestmentCents = "Check this amount: a minimum over $10,000,000 is unusual.";
+  if (target != null && max != null && target > max) out.targetRaiseCents = "Check this amount: the target is larger than the maximum offering.";
+  return out;
 }

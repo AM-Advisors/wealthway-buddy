@@ -417,6 +417,11 @@ export const readFundSetupDocumentFn = createServerFn({ method: "POST" })
   .validator(z.object({ offeringId: uuid, fileName: z.string().min(1).max(200), contentType: z.string().max(60), base64: z.string().min(16).max(14_500_000) }).parse)
   .handler(async ({ data, context }) => (await aiReader()).readFundSetupDocument(context.userId, data));
 
+export const logUnreadableDocumentFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator(z.object({ offeringId: uuid, fileName: z.string().max(300), size: z.number().int().min(0), type: z.string().max(200), reason: z.string().max(500) }).parse)
+  .handler(async ({ data, context }) => (await aiReader()).logUnreadableDocument(context.userId, data));
+
 export const fundSetupAiCurrentValuesFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator(z.object({ offeringId: uuid }).parse)

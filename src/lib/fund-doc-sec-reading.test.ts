@@ -41,3 +41,27 @@ describe("setup reader: fund tax and bank numbers", () => {
     expect(displayFieldValue("secret", "000123456789")).toBe("•••• 6789");
   });
 });
+
+describe("setup reader: readability and amount checks", async () => {
+  const m = await import("./fund-doc-extract-model");
+  const dm = await import("./drive-picker-model");
+  it("accepts Word files and files up to 25 MB from a setup link", () => {
+    expect(dm.readableAs(dm.DOCX_MIME, 1000, { allowDocx: true, maxBytes: m.SETUP_FILE_MAX_BYTES }).ok).toBe(true);
+    expect(dm.readableAs("application/pdf", 20 * 1024 * 1024, { allowDocx: true, maxBytes: m.SETUP_FILE_MAX_BYTES }).ok).toBe(true);
+    expect(dm.readableAs(dm.DOCX_MIME, 1000).ok).toBe(false);
+  });
+  it("split PDF parts keep the right page numbers", () => {
+    const a = m.normalizeFundReading({ documentKind: "ppm", fields: { carryPercent: { value: "20", page: 3 } } });
+    const b = m.normalizeFundReading({ documentKind: "other", fields: { carryPercent: { value: "25", page: 1 }, fundTermMonths: { value: "120", page: 2 } } });
+    const c = m.combinePartReadings([{ reading: a, pageOffset: 0 }, { reading: b, pageOffset: 40 }]);
+    expect(c.documentKind).toBe("ppm");
+    expect(c.fields.carryPercent).toEqual({ value: "20", page: 3 });
+    expect(c.fields.fundTermMonths).toEqual({ value: "120", page: 42 });
+  });
+  it("flags a minimum larger than the offering, like Allegis's $100,000,000", () => {
+    const rows = m.mergeFundReadings([{ fileName: "PPM.pdf", reading: m.normalizeFundReading({ fields: { minInvestmentCents: { value: "100000000", page: 62 }, maxOfferingCents: { value: "5000000", page: 1 } } }) }], {});
+    expect(m.amountSanityFlags(rows, {}).minInvestmentCents).toBeTruthy();
+    const ok = m.mergeFundReadings([{ fileName: "PPM.pdf", reading: m.normalizeFundReading({ fields: { minInvestmentCents: { value: "50000", page: 62 }, maxOfferingCents: { value: "5000000", page: 1 } } }) }], {});
+    expect(m.amountSanityFlags(ok, {}).minInvestmentCents).toBeUndefined();
+  });
+});

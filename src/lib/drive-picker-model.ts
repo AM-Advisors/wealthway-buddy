@@ -5,7 +5,9 @@ export const GOOGLE_DOC_MIME = "application/vnd.google-apps.document";
 export const MAX_PICK_BYTES = 10 * 1024 * 1024;
 export const MAX_PICK_FILES = 10;
 
-export type PickMime = "application/pdf" | "image/png" | "image/jpeg" | "image/webp";
+export const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+export type PickMime = "application/pdf" | "image/png" | "image/jpeg" | "image/webp" | typeof DOCX_MIME;
+export type ReadOpts = { maxBytes?: number; allowDocx?: boolean };
 const DIRECT: readonly string[] = ["application/pdf", "image/png", "image/jpeg", "image/webp"];
 
 export type DriveEntry = { id: string; name: string; kind: "folder" | "file"; mimeType: string; size: number | null; modifiedTime: string | null; readable: boolean; why: string | null };
@@ -29,10 +31,12 @@ export function driveIdFromLink(text: string): { id: string; kind: "folder" | "f
 }
 
 /** Whether the AI reader can take this file, and what it is sent as. Google Docs are exported as PDF. */
-export function readableAs(mimeType: string, size: number | null): { ok: true; as: PickMime } | { ok: false; why: string } {
+export function readableAs(mimeType: string, size: number | null, opts: ReadOpts = {}): { ok: true; as: PickMime } | { ok: false; why: string } {
   if (mimeType === GOOGLE_DOC_MIME) return { ok: true, as: "application/pdf" };
-  if (!DIRECT.includes(mimeType)) return { ok: false, why: "Only PDFs, images and Google Docs can be read." };
-  if (size != null && size > MAX_PICK_BYTES) return { ok: false, why: "Over 10 MB." };
+  const docx = !!opts.allowDocx && mimeType === DOCX_MIME;
+  if (!DIRECT.includes(mimeType) && !docx) return { ok: false, why: opts.allowDocx ? "Only PDFs, Word files, images and Google Docs can be read." : "Only PDFs, images and Google Docs can be read." };
+  const max = opts.maxBytes ?? MAX_PICK_BYTES;
+  if (size != null && size > max) return { ok: false, why: `Over ${Math.round(max / 1048576)} MB.` };
   return { ok: true, as: mimeType as PickMime };
 }
 
@@ -61,11 +65,11 @@ export function toEntry(f: { id: string; name?: string; mimeType?: string; size?
 }
 
 /** Readable files from a pasted link's listing, capped; unreadable ones are reported, not read. */
-export function pickLinkFiles<T extends { name: string; mimeType: string; size?: string | number | null }>(files: T[], max: number) {
+export function pickLinkFiles<T extends { name: string; mimeType: string; size?: string | number | null }>(files: T[], max: number, opts: ReadOpts = {}) {
   const ok: T[] = [], skipped: { name: string; why: string }[] = [];
   for (const f of files) {
     if (f.mimeType === FOLDER_MIME) continue;
-    const r = readableAs(f.mimeType, f.size == null ? null : Number(f.size));
+    const r = readableAs(f.mimeType, f.size == null ? null : Number(f.size), opts);
     if (!r.ok) skipped.push({ name: f.name, why: r.why });
     else if (ok.length >= max) skipped.push({ name: f.name, why: `Only the first ${max} files are read.` });
     else ok.push(f);

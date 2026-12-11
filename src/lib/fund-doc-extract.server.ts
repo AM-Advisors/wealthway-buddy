@@ -26,10 +26,12 @@ export async function readFundSetupDocument(userId: string, input: { offeringId:
 
 /** Reads one fund document in memory; callers authorize first. Nothing is stored. */
 export async function readFundDocumentInMemory(input: { fileName: string; contentType: string; base64: string }): Promise<FundDocReading> {
-  const type = (DOC_READ_TYPES as readonly string[]).includes(input.contentType) ? input.contentType : null;
-  if (!type) throw new Error("Upload a PDF or a photo (PNG, JPG or WEBP).");
-  if (Math.floor((input.base64.length * 3) / 4) > DOC_READ_MAX_BYTES) throw new Error("That file is over 10 MB. Upload a smaller copy.");
-  const file = type === "application/pdf"
+  const type = input.contentType === "text/plain" || (DOC_READ_TYPES as readonly string[]).includes(input.contentType) ? input.contentType : null;
+  if (!type) throw new Error("Upload a PDF, Word file or photo (PNG, JPG or WEBP).");
+  if (Math.floor((input.base64.length * 3) / 4) > DOC_READ_MAX_BYTES) throw new Error("That part is over 10 MB. Upload a smaller copy.");
+  const file = type === "text/plain"
+    ? { type: "input_text" as const, text: `Document text (from a Word file, no page numbers; use null for page):\n${new TextDecoder().decode(Uint8Array.from(atob(input.base64), (c) => c.charCodeAt(0))).slice(0, 400_000)}` }
+    : type === "application/pdf"
     ? { type: "input_file" as const, filename: "document.pdf", file_data: `data:application/pdf;base64,${input.base64}` }
     : { type: "input_image" as const, image_url: `data:${type};base64,${input.base64}`, detail: "high" as const };
   try {
@@ -181,4 +183,14 @@ export async function applyFundSetupSuggestion(userId: string, input: {
   await logDecision(userId, input.offeringId, { field: f.key, action: input.action, previous: now, value, sources });
   try { await (await import("@/lib/fund-setup-extras.server")).autoCompleteAfterSave({ offeringId: input.offeringId }); } catch { /* best effort */ }
   return { ok: true, value };
+}
+
+/** Records that a file could not be read (name, size, type, reason only; never its contents). */
+export async function logUnreadableDocument(userId: string, input: { offeringId: string; fileName: string; size: number; type: string; reason: string }) {
+  await assertFundAccess(userId, input.offeringId);
+  const { data: setup } = await db().from("fund_setups").select("id").eq("offering_id", input.offeringId).maybeSingle();
+  if (!setup?.id) return { ok: true };
+  await db().from("fund_setup_events").insert({ setup_id: setup.id, subject_table: "offerings", subject_id: input.offeringId, event: "ai_document_unreadable", actor_user_id: userId,
+    detail: { fileName: input.fileName.slice(0, 200), size: input.size, type: input.type.slice(0, 120), reason: input.reason.slice(0, 300) } });
+  return { ok: true };
 }

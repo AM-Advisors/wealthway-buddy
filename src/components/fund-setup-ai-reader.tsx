@@ -4,10 +4,11 @@ import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { FileText, Link2, Loader2, Sparkles } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { applyFundSetupSuggestionFn, saveBankDetailsFn, createSetupDocumentFn, downloadSetupDriveFileFn, listSetupDriveLinkFn, fundSetupAiCurrentValuesFn, readFundSetupDocumentFn, uploadDocumentVersionFn } from "@/lib/fund-setup-canonical.functions";
-import { DOC_READ_ACCEPT, DOC_READ_MAX_BYTES, DOC_READ_TYPES } from "@/lib/investor-doc-extract-model";
+import { applyFundSetupSuggestionFn, logUnreadableDocumentFn, saveBankDetailsFn, createSetupDocumentFn, downloadSetupDriveFileFn, listSetupDriveLinkFn, fundSetupAiCurrentValuesFn, readFundSetupDocumentFn, uploadDocumentVersionFn } from "@/lib/fund-setup-canonical.functions";
+import { DOC_READ_ACCEPT, DOC_READ_TYPES } from "@/lib/investor-doc-extract-model";
+import { DOCX_MIME } from "@/lib/drive-picker-model";
 import {
-  DOC_KIND_LABEL, FUND_DOC_MAX_FILES, QUESTION_SOURCE_KINDS, GROUP_LABEL, displayFieldValue, documentCategoryFor, editableFieldValue, mergeFundReadings, missingFundDetails,
+  DOC_KIND_LABEL, FUND_DOC_MAX_FILES, QUESTION_SOURCE_KINDS, GROUP_LABEL, displayFieldValue, documentCategoryFor, editableFieldValue, mergeFundReadings, missingFundDetails, amountSanityFlags, combinePartReadings, SETUP_FILE_MAX_BYTES, SETUP_PART_MAX_BYTES,
   type FieldRow, type FundDocReading, type FundFieldGroup,
 } from "@/lib/fund-doc-extract-model";
 import { invalidateFund } from "@/lib/fund-query-keys";
@@ -20,10 +21,11 @@ import { Checkbox } from "@/components/ui/checkbox";
 type FileRead = { file: File; reading: FundDocReading | null; error: string | null; added?: boolean };
 type Decision = "approved" | "updated" | "denied";
 
+const SETUP_ACCEPT = `${DOC_READ_ACCEPT},.docx,${DOCX_MIME}`;
 const typeFor = (f: File) => {
-  if ((DOC_READ_TYPES as readonly string[]).includes(f.type)) return f.type;
+  if ((DOC_READ_TYPES as readonly string[]).includes(f.type) || f.type === DOCX_MIME) return f.type;
   const n = f.name.toLowerCase();
-  return n.endsWith(".pdf") ? "application/pdf" : n.endsWith(".png") ? "image/png" : /\.jpe?g$/.test(n) ? "image/jpeg" : n.endsWith(".webp") ? "image/webp" : null;
+  return n.endsWith(".docx") ? DOCX_MIME : n.endsWith(".pdf") ? "application/pdf" : n.endsWith(".png") ? "image/png" : /\.jpe?g$/.test(n) ? "image/jpeg" : n.endsWith(".webp") ? "image/webp" : null;
 };
 const toBase64 = (f: File) => new Promise<string>((resolve, reject) => {
   const r = new FileReader();
@@ -31,6 +33,30 @@ const toBase64 = (f: File) => new Promise<string>((resolve, reject) => {
   r.onerror = () => reject(new Error("The file couldn't be opened."));
   r.readAsDataURL(f);
 });
+const bytesToBase64 = (b: Uint8Array) => { let bin = ""; for (let i = 0; i < b.length; i += 0x8000) bin += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(bin); };
+type Part = { contentType: string; base64: string; pageOffset: number };
+/** Word files become plain text; PDFs larger than one AI part are split into page ranges. */
+async function partsFor(f: File, contentType: string): Promise<Part[]> {
+  if (contentType === DOCX_MIME) {
+    const mammoth = await import("mammoth");
+    const { value } = await mammoth.extractRawText({ arrayBuffer: await f.arrayBuffer() });
+    if (!value.trim()) throw new Error("This Word file has no readable text.");
+    return [{ contentType: "text/plain", base64: bytesToBase64(new TextEncoder().encode(value)), pageOffset: 0 }];
+  }
+  if (contentType !== "application/pdf" || f.size <= SETUP_PART_MAX_BYTES) return [{ contentType, base64: await toBase64(f), pageOffset: 0 }];
+  const { PDFDocument } = await import("pdf-lib");
+  const src = await PDFDocument.load(await f.arrayBuffer(), { ignoreEncryption: true });
+  const total = src.getPageCount();
+  const per = Math.max(1, Math.floor(total / Math.ceil(f.size / SETUP_PART_MAX_BYTES)));
+  const parts: Part[] = [];
+  for (let start = 0; start < total; start += per) {
+    const out = await PDFDocument.create();
+    const pages = await out.copyPages(src, Array.from({ length: Math.min(per, total - start) }, (_, i) => start + i));
+    pages.forEach((p) => out.addPage(p));
+    parts.push({ contentType, base64: bytesToBase64(await out.save()), pageOffset: start });
+  }
+  return parts;
+}
 const srcText = (s: { fileName: string; page: number | null }[]) => s.map((x) => `${x.fileName}${x.page ? `, p. ${x.page}` : ""}`).join(" · ");
 
 /** Read fund documents with AI and approve, deny or update each detail before anything saves. */
@@ -83,6 +109,31 @@ export function FundSetupAiReader({ offeringId }: { offeringId: string }) {
     } catch (e) { setProgress(null); setLinkNote((e as Error).message.replace(/^Forbidden:\s*/, "")); }
   };
 
+  const logUnreadable = useServerFn(logUnreadableDocumentFn);
+  const readOne = async (f: File, contentType: string | null): Promise<FileRead> => {
+    let row: FileRead;
+    if (!contentType) row = { file: f, reading: null, error: "This file type can't be read. Save it as a PDF or Word file, or take a photo (PNG or JPG)." };
+    else if (f.size > SETUP_FILE_MAX_BYTES) row = { file: f, reading: null, error: "Over 25 MB. Save a smaller copy or split it into parts." };
+    else {
+      try {
+        const parts = await partsFor(f, contentType);
+        const readings = [];
+        for (const p of parts) readings.push({ reading: await read({ data: { offeringId, fileName: f.name, contentType: p.contentType, base64: p.base64 } }), pageOffset: p.pageOffset });
+        row = { file: f, reading: readings.length === 1 ? readings[0]!.reading : combinePartReadings(readings), error: null };
+      } catch (e) { row = { file: f, reading: null, error: (e as Error).message.replace(/^Forbidden:\s*/, "") || "This file couldn't be read. Try again." }; }
+    }
+    if (row.error) void logUnreadable({ data: { offeringId, fileName: f.name.slice(0, 300), size: f.size, type: (f.type || contentType || "unknown").slice(0, 200), reason: row.error.slice(0, 500) } }).catch(() => {});
+    return row;
+  };
+  const retry = async (fr: FileRead) => {
+    setBusy(fr.file.name);
+    const row = await readOne(fr.file, typeFor(fr.file));
+    const list = files.map((x) => (x === fr ? row : x));
+    setFiles(list);
+    try { await refresh(list); } catch (e) { toast.error((e as Error).message); }
+    setBusy(null);
+    if (row.error) toast.error(row.error); else toast.success(`${fr.file.name} was read.`);
+  };
   const run = async (list: FileList | File[] | null) => {
     const all = Array.from(list ?? []);
     const picked = all.slice(0, FUND_DOC_MAX_FILES);
@@ -97,12 +148,7 @@ export function FundSetupAiReader({ offeringId }: { offeringId: string }) {
         const f = picked[next++]!;
         const contentType = typeFor(f);
         let row: FileRead;
-        if (!contentType) row = { file: f, reading: null, error: "Upload a PDF or a photo (PNG, JPG or WEBP)." };
-        else if (f.size > DOC_READ_MAX_BYTES) row = { file: f, reading: null, error: "Over 10 MB. Upload a smaller copy." };
-        else {
-          try { row = { file: f, reading: await read({ data: { offeringId, fileName: f.name, contentType, base64: await toBase64(f) } }), error: null }; }
-          catch (e) { row = { file: f, reading: null, error: (e as Error).message.replace(/^Forbidden:\s*/, "") }; }
-        }
+        row = await readOne(f, contentType);
         out.push(row);
         setProgress((p) => (p ? { ...p, done: p.done + 1 } : p));
       }
@@ -147,8 +193,8 @@ export function FundSetupAiReader({ offeringId }: { offeringId: string }) {
         <label className="flex cursor-pointer flex-col items-center gap-2 rounded-md border-2 border-dashed border-border p-6 text-center hover:bg-muted/40">
           {progress ? <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /> : <FileText className="h-6 w-6 text-muted-foreground" />}
           <span className="text-base font-medium">{progress ? `Reading ${progress.done} of ${progress.total}…` : `Choose files (up to ${FUND_DOC_MAX_FILES})`}</span>
-          <span className="text-sm text-muted-foreground">PDF, JPG or PNG, 10 MB each. Files are read, not stored.</span>
-          <input type="file" multiple accept={DOC_READ_ACCEPT} className="sr-only" disabled={!!progress} onChange={(e) => { void run(e.target.files); e.target.value = ""; }} />
+          <span className="text-sm text-muted-foreground">PDF, Word, JPG or PNG, up to 25 MB each. Files are read, not stored.</span>
+          <input type="file" multiple accept={SETUP_ACCEPT} className="sr-only" disabled={!!progress} onChange={(e) => { void run(e.target.files); e.target.value = ""; }} />
         </label>
 
         <div className="space-y-2">
@@ -170,6 +216,7 @@ export function FundSetupAiReader({ offeringId }: { offeringId: string }) {
                   <span className="font-medium">{f.file.name}</span>
                   {f.reading ? <Badge variant="secondary">{DOC_KIND_LABEL[f.reading.documentKind]}</Badge> : <Badge variant="destructive">Not read</Badge>}
                   {f.error && <span className="text-destructive">{f.error}</span>}
+                  {f.error && <Button size="sm" variant="outline" disabled={busy === f.file.name || !!progress} onClick={() => void retry(f)}>Try again</Button>}
                   {f.reading?.notes.map((n, i) => <span key={i} className="w-full text-muted-foreground">{n}</span>)}
                   {cat && (f.added ? <Badge variant="outline">Added to Documents</Badge> : (
                     <Button size="sm" variant="outline" className="ml-auto" disabled={busy === f.file.name} onClick={() => addToDocuments(f)}>Add to Documents</Button>
@@ -227,7 +274,8 @@ export function FundFieldReview({ offeringId, rows, multiClass, resetKey }: { of
     } catch (e) { toast.error((e as Error).message); } finally { setBusy(null); }
   };
   const groups = (Object.keys(GROUP_LABEL) as FundFieldGroup[]).map((g) => ({ g, items: rows.filter((r) => r.group === g) })).filter((x) => x.items.length);
-  const agreeing = rows.filter((r) => r.status === "suggested" && !decided[r.key]);
+  const flags = amountSanityFlags(rows, Object.fromEntries(rows.map((r) => [r.key, r.current])));
+  const agreeing = rows.filter((r) => r.status === "suggested" && !decided[r.key] && !flags[r.key]);
   const [unchecked, setUnchecked] = useState<Record<string, boolean>>({});
   const checkedRows = agreeing.filter((r) => !unchecked[r.key]);
   const allChecked = agreeing.length > 0 && checkedRows.length === agreeing.length;
@@ -265,14 +313,16 @@ export function FundFieldReview({ offeringId, rows, multiClass, resetKey }: { of
                 return (
                   <div key={r.key} className="space-y-2 p-3">
                     <div className="flex flex-wrap items-center gap-2">
-                      {r.status === "suggested" && !done && <Checkbox checked={!unchecked[r.key]} onCheckedChange={(v) => setUnchecked((u) => ({ ...u, [r.key]: !v }))} aria-label={`Load ${r.label}`} />}
+                      {r.status === "suggested" && !done && !flags[r.key] && <Checkbox checked={!unchecked[r.key]} onCheckedChange={(v) => setUnchecked((u) => ({ ...u, [r.key]: !v }))} aria-label={`Load ${r.label}`} />}
                       <span className="font-medium">{r.label}</span>
                       {r.status === "matches" && <Badge variant="secondary">Already matches</Badge>}
                       {r.status === "suggested" && !done && <Badge>Suggested</Badge>}
                       {r.status === "conflict" && !done && <Badge variant="destructive">Documents disagree</Badge>}
                       {r.status === "reference" && <Badge variant="outline">For reference</Badge>}
+                      {flags[r.key] && !done && <Badge variant="destructive">Check this amount</Badge>}
                       {done && <Badge variant="outline">{done.d === "approved" ? "Approved" : done.d === "updated" ? "Updated" : "Denied"}</Badge>}
                     </div>
+                    {flags[r.key] && !done && <p className="text-sm text-destructive">{flags[r.key]}</p>}
                     {r.status !== "reference" && r.status !== "matches" && <div className="text-sm text-muted-foreground">Now: {displayFieldValue(r.kind, r.current)}</div>}
                     {r.candidates.map((c) => (
                       <div key={c.value} className="flex flex-wrap items-center gap-2 text-sm">
