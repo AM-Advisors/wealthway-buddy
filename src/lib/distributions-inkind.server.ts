@@ -73,7 +73,8 @@ export async function setupDistribution(userId: string, input: InKindSetup) {
     sale_price_per_share: input.salePricePerShare ?? null,
   }).eq("id", batchId);
   if (be) fail("Could not save the distribution details.");
-  if (fee.harmoniousFeeCents > 0) await db().from("distribution_deductions").insert({
+  // Only an already-paid fee is recorded as a deduction line (shown, never taken out); an unpaid fee is not deducted from payments here.
+  if (fee.harmoniousFeeCents > 0 && input.feePaidOn) await db().from("distribution_deductions").insert({
     batch_id: batchId, kind: "harmonious_fee", label: "Harmonious distribution fee", amount_cents: fee.harmoniousFeeCents,
     paid_on: input.feePaidOn || null, note: input.feeNote?.trim() || null, created_by: userId,
   });
@@ -115,6 +116,9 @@ export async function updateDistributionFee(userId: string, input: { batchId: st
   if (["approved", "executing", "completed"].includes(String(batch.status))) fail("This distribution is already approved, so its fee can't change.");
   const fee = distributionFee(String(batch.distribution_kind ?? "cash") as any, { harmoniousFeeCents: input.feeCents, custodianCostCents: Number(batch.custodian_cost_cents ?? 0) });
   const changed = fee.harmoniousFeeCents !== Number(batch.harmonious_fee_cents ?? 0);
+  const { data: feeRows } = await db().from("distribution_deductions").select("id, paid_on").eq("batch_id", input.batchId).eq("kind", "harmonious_fee");
+  const feeRow = ((feeRows ?? []) as any[])[0];
+  if (feeRow && !feeRow.paid_on && String(batch.distribution_kind ?? "cash") === "cash") fail("This fee was taken out of the payments. Change it under Fees and deductions so each payment is recalculated.");
   const { error } = await db().from("distribution_batches").update({
     harmonious_fee_cents: fee.harmoniousFeeCents,
     ...(changed ? { fee_quoted_by: userId, fee_approved_at: fee.needsApproval ? null : new Date().toISOString(), fee_approved_by: null } : {}),
@@ -122,6 +126,11 @@ export async function updateDistributionFee(userId: string, input: { batchId: st
     ...(input.saleShareCount !== undefined || input.salePricePerShare !== undefined ? { sale_share_count: input.saleShareCount ?? null, sale_price_per_share: input.salePricePerShare ?? null } : {}),
   }).eq("id", input.batchId);
   if (error) fail("Could not save the fee.");
+  // Keep the sheet's fee line in step: a paid fee is shown as paid; an unpaid fee isn't deducted, so no line.
+  if (input.paidOn && fee.harmoniousFeeCents > 0) {
+    if (feeRow) await db().from("distribution_deductions").update({ amount_cents: fee.harmoniousFeeCents, paid_on: input.paidOn }).eq("id", feeRow.id);
+    else await db().from("distribution_deductions").insert({ batch_id: input.batchId, kind: "harmonious_fee", label: "Harmonious distribution fee", amount_cents: fee.harmoniousFeeCents, paid_on: input.paidOn, note: null, created_by: userId });
+  } else if (feeRow) await db().from("distribution_deductions").delete().eq("id", feeRow.id);
   return { ok: true };
 }
 

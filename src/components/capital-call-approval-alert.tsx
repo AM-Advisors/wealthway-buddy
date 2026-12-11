@@ -27,7 +27,7 @@ export function CapitalCallApprovalAlert({ fundId }: { fundId: string }) {
                 <div className="text-sm text-muted-foreground">{c.status === "requested" ? "Needs your review and approval." : "Approved. Ready for you to send to investors."}</div>
               </div>
               <Button asChild size="lg" className="shrink-0">
-                <Link to="/manager/fund/$fundId/transactions" params={{ fundId }} hash="capital-calls">{c.status === "requested" ? "Review and approve" : "Review and send"}</Link>
+                <Link to="/client/funds/$fundId" params={{ fundId }} search={{ tab: "banking" }} hash="capital-calls">{c.status === "requested" ? "Review and approve" : "Review and send"}</Link>
               </Button>
             </li>
           ))}
