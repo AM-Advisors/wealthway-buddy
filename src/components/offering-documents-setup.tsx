@@ -230,7 +230,6 @@ function DocumentRow({ doc, data, offeringId, onChanged }: { doc: Doc; data: Dat
             <Button size="sm" disabled={busy || !doc.usage || (latest.reviewState && latest.reviewState !== "approved") || (needsSigning && latest.signingStatus !== "confirmed")} onClick={() => { setOpen(true); void startActivate(latest.version); }}>{latest.reviewState ? "Make available" : "Approve and make available"}</Button>
           )}
           {!data.canEdit && active && <Button size="sm" variant="outline" onClick={() => setShowRequest(!showRequest)}>Request a change</Button>}
-          {data.canEdit && active && <Button size="sm" variant="outline" onClick={() => setOpen(true)}>Replace</Button>}
           {active && data.canRelease && <Button size="sm" onClick={() => setSendOpen(true)}>Send</Button>}
           <Button size="sm" variant={latest ? "ghost" : "default"} onClick={() => setOpen(!open)}>{open ? "Hide" : latest ? "Manage" : "Set up"}</Button>
         </div>
