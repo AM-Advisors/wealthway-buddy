@@ -320,34 +320,22 @@ function DocumentRow({ doc, data, offeringId, onChanged }: { doc: Doc; data: Dat
             </Step>
           )}
 
-          <Step n={needsSigning ? 4 : 3} title={latest?.approvedTemplate ? "Put in use" : "Approve and put in use"} done={!!active && active.version === latest?.version}>
+          <section aria-label="Version history" className="space-y-2 border-t pt-3">
+            <h3 className="text-sm font-medium">Version history</h3>
             {doc.versions.length === 0 && <p className="text-sm text-muted-foreground">No file uploaded yet.</p>}
             {doc.versions.map((v) => (
               <div key={v.version} className="rounded-md bg-muted/40 p-2 text-sm">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span>
+                  <span className="min-w-0 break-words">
                     Version {versionLabel(v.version)} · {v.fileName ?? "file"} · {new Date(v.uploadedAt).toLocaleDateString()}
                     {v.effectiveDate ? ` · effective ${v.effectiveDate}` : ""}
                   </span>
                   <Badge variant="outline">{v.isActive ? "In use (template)" : v.rolloutScope === "single" && v.approval === "approved" ? "Individual version" : v.state === "uploaded_review_required" ? "New version uploaded" : VERSION_STATE_LABELS[v.state]}</Badge>
                   <OfferingDocumentViewButton onClick={() => setViewVersion(v.version)} />
                 </div>
-                {(data.canEdit || doc.canConfigureTemplate) && v.approval !== "superseded" && (
-                  <div className="mt-2 flex flex-wrap items-center gap-2">
-                    {data.canRelease && !v.isActive && v.rolloutScope !== "single" && v !== latest && (
-                      <Button size="sm" disabled={busy || !doc.usage || (v.reviewState && v.reviewState !== "approved" && !(v.reviewState === "pending" && data.canEdit && (v.canReview || isSuper))) || (needsSigning && v.signingStatus !== "confirmed")} onClick={() => startActivate(v.version)}>{v.approval === "approved" || v.approvedTemplate ? "Make available" : "Approve and make available"}</Button>
-                    )}
-                    {needsSigning && v.signingStatus !== "confirmed" && !v.isActive && (
-                      <span className="text-xs text-muted-foreground">Confirm the signature blocks first.</span>
-                    )}
-                  </div>
-                )}
-                {needsSigning && v !== latest && v.approval !== "superseded" && (
-                  <SigningEditor doc={doc} version={v} data={data} onChanged={onChanged} />
-                )}
               </div>
             ))}
-          </Step>
+          </section>
 
           {rollout && (
             <RolloutDialog
