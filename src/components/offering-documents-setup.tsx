@@ -415,6 +415,7 @@ function UsageEditor({ doc, data, busy, onSave }: { doc: Doc; data: Data; busy: 
   return (
     <div className="space-y-2">
       <p className="text-sm font-medium">How is this document used?</p>
+      <p className="text-xs text-muted-foreground">Select or unselect any option to update this document's usage.</p>
       <div className="flex flex-wrap gap-2">
         {DOCUMENT_USAGES.map((u) => (
           <Button key={u} size="sm" variant={usage === u ? "default" : "outline"} disabled={disabled} onClick={() => setUsage(u)}>{DOCUMENT_USAGE_LABELS[u]}</Button>
@@ -484,6 +485,7 @@ function SigningEditor({ doc, version, data, onChanged }: { doc: Doc; version: D
         Signing setup for Version {versionLabel(version.version)}
         {version.signingStatus === "needs_review" && !savedConfirmed && <span className="text-destructive"> · Signing Setup Needs Review</span>}
       </p>
+      <p className="text-xs text-muted-foreground">Select or unselect any option to update this document's signing setup.</p>
       {data.canEdit && signers.length === 0 && (
         <div className="flex flex-wrap items-center gap-2 rounded-md border border-dashed p-2">
           <span className="text-xs text-muted-foreground">Quick start:</span>
