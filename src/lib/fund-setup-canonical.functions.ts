@@ -425,7 +425,7 @@ export const logUnreadableDocumentFn = createServerFn({ method: "POST" })
 export const fundSetupAiCurrentValuesFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator(z.object({ offeringId: uuid }).parse)
-  .handler(async ({ data, context }) => (await aiReader()).fundSetupAiCurrentValues(context.userId, data.offeringId));
+  .handler(async ({ data, context }) => (await aiReader()).fundSetupAiCurrentValues(context.userId, data.offeringId, context.supabase));
 
 export const applyFundSetupSuggestionFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])

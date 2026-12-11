@@ -18,7 +18,7 @@ export const SETUP_PART_MAX_BYTES = 9 * 1024 * 1024;
 export type FundFieldKind = "text" | "cents" | "percent" | "date" | "months" | "fye" | "cik" | "secret";
 export type FundFieldGroup = "details" | "fees" | "tax" | "banking" | "questions" | "sec";
 /** How a field saves: through existing setup savers, or reference only (shown, never saved here). */
-export type FundFieldTarget = "legal_name" | "offering" | "setup" | "economics" | "regulatory" | "secure" | "reference";
+export type FundFieldTarget = "legal_name" | "offering" | "address" | "setup" | "economics" | "regulatory" | "secure" | "reference";
 
 export const FUND_FIELDS = [
   { key: "legalName", label: "Legal name", group: "details", kind: "text", target: "legal_name" },
@@ -31,6 +31,11 @@ export const FUND_FIELDS = [
   { key: "formationDate", label: "Formation date", group: "details", kind: "date", target: "offering" },
   { key: "registeredAgent", label: "Registered agent", group: "details", kind: "text", target: "offering" },
   { key: "principalAddress", label: "Principal address", group: "details", kind: "text", target: "offering" },
+  { key: "addressLine1", label: "Address line 1", group: "details", kind: "text", target: "address" },
+  { key: "addressLine2", label: "Address line 2", group: "details", kind: "text", target: "address" },
+  { key: "addressCity", label: "City", group: "details", kind: "text", target: "address" },
+  { key: "addressState", label: "State (address)", group: "details", kind: "text", target: "address" },
+  { key: "addressZip", label: "ZIP code", group: "details", kind: "text", target: "address" },
   { key: "arbitrationCity", label: "Arbitration city", group: "details", kind: "text", target: "offering" },
   { key: "arbitrationState", label: "Arbitration state", group: "details", kind: "text", target: "offering" },
   { key: "fiscalYearEnd", label: "Fiscal year end (MM-DD)", group: "details", kind: "fye", target: "setup" },
@@ -51,6 +56,8 @@ export const FUND_FIELDS = [
   { key: "bankAccountNumber", label: "Account number", group: "banking", kind: "secret", target: "reference" },
   { key: "bankName", label: "Bank name", group: "banking", kind: "text", target: "reference" },
   { key: "beneficiaryName", label: "Wire beneficiary", group: "banking", kind: "text", target: "reference" },
+  { key: "bankAddress", label: "Bank address", group: "banking", kind: "text", target: "reference" },
+  { key: "beneficiaryAddress", label: "Beneficiary address", group: "banking", kind: "text", target: "reference" },
   { key: "investorEligibility", label: "Investor eligibility", group: "questions", kind: "text", target: "reference" },
   { key: "cik", label: "SEC CIK number", group: "sec", kind: "cik", target: "regulatory" },
   { key: "firstSaleDate", label: "Date of first sale", group: "sec", kind: "date", target: "regulatory" },
@@ -126,10 +133,12 @@ export const FUND_EXTRACT_INSTRUCTIONS = [
   "Money: write the dollar amount, e.g. 250000. Percentages: write the number, e.g. 0.25 for 0.25%. Dates: YYYY-MM-DD. Fiscal year end: MM-DD. Terms and periods: number of months.",
   "managementFeePercent, carryPercent, preferredReturnPercent: the fund's default terms. If classes differ, summarize each class with its fee, carry and amount range in classesSummary.",
   "legalName, gpName, entityType, jurisdiction and signatory fields describe the fund or SPV being set up (the issuer, e.g. 'X SPV, a series of Y Master LLC'), never a portfolio company the fund invests in. In a term sheet, purchase agreement or stock certificate for a company the fund buys into, leave these fields null and mention the company in notes.",
+  "registeredAgent is the fund's registered agent when named. principalAddress and addressLine1, addressLine2, addressCity, addressState, addressZip describe the fund's principal business address, never a bank, investor, registered agent or portfolio company's address. Return the printed address components separately as well as the full address; leave absent components null. jurisdiction is the state of formation, not the address state.",
   "investorEligibility: who may invest, e.g. 'Accredited investors only' or 'Qualified purchasers'.",
   "SEC filings: cik is the issuer's CIK (it is public, return it). firstSaleDate is the Form D 'Date of First Sale'. formDFilingType: 'Original' or 'Amendment'. exemption: the rule claimed, e.g. 'Rule 506(b)'. amountSoldCents and amountRemainingCents: dollar amounts. investorCounts: e.g. '12 accredited, 0 non-accredited'. relatedPersons: 'Name (role)' separated by semicolons. blueSkyStates: state codes filed.",
   "Photos: if a page is blurry, cut off, rotated or too dark to read, add a note starting 'Retake this photo:' saying what is unreadable.",
   "einNumber: the fund's own EIN (from an EIN letter, SS-4 or W-9). bankRoutingNumber and bankAccountNumber: the fund's receiving account from wire instructions, digits only. Return these only in those fields.",
+  "bankName, beneficiaryName, bankAddress and beneficiaryAddress: the receiving bank's name and address and the fund receiving account's name and beneficiary address, only when stated. Never substitute an investor's sending account or guess missing banking details.",
   "NEVER return SSNs, ITINs, dates of birth, ID numbers, or any person's tax ID, and never put any account, routing or tax number in another field or in notes.",
   "notes: short plain-English points a reviewer should know, such as two values that disagree inside the document. No numbers that are listed as forbidden.",
 ].join("\n");
@@ -253,6 +262,17 @@ export function displayFieldValue(kind: FundFieldKind, v: string | null): string
   if (kind === "percent") return `${v}%`;
   return v;
 }
+
+/** Secure comparison values are masked before leaving the authorized server reader. */
+export function fundSetupComparisonDetails(ein: string | null, wire: Record<string, unknown>): Partial<Record<FundFieldKey, string | null>> {
+  const text = (v: unknown) => typeof v === "string" && v.trim() ? v.trim() : null;
+  const masked = (v: unknown) => { const s = text(v); return s ? `•••• ${s.slice(-4)}` : null; };
+  return {
+    einNumber: masked(ein), bankName: text(wire["bank_name"]), beneficiaryName: text(wire["account_name"]),
+    bankAddress: text(wire["bank_address"]), beneficiaryAddress: text(wire["beneficiary_address"]),
+    bankRoutingNumber: masked(wire["routing_number"]), bankAccountNumber: masked(wire["account_number"]),
+  };
+}
 /** Value to type in the Update box (dollars for money). */
 export function editableFieldValue(kind: FundFieldKind, v: string | null): string {
   if (v == null) return "";
@@ -262,7 +282,7 @@ export function editableFieldValue(kind: FundFieldKind, v: string | null): strin
 /** Saved setup details that no document supplied and Setup still lacks, so the reviewer knows what is left. */
 export function missingFundDetails(rows: FieldRow[], current: Partial<Record<FundFieldKey, string | null>>): string[] {
   const found = new Set(rows.map((r) => r.key));
-  return FUND_FIELDS.filter((f) => f.target !== "reference" && f.target !== "regulatory" && !found.has(f.key) && (current[f.key] ?? null) == null).map((f) => f.label);
+  return FUND_FIELDS.filter((f) => f.target !== "reference" && f.target !== "regulatory" && f.target !== "address" && !found.has(f.key) && (current[f.key] ?? null) == null).map((f) => f.label);
 }
 
 /** Combines readings of parts of one document: first value per field wins, pages shifted by each part's start. */

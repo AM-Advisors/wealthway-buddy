@@ -6,7 +6,8 @@
 import { generateResponse, GatewayError, PaymentRequiredError, RateLimitError } from "@lovable.dev/ai-gateway";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { DOC_READ_MAX_BYTES, DOC_READ_TYPES } from "@/lib/investor-doc-extract-model";
-import { FUND_EXTRACT_INSTRUCTIONS, FUND_EXTRACT_SCHEMA, fundField, normalizeFieldValue, normalizeFundReading, type FundDocReading, type FundFieldKey } from "@/lib/fund-doc-extract-model";
+import { FUND_EXTRACT_INSTRUCTIONS, FUND_EXTRACT_SCHEMA, fundField, fundSetupComparisonDetails, normalizeFieldValue, normalizeFundReading, type FundDocReading, type FundFieldKey } from "@/lib/fund-doc-extract-model";
+import { parseAddressParts } from "@/lib/address";
 
 const MODEL = "openai/gpt-6.1-sol";
 const db = () => supabaseAdmin as any;
@@ -81,7 +82,7 @@ async function currentEconomics(setupId: string | null) {
 }
 
 /** Current stored values in the same normalized form the reader produces. */
-export async function fundSetupAiCurrentValues(userId: string, offeringId: string) {
+export async function fundSetupAiCurrentValues(userId: string, offeringId: string, sb?: any) {
   await assertFundAccess(userId, offeringId);
   const [{ data: o }, { data: s }] = await Promise.all([
     db().from("offerings").select("*").eq("id", offeringId).maybeSingle(),
@@ -93,6 +94,16 @@ export async function fundSetupAiCurrentValues(userId: string, offeringId: strin
   const str = (v: unknown) => (v == null || v === "" ? null : String(v));
   for (const [k, col] of Object.entries(OFFERING_COL)) out[k as FundFieldKey] = str(o[col!]);
   for (const [k, col] of Object.entries(SETUP_COL)) out[k as FundFieldKey] = str(s?.[col!]);
+  Object.assign(out, Object.fromEntries(Object.entries(parseAddressParts(o.principal_address)).map(([k, v]) => [k, str(v)])));
+  if (sb) {
+    // Caller-scoped RPCs keep tax and banking visibility under their existing authorization.
+    const [entity, wire] = await Promise.all([
+      sb.rpc("get_offering_entity_details", { p_offering_id: offeringId }).maybeSingle(),
+      sb.rpc("get_wire_instructions", { p_offering_id: offeringId }).maybeSingle(),
+    ]);
+    if (entity.error || wire.error) throw new Error("Current tax or banking details couldn't be loaded. Try again.");
+    Object.assign(out, fundSetupComparisonDetails(entity.data?.ein ?? null, wire.data?.details ?? {}));
+  }
   out.managementFeePercent = str(terms?.managementFee?.ratePercent);
   out.carryPercent = str(terms?.carry?.ratePercent);
   out.preferredReturnPercent = str(terms?.preferredReturnPercent);
@@ -153,6 +164,11 @@ export async function applyFundSetupSuggestion(userId: string, input: {
     const map: Record<string, string> = { gpName: "gpName", signatoryTitle: "signatoryTitle", entityType: "entityType", jurisdiction: "jurisdiction", formationDate: "formationDate", registeredAgent: "registeredAgent", principalAddress: "principalAddress", arbitrationCity: "arbitrationCity", arbitrationState: "arbitrationState", targetRaiseCents: "targetRaiseCents", maxOfferingCents: "maxOfferingCents", minInvestmentCents: "minInvestmentCents" };
     const v = f.kind === "cents" ? Number(value) : value;
     await engine.saveFundSetupFields(userId, { offeringId: input.offeringId, fields: { [map[f.key] as string]: v } });
+  } else if (f.target === "address") {
+    // Reuse the form's partial-address merge, keeping all untouched components.
+    await (await import("@/lib/fund-manager-submissions.server")).applySection(sb, userId, {
+      offering_id: input.offeringId, section: "fund_details", payload: { [f.key]: value },
+    });
   } else if (f.target === "setup") {
     const v = f.kind === "months" ? Number(value) : value;
     await engine.saveFundSetupFields(userId, { offeringId: input.offeringId, fields: {}, setupFields: { [f.key]: v } as any });

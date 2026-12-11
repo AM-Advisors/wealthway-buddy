@@ -225,7 +225,7 @@ export function FundSetupAiReader({ offeringId }: { offeringId: string }) {
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-lg"><Sparkles className="h-5 w-5 text-accent" /> Read fund documents with AI</CardTitle>
         <CardDescription className="text-base">
-          Add the Operating Agreement, PPM, Subscription Agreement, investor questionnaires, side letters, SEC Form D filings, state notice filings, EIN letter, SS-4, wire instructions or term sheets. We read them together and suggest setup details. Nothing saves until you approve it. Bank account and tax numbers are never read.
+          Add the Operating Agreement, PPM, Subscription Agreement, investor questionnaires, side letters, SEC Form D filings, state notice filings, EIN letter, SS-4, wire instructions or term sheets. Nothing saves until you approve it. Fund EIN and account numbers are masked.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-5">
@@ -309,13 +309,13 @@ export function FundFieldReview({ offeringId, rows, multiClass, resetKey }: { of
 
   const saveBank = useServerFn(saveBankDetailsFn);
   const pick = (k: string) => { const r = rows.find((x) => x.key === k); return r && r.candidates.length === 1 ? r.candidates[0]!.value : null; };
-  const wire = { routing: pick("bankRoutingNumber"), account: pick("bankAccountNumber"), bank: pick("bankName"), name: pick("beneficiaryName") };
+  const wire = { routing: pick("bankRoutingNumber"), account: pick("bankAccountNumber"), bank: pick("bankName"), name: pick("beneficiaryName"), bankAddress: pick("bankAddress"), beneficiaryAddress: pick("beneficiaryAddress") };
   const [wireSaved, setWireSaved] = useState(false);
   const saveWire = async () => {
     if (!wire.routing || !wire.account) return;
     setBusy("wire");
     try {
-      await saveBank({ data: { offeringId, details: { routing_number: wire.routing, account_number: wire.account, ...(wire.bank ? { bank_name: wire.bank } : {}), ...(wire.name ? { account_name: wire.name } : {}) } } });
+      await saveBank({ data: { offeringId, details: { routing_number: wire.routing, account_number: wire.account, ...(wire.bank ? { bank_name: wire.bank } : {}), ...(wire.name ? { account_name: wire.name } : {}), ...(wire.bankAddress ? { bank_address: wire.bankAddress } : {}), ...(wire.beneficiaryAddress ? { beneficiary_address: wire.beneficiaryAddress } : {}) } } });
       setWireSaved(true); invalidateFund(qc, offeringId);
       toast.success("Wire details saved encrypted. Verify them under Money → Accounts & wires before investors see them.");
     } catch (e) { toast.error((e as Error).message); } finally { setBusy(null); }
@@ -370,12 +370,12 @@ export function FundFieldReview({ offeringId, rows, multiClass, resetKey }: { of
                       {done && <Badge variant="outline">{done.d === "approved" ? "Approved" : done.d === "updated" ? "Updated" : "Denied"}</Badge>}
                     </div>
                     {flags[r.key] && !done && <p className="text-sm text-destructive">{flags[r.key]}</p>}
-                    {r.status !== "reference" && r.status !== "matches" && <div className="text-sm text-muted-foreground">Currently in Setup: {r.current ? displayFieldValue(r.kind, r.current) : "Not set yet"}</div>}
+                    <div className="break-words text-sm text-muted-foreground">Currently in Setup: {r.current ? displayFieldValue(r.kind, r.current) : "Not set yet"}</div>
                     <div className="text-sm font-medium text-muted-foreground">{r.candidates.length > 1 ? "Found in documents (pick one):" : "Found in documents:"}</div>
                     {r.candidates.map((c) => (
                       <div key={c.value} className="flex flex-wrap items-center gap-2 text-sm">
                         <span className={done?.d === "updated" ? "line-through" : ""}>{displayFieldValue(r.kind, c.value)}</span>
-                        <span className="text-muted-foreground">from {srcText(c.sources)}</span>
+                        <span className="min-w-0 break-words text-muted-foreground">from {srcText(c.sources)}</span>
                         {r.status === "conflict" && !done && <Button size="sm" disabled={busy === r.key} onClick={() => decide(r, "approve", c.value)}>Use this</Button>}
                       </div>
                     ))}

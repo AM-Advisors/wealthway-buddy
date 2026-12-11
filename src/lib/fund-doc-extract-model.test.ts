@@ -1,7 +1,37 @@
 import { describe, expect, it } from "vitest";
-import { documentCategoryFor, mergeFundReadings, normalizeFieldValue, normalizeFundReading, redactNumbers } from "@/lib/fund-doc-extract-model";
+import { documentCategoryFor, fundSetupComparisonDetails, mergeFundReadings, normalizeFieldValue, normalizeFundReading, redactNumbers } from "@/lib/fund-doc-extract-model";
 
 describe("fund document AI reader rules", () => {
+  it("keeps found address components separate with their source and approval target", () => {
+    const reading = normalizeFundReading({ documentKind: "ppm", fields: {
+      addressLine1: { value: "123 Main St", page: 2 }, addressLine2: { value: "Suite 4", page: 2 },
+      addressCity: { value: "Austin", page: 2 }, addressState: { value: "TX", page: 2 }, addressZip: { value: "78701", page: 2 },
+      registeredAgent: { value: "Example Agent LLC", page: 3 },
+    } });
+    const rows = mergeFundReadings([{ fileName: "Fund.pdf", reading }], { addressCity: "Austin" });
+    expect(rows.find((r) => r.key === "addressCity")).toMatchObject({ current: "Austin", status: "matches", target: "address", candidates: [{ value: "Austin", sources: [{ fileName: "Fund.pdf", page: 2 }] }] });
+    expect(rows.find((r) => r.key === "addressLine1")).toMatchObject({ status: "suggested", target: "address" });
+    expect(rows.find((r) => r.key === "registeredAgent")?.candidates[0]?.value).toBe("Example Agent LLC");
+    expect(reading.fields.addressZip?.value).toBe("78701");
+  });
+  it("shows found bank and beneficiary addresses without creating a direct save path", () => {
+    const reading = normalizeFundReading({ documentKind: "wire_instructions", fields: {
+      bankAddress: { value: "456 Bank St, Austin, TX 78701", page: 1 }, beneficiaryAddress: { value: "123 Main St, Austin, TX 78701", page: 1 },
+    } });
+    const rows = mergeFundReadings([{ fileName: "Wire.pdf", reading }], {});
+    expect(rows).toHaveLength(2);
+    expect(rows.every((r) => r.target === "reference" && r.status === "reference")).toBe(true);
+    expect(rows.find((r) => r.key === "bankAddress")?.candidates[0]?.sources).toEqual([{ fileName: "Wire.pdf", page: 1 }]);
+  });
+  it("masks current EIN and account numbers while retaining bank comparison facts", () => {
+    const values = fundSetupComparisonDetails("12-3456789", { account_number: "123456789012", routing_number: "021000021", bank_name: "Example Bank", account_name: "Example Fund", bank_address: "456 Bank St", beneficiary_address: "123 Main St" });
+    expect(values).toEqual({ einNumber: "•••• 6789", bankAccountNumber: "•••• 9012", bankRoutingNumber: "•••• 0021", bankName: "Example Bank", beneficiaryName: "Example Fund", bankAddress: "456 Bank St", beneficiaryAddress: "123 Main St" });
+    expect(JSON.stringify(values)).not.toContain("123456789012");
+  });
+  it("does not invent absent address, EIN or banking details", () => {
+    expect(normalizeFundReading({ fields: {} }).fields).toEqual({});
+    expect(fundSetupComparisonDetails(null, {})).toEqual({ einNumber: null, bankName: null, beneficiaryName: null, bankAddress: null, beneficiaryAddress: null, bankRoutingNumber: null, bankAccountNumber: null });
+  });
   it("removes account, routing, EIN and SSN numbers from text", () => {
     expect(redactNumbers("Acct 123456789012 ABA 021000021 EIN 12-3456789 SSN 123-45-6789")).not.toMatch(/\d{6,}|\d{2}-\d{7}|\d{3}-\d{2}-\d{4}/);
   });

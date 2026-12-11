@@ -1,5 +1,11 @@
 # Roadmap
 
+## Complete AI reader field comparisons
+- [x] Show extracted split address, registered agent, EIN and banking fields with their current values and sources; never invent absent values or make optional address components required.
+- [x] Preserve explicit approval, partial-address merging and existing secure storage/verification paths; current numbers are masked before leaving the authorized reader.
+- [x] All 29 focused extraction, current-value and approve/deny/stale-value regressions pass; preview build OK.
+- [ ] Authenticated upload-to-save visual verification is blocked by missing reviewed isolated QA/session evidence. No production changes or publishing.
+
 ## Simplify Setup navigation
 - [x] Remove the redundant Setup sub-view row and place Formation & EIN beside the right-aligned fund classification control.
 - [x] Preserve existing classification saves and add Back to Setup within Formation & EIN.
