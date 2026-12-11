@@ -29,3 +29,15 @@ describe("setup reader: SEC filings", () => {
     expect(missing).not.toContain("SEC CIK number");
   });
 });
+
+describe("setup reader: fund tax and bank numbers", () => {
+  it("reads the fund EIN and wire numbers only in their own fields and shows them masked", async () => {
+    const { displayFieldValue } = await import("./fund-doc-extract-model");
+    const r = normalizeFundReading({ documentKind: "wire_instructions", fields: { einNumber: { value: "12-3456789", page: 1 }, bankAccountNumber: { value: "000123456789", page: 1 }, bankRoutingNumber: { value: "021000021", page: 1 }, bankName: { value: "Bank 021000021", page: 1 } }, notes: ["Routing 021000021"] });
+    expect(r.fields.einNumber?.value).toBe("123456789");
+    expect(r.fields.bankAccountNumber?.value).toBe("000123456789");
+    expect(r.fields.bankName?.value).not.toContain("021000021");
+    expect(r.notes[0]).not.toContain("021000021");
+    expect(displayFieldValue("secret", "000123456789")).toBe("•••• 6789");
+  });
+});

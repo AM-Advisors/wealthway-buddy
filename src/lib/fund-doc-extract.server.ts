@@ -115,7 +115,7 @@ async function logDecision(userId: string, offeringId: string, detail: Record<st
  */
 export async function applyFundSetupSuggestion(userId: string, input: {
   offeringId: string; field: string; action: "approve" | "update" | "deny"; value: string | null; expectedCurrent: string | null; sources: Array<{ fileName: string; page: number | null }>;
-}) {
+}, sb?: any) {
   const f = fundField(input.field);
   if (!f) throw new Error("Unknown setup detail.");
   if (f.target === "reference" && input.action !== "deny") throw new Error(`${f.label} is shown for reference. Enter it on its own setup step.`);
@@ -127,6 +127,19 @@ export async function applyFundSetupSuggestion(userId: string, input: {
   }
   const value = normalizeFieldValue(f.kind, input.value);
   if (value == null) throw new Error(`Enter a valid ${f.label.toLowerCase()}.`);
+  if (f.target === "secure") {
+    // Fund EIN: stored only through the encrypted entity-details saver, and only when none is recorded yet.
+    await assertFundAccess(userId, input.offeringId);
+    if (!sb) throw new Error("Sign in again to save this.");
+    if (value.length !== 9) throw new Error("An EIN has 9 digits.");
+    const { data: cur } = await sb.rpc("get_offering_entity_details", { p_offering_id: input.offeringId }).maybeSingle();
+    if (cur?.has_ein && String(cur?.ein ?? "").replace(/\D/g, "")) throw new Error("This fund already has an EIN. Change it on the Tax step.");
+    const { error } = await sb.rpc("save_offering_entity_details", { p_offering_id: input.offeringId, p_has_ein: true, p_ein: `${value.slice(0, 2)}-${value.slice(2)}`, p_ss4: cur?.ss4 ?? {} });
+    if (error) throw new Error("The EIN couldn't be saved.");
+    await (await import("@/lib/fund-setup.server")).syncFundFacts(input.offeringId);
+    await logDecision(userId, input.offeringId, { field: f.key, action: input.action, value: `ending ${value.slice(-4)}`, sources });
+    return { ok: true };
+  }
   const { values } = await fundSetupAiCurrentValues(userId, input.offeringId);
   const now = values[f.key as FundFieldKey] ?? null;
   if ((now ?? null) !== (input.expectedCurrent ?? null)) throw new Error(`${f.label} was changed by someone else. Read the documents again to compare.`);

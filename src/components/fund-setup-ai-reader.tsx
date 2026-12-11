@@ -4,7 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { FileText, Link2, Loader2, Sparkles } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { applyFundSetupSuggestionFn, createSetupDocumentFn, downloadSetupDriveFileFn, listSetupDriveLinkFn, fundSetupAiCurrentValuesFn, readFundSetupDocumentFn, uploadDocumentVersionFn } from "@/lib/fund-setup-canonical.functions";
+import { applyFundSetupSuggestionFn, saveBankDetailsFn, createSetupDocumentFn, downloadSetupDriveFileFn, listSetupDriveLinkFn, fundSetupAiCurrentValuesFn, readFundSetupDocumentFn, uploadDocumentVersionFn } from "@/lib/fund-setup-canonical.functions";
 import { DOC_READ_ACCEPT, DOC_READ_MAX_BYTES, DOC_READ_TYPES } from "@/lib/investor-doc-extract-model";
 import {
   DOC_KIND_LABEL, FUND_DOC_MAX_FILES, QUESTION_SOURCE_KINDS, GROUP_LABEL, displayFieldValue, documentCategoryFor, editableFieldValue, mergeFundReadings, missingFundDetails,
@@ -213,6 +213,19 @@ export function FundFieldReview({ offeringId, rows, multiClass, resetKey }: { of
     } catch (e) { toast.error((e as Error).message); } finally { setBusy(null); }
   };
 
+  const saveBank = useServerFn(saveBankDetailsFn);
+  const pick = (k: string) => { const r = rows.find((x) => x.key === k); return r && r.candidates.length === 1 ? r.candidates[0]!.value : null; };
+  const wire = { routing: pick("bankRoutingNumber"), account: pick("bankAccountNumber"), bank: pick("bankName"), name: pick("beneficiaryName") };
+  const [wireSaved, setWireSaved] = useState(false);
+  const saveWire = async () => {
+    if (!wire.routing || !wire.account) return;
+    setBusy("wire");
+    try {
+      await saveBank({ data: { offeringId, details: { routing_number: wire.routing, account_number: wire.account, ...(wire.bank ? { bank_name: wire.bank } : {}), ...(wire.name ? { account_name: wire.name } : {}) } } });
+      setWireSaved(true); invalidateFund(qc, offeringId);
+      toast.success("Wire details saved encrypted. Verify them under Money → Accounts & wires before investors see them.");
+    } catch (e) { toast.error((e as Error).message); } finally { setBusy(null); }
+  };
   const groups = (Object.keys(GROUP_LABEL) as FundFieldGroup[]).map((g) => ({ g, items: rows.filter((r) => r.group === g) })).filter((x) => x.items.length);
   const agreeing = rows.filter((r) => r.status === "suggested" && !decided[r.key]);
   const [unchecked, setUnchecked] = useState<Record<string, boolean>>({});
@@ -221,6 +234,13 @@ export function FundFieldReview({ offeringId, rows, multiClass, resetKey }: { of
   const loadChecked = async () => { for (const r of checkedRows) await decide(r, "approve", r.candidates[0]!.value); };
   return (
     <>
+      {wire.routing && wire.account && (
+        <div className="flex flex-wrap items-center gap-3 rounded-md border p-3">
+          <span className="text-sm">Wire details found: routing •••• {wire.routing.slice(-4)}, account •••• {wire.account.slice(-4)}{wire.bank ? ` at ${wire.bank}` : ""}.</span>
+          {wireSaved ? <Badge variant="outline">Saved, waiting for verification</Badge>
+            : <Button className="ml-auto" disabled={busy === "wire"} onClick={() => void saveWire()}>Save wire details for verification</Button>}
+        </div>
+      )}
       {agreeing.length > 0 && (
         <div className="flex flex-wrap items-center gap-3 rounded-md border bg-muted/40 p-3">
           <label className="flex items-center gap-2 text-sm">
@@ -264,7 +284,7 @@ export function FundFieldReview({ offeringId, rows, multiClass, resetKey }: { of
                     {done?.d === "updated" && <div className="text-sm font-medium">{displayFieldValue(r.kind, done.value ?? null)}</div>}
                     {r.status === "reference" && (
                       <p className="text-sm text-muted-foreground">
-                        {r.group === "banking" ? "Enter and verify bank details on the Banking step." : r.group === "tax" ? "Check this matches the fund's legal name on the Tax step." : r.group === "questions" ? "Use this when setting up investor questions." : r.group === "sec" ? "Compare this with the fund's Compliance tab. Nothing is filed or sent." : "Set this on its own setup step."}
+                        {r.group === "banking" ? "Use Save wire details above, then verify on Money → Accounts & wires." : r.group === "tax" ? "Check this matches the fund's legal name on the Tax step." : r.group === "questions" ? "Use this when setting up investor questions." : r.group === "sec" ? "Compare this with the fund's Compliance tab. Nothing is filed or sent." : "Set this on its own setup step."}
                       </p>
                     )}
                     {!done && (r.status === "suggested" || r.status === "conflict") && (

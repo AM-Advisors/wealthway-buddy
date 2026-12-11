@@ -11,10 +11,10 @@
  */
 export const FUND_DOC_MAX_FILES = 30;
 
-export type FundFieldKind = "text" | "cents" | "percent" | "date" | "months" | "fye" | "cik";
+export type FundFieldKind = "text" | "cents" | "percent" | "date" | "months" | "fye" | "cik" | "secret";
 export type FundFieldGroup = "details" | "fees" | "tax" | "banking" | "questions" | "sec";
 /** How a field saves: through existing setup savers, or reference only (shown, never saved here). */
-export type FundFieldTarget = "legal_name" | "offering" | "setup" | "economics" | "regulatory" | "reference";
+export type FundFieldTarget = "legal_name" | "offering" | "setup" | "economics" | "regulatory" | "secure" | "reference";
 
 export const FUND_FIELDS = [
   { key: "legalName", label: "Legal name", group: "details", kind: "text", target: "legal_name" },
@@ -42,6 +42,9 @@ export const FUND_FIELDS = [
   { key: "orgExpenseTreatment", label: "Organizational expenses", group: "fees", kind: "text", target: "economics" },
   { key: "classesSummary", label: "Classes and amount ranges", group: "fees", kind: "text", target: "reference" },
   { key: "einLetterName", label: "Name on EIN letter", group: "tax", kind: "text", target: "reference" },
+  { key: "einNumber", label: "Fund EIN", group: "tax", kind: "secret", target: "secure" },
+  { key: "bankRoutingNumber", label: "Routing number", group: "banking", kind: "secret", target: "reference" },
+  { key: "bankAccountNumber", label: "Account number", group: "banking", kind: "secret", target: "reference" },
   { key: "bankName", label: "Bank name", group: "banking", kind: "text", target: "reference" },
   { key: "beneficiaryName", label: "Wire beneficiary", group: "banking", kind: "text", target: "reference" },
   { key: "investorEligibility", label: "Investor eligibility", group: "questions", kind: "text", target: "reference" },
@@ -100,7 +103,8 @@ export const FUND_EXTRACT_INSTRUCTIONS = [
   "investorEligibility: who may invest, e.g. 'Accredited investors only' or 'Qualified purchasers'.",
   "SEC filings: cik is the issuer's CIK (it is public, return it). firstSaleDate is the Form D 'Date of First Sale'. formDFilingType: 'Original' or 'Amendment'. exemption: the rule claimed, e.g. 'Rule 506(b)'. amountSoldCents and amountRemainingCents: dollar amounts. investorCounts: e.g. '12 accredited, 0 non-accredited'. relatedPersons: 'Name (role)' separated by semicolons. blueSkyStates: state codes filed.",
   "Photos: if a page is blurry, cut off, rotated or too dark to read, add a note starting 'Retake this photo:' saying what is unreadable.",
-  "NEVER return bank account numbers, routing or ABA numbers, SWIFT codes, EINs, SSNs, ITINs, dates of birth or ID numbers. For wire instructions return only the bank name and beneficiary name.",
+  "einNumber: the fund's own EIN (from an EIN letter, SS-4 or W-9). bankRoutingNumber and bankAccountNumber: the fund's receiving account from wire instructions, digits only. Return these only in those fields.",
+  "NEVER return SSNs, ITINs, dates of birth, ID numbers, or any person's tax ID, and never put any account, routing or tax number in another field or in notes.",
   "notes: short plain-English points a reviewer should know, such as two values that disagree inside the document. No numbers that are listed as forbidden.",
 ].join("\n");
 
@@ -153,6 +157,10 @@ export function normalizeFieldValue(kind: FundFieldKind, raw: string | null | un
       if (mmdd) return `${mmdd[1]!.padStart(2, "0")}-${mmdd[2]!.padStart(2, "0")}`;
       const word = s.toLowerCase().match(/(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})/);
       return word ? `${MONTHS[word[1]!]}-${word[2]!.padStart(2, "0")}` : null;
+    }
+    case "secret": {
+      const d = s.replace(/[\s-]/g, "");
+      return /^\d{6,17}$/.test(d) ? d : null;
     }
     case "cik": {
       const d = s.replace(/\D/g, "");
@@ -214,6 +222,7 @@ export function mergeFundReadings(readings: Array<{ fileName: string; reading: F
 /** Readable value for screens: cents as dollars, percent with %. */
 export function displayFieldValue(kind: FundFieldKind, v: string | null): string {
   if (v == null || v === "") return "Not set";
+  if (kind === "secret") return `•••• ${v.slice(-4)}`;
   if (kind === "cents") return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(Number(v) / 100);
   if (kind === "percent") return `${v}%`;
   return v;

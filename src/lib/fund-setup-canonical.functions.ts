@@ -432,7 +432,7 @@ export const applyFundSetupSuggestionFn = createServerFn({ method: "POST" })
     expectedCurrent: z.string().max(600).nullable(),
     sources: z.array(z.object({ fileName: z.string().max(200), page: z.number().int().nullable() })).max(20),
   }).parse)
-  .handler(async ({ data, context }) => (await aiReader()).applyFundSetupSuggestion(context.userId, data));
+  .handler(async ({ data, context }) => (await aiReader()).applyFundSetupSuggestion(context.userId, data, context.supabase));
 
 const driveLink = () => import("@/lib/fund-setup-drive-link.server");
 export const listSetupDriveLinkFn = createServerFn({ method: "POST" })
