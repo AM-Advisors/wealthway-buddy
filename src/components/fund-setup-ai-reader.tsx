@@ -2,12 +2,12 @@ import { useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { FileText, Loader2, Sparkles } from "lucide-react";
+import { FileText, Link2, Loader2, Sparkles } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { applyFundSetupSuggestionFn, createSetupDocumentFn, fundSetupAiCurrentValuesFn, readFundSetupDocumentFn, uploadDocumentVersionFn } from "@/lib/fund-setup-canonical.functions";
+import { applyFundSetupSuggestionFn, createSetupDocumentFn, downloadSetupDriveFileFn, listSetupDriveLinkFn, fundSetupAiCurrentValuesFn, readFundSetupDocumentFn, uploadDocumentVersionFn } from "@/lib/fund-setup-canonical.functions";
 import { DOC_READ_ACCEPT, DOC_READ_MAX_BYTES, DOC_READ_TYPES } from "@/lib/investor-doc-extract-model";
 import {
-  DOC_KIND_LABEL, FUND_DOC_MAX_FILES, GROUP_LABEL, displayFieldValue, documentCategoryFor, editableFieldValue, mergeFundReadings,
+  DOC_KIND_LABEL, FUND_DOC_MAX_FILES, QUESTION_SOURCE_KINDS, GROUP_LABEL, displayFieldValue, documentCategoryFor, editableFieldValue, mergeFundReadings,
   type FieldRow, type FundDocReading, type FundFieldGroup,
 } from "@/lib/fund-doc-extract-model";
 import { invalidateFund } from "@/lib/fund-query-keys";
@@ -52,8 +52,37 @@ export function FundSetupAiReader({ offeringId }: { offeringId: string }) {
     setRows(mergeFundReadings(list.filter((f) => f.reading).map((f) => ({ fileName: f.file.name, reading: f.reading! })), cur.values));
   };
 
-  const run = async (list: FileList | null) => {
+  const listLink = useServerFn(listSetupDriveLinkFn);
+  const downloadLink = useServerFn(downloadSetupDriveFileFn);
+  const [link, setLink] = useState("");
+  const [linkNote, setLinkNote] = useState<string | null>(null);
+
+  const readLink = async () => {
+    if (!link.trim()) return;
+    setLinkNote(null); setProgress({ done: 0, total: 1 });
+    try {
+      const found = await listLink({ data: { offeringId, link: link.trim() } });
+      if (!found.files.length) { setProgress(null); setLinkNote(found.skipped.length ? `Nothing readable: ${found.skipped.map((x) => `${x.name} (${x.why})`).join("; ")}` : "That folder has no files."); return; }
+      setProgress({ done: 0, total: found.files.length });
+      const got: File[] = []; const failed: string[] = found.skipped.map((x) => `${x.name} (${x.why})`);
+      for (const f of found.files) {
+        try {
+          const d = await downloadLink({ data: { offeringId, fileId: f.id } });
+          const bin = atob(d.base64); const bytes = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+          got.push(new File([bytes], d.fileName, { type: d.contentType }));
+        } catch (e) { failed.push(`${f.name} (${(e as Error).message})`); }
+        setProgress((p) => (p ? { ...p, done: p.done + 1 } : p));
+      }
+      if (failed.length) setLinkNote(`Not read: ${failed.join("; ")}`);
+      setLink("");
+      await run(got);
+    } catch (e) { setProgress(null); setLinkNote((e as Error).message.replace(/^Forbidden:\s*/, "")); }
+  };
+
+  const run = async (list: FileList | File[] | null) => {
     const picked = Array.from(list ?? []).slice(0, FUND_DOC_MAX_FILES);
+    if (!picked.length) setProgress(null);
     if (!picked.length) return;
     setProgress({ done: 0, total: picked.length });
     const out: FileRead[] = [];
@@ -94,7 +123,9 @@ export function FundSetupAiReader({ offeringId }: { offeringId: string }) {
       await uploadVersion({ data: { documentId, filePath: path, fileName: fr.file.name, fileSizeBytes: fr.file.size } });
       setFiles((l) => l.map((x) => (x === fr ? { ...x, added: true } : x)));
       invalidateFund(qc, offeringId);
-      toast.success("Added to Documents. It still needs approval there.");
+      toast.success(fr.reading && QUESTION_SOURCE_KINDS.includes(fr.reading.documentKind)
+        ? "Added to Documents. Once approved there, draft investor questions from it under Investor questions."
+        : "Added to Documents. It still needs approval there.");
     } catch (e) { toast.error((e as Error).message); } finally { setBusy(null); }
   };
 
@@ -104,7 +135,7 @@ export function FundSetupAiReader({ offeringId }: { offeringId: string }) {
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-lg"><Sparkles className="h-5 w-5 text-accent" /> Read fund documents with AI</CardTitle>
         <CardDescription className="text-base">
-          Add the Operating Agreement, PPM, Subscription Agreement, side letters, EIN letter, SS-4, wire instructions or term sheets. We read them together and suggest setup details. Nothing saves until you approve it. Bank account and tax numbers are never read.
+          Add the Operating Agreement, PPM, Subscription Agreement, investor questionnaires, side letters, EIN letter, SS-4, wire instructions or term sheets. We read them together and suggest setup details. Nothing saves until you approve it. Bank account and tax numbers are never read.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-5">
@@ -114,6 +145,16 @@ export function FundSetupAiReader({ offeringId }: { offeringId: string }) {
           <span className="text-sm text-muted-foreground">PDF or photo, 10 MB each. Files are read, not stored.</span>
           <input type="file" multiple accept={DOC_READ_ACCEPT} className="sr-only" disabled={!!progress} onChange={(e) => { void run(e.target.files); e.target.value = ""; }} />
         </label>
+
+        <div className="space-y-2">
+          <label htmlFor="setup-drive-link" className="flex items-center gap-2 text-base font-medium"><Link2 className="h-4 w-4" /> Or paste a Google link</label>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <Input id="setup-drive-link" value={link} onChange={(e) => setLink(e.target.value)} placeholder="Google Drive file, Google Doc or folder link" className="text-base" disabled={!!progress} />
+            <Button onClick={() => void readLink()} disabled={!!progress || link.trim().length < 10}>Read link</Button>
+          </div>
+          <p className="text-sm text-muted-foreground">A folder reads up to {FUND_DOC_MAX_FILES} files. The link must be shared with Harmonious's Google Drive.</p>
+          {linkNote && <p className="text-sm text-destructive">{linkNote}</p>}
+        </div>
 
         {files.length > 0 && (
           <ul className="space-y-2">

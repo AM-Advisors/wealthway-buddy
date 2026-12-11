@@ -433,3 +433,14 @@ export const applyFundSetupSuggestionFn = createServerFn({ method: "POST" })
     sources: z.array(z.object({ fileName: z.string().max(200), page: z.number().int().nullable() })).max(20),
   }).parse)
   .handler(async ({ data, context }) => (await aiReader()).applyFundSetupSuggestion(context.userId, data));
+
+const driveLink = () => import("@/lib/fund-setup-drive-link.server");
+export const listSetupDriveLinkFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator(z.object({ offeringId: uuid, link: z.string().trim().min(10).max(600) }).parse)
+  .handler(async ({ data, context }) => (await driveLink()).listSetupDriveLink(context.userId, data));
+
+export const downloadSetupDriveFileFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator(z.object({ offeringId: uuid, fileId: z.string().min(10).max(120) }).parse)
+  .handler(async ({ data, context }) => (await driveLink()).downloadSetupDriveFile(context.userId, data));

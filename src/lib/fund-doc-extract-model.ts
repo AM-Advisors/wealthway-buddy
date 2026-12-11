@@ -47,16 +47,19 @@ export const FUND_FIELD_KEYS = FUND_FIELDS.map((f) => f.key) as FundFieldKey[];
 export const fundField = (k: string) => FUND_FIELDS.find((f) => f.key === k) ?? null;
 export const GROUP_LABEL: Record<FundFieldGroup, string> = { details: "Fund details", fees: "Fees and terms", tax: "Tax", banking: "Banking", questions: "Investor questions" };
 
-export const DOC_KINDS = ["operating_agreement", "subscription_agreement", "ppm", "side_letter", "ein_letter", "ss4", "wire_instructions", "formation_certificate", "term_sheet", "other"] as const;
+export const DOC_KINDS = ["operating_agreement", "subscription_agreement", "ppm", "side_letter", "ein_letter", "ss4", "wire_instructions", "formation_certificate", "term_sheet", "questionnaire", "other"] as const;
 export type FundDocKind = (typeof DOC_KINDS)[number];
 export const DOC_KIND_LABEL: Record<FundDocKind, string> = {
   operating_agreement: "Operating Agreement", subscription_agreement: "Subscription Agreement", ppm: "PPM", side_letter: "Side letter",
-  ein_letter: "EIN letter", ss4: "SS-4", wire_instructions: "Wire instructions", formation_certificate: "Formation certificate", term_sheet: "Term sheet", other: "Other",
+  ein_letter: "EIN letter", ss4: "SS-4", wire_instructions: "Wire instructions", formation_certificate: "Formation certificate", term_sheet: "Term sheet", questionnaire: "Investor questionnaire", other: "Other",
 };
 /** Fund Documents categories a reading can be added to (others are filed on their own steps). */
+/** Documents whose questions or eligibility terms can become draft investor questions once filed. */
+export const QUESTION_SOURCE_KINDS: readonly FundDocKind[] = ["questionnaire", "subscription_agreement", "ppm", "operating_agreement"];
+
 export function documentCategoryFor(kind: FundDocKind): "operating_agreement" | "subscription_agreement" | "ppm" | "other" | null {
   if (kind === "operating_agreement" || kind === "subscription_agreement" || kind === "ppm") return kind;
-  if (kind === "side_letter" || kind === "term_sheet") return "other";
+  if (kind === "side_letter" || kind === "term_sheet" || kind === "questionnaire") return "other";
   return null;
 }
 
@@ -73,7 +76,7 @@ export const FUND_EXTRACT_SCHEMA = {
 } as const;
 
 export const FUND_EXTRACT_INSTRUCTIONS = [
-  "You read private fund documents (operating agreements, LLOAs, PPMs, subscription agreements, side letters, EIN letters, SS-4s, wire instructions, formation certificates, term sheets) to help set up a fund.",
+  "You read private fund documents (operating agreements, LLOAs, PPMs, subscription agreements, side letters, EIN letters, SS-4s, wire instructions, formation certificates, term sheets, investor questionnaires) to help set up a fund.",
   "For each field return the value exactly as the document states it and the page number it appears on. Use null when the document does not state it. Never guess.",
   "Money: write the dollar amount, e.g. 250000. Percentages: write the number, e.g. 0.25 for 0.25%. Dates: YYYY-MM-DD. Fiscal year end: MM-DD. Terms and periods: number of months.",
   "managementFeePercent, carryPercent, preferredReturnPercent: the fund's default terms. If classes differ, summarize each class with its fee, carry and amount range in classesSummary.",

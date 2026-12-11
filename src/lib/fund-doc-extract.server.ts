@@ -11,7 +11,7 @@ import { FUND_EXTRACT_INSTRUCTIONS, FUND_EXTRACT_SCHEMA, fundField, normalizeFie
 const MODEL = "openai/gpt-6.1-sol";
 const db = () => supabaseAdmin as any;
 
-async function assertFundAccess(userId: string, offeringId: string) {
+export async function assertFundAccess(userId: string, offeringId: string) {
   const { setupActor } = await import("@/lib/fund-setup.server");
   const actor = await setupActor(userId);
   const { fundAccessAllows, fundAccessDb } = await import("@/lib/fund-access.server");

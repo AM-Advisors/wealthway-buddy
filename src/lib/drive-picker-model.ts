@@ -59,3 +59,16 @@ export function toEntry(f: { id: string; name?: string; mimeType?: string; size?
   const r = readableAs(mimeType, size);
   return { id: f.id, name: String(f.name ?? "File"), kind: "file", mimeType, size, modifiedTime: f.modifiedTime ?? null, readable: r.ok, why: r.ok ? null : r.why };
 }
+
+/** Readable files from a pasted link's listing, capped; unreadable ones are reported, not read. */
+export function pickLinkFiles<T extends { name: string; mimeType: string; size?: string | number | null }>(files: T[], max: number) {
+  const ok: T[] = [], skipped: { name: string; why: string }[] = [];
+  for (const f of files) {
+    if (f.mimeType === FOLDER_MIME) continue;
+    const r = readableAs(f.mimeType, f.size == null ? null : Number(f.size));
+    if (!r.ok) skipped.push({ name: f.name, why: r.why });
+    else if (ok.length >= max) skipped.push({ name: f.name, why: `Only the first ${max} files are read.` });
+    else ok.push(f);
+  }
+  return { ok, skipped };
+}

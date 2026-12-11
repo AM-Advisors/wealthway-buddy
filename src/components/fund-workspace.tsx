@@ -1,3 +1,4 @@
+import { FundSetupAiReader } from "@/components/fund-setup-ai-reader";
 import { FundOpenItems } from "@/components/fund-open-items";
 import { FundUpdatesPanel } from "@/components/investor-onboarding-extras";
 import { ForecastWorkspace, useForecastAccess } from "@/components/forecast-workspace";
@@ -200,9 +201,9 @@ export function FundWorkspace({ fundId, tab: rawTab, onTab, mode = "client", ext
         <FundTabBar fundId={fundId} mode={mode} tab={tab} extraTabs={extraTabs} />
 
         {extraTabs.map((x) => x.value === "setup"
-          ? <TabsContent key="setup" value="setup" className="space-y-10">{x.content}<TeamSetupSection fundId={fundId} staff={staff} /></TabsContent>
+          ? <TabsContent key="setup" value="setup" className="space-y-10"><FundSetupAiReader offeringId={fundId} />{x.content}<TeamSetupSection fundId={fundId} staff={staff} /></TabsContent>
           : <TabsContent key={x.value} value={x.value}>{x.content}</TabsContent>)}
-        {!merged && <TabsContent value="setup" className="space-y-5">{detailsBody}<TeamSetupSection fundId={fundId} staff={staff} /></TabsContent>}
+        {!merged && <TabsContent value="setup" className="space-y-5"><FundSetupAiReader offeringId={fundId} />{detailsBody}<TeamSetupSection fundId={fundId} staff={staff} /></TabsContent>}
         <TabsContent value="distributions"><FundDistributions fundId={fundId} mode={mode} /></TabsContent>
         <TabsContent value="overview" className="space-y-5">
       <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">

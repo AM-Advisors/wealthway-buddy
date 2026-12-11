@@ -515,3 +515,5 @@
 
 - Distribution fees/carry: distribution_deductions via distribution-deductions.server.ts; unpaid fees reduce the split, paid ones are record-only; carry uses waterfall_terms with per-LP return of capital first (lpWaterfall) and draft lines re-read current contributions — why: fund agreements pay capital back before carry, and fees already paid must not be charged twice.
 - Email codes are a full second-step alternative: verifyMfaLoginEmailCodeFn records the session in mfa_email_sessions, and every second-step check uses hasSecondStep() (mfa-email-session.server.ts), never the aal claim alone — why: Supabase cannot raise a session to aal2 from an email code, and both methods must grant identical access.
+
+- Fund Setup AI reader also reads pasted Google Drive/Docs/folder links via fund-setup-drive-link.server.ts (same fund access, read-only, nothing stored) and feeds the same approve-before-save review — why: one reader and review path.
