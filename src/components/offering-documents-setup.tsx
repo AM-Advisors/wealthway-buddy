@@ -3,6 +3,7 @@ import { CountersignTimingCard } from "@/components/countersign-timing-card";
 import { invalidateFund } from "@/lib/fund-query-keys";
 import { useIsSuperAdmin } from "@/lib/use-is-super-admin";
 import { useState, type ReactNode } from "react";
+import { CheckCircle2 } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
@@ -448,7 +449,6 @@ function SigningEditor({ doc, version, data, onChanged }: { doc: Doc; version: D
     <div className="mt-2 space-y-2 border-t pt-2">
       <p className="text-xs font-medium">
         Signing setup for Version {versionLabel(version.version)}
-        {savedConfirmed && !changed && <Badge variant="outline" className="ml-2">Confirmed</Badge>}
         {version.signingStatus === "needs_review" && !savedConfirmed && <span className="text-destructive"> · Signing Setup Needs Review</span>}
       </p>
       {data.canEdit && signers.length === 0 && (
@@ -485,6 +485,12 @@ function SigningEditor({ doc, version, data, onChanged }: { doc: Doc; version: D
       ))}
       {has("fund_signatory") && !data.hasFundSignatory && (
         <p className="text-xs text-destructive">Add a Fund Signatory in the Fund Signatories section first.</p>
+      )}
+      {savedConfirmed && !changed && (
+        <div role="status" className="flex items-center gap-2 rounded-md border bg-muted px-3 py-2 text-sm font-medium text-foreground">
+          <CheckCircle2 aria-hidden="true" className="h-4 w-4 shrink-0 text-primary" />
+          Confirmed
+        </div>
       )}
       {data.canEdit && showConfirmation && (
         <div className="flex gap-2">
