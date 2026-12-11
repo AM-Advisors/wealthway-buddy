@@ -78,6 +78,21 @@ export const DOC_KIND_LABEL: Record<FundDocKind, string> = {
   ein_letter: "EIN letter", ss4: "SS-4", wire_instructions: "Wire instructions", formation_certificate: "Formation certificate", term_sheet: "Term sheet", questionnaire: "Investor questionnaire", form_d: "Form D", form_id: "Form ID / EDGAR access", blue_sky_notice: "State notice filing", other: "Other",
 };
 /** Fund Documents categories a reading can be added to (others are filed on their own steps). */
+export type FilingTarget =
+  | { kind: "documents"; category: "operating_agreement" | "subscription_agreement" | "ppm" | "other"; label: string; tab: "documents" }
+  | { kind: "formation"; label: string; tab: "setup" }
+  | { kind: "restricted"; docType: "ein_letter" | "ss4" | "wire_instructions"; label: string; tab: "setup" | "money" }
+  | { kind: "compliance"; label: string; tab: "regulatory" };
+/** Where the reader files each recognized document: the place staff already use for it. */
+export function filingTargetFor(kind: FundDocKind): FilingTarget {
+  const cat = documentCategoryFor(kind);
+  if (cat) return { kind: "documents", category: cat, label: "Documents", tab: "documents" };
+  if (kind === "formation_certificate") return { kind: "formation", label: "Setup → Formation", tab: "setup" };
+  if (kind === "ein_letter" || kind === "ss4") return { kind: "restricted", docType: kind, label: "Setup → Tax", tab: "setup" };
+  if (kind === "wire_instructions") return { kind: "restricted", docType: "wire_instructions", label: "Money → Accounts & wires", tab: "money" };
+  if (kind === "form_d" || kind === "form_id" || kind === "blue_sky_notice") return { kind: "compliance", label: "Compliance → Filings & records", tab: "regulatory" };
+  return { kind: "documents", category: "other", label: "Documents", tab: "documents" };
+}
 /** Documents whose questions or eligibility terms can become draft investor questions once filed. */
 export const QUESTION_SOURCE_KINDS: readonly FundDocKind[] = ["questionnaire", "subscription_agreement", "ppm", "operating_agreement"];
 

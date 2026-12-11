@@ -4,12 +4,14 @@ import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { FileText, Link2, Loader2, Sparkles } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { applyFundSetupSuggestionFn, logUnreadableDocumentFn, saveBankDetailsFn, createSetupDocumentFn, downloadSetupDriveFileFn, listSetupDriveLinkFn, fundSetupAiCurrentValuesFn, readFundSetupDocumentFn, uploadDocumentVersionFn } from "@/lib/fund-setup-canonical.functions";
+import { applyFundSetupSuggestionFn, logUnreadableDocumentFn, saveBankDetailsFn, createSetupDocumentFn, downloadSetupDriveFileFn, listSetupDriveLinkFn, fundSetupAiCurrentValuesFn, readFundSetupDocumentFn, uploadDocumentVersionFn, fileReaderRestrictedDocumentFn } from "@/lib/fund-setup-canonical.functions";
 import { DOC_READ_ACCEPT, DOC_READ_TYPES } from "@/lib/investor-doc-extract-model";
 import { DOCX_MIME } from "@/lib/drive-picker-model";
+import { addFormationDocumentFn } from "@/lib/fund-formation.functions";
+import { uploadComplianceFileFn } from "@/lib/fund-sec-compliance.functions";
 import { OFFICE_ACCEPT, OFFICE_MIMES, legacyOfficeHint, officeTextParts, officeTypeForName } from "@/lib/office-text";
 import {
-  DOC_KIND_LABEL, FUND_DOC_MAX_FILES, QUESTION_SOURCE_KINDS, GROUP_LABEL, displayFieldValue, documentCategoryFor, editableFieldValue, mergeFundReadings, missingFundDetails, amountSanityFlags, combinePartReadings, SETUP_FILE_MAX_BYTES, SETUP_PART_MAX_BYTES,
+  DOC_KIND_LABEL, DOC_KINDS, filingTargetFor, type FundDocKind, FUND_DOC_MAX_FILES, QUESTION_SOURCE_KINDS, GROUP_LABEL, displayFieldValue, editableFieldValue, mergeFundReadings, missingFundDetails, amountSanityFlags, combinePartReadings, SETUP_FILE_MAX_BYTES, SETUP_PART_MAX_BYTES,
   type FieldRow, type FundDocReading, type FundFieldGroup,
 } from "@/lib/fund-doc-extract-model";
 import { invalidateFund } from "@/lib/fund-query-keys";
@@ -19,7 +21,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
 
-type FileRead = { file: File; reading: FundDocReading | null; error: string | null; added?: boolean };
+type FileRead = { file: File; reading: FundDocReading | null; error: string | null; added?: string; kind?: FundDocKind };
+const kindOf = (f: FileRead): FundDocKind | null => f.kind ?? f.reading?.documentKind ?? null;
 type Decision = "approved" | "updated" | "denied";
 
 const SETUP_ACCEPT = `${DOC_READ_ACCEPT},.docx,${DOCX_MIME},${OFFICE_ACCEPT},${OFFICE_MIMES.join(",")}`;
@@ -166,26 +169,46 @@ export function FundSetupAiReader({ offeringId }: { offeringId: string }) {
     setProgress(null);
   };
 
-  const addToDocuments = async (fr: FileRead) => {
-    const category = fr.reading ? documentCategoryFor(fr.reading.documentKind) : null;
-    if (!category) return;
+  const fileRestricted = useServerFn(fileReaderRestrictedDocumentFn);
+  const fileFormation = useServerFn(addFormationDocumentFn);
+  const fileCompliance = useServerFn(uploadComplianceFileFn);
+  const safeName = (n: string) => n.replace(/[^\w.\-]+/g, "_");
+  /** Files one read document where staff already keep that kind; earlier versions stay. */
+  const fileIt = async (fr: FileRead, quiet = false) => {
+    const kind = kindOf(fr);
+    if (!kind || fr.added) return;
+    const t = filingTargetFor(kind);
     setBusy(fr.file.name);
     try {
-      const doc: any = await createDoc({ data: { offeringId, category, title: category === "other" ? fr.file.name.replace(/\.[^.]+$/, "").slice(0, 200) : null } });
-      const documentId = String(doc?.id ?? doc?.documentId ?? "");
-      if (!documentId) throw new Error("The document couldn't be added.");
-      const path = `${offeringId}/setup/${documentId}/${Date.now()}-${fr.file.name.replace(/[^\w.\-]+/g, "_")}`;
-      const { error } = await supabase.storage.from("offering-files").upload(path, fr.file);
-      if (error) throw new Error(error.message);
-      await uploadVersion({ data: { documentId, filePath: path, fileName: fr.file.name, fileSizeBytes: fr.file.size } });
-      setFiles((l) => l.map((x) => (x === fr ? { ...x, added: true } : x)));
+      let note = `Filed in ${t.label}.`;
+      if (t.kind === "documents") {
+        const doc: any = await createDoc({ data: { offeringId, category: t.category, title: t.category === "other" ? fr.file.name.replace(/\.[^.]+$/, "").slice(0, 200) : null } });
+        const documentId = String(doc?.id ?? doc?.documentId ?? "");
+        if (!documentId) throw new Error("The document couldn't be added.");
+        const path = `${offeringId}/setup/${documentId}/${Date.now()}-${safeName(fr.file.name)}`;
+        const { error } = await supabase.storage.from("offering-files").upload(path, fr.file);
+        if (error) throw new Error("The file couldn't be uploaded.");
+        await uploadVersion({ data: { documentId, filePath: path, fileName: fr.file.name, fileSizeBytes: fr.file.size } });
+        note = QUESTION_SOURCE_KINDS.includes(kind) ? "Filed in Documents. Once approved there, draft investor questions from it under Investor questions." : "Filed in Documents. It still needs approval there.";
+      } else if (t.kind === "compliance") {
+        await fileCompliance({ data: { fundId: offeringId, label: `${DOC_KIND_LABEL[kind]}: ${fr.file.name}`.slice(0, 120), fileName: fr.file.name.slice(0, 200), contentType: fr.file.type || "application/octet-stream", base64: await toBase64(fr.file) } });
+      } else {
+        const folder = t.kind === "formation" ? "certificate_of_formation" : t.docType;
+        const path = `fund-setup-restricted/${offeringId}/${folder}/${Date.now()}-${safeName(fr.file.name)}`;
+        const { error } = await supabase.storage.from("fund-formation").upload(path, fr.file);
+        if (error) throw new Error("The file couldn't be uploaded.");
+        if (t.kind === "formation") await fileFormation({ data: { offeringId, docType: "certificate_of_formation", path, title: fr.file.name.slice(0, 200) } });
+        else {
+          const r: any = await fileRestricted({ data: { offeringId, kind: t.docType, filePath: path } });
+          if (t.docType === "wire_instructions") note = r?.attachedToVersion ? "Filed with the wire details waiting for verification." : "Filed in Money → Accounts & wires. Enter the wire details there to verify them.";
+        }
+      }
+      setFiles((l) => l.map((x) => (x === fr ? { ...x, added: t.label } : x)));
       invalidateFund(qc, offeringId);
-      toast.success(fr.reading && QUESTION_SOURCE_KINDS.includes(fr.reading.documentKind)
-        ? "Added to Documents. Once approved there, draft investor questions from it under Investor questions."
-        : "Added to Documents. It still needs approval there.");
-    } catch (e) { toast.error((e as Error).message); } finally { setBusy(null); }
+      if (!quiet) toast.success(note);
+    } catch (e) { toast.error(`${fr.file.name}: ${(e as Error).message.replace(/^Forbidden:\s*/, "")}`); } finally { setBusy(null); }
   };
-
+  const fileAll = async () => { for (const f of files) if (kindOf(f) && !f.added) await fileIt(f, true); toast.success("Documents filed. Check each place for any approval it still needs."); };
 
   return (
     <Card>
@@ -199,7 +222,7 @@ export function FundSetupAiReader({ offeringId }: { offeringId: string }) {
         <label className="flex cursor-pointer flex-col items-center gap-2 rounded-md border-2 border-dashed border-border p-6 text-center hover:bg-muted/40">
           {progress ? <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /> : <FileText className="h-6 w-6 text-muted-foreground" />}
           <span className="text-base font-medium">{progress ? `Reading ${progress.done} of ${progress.total}…` : `Choose files (up to ${FUND_DOC_MAX_FILES})`}</span>
-          <span className="text-sm text-muted-foreground">PDF, Word, Excel, PowerPoint, CSV, text, JPG or PNG, up to 25 MB each. Files are read, not stored.</span>
+          <span className="text-sm text-muted-foreground">PDF, Word, Excel, PowerPoint, CSV, text, JPG or PNG, up to 25 MB each. Files are kept only when you file them.</span>
           <input type="file" multiple accept={SETUP_ACCEPT} className="sr-only" disabled={!!progress} onChange={(e) => { void run(e.target.files); e.target.value = ""; }} />
         </label>
 
@@ -216,21 +239,29 @@ export function FundSetupAiReader({ offeringId }: { offeringId: string }) {
         {files.length > 0 && (
           <ul className="space-y-2">
             {files.map((f) => {
-              const cat = f.reading ? documentCategoryFor(f.reading.documentKind) : null;
+              const kind = kindOf(f);
               return (
                 <li key={f.file.name} className="flex flex-wrap items-center gap-2 rounded-md border p-2 text-sm">
                   <span className="font-medium">{f.file.name}</span>
-                  {f.reading ? <Badge variant="secondary">{DOC_KIND_LABEL[f.reading.documentKind]}</Badge> : <Badge variant="destructive">Not read</Badge>}
+                  {f.reading && kind ? (
+                    <select aria-label={`Document type for ${f.file.name}`} className="rounded-md border bg-background px-2 py-1 text-sm" value={kind} disabled={!!f.added} onChange={(e) => { const k = e.target.value as FundDocKind; setFiles((l) => l.map((x) => (x === f ? { ...x, kind: k } : x))); }}>
+                      {DOC_KINDS.map((k) => <option key={k} value={k}>{DOC_KIND_LABEL[k]}</option>)}
+                    </select>
+                  ) : <Badge variant="destructive">Not read</Badge>}
                   {f.error && <span className="text-destructive">{f.error}</span>}
                   {f.error && <Button size="sm" variant="outline" disabled={busy === f.file.name || !!progress} onClick={() => void retry(f)}>Try again</Button>}
                   {f.reading?.notes.map((n, i) => <span key={i} className="w-full text-muted-foreground">{n}</span>)}
-                  {cat && (f.added ? <Badge variant="outline">Added to Documents</Badge> : (
-                    <Button size="sm" variant="outline" className="ml-auto" disabled={busy === f.file.name} onClick={() => addToDocuments(f)}>Add to Documents</Button>
+                  {kind && (f.added ? <Badge variant="outline" className="ml-auto">Filed in {f.added}</Badge> : (
+                    <Button size="sm" variant="outline" className="ml-auto" disabled={busy === f.file.name} onClick={() => void fileIt(f)}>File in {filingTargetFor(kind).label}</Button>
                   ))}
                 </li>
               );
             })}
           </ul>
+        )}
+
+        {files.filter((f) => kindOf(f) && !f.added).length > 1 && (
+          <Button variant="outline" disabled={!!busy || !!progress} onClick={() => void fileAll()}>File all {files.filter((f) => kindOf(f) && !f.added).length} documents</Button>
         )}
 
         {missing.length > 0 && (

@@ -549,3 +549,19 @@ async function bankEvidenceOnFile(offeringId: string, entered: { bankName: strin
   for (const l of (letters ?? []) as any[]) items.push({ source: "letter", bankName: null, last4: last4FromFileName(l.file_name), label: String(l.file_name ?? "Bank letter") });
   return { items, letters: ((letters ?? []) as any[]).map((l) => ({ id: l.id as string, name: String(l.file_name ?? "Bank letter"), uploadedAt: l.created_at as string })), mismatch: bankEvidenceMismatch(entered, items) };
 }
+
+
+/** Setup AI reader: file an EIN letter, SS-4 or wire instructions as a new controlled version (earlier versions kept). Staff only. */
+export async function fileReaderRestrictedDocument(sb: any, userId: string, input: { offeringId: string; kind: "ein_letter" | "ss4" | "wire_instructions"; filePath: string }) {
+  await assertStaff(userId, input.offeringId);
+  if (!input.filePath.startsWith(`fund-setup-restricted/${input.offeringId}/`)) throw new Error("That file does not belong to this fund.");
+  if (input.kind === "wire_instructions") {
+    const pending = (await bankVersions(sb, input.offeringId)).filter((v) => v.status === "pending_verification").sort((a, b) => b.version - a.version)[0];
+    if (pending) { await attachWireDocument(sb, userId, { offeringId: input.offeringId, version: pending.version, filePath: input.filePath }); return { attachedToVersion: pending.version }; }
+  }
+  const title = input.kind === "ein_letter" ? "IRS EIN Letter" : input.kind === "ss4" ? "SS-4" : "Wire Instructions";
+  const docId = await addControlledDoc(userId, input.offeringId, input.kind, title, input.filePath);
+  if (input.kind === "ein_letter") { const sid = await setupId(input.offeringId); if (sid) await (await import("@/lib/fund-setup-extras.server")).linkEvidence(userId, sid, "ein_letter", null, docId); }
+  await activity(input.offeringId, userId, "ai_document_filed", `${title} filed from the AI reader`);
+  return { attachedToVersion: null };
+}
