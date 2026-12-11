@@ -222,8 +222,8 @@ function BankForm({ offeringId, prior, letter, preferredBank, onSaved }: { offer
       )}
       <div className="grid gap-3 sm:grid-cols-2">{f("bankName", "Bank name")}{f("accountName", "Account name")}</div>
       <div className="grid gap-3 sm:grid-cols-2">{f("bankAddress", "Bank address")}{f("beneficiaryAddress", "Beneficiary address")}</div>
-      <div className="grid gap-3 sm:grid-cols-2">{f("account", "Account number", true, "password")}{f("account2", "Confirm account number", true)}</div>
-      <div className="grid gap-3 sm:grid-cols-2">{f("routing", "Routing number", true, "password")}{f("routing2", "Confirm routing number", true)}</div>
+      <div className="grid gap-3 sm:grid-cols-2">{f("account", "Account number", true)}{f("account2", "Confirm account number", true)}</div>
+      <div className="grid gap-3 sm:grid-cols-2">{f("routing", "Routing number", true)}{f("routing2", "Confirm routing number", true)}</div>
       <LetterPicker label="Bank letter (optional)" file={file} setFile={(x) => void setFile(x)} existing={letter}
         hint={reading === "reading" ? "Reading the letter…" : reading === "done" ? "Details filled in from the letter. Check them, edit anything that is wrong, then save." : reading === "failed" ? "Couldn't read this letter. Enter the details by hand." : "Upload or drop the bank letter and the details below fill in automatically. Check them before saving."} />
       <div className="flex justify-end"><Button size="sm" disabled={busy} onClick={go}>{busy ? "Saving…" : "Save banking"}</Button></div>
