@@ -2,8 +2,8 @@ import { versionLabel } from "@/lib/version-label";
 import { CountersignTimingCard } from "@/components/countersign-timing-card";
 import { invalidateFund } from "@/lib/fund-query-keys";
 import { useIsSuperAdmin } from "@/lib/use-is-super-admin";
-import { useState, type ReactNode } from "react";
-import { CheckCircle2 } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { CheckCircle2, Loader2 } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
@@ -65,23 +65,34 @@ export function OfferingDocumentsSetup({ offeringId, onChanged }: { offeringId: 
   const create = useServerFn(createSetupDocumentFn);
   const q = useQuery({ queryKey: ["offering-docs-setup", offeringId], queryFn: () => load({ data: { offeringId } }) });
   const refresh = () => {
-    qc.invalidateQueries({ queryKey: ["offering-docs-setup", offeringId] });
+    const refreshed = qc.invalidateQueries({ queryKey: ["offering-docs-setup", offeringId] });
     void invalidateFund(qc, offeringId);
     onChanged?.();
+    return refreshed;
   };
   const [otherName, setOtherName] = useState("");
   const [coreNames, setCoreNames] = useState<Record<string, string>>({});
+  const [adding, setAdding] = useState<DocumentCategory | null>(null);
+  const addingRef = useRef(false);
+  const [setupDocumentId, setSetupDocumentId] = useState<string | null>(null);
 
   if (q.isLoading) return <p className="text-sm text-muted-foreground">Loading offering documents…</p>;
   if (q.error || !q.data) return <p className="text-sm text-destructive">Offering documents couldn't be loaded.</p>;
   const d = q.data;
   const add = async (category: DocumentCategory, title?: string) => {
+    if (addingRef.current) return;
+    addingRef.current = true;
+    setAdding(category);
     try {
-      await create({ data: { offeringId, category, title: title ?? null } });
-      setOtherName("");
-      refresh();
+      const created = await create({ data: { offeringId, category, title: title ?? null } });
+      setSetupDocumentId(created.id);
+      if (category === "other") setOtherName("");
+      await refresh();
     } catch (e: any) {
       toast.error(e.message);
+    } finally {
+      addingRef.current = false;
+      setAdding(null);
     }
   };
   const byCategory = (c: DocumentCategory) => d.documents.find((x) => x.category === c);
@@ -101,27 +112,27 @@ export function OfferingDocumentsSetup({ offeringId, onChanged }: { offeringId: 
         {CORE.map((c) => {
           const doc = byCategory(c);
           return doc ? (
-            <DocumentRow key={c} doc={doc} data={d} offeringId={offeringId} onChanged={refresh} />
+            <DocumentRow key={c} doc={doc} data={d} offeringId={offeringId} onChanged={refresh} openSetup={doc.id === setupDocumentId} />
           ) : (
             <div key={c} className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-dashed p-3">
               <span className="text-sm">{DOCUMENT_CATEGORY_LABELS[c]} <span className="text-muted-foreground">- not added</span></span>
               {d.canEdit && <span className="flex flex-wrap items-center gap-2">
                 <Input aria-label={`Name for ${DOCUMENT_CATEGORY_LABELS[c]} (optional)`} className="h-9 w-64" maxLength={200} placeholder={`Name (optional), default ${DOCUMENT_CATEGORY_LABELS[c]}`} value={coreNames[c] ?? ""} onChange={(e) => setCoreNames({ ...coreNames, [c]: e.target.value })} />
-                <Button size="sm" variant="outline" onClick={() => add(c, coreNames[c]?.trim() || undefined)}>Add</Button>
+                <Button size="sm" variant="outline" disabled={adding !== null} aria-busy={adding === c} onClick={() => add(c, coreNames[c]?.trim() || undefined)}>{adding === c ? <><Loader2 className="size-4 animate-spin motion-reduce:animate-none" />Adding…</> : "Add and set up"}</Button>
               </span>}
             </div>
           );
         })}
         {d.documents.filter((x) => x.category === "other").map((doc) => (
-          <DocumentRow key={doc.id} doc={doc} data={d} offeringId={offeringId} onChanged={refresh} />
+          <DocumentRow key={doc.id} doc={doc} data={d} offeringId={offeringId} onChanged={refresh} openSetup={doc.id === setupDocumentId} />
         ))}
         {d.canEdit && (
           <div className="flex flex-wrap items-end gap-2">
             <div className="grow space-y-1">
               <Label htmlFor="other-doc">Other Offering Document</Label>
-              <Input id="other-doc" placeholder="Document name, e.g. Side Letter Form" value={otherName} onChange={(e) => setOtherName(e.target.value)} />
+              <Input id="other-doc" placeholder="Document name, e.g. Side Letter Form" disabled={adding === "other"} value={otherName} onChange={(e) => setOtherName(e.target.value)} />
             </div>
-            <Button size="sm" variant="outline" disabled={!otherName.trim()} onClick={() => add("other", otherName)}>Add document</Button>
+            <Button size="sm" variant="outline" disabled={!otherName.trim() || adding !== null} aria-busy={adding === "other"} onClick={() => add("other", otherName)}>{adding === "other" ? <><Loader2 className="size-4 animate-spin motion-reduce:animate-none" />Adding…</> : "Add and set up"}</Button>
           </div>
         )}
       </CardContent>
@@ -130,7 +141,7 @@ export function OfferingDocumentsSetup({ offeringId, onChanged }: { offeringId: 
   );
 }
 
-function DocumentRow({ doc, data, offeringId, onChanged }: { doc: Doc; data: Data; offeringId: string; onChanged: () => void }) {
+function DocumentRow({ doc, data, offeringId, onChanged, openSetup }: { doc: Doc; data: Data; offeringId: string; onChanged: () => void; openSetup: boolean }) {
   const isSuper = useIsSuperAdmin();
   const upload = useServerFn(uploadDocumentVersionFn);
   const approve = useServerFn(approveDocumentVersionFn);
@@ -139,7 +150,10 @@ function DocumentRow({ doc, data, offeringId, onChanged }: { doc: Doc; data: Dat
   const preview = useServerFn(rolloutPreviewFn);
   const resolveResign = useServerFn(resolveResignItemFn);
   const decide = useServerFn(decideChangeRequestFn);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(openSetup);
+  useEffect(() => {
+    if (openSetup) setOpen(true);
+  }, [openSetup]);
   const [busy, setBusy] = useState(false);
   const needsSigning = doc.usage === "signature";
   const [effective, setEffective] = useState("");
