@@ -17,7 +17,7 @@ Jenner says the reader only fills Basic and Fund Details; bank details, document
 
 4. **Documents ready for signing in one step**
    - Filing an Operating Agreement, subscription agreement or side letter also prepares it for signing. It uses the signatory approved above and the signature spots the reader found, as a draft. The manager still approves it on Documents before investors see it.
-   - First step: write down exactly what broke when Jenner showed Apoorva, then fix those failures. I'll ask you or Jenner for those details.
+   - First step: nobody recorded what broke during Jenner's demo to Apoorva, so I'll find it from recent errors and the signing setup records for the last few days. Then I'll fix each failure I find and list them for you. If I can't find one, I'll ask Jenner for a screenshot.
 
 5. **One "Setup progress" summary** at the end of the reader: filled, waiting on approval, still missing, each with one next button.
 
@@ -27,5 +27,5 @@ Approvals stay single and explicit, signed history stays as it is, nothing is fi
 ## Technical details
 - `fund-doc-extract-model.ts`: add `bank_statement` kind and statement fields, change `signatoryName`/`signatoryTitle` to suggestion targets, add `signatoryEmail`, `clientName`, `clientContactEmail` with new targets `signatory` and `client`.
 - Server apply branches reuse the existing fund-person picker/team grant, client creation and `saveBankDetailsFn` paths, matching by exact email and refusing ambiguity.
-- Filing step calls the existing template signing-prep engine; reproduce Jenner's failures first.
+- Filing step calls the existing template signing-prep engine. Find the failures first from caught errors, software issue reports and signing-prep records, and reproduce them in the QA sandbox.
 - Tests for each new target, plus a check that `@harmonious.co` signatory emails are blocked.
