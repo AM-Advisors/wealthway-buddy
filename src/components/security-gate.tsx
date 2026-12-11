@@ -464,7 +464,11 @@ function MfaVerify({
     <Card>
       <CardHeader>
         <CardTitle className="font-heading">Confirm it's you</CardTitle>
-        <CardDescription>Complete your second sign-in step to continue.</CardDescription>
+        <CardDescription>
+          {totp
+            ? "Enter the 6-digit code from your authenticator app (such as Google Authenticator, 1Password, or Authy) to continue."
+            : "Complete your second sign-in step to continue."}
+        </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         {passkey && passkeysSupported() && (
@@ -477,7 +481,7 @@ function MfaVerify({
             <Input
               inputMode="numeric"
               autoComplete="one-time-code"
-              placeholder="6-digit code from your app"
+              placeholder="6-digit code from your authenticator app"
               value={code}
               onChange={(e) => setCode(e.target.value)}
             />

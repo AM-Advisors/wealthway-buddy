@@ -133,8 +133,10 @@ function MockScreen({ mock }: { mock: GuideMock }) {
       return (
         <GuideScreen>
           <p className="font-heading text-lg font-semibold">Confirm it's you</p>
-          <p className="text-xs text-muted-foreground">Complete your second sign-in step to continue.</p>
-          <div className={field}>6-digit code from your app</div>
+          <p className="text-xs text-muted-foreground">
+            Enter the 6-digit code from your authenticator app (such as Google Authenticator, 1Password, or Authy) to continue.
+          </p>
+          <div className={field}>6-digit code from your authenticator app</div>
           <span className={primary}>Verify code</span>
           <p className="text-center text-xs text-muted-foreground">Lost access? Use a recovery code</p>
         </GuideScreen>
