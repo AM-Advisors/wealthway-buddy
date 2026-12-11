@@ -18,6 +18,7 @@ import { bankComplete, EIN_RE, einComplete, formatEin, validateBankEntry } from 
 import { fundW9StateFn } from "@/lib/fund-w9.functions";
 import { readBankLetterFn } from "@/lib/fund-setup-canonical.functions";
 import { bankFieldsFromSaved } from "@/lib/bank-upload-reset";
+import { BANK_LETTER_ACCEPT, bankLetterType, prepareBankLetter } from "@/lib/bank-letter-file";
 
 const inputCls = "h-12 w-full rounded-xl border border-input bg-background px-4 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-ring/30";
 const toBase64 = (f: File) => new Promise<string>((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(",")[1] ?? ""); r.onerror = rej; r.readAsDataURL(f); });
@@ -52,7 +53,7 @@ export function EditSheet({ open, onOpenChange, title, children }: { open: boole
   );
 }
 
-function LetterPicker({ label, file, setFile, existing, hint }: { label: string; file: File | null; setFile: (f: File | null) => void; existing?: any; hint?: React.ReactNode }) {
+function LetterPicker({ label, file, setFile, existing, hint, accept = "application/pdf,image/*" }: { label: string; file: File | null; setFile: (f: File | null) => void; existing?: any; hint?: React.ReactNode; accept?: string }) {
   const input = useRef<HTMLInputElement>(null);
   return (
     <div className="flex items-center gap-3 rounded-xl border border-dashed bg-background px-4 py-3 text-sm"
@@ -60,7 +61,7 @@ function LetterPicker({ label, file, setFile, existing, hint }: { label: string;
       <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-3">
       <Upload className="h-4 w-4 text-muted-foreground" aria-hidden />
       <span className="min-w-0 flex-1"><span className="block break-words">{file ? file.name : existing ? `${label}: ${existing.file_name ?? existing.title} (replace)` : `Upload or drop ${label}`}</span>{hint && <span className="block text-xs text-muted-foreground">{hint}</span>}</span>
-      <input ref={input} type="file" accept="application/pdf,image/*" className="sr-only" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+      <input ref={input} type="file" accept={accept} className="sr-only" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
       </label>
       {file && <Button type="button" variant="ghost" size="icon" className="shrink-0" aria-label="Remove uploaded document" title="Remove uploaded document" onClick={() => { if (input.current) input.current.value = ""; setFile(null); }}><X className="h-4 w-4" aria-hidden /></Button>}
     </div>
@@ -194,12 +195,17 @@ function BankForm({ offeringId, prior, letter, preferredBank, onSaved }: { offer
   const [reading, setReading] = useState<"idle" | "reading" | "done" | "failed">("idle");
   const setFile = async (fl: File | null) => {
     const version = ++readVersion.current;
+    if (fl) {
+      try { bankLetterType(fl.name, fl.size); }
+      catch (e) { setReading("failed"); toast.error((e as Error).message); return; }
+    }
     setFileRaw(fl);
     if (!fl) { setV(bankFieldsFromSaved(prior)); setReading("idle"); return; }
-    if (fl.size > 10 * 1024 * 1024) return void toast.error("Files must be 10 MB or smaller.");
     setReading("reading");
     try {
-      const r = await readLetter({ data: { offeringId, fileName: fl.name, contentType: fl.type || "application/pdf", base64: await toBase64(fl) } });
+      const prepared = await prepareBankLetter(fl);
+      if (version !== readVersion.current) return;
+      const r = await readLetter({ data: { offeringId, fileName: fl.name, ...prepared } });
       if (version !== readVersion.current) return;
       setV((cur) => ({
         bankName: r.bankName || cur.bankName, accountName: r.accountName || cur.accountName, bankAddress: r.bankAddress || cur.bankAddress, beneficiaryAddress: r.beneficiaryAddress || cur.beneficiaryAddress,
@@ -232,9 +238,9 @@ function BankForm({ offeringId, prior, letter, preferredBank, onSaved }: { offer
       <div className="grid gap-3 sm:grid-cols-2">{f("bankAddress", "Bank address")}{f("beneficiaryAddress", "Beneficiary address")}</div>
       <div className="grid gap-3 sm:grid-cols-2">{f("account", "Account number", true)}{f("account2", "Confirm account number", true)}</div>
       <div className="grid gap-3 sm:grid-cols-2">{f("routing", "Routing number", true)}{f("routing2", "Confirm routing number", true)}</div>
-      <LetterPicker label="Bank letter (optional)" file={file} setFile={(x) => void setFile(x)} existing={letter}
-        hint={reading === "reading" ? "Reading the letter…" : reading === "done" ? "Details filled in from the letter. Check them, edit anything that is wrong, then save." : reading === "failed" ? "Couldn't read this letter. Enter the details by hand." : "Upload or drop the bank letter and the details below fill in automatically. Check them before saving."} />
-      <div className="flex justify-end"><Button size="sm" disabled={busy} onClick={go}>{busy ? "Saving…" : "Save banking"}</Button></div>
+      <LetterPicker label="Bank letter (optional)" accept={BANK_LETTER_ACCEPT} file={file} setFile={(x) => void setFile(x)} existing={letter}
+        hint={reading === "reading" ? "Reading the letter…" : reading === "done" ? "Details filled in from the letter. Check them, edit anything that is wrong, then save." : reading === "failed" ? "Couldn't read this letter. Enter the details by hand." : "PDF, Word (.docx), Excel, PowerPoint (.pptx), CSV, text or PNG, JPG and WEBP photos. Up to 10 MB. Check the details before saving."} />
+      <div className="flex justify-end"><Button size="sm" disabled={busy || reading === "reading"} onClick={go}>{busy ? "Saving…" : "Save banking"}</Button></div>
     </div>
   );
 }

@@ -1,5 +1,10 @@
 # Roadmap
 
+## Broader bank letter uploads
+- [x] Accept Word, Excel, PowerPoint, CSV and text alongside PDF/photos using in-memory conversion for the existing bank reader; retain the original on explicit Save.
+- [x] All 33 focused conversion and bank regressions pass, including real fictional Word/workbook/slide conversion, exact account/routing digits and original-file validation; preview build OK.
+- Authenticated upload/read/save remains unverified: reviewed isolated QA evidence, explicit QA origin and synthetic staff session are absent. No publishing.
+
 ## Keep Setup header Edit actions visible
 - [x] Keep Edit beside Basic Details and Jurisdiction even when incomplete; reuse the existing editor, saves and reviews.
 - [x] Seven focused setup regressions pass and preview compilation is clean.
