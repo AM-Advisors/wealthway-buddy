@@ -1,5 +1,10 @@
 # Roadmap
 
+## Keep Setup header Edit actions visible
+- [x] Keep Edit beside Basic Details and Jurisdiction even when incomplete; reuse the existing editor, saves and reviews.
+- [x] Seven focused setup regressions pass and preview compilation is clean.
+- [ ] Signed-in visual verification requires reviewed isolated QA/session evidence; no publishing.
+
 ## Complete AI reader field comparisons
 - [x] Show extracted split address, registered agent, EIN and banking fields with their current values and sources; never invent absent values or make optional address components required.
 - [x] Preserve explicit approval, partial-address merging and existing secure storage/verification paths; current numbers are masked before leaving the authorized reader.

@@ -2,7 +2,7 @@ import { invalidateFund } from "@/lib/fund-query-keys";
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { ChevronDown, ChevronUp } from "lucide-react";
+import { ChevronDown, ChevronUp, Pencil } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { guidedSetupFn, staffSaveSetupFn } from "@/lib/fund-setup-guided.functions";
@@ -171,11 +171,17 @@ export function FundSetupForm({ offeringId, mode, staffExtras, workspace = false
       );
     }
     return (
-      <SetupSection open={open} setOpen={setOpen} id={s.id} title={s.title} status={<span className="flex items-center gap-2"><span className="hidden text-xs text-muted-foreground sm:inline">{filled} of {editable} filled in</span>{statusFor(s.fields, s.fields[0]?.section)}</span>}>
+      <>
+      <SetupSection open={open} setOpen={setOpen} id={s.id} title={s.title} action={(id === "basic" || id === "jurisdiction") ? <Button size="sm" variant="outline" aria-label={`Edit ${s.title}`} onClick={() => { setOpen((cur) => ({ ...cur, [id]: false })); setEditingSection(id); }}><Pencil className="h-4 w-4" aria-hidden />Edit</Button> : undefined} status={<span className="flex items-center gap-2"><span className="hidden text-xs text-muted-foreground sm:inline">{filled} of {editable} filled in</span>{statusFor(s.fields, s.fields[0]?.section)}</span>}>
         {id === "basic" && ret && <p className="rounded-lg bg-muted p-3 text-sm">Harmonious returned this: {ret.review_note ?? "please review and resubmit."}</p>}
         {fields}{saveBar()}
         {fromRequest}
       </SetupSection>
+      {(id === "basic" || id === "jurisdiction") && <EditSheet open={editingSection === id} onOpenChange={(isOpen) => { if (!isOpen) { setEditingSection(null); setOpen((cur) => ({ ...cur, [id]: true })); } }} title={s.title}>
+        {!isStaff && !d.directSetupEdits && <p className="text-sm text-muted-foreground">An investor has signed or sent capital. Changes need Harmonious review.</p>}
+        {fields}{saveBar(() => { setEditingSection(null); setOpen((cur) => ({ ...cur, [id]: true })); })}
+      </EditSheet>}
+      </>
     );
   };
 
@@ -264,12 +270,12 @@ function SetupSection({ id, title, status, action, children, open, setOpen }: { 
   const isOpen = !!open[id];
   return (
     <section id={`setup-form-${id}`} className="scroll-mt-24 rounded-2xl border bg-card">
-      <div className="flex items-center gap-3 pr-5">
-        <button type="button" className="flex flex-1 items-center gap-3 py-4 pl-5 text-left" aria-expanded={isOpen} onClick={() => setOpen((o) => ({ ...o, [id]: !isOpen }))}>
+      <div className="flex flex-wrap items-center gap-3 pr-5">
+        <Button type="button" variant="ghost" className="h-auto min-w-0 flex-1 justify-start whitespace-normal rounded-none py-4 pl-5 text-left" aria-expanded={isOpen} onClick={() => setOpen((o) => ({ ...o, [id]: !isOpen }))}>
           <span className="flex h-7 w-7 items-center justify-center rounded-md border">{isOpen ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}</span>
           <h3 className="flex-1 font-heading text-base font-semibold text-primary">{title}</h3>
           {status}
-        </button>
+        </Button>
         {action}
       </div>
       {isOpen && <div className="space-y-3 px-5 pb-5">{children}</div>}
