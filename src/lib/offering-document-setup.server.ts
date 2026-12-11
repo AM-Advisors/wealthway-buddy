@@ -83,6 +83,8 @@ export async function listSetupDocuments(userId: string, offeringId: string) {
     : { data: [], error: null };
   if (blocksError) throw new Error("Could not check signature spots.");
   const { signingConfigComplete } = await import("@/lib/fund-onboarding-model");
+  const { primaryFundCountersigner } = await import("@/lib/fund-countersigner.server");
+  const primaryCountersigner = await primaryFundCountersigner(offeringId);
   const sealed = await (await import("./sealed-records.server")).sealedIds(db(), "offering_document_versions");
   const vs = ((versions ?? []) as any[]).filter((v) => !sealed.has(v.id));
   const templates = await approvedTemplateVersions(offeringId);
@@ -119,6 +121,7 @@ export async function listSetupDocuments(userId: string, offeringId: string) {
       placement: signingConfigComplete({
         mode: (d.signing_mode ?? "investor_only") as "investor_only" | "dual",
         countersignerUserId: d.countersigner_user_id ?? null,
+        hasPrimarySignatory: Boolean(primaryCountersigner),
         blocks: ((placedBlocks ?? []) as any[]).filter((b) => b.offering_document_id === d.id),
       }),
     };
@@ -338,10 +341,11 @@ export async function saveSigningConfig(userId: string, input: { documentId: str
       signing_config_confirmed_at: input.confirm ? now() : null,
     })
     .eq("id", v.id);
-  // Keep the existing Box flow reading a matching countersigner.
+  // Keep the existing signing flow on the explicit account when one exists;
+  // otherwise a blank value means "use the active primary Fund Signatory".
   if (input.confirm && input.config.signers.some((s) => s.role === "fund_signatory") && o?.fund_signatory_person_id) {
     const { data: p } = await db().from("persons").select("user_id").eq("id", o.fund_signatory_person_id).maybeSingle();
-    if (p?.user_id && d.active_version === v.version) await db().from("offering_documents").update({ countersigner_user_id: p.user_id }).eq("id", d.id);
+    if (d.active_version === v.version) await db().from("offering_documents").update({ countersigner_user_id: p?.user_id ?? null }).eq("id", d.id);
   }
   await event(d.offering_id, d.id, v.version, input.confirm ? "signing_setup_confirmed" : "signing_setup_changed", userId, { roles: input.config.signers.map((s) => s.role) });
   return { ok: true };

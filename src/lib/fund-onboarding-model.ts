@@ -91,15 +91,17 @@ export function canCountersign(input: {
  * Before an investor receives a document, the preparation must be complete.
  * Placed signature spots are optional: the signing provider places signature
  * fields itself (how every earlier fund, Erebor and LaaSy included, signed).
- * Only a two-signer document still needs its fund countersigner chosen.
+ * A two-signer document needs either an explicit countersigner or the active
+ * primary Fund Signatory, who may sign from the provider's email without a login.
  */
 export function signingConfigComplete(input: {
   mode: SigningMode;
   countersignerUserId: string | null;
+  hasPrimarySignatory?: boolean;
   blocks?: { signer_role: SignerRole; block_type: string }[];
 }): { ready: boolean; missing: string[] } {
   const missing: string[] = [];
-  if (input.mode === "dual" && !input.countersignerUserId) missing.push("An authorized fund signatory");
+  if (input.mode === "dual" && !input.countersignerUserId && !input.hasPrimarySignatory) missing.push("An authorized fund signatory");
   return { ready: missing.length === 0, missing };
 }
 

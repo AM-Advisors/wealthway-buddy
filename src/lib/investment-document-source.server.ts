@@ -47,7 +47,7 @@ export async function investmentDocumentSource(db: any, documentId: string, appl
       "Tax Classification": taxForm, "IRS Form": taxForm, "Subscriber Tax Form": taxForm,
       "Subscriber Type": locked[PREFILL_KEYS.businessType] ?? null,
       __investor_is_entity: isEntity ? "1" : null,
-      __fund_countersigns: doc.signing_mode === "dual" && doc.countersigner_user_id && doc.countersigner_user_id !== ob.investor_user_id ? "1" : null,
+      __fund_countersigns: doc.signing_mode === "dual" && doc.countersigner_user_id !== ob.investor_user_id ? "1" : null,
       "Subscriber Legal Name": snapshotValues?.["entity_legal_name"] || snapshotValues?.["investor_legal_name"] || name,
       "Investor Subscription Amount": snapshotValues?.["commitment_amount"] || amount,
       "Investor Signer Name": snapshotValues?.["signer_name"] || (profile.data?.profile_type === "individual" ? name : null),

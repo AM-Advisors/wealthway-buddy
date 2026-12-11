@@ -7,9 +7,11 @@ export async function emailFundSignatory(db: any, actorId: string, input: { offe
   const { data: rows, error: rowsError } = await db.from('document_signature_signers').select('*').eq('signature_id', sig.id);
   if (rowsError) throw new Error('Signer records could not be checked.');
   const signer = (rows ?? []).find((r: any) => r.role_key === 'fund_manager' && ['waiting','sent','viewed'].includes(r.status));
-  if (!signer?.signer_user_id || !signer.signer_email) throw new Error('There is no outstanding fund signature to email.');
-  const { data: manager, error: managerError } = await db.from('fund_managers').select('id').eq('offering_id', input.offeringId).eq('user_id', signer.signer_user_id).maybeSingle();
-  if (managerError || !manager) throw new Error('The signatory is no longer assigned to this fund.');
+  if (!signer?.signer_email) throw new Error('There is no outstanding fund signature to email.');
+  const { isCurrentFundCountersigner } = await import('@/lib/fund-countersigner.server');
+  if (!(await isCurrentFundCountersigner(input.offeringId, { userId: signer.signer_user_id ?? null, email: signer.signer_email }))) {
+    throw new Error('The signatory is no longer assigned to this fund.');
+  }
   const investorSignedAt = (rows ?? []).find((r: any) => r.role_key !== 'fund_manager' && r.status === 'signed')?.signed_at ?? (sig.provider_status === 'completed' ? sig.provider_completed_at : null);
   if (!investorSignedAt) throw new Error('The investor must finish signing first.');
   const { managerApprovedSigned } = await import('@/lib/investor-document-review.server');

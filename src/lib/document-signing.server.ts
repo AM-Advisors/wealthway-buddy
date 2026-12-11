@@ -10,7 +10,7 @@
  */
 
 import { capacityForProfileType } from "@/lib/signing-commitment";
-import { fundSignerReturnUrl } from "@/lib/sign-window-url";
+import { fundSignerReturnUrl, signerDoneUrl } from "@/lib/sign-window-url";
 import {
   executionState,
   publicSigner,
@@ -416,11 +416,11 @@ async function openSessionCore(
   // Dual documents carry the fund signatory as signer 2 in the same request, so their
   // fields land in the Acceptance of Subscription block. Their link opens only after approval.
   const { data: dualDoc } = await admin.from("offering_documents").select("signing_mode, countersigner_user_id").eq("id", resolved.document.id).maybeSingle();
-  const dualSigner = dualDoc?.signing_mode === "dual" && dualDoc.countersigner_user_id && dualDoc.countersigner_user_id !== userId
+  const dualSigner = dualDoc?.signing_mode === "dual" && (!dualDoc.countersigner_user_id || dualDoc.countersigner_user_id !== userId)
     ? await (async () => {
-        const { resolveFundCountersigner } = await import("@/lib/fund-countersigner.server");
-        const cs = await resolveFundCountersigner(resolved.application.offering_id, dualDoc.countersigner_user_id as string);
-        return cs ? { email: cs.email, legal_name: cs.name } : null;
+        const { resolveDocumentFundCountersigner } = await import("@/lib/fund-countersigner.server");
+        const cs = await resolveDocumentFundCountersigner(resolved.application.offering_id, dualDoc.countersigner_user_id ?? null);
+        return cs ? { email: cs.email, legal_name: cs.name, userId: cs.userId } : null;
       })()
     : null;
   const detail = await createMultiSignerRequest({
@@ -443,7 +443,8 @@ async function openSessionCore(
         name: dualSigner.legal_name ?? dualSigner.email,
         order: 2,
         externalUserId: `${resolved.application.id}:${resolved.document.id}:fund_manager`,
-        redirectUrl: fundSignerReturnUrl(String(resolved.application.offering_id)),
+        emailOnly: dualSigner.userId === null,
+        redirectUrl: dualSigner.userId ? fundSignerReturnUrl(String(resolved.application.offering_id)) : signerDoneUrl(),
       }] : []),
     ],
   });
@@ -520,15 +521,12 @@ async function openSessionCore(
   if (signerWrite.error) throw new Error("The signer record could not be saved. Please try again.");
 
   // The fund signatory always countersigns dual documents after the investor; they sign the investor's signed copy.
-  if (dualDoc?.signing_mode === "dual" && dualDoc.countersigner_user_id && dualDoc.countersigner_user_id !== userId) {
-    const cs = dualSigner;
-    if (cs?.email) {
-      await admin.from("document_signature_signers").upsert([{
-        signature_id: signatureId, application_id: resolved.application.id, offering_document_id: resolved.document.id,
-        offering_id: resolved.application.offering_id, signer_user_id: dualDoc.countersigner_user_id, signer_email: String(cs.email).toLowerCase(),
-        signer_name: cs.legal_name ?? cs.email, role_key: "fund_manager", signing_order: 2, required: true, status: "waiting", last_event_at: now,
-      }], { onConflict: "signature_id,signer_email", ignoreDuplicates: true });
-    }
+  if (dualSigner?.email) {
+    await admin.from("document_signature_signers").upsert([{
+      signature_id: signatureId, application_id: resolved.application.id, offering_document_id: resolved.document.id,
+      offering_id: resolved.application.offering_id, signer_user_id: dualSigner.userId, signer_email: String(dualSigner.email).toLowerCase(),
+      signer_name: dualSigner.legal_name ?? dualSigner.email, role_key: "fund_manager", signing_order: 2, required: true, status: "waiting", last_event_at: now,
+    }], { onConflict: "signature_id,signer_email", ignoreDuplicates: true });
   }
 
   await admin.from("signature_audit_events").insert({

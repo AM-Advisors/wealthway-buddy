@@ -38,8 +38,12 @@ export const getFundOnboardingSettings = createServerFn({ method: "POST" })
     if (!auth.allowed) throw new Error("Forbidden: you are not assigned to this fund.");
     const db = await admin();
     const { signingConfigComplete } = await import("@/lib/fund-onboarding-model");
+    const { primaryFundCountersigner } = await import("@/lib/fund-countersigner.server");
     const { getProgressSettings } = await import("@/lib/investor-progress-email.server");
-    const progressEmails = await getProgressSettings(db, data.offeringId);
+    const [progressEmails, primaryCountersigner] = await Promise.all([
+      getProgressSettings(db, data.offeringId),
+      primaryFundCountersigner(data.offeringId),
+    ]);
 
     const [{ data: offering }, { data: docs }, { data: managers }, { data: setup }] = await Promise.all([
       db.from("offerings").select("id, name, reg_type").eq("id", data.offeringId).maybeSingle(),
@@ -87,6 +91,7 @@ export const getFundOnboardingSettings = createServerFn({ method: "POST" })
       verification: "Identity verification (KYC), entity verification and beneficial owners (KYB) where applicable, and AML screening.",
       canConfigureApplicability: Boolean((await context.supabase.rpc("is_any_staff")).data),
       countersigners: ((people ?? []) as any[]).map((p) => ({ userId: p.user_id, name: p.legal_name ?? p.email })),
+      primaryCountersigner: primaryCountersigner ? { name: primaryCountersigner.name, email: primaryCountersigner.email } : null,
       documents: ((docs ?? []) as any[]).map((d) => {
         const mine = ((blocks ?? []) as any[]).filter((b) => b.offering_document_id === d.id);
         return {
@@ -103,6 +108,7 @@ export const getFundOnboardingSettings = createServerFn({ method: "POST" })
             ? signingConfigComplete({
                 mode: d.signing_mode ?? "investor_only",
                 countersignerUserId: d.countersigner_user_id ?? null,
+                hasPrimarySignatory: Boolean(primaryCountersigner),
                 blocks: mine,
               })
             : { ready: true, missing: [] },
@@ -156,10 +162,14 @@ export const saveDocumentSigningConfig = createServerFn({ method: "POST" })
     if ((reqChanged || appliesChanged) && !isStaff) throw new Error("Only Harmonious can change whether a document is required or which investors it applies to.");
     let countersigner: string | null = null;
     if (data.signingMode === "dual") {
-      if (!data.countersignerUserId) throw new Error("Choose the authorized fund signatory.");
-      const { isFundSignerUser } = await import("@/lib/fund-signatories.server");
-      if (!(await isFundSignerUser(doc.offering_id, data.countersignerUserId))) {
-        throw new Error("That person is not currently a manager or signatory of this fund.");
+      if (!data.countersignerUserId) {
+        const { primaryFundCountersigner } = await import("@/lib/fund-countersigner.server");
+        if (!(await primaryFundCountersigner(doc.offering_id))) throw new Error("Choose the authorized fund signatory.");
+      } else {
+        const { isFundSignerUser } = await import("@/lib/fund-signatories.server");
+        if (!(await isFundSignerUser(doc.offering_id, data.countersignerUserId))) {
+          throw new Error("That person is not currently a manager or signatory of this fund.");
+        }
       }
       countersigner = data.countersignerUserId;
     }

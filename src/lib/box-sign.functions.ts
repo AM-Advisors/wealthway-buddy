@@ -72,13 +72,22 @@ export const startBoxSigning = createServerFn({ method: "POST" })
     }
 
     // Server-side send gate: the document must take a signature and, when the fund
-    // countersigns, have its signatory chosen. Signature spots are optional; the
-    // signing provider places the fields (same as the openSigningSession path).
+    // countersigns, have an explicit signatory or an active primary Fund Signatory.
+    // Signature spots are optional; the signing provider places the fields.
     if (!doc.requires_signature) throw new Error("This document does not take a signature.");
+    let fundCountersigner: { userId: string | null; email: string; name: string } | null = null;
     {
       const { signingConfigComplete } = await import("@/lib/fund-onboarding-model");
       const mode = ((doc as any).signing_mode ?? "investor_only") as "investor_only" | "dual";
-      const cfg = signingConfigComplete({ mode, countersignerUserId: (doc as any).countersigner_user_id ?? null });
+      if (mode === "dual") {
+        const { resolveDocumentFundCountersigner } = await import("@/lib/fund-countersigner.server");
+        fundCountersigner = await resolveDocumentFundCountersigner(doc.offering_id, (doc as any).countersigner_user_id ?? null);
+      }
+      const cfg = signingConfigComplete({
+        mode,
+        countersignerUserId: (doc as any).countersigner_user_id ?? null,
+        hasPrimarySignatory: Boolean(fundCountersigner),
+      });
       if (!cfg.ready) {
         throw new Error("This document isn't ready to sign yet, the fund still needs to choose who countersigns it.");
       }
@@ -236,16 +245,12 @@ export const startBoxSigning = createServerFn({ method: "POST" })
     // CURRENTLY assigned signatory (order 2). Box enforces the order and only
     // reports the request complete once every signer has signed.
     const dual = (doc as any).signing_mode === "dual";
-    let countersigner: { user_id: string; email: string; name: string } | null = null;
+    let countersigner: { user_id: string | null; email: string; name: string } | null = null;
     if (dual) {
-      const csId = (doc as any).countersigner_user_id as string | null;
-      // The countersigner may be a fund manager or an active Fund Signatory with a login.
-      const { resolveFundCountersigner } = await import("@/lib/fund-countersigner.server");
-      const cs = csId ? await resolveFundCountersigner(doc.offering_id, csId) : null;
-      if (!cs) {
+      if (!fundCountersigner) {
         throw new Error("This document isn't ready to sign yet, the fund's countersigner hasn't been set up.");
       }
-      countersigner = { user_id: csId as string, email: cs.email, name: cs.name };
+      countersigner = { user_id: fundCountersigner.userId, email: fundCountersigner.email, name: fundCountersigner.name };
     }
 
     // Joint owners: every other active authorized signer of the investing trust/entity
@@ -284,7 +289,14 @@ export const startBoxSigning = createServerFn({ method: "POST" })
               // Order 1: the named signer (emailed by Box) or the investor; order 2: the fund's countersigner.
               { email: signerEmail, name: signerName, order: 1, externalUserId: `${application.id}:${doc.id}:${namedSigner ? "named_signer" : "investor"}`, emailOnly: Boolean(namedSigner), ...(namedSigner ? { redirectUrl: signerDoneUrl() } : {}) },
               ...coSignerInputs,
-              ...(countersigner ? [{ email: countersigner.email, name: countersigner.name, order: 2, externalUserId: `${application.id}:${doc.id}:fund_manager`, redirectUrl: fundSignerReturnUrl(String(doc.offering_id)) }] : []),
+              ...(countersigner ? [{
+                email: countersigner.email,
+                name: countersigner.name,
+                order: 2,
+                externalUserId: `${application.id}:${doc.id}:fund_manager`,
+                emailOnly: countersigner.user_id === null,
+                redirectUrl: countersigner.user_id ? fundSignerReturnUrl(String(doc.offering_id)) : signerDoneUrl(),
+              }] : []),
             ],
           });
           const inv = namedSigner ? null : detail.signers.find((x) => x.email === String(profile.email).toLowerCase());

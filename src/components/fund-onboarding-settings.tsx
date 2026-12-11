@@ -116,12 +116,17 @@ export function FundOnboardingSettings({ fundId }: { fundId: string }) {
                           </SelectContent>
                         </Select>
                         {doc.signingMode === "dual" && (
-                          <SearchablePeoplePicker value={doc.countersignerUserId ?? ""} onValueChange={(v) => update(doc, { countersignerUserId: v })}>
-                            <SelectTrigger className="w-56"><SelectValue placeholder="Authorized signatory" /></SelectTrigger>
-                            <SelectContent>
-                              {q.data.countersigners.map((c) => <SelectItem key={c.userId} value={c.userId}>{c.name}</SelectItem>)}
-                            </SelectContent>
-                          </SearchablePeoplePicker>
+                          <div className="space-y-1">
+                            <SearchablePeoplePicker value={doc.countersignerUserId ?? ""} onValueChange={(v) => update(doc, { countersignerUserId: v })}>
+                              <SelectTrigger className="w-56"><SelectValue placeholder="Authorized signatory" /></SelectTrigger>
+                              <SelectContent>
+                                {q.data.countersigners.map((c) => <SelectItem key={c.userId} value={c.userId}>{c.name}</SelectItem>)}
+                              </SelectContent>
+                            </SearchablePeoplePicker>
+                            {!doc.countersignerUserId && q.data.primaryCountersigner && (
+                              <p className="max-w-64 text-xs text-muted-foreground">{q.data.primaryCountersigner.name} signs from their email as the primary fund signatory. No account is needed.</p>
+                            )}
+                          </div>
                         )}
                         <Button size="sm" variant="outline" onClick={() => setPreparing(preparing === doc.id ? null : doc.id)}>Signature spots (optional)</Button>
                       </div>

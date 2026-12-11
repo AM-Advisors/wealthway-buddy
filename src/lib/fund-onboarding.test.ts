@@ -40,6 +40,7 @@ describe("dual signature sequencing", () => {
     // Signature spots are optional: the signing provider places the fields.
     expect(signingConfigComplete({ mode: "investor_only", countersignerUserId: null, blocks: [] })).toEqual({ ready: true, missing: [] });
     expect(signingConfigComplete({ mode: "dual", countersignerUserId: "u", blocks: [] })).toEqual({ ready: true, missing: [] });
+    expect(signingConfigComplete({ mode: "dual", countersignerUserId: null, hasPrimarySignatory: true, blocks: [] })).toEqual({ ready: true, missing: [] });
     expect(signingConfigComplete({ mode: "dual", countersignerUserId: null, blocks: [] }).missing).toEqual(["An authorized fund signatory"]);
     expect(signingConfigComplete({ mode: "dual", countersignerUserId: "u", blocks: [{ signer_role: "investor", block_type: "signature" }, { signer_role: "fund_manager", block_type: "signature" }] }).ready).toBe(true);
   });
@@ -96,7 +97,7 @@ describe("cross-fund authority", () => {
     expect(fns).toMatch(/signer_user_id !== context\.userId/);
   });
   it("Box dual requests verify the countersigner's fund relationship", () => {
-    expect(src("./box-sign.functions.ts")).toMatch(/resolveFundCountersigner\(doc\.offering_id, csId\)/);
+    expect(src("./box-sign.functions.ts")).toMatch(/resolveDocumentFundCountersigner\(doc\.offering_id/);
     expect(src("./fund-countersigner.server.ts")).toMatch(/isFundSignerUser\(offeringId, userId\)/);
   });
 });
