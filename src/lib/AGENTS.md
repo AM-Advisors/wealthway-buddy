@@ -517,3 +517,4 @@
 - Email codes are a full second-step alternative: verifyMfaLoginEmailCodeFn records the session in mfa_email_sessions, and every second-step check uses hasSecondStep() (mfa-email-session.server.ts), never the aal claim alone — why: Supabase cannot raise a session to aal2 from an email code, and both methods must grant identical access.
 
 - Fund Setup AI reader also reads pasted Google Drive/Docs/folder links via fund-setup-drive-link.server.ts (same fund access, read-only, nothing stored) and feeds the same approve-before-save review — why: one reader and review path.
+- Setup AI reader SEC fields: CIK and first-sale date fill only blank records (fund_sec_identifiers, offerings.first_sale_on), other Form D facts are reference only; changes go through Compliance — why: never overwrite recorded regulatory facts or file anything.

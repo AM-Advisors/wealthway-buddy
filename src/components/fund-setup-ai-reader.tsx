@@ -7,7 +7,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { applyFundSetupSuggestionFn, createSetupDocumentFn, downloadSetupDriveFileFn, listSetupDriveLinkFn, fundSetupAiCurrentValuesFn, readFundSetupDocumentFn, uploadDocumentVersionFn } from "@/lib/fund-setup-canonical.functions";
 import { DOC_READ_ACCEPT, DOC_READ_MAX_BYTES, DOC_READ_TYPES } from "@/lib/investor-doc-extract-model";
 import {
-  DOC_KIND_LABEL, FUND_DOC_MAX_FILES, QUESTION_SOURCE_KINDS, GROUP_LABEL, displayFieldValue, documentCategoryFor, editableFieldValue, mergeFundReadings,
+  DOC_KIND_LABEL, FUND_DOC_MAX_FILES, QUESTION_SOURCE_KINDS, GROUP_LABEL, displayFieldValue, documentCategoryFor, editableFieldValue, mergeFundReadings, missingFundDetails,
   type FieldRow, type FundDocReading, type FundFieldGroup,
 } from "@/lib/fund-doc-extract-model";
 import { invalidateFund } from "@/lib/fund-query-keys";
@@ -44,12 +44,15 @@ export function FundSetupAiReader({ offeringId }: { offeringId: string }) {
   const [files, setFiles] = useState<FileRead[]>([]);
   const [rows, setRows] = useState<FieldRow[]>([]);
   const [multiClass, setMultiClass] = useState(false);
+  const [missing, setMissing] = useState<string[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
 
   const refresh = async (list: FileRead[]) => {
     const cur = await loadCurrent({ data: { offeringId } });
     setMultiClass(cur.hasMultipleClasses);
-    setRows(mergeFundReadings(list.filter((f) => f.reading).map((f) => ({ fileName: f.file.name, reading: f.reading! })), cur.values));
+    const merged = mergeFundReadings(list.filter((f) => f.reading).map((f) => ({ fileName: f.file.name, reading: f.reading! })), cur.values);
+    setRows(merged);
+    setMissing(list.some((f) => f.reading) ? missingFundDetails(merged, cur.values) : []);
   };
 
   const listLink = useServerFn(listSetupDriveLinkFn);
@@ -137,14 +140,14 @@ export function FundSetupAiReader({ offeringId }: { offeringId: string }) {
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-lg"><Sparkles className="h-5 w-5 text-accent" /> Read fund documents with AI</CardTitle>
         <CardDescription className="text-base">
-          Add the Operating Agreement, PPM, Subscription Agreement, investor questionnaires, side letters, EIN letter, SS-4, wire instructions or term sheets. We read them together and suggest setup details. Nothing saves until you approve it. Bank account and tax numbers are never read.
+          Add the Operating Agreement, PPM, Subscription Agreement, investor questionnaires, side letters, SEC Form D filings, state notice filings, EIN letter, SS-4, wire instructions or term sheets. We read them together and suggest setup details. Nothing saves until you approve it. Bank account and tax numbers are never read.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-5">
         <label className="flex cursor-pointer flex-col items-center gap-2 rounded-md border-2 border-dashed border-border p-6 text-center hover:bg-muted/40">
           {progress ? <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /> : <FileText className="h-6 w-6 text-muted-foreground" />}
           <span className="text-base font-medium">{progress ? `Reading ${progress.done} of ${progress.total}…` : `Choose files (up to ${FUND_DOC_MAX_FILES})`}</span>
-          <span className="text-sm text-muted-foreground">PDF or photo, 10 MB each. Files are read, not stored.</span>
+          <span className="text-sm text-muted-foreground">PDF, JPG or PNG, 10 MB each. Files are read, not stored.</span>
           <input type="file" multiple accept={DOC_READ_ACCEPT} className="sr-only" disabled={!!progress} onChange={(e) => { void run(e.target.files); e.target.value = ""; }} />
         </label>
 
@@ -175,6 +178,13 @@ export function FundSetupAiReader({ offeringId }: { offeringId: string }) {
               );
             })}
           </ul>
+        )}
+
+        {missing.length > 0 && (
+          <div className="rounded-md border p-3 text-sm">
+            <p className="font-medium">Still needed in Setup ({missing.length})</p>
+            <p className="text-muted-foreground">No document supplied these: {missing.join(", ")}.</p>
+          </div>
         )}
 
         <FundFieldReview offeringId={offeringId} rows={rows} multiClass={multiClass} resetKey={files.map((f) => f.file.name).join("|")} />
@@ -254,7 +264,7 @@ export function FundFieldReview({ offeringId, rows, multiClass, resetKey }: { of
                     {done?.d === "updated" && <div className="text-sm font-medium">{displayFieldValue(r.kind, done.value ?? null)}</div>}
                     {r.status === "reference" && (
                       <p className="text-sm text-muted-foreground">
-                        {r.group === "banking" ? "Enter and verify bank details on the Banking step." : r.group === "tax" ? "Check this matches the fund's legal name on the Tax step." : r.group === "questions" ? "Use this when setting up investor questions." : "Set this on its own setup step."}
+                        {r.group === "banking" ? "Enter and verify bank details on the Banking step." : r.group === "tax" ? "Check this matches the fund's legal name on the Tax step." : r.group === "questions" ? "Use this when setting up investor questions." : r.group === "sec" ? "Compare this with the fund's Compliance tab. Nothing is filed or sent." : "Set this on its own setup step."}
                       </p>
                     )}
                     {!done && (r.status === "suggested" || r.status === "conflict") && (

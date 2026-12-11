@@ -11,10 +11,10 @@
  */
 export const FUND_DOC_MAX_FILES = 30;
 
-export type FundFieldKind = "text" | "cents" | "percent" | "date" | "months" | "fye";
-export type FundFieldGroup = "details" | "fees" | "tax" | "banking" | "questions";
+export type FundFieldKind = "text" | "cents" | "percent" | "date" | "months" | "fye" | "cik";
+export type FundFieldGroup = "details" | "fees" | "tax" | "banking" | "questions" | "sec";
 /** How a field saves: through existing setup savers, or reference only (shown, never saved here). */
-export type FundFieldTarget = "legal_name" | "offering" | "setup" | "economics" | "reference";
+export type FundFieldTarget = "legal_name" | "offering" | "setup" | "economics" | "regulatory" | "reference";
 
 export const FUND_FIELDS = [
   { key: "legalName", label: "Legal name", group: "details", kind: "text", target: "legal_name" },
@@ -45,18 +45,30 @@ export const FUND_FIELDS = [
   { key: "bankName", label: "Bank name", group: "banking", kind: "text", target: "reference" },
   { key: "beneficiaryName", label: "Wire beneficiary", group: "banking", kind: "text", target: "reference" },
   { key: "investorEligibility", label: "Investor eligibility", group: "questions", kind: "text", target: "reference" },
+  { key: "cik", label: "SEC CIK number", group: "sec", kind: "cik", target: "regulatory" },
+  { key: "firstSaleDate", label: "Date of first sale", group: "sec", kind: "date", target: "regulatory" },
+  { key: "secFileNumber", label: "SEC file number", group: "sec", kind: "text", target: "reference" },
+  { key: "formDFilingDate", label: "Form D filing date", group: "sec", kind: "date", target: "reference" },
+  { key: "formDFilingType", label: "Original or amendment", group: "sec", kind: "text", target: "reference" },
+  { key: "exemption", label: "Exemption claimed", group: "sec", kind: "text", target: "reference" },
+  { key: "amountSoldCents", label: "Amount sold", group: "sec", kind: "cents", target: "reference" },
+  { key: "amountRemainingCents", label: "Amount remaining", group: "sec", kind: "cents", target: "reference" },
+  { key: "investorCounts", label: "Investors (accredited / non-accredited)", group: "sec", kind: "text", target: "reference" },
+  { key: "relatedPersons", label: "Related persons", group: "sec", kind: "text", target: "reference" },
+  { key: "salesCommissions", label: "Sales commissions and finder's fees", group: "sec", kind: "text", target: "reference" },
+  { key: "blueSkyStates", label: "State notice filings", group: "sec", kind: "text", target: "reference" },
 ] as const satisfies ReadonlyArray<{ key: string; label: string; group: FundFieldGroup; kind: FundFieldKind; target: FundFieldTarget }>;
 
 export type FundFieldKey = (typeof FUND_FIELDS)[number]["key"];
 export const FUND_FIELD_KEYS = FUND_FIELDS.map((f) => f.key) as FundFieldKey[];
 export const fundField = (k: string) => FUND_FIELDS.find((f) => f.key === k) ?? null;
-export const GROUP_LABEL: Record<FundFieldGroup, string> = { details: "Fund details", fees: "Fees and terms", tax: "Tax", banking: "Banking", questions: "Investor questions" };
+export const GROUP_LABEL: Record<FundFieldGroup, string> = { details: "Fund details", fees: "Fees and terms", tax: "Tax", banking: "Banking", questions: "Investor questions", sec: "SEC filings" };
 
-export const DOC_KINDS = ["operating_agreement", "subscription_agreement", "ppm", "side_letter", "ein_letter", "ss4", "wire_instructions", "formation_certificate", "term_sheet", "questionnaire", "other"] as const;
+export const DOC_KINDS = ["operating_agreement", "subscription_agreement", "ppm", "side_letter", "ein_letter", "ss4", "wire_instructions", "formation_certificate", "term_sheet", "questionnaire", "form_d", "form_id", "blue_sky_notice", "other"] as const;
 export type FundDocKind = (typeof DOC_KINDS)[number];
 export const DOC_KIND_LABEL: Record<FundDocKind, string> = {
   operating_agreement: "Operating Agreement", subscription_agreement: "Subscription Agreement", ppm: "PPM", side_letter: "Side letter",
-  ein_letter: "EIN letter", ss4: "SS-4", wire_instructions: "Wire instructions", formation_certificate: "Formation certificate", term_sheet: "Term sheet", questionnaire: "Investor questionnaire", other: "Other",
+  ein_letter: "EIN letter", ss4: "SS-4", wire_instructions: "Wire instructions", formation_certificate: "Formation certificate", term_sheet: "Term sheet", questionnaire: "Investor questionnaire", form_d: "Form D", form_id: "Form ID / EDGAR access", blue_sky_notice: "State notice filing", other: "Other",
 };
 /** Fund Documents categories a reading can be added to (others are filed on their own steps). */
 /** Documents whose questions or eligibility terms can become draft investor questions once filed. */
@@ -81,11 +93,13 @@ export const FUND_EXTRACT_SCHEMA = {
 } as const;
 
 export const FUND_EXTRACT_INSTRUCTIONS = [
-  "You read private fund documents (operating agreements, LLOAs, PPMs, subscription agreements, side letters, EIN letters, SS-4s, wire instructions, formation certificates, term sheets, investor questionnaires) to help set up a fund.",
+  "You read private fund documents (operating agreements, LLOAs, PPMs, subscription agreements, side letters, EIN letters, SS-4s, wire instructions, formation certificates, term sheets, investor questionnaires, SEC Form D and Form D/A filings, Form ID or EDGAR access confirmations, state Blue Sky notice filings) to help set up a fund.",
   "For each field return the value exactly as the document states it and the page number it appears on. Use null when the document does not state it. Never guess.",
   "Money: write the dollar amount, e.g. 250000. Percentages: write the number, e.g. 0.25 for 0.25%. Dates: YYYY-MM-DD. Fiscal year end: MM-DD. Terms and periods: number of months.",
   "managementFeePercent, carryPercent, preferredReturnPercent: the fund's default terms. If classes differ, summarize each class with its fee, carry and amount range in classesSummary.",
   "investorEligibility: who may invest, e.g. 'Accredited investors only' or 'Qualified purchasers'.",
+  "SEC filings: cik is the issuer's CIK (it is public, return it). firstSaleDate is the Form D 'Date of First Sale'. formDFilingType: 'Original' or 'Amendment'. exemption: the rule claimed, e.g. 'Rule 506(b)'. amountSoldCents and amountRemainingCents: dollar amounts. investorCounts: e.g. '12 accredited, 0 non-accredited'. relatedPersons: 'Name (role)' separated by semicolons. blueSkyStates: state codes filed.",
+  "Photos: if a page is blurry, cut off, rotated or too dark to read, add a note starting 'Retake this photo:' saying what is unreadable.",
   "NEVER return bank account numbers, routing or ABA numbers, SWIFT codes, EINs, SSNs, ITINs, dates of birth or ID numbers. For wire instructions return only the bank name and beneficiary name.",
   "notes: short plain-English points a reviewer should know, such as two values that disagree inside the document. No numbers that are listed as forbidden.",
 ].join("\n");
@@ -139,6 +153,10 @@ export function normalizeFieldValue(kind: FundFieldKind, raw: string | null | un
       if (mmdd) return `${mmdd[1]!.padStart(2, "0")}-${mmdd[2]!.padStart(2, "0")}`;
       const word = s.toLowerCase().match(/(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})/);
       return word ? `${MONTHS[word[1]!]}-${word[2]!.padStart(2, "0")}` : null;
+    }
+    case "cik": {
+      const d = s.replace(/\D/g, "");
+      return d.length >= 1 && d.length <= 10 && /^\d{1,10}$/.test(s.replace(/[\s-]/g, "").replace(/^cik:?/i, "")) ? d.padStart(10, "0") : null;
     }
     default: {
       const t = redactNumbers(s).replace(/\s+/g, " ").slice(0, 500);
@@ -204,4 +222,10 @@ export function displayFieldValue(kind: FundFieldKind, v: string | null): string
 export function editableFieldValue(kind: FundFieldKind, v: string | null): string {
   if (v == null) return "";
   return kind === "cents" ? String(Number(v) / 100) : v;
+}
+
+/** Saved setup details that no document supplied and Setup still lacks, so the reviewer knows what is left. */
+export function missingFundDetails(rows: FieldRow[], current: Partial<Record<FundFieldKey, string | null>>): string[] {
+  const found = new Set(rows.map((r) => r.key));
+  return FUND_FIELDS.filter((f) => f.target !== "reference" && f.target !== "regulatory" && !found.has(f.key) && (current[f.key] ?? null) == null).map((f) => f.label);
 }

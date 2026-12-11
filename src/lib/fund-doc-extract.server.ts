@@ -96,6 +96,9 @@ export async function fundSetupAiCurrentValues(userId: string, offeringId: strin
   out.preferredReturnPercent = str(terms?.preferredReturnPercent);
   out.distributionFrequency = str(terms?.distributionFrequency);
   out.orgExpenseTreatment = str(terms?.orgExpenseTreatment);
+  const { data: ids } = await db().from("fund_sec_identifiers").select("cik").eq("offering_id", offeringId).maybeSingle();
+  out.cik = str(ids?.cik);
+  out.firstSaleDate = str(o.first_sale_on);
   return { values: out, hasMultipleClasses: !!o.has_multiple_classes };
 }
 
@@ -149,6 +152,18 @@ export async function applyFundSetupSuggestion(userId: string, input: {
     if (f.key === "distributionFrequency") { t.distributionFrequency = value.slice(0, 100); t.notApplicable = na("distributionFrequency"); }
     if (f.key === "orgExpenseTreatment") { t.orgExpenseTreatment = value.slice(0, 500); t.notApplicable = na("orgExpense"); }
     await engine.saveFundEconomics(userId, { offeringId: input.offeringId, terms: t, classes, changeReason: `${f.label} from fund documents (AI reading, confirmed by a person)` });
+  } else if (f.target === "regulatory") {
+    // Fills a blank SEC fact only; a recorded CIK or first-sale date changes under Compliance with its reason.
+    if (now != null) throw new Error(`${f.label} is already recorded. Change it under Compliance.`);
+    const at = new Date().toISOString();
+    if (f.key === "cik") {
+      const { error } = await db().from("fund_sec_identifiers").upsert({ offering_id: input.offeringId, cik: value, updated_by: userId, updated_at: at } as any);
+      if (error) throw new Error("Couldn't save the CIK.");
+      await db().from("fund_sec_identifier_events").insert({ offering_id: input.offeringId, actor: userId, action: "saved_cik", reason: "From fund documents (AI reading, confirmed by a person)", old_cik: null, new_cik: value } as any);
+    } else if (f.key === "firstSaleDate") {
+      const { error } = await db().from("offerings").update({ first_sale_on: value } as any).eq("id", input.offeringId).is("first_sale_on", null);
+      if (error) throw new Error("Couldn't save the date of first sale.");
+    }
   }
   await logDecision(userId, input.offeringId, { field: f.key, action: input.action, previous: now, value, sources });
   try { await (await import("@/lib/fund-setup-extras.server")).autoCompleteAfterSave({ offeringId: input.offeringId }); } catch { /* best effort */ }
