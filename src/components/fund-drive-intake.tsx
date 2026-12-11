@@ -15,7 +15,7 @@ import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { addFundDriveInvestorFn, approveFundDriveFileFn, fillFundDriveProfileFn, fundDriveFileLinkFn, readFundDriveFileFn, scanFundDriveFn, setFundDriveDecisionFn } from "@/lib/fund-drive-intake.functions";
 import { fillSummary } from "@/lib/investor-profile-fill-model";
-import { INTAKE_GROUPS, INTAKE_TARGETS, PROFILE_FILL_MAX_BYTES, targetNeedsInvestor, PROFILE_FILL_MAX_FILES, defaultSignedOn, draftFromFolder, rowStatus, type FolderInvestorDraft, type IntakeRow } from "@/lib/fund-drive-intake-model";
+import { INTAKE_GROUPS, INTAKE_TARGETS, PROFILE_FILL_MAX_BYTES, targetNeedsInvestor, PROFILE_FILL_MAX_FILES, defaultSignedOn, draftFromFolder, draftFromFolderFiles, rowStatus, type FolderInvestorDraft, type IntakeRow } from "@/lib/fund-drive-intake-model";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 const STATUS: Record<ReturnType<typeof rowStatus>, { label: string; cls: string }> = {
@@ -117,7 +117,7 @@ function IntakeQueue({ fundId, onApplied }: { fundId: string; onApplied?: (() =>
     onApplied?.();
   }
   function startAdd(r: IntakeRow) {
-    setAdding({ folderName: r.folderName, draft: draftFromFolder(r.folderName), confirmedNew: false, askConfirm: false, saving: false, fillAfter: true });
+    setAdding({ folderName: r.folderName, draft: draftFromFolderFiles(r.folderName, rows.filter((x) => x.folderName === r.folderName).map((x) => x.fileName)), confirmedNew: false, askConfirm: false, saving: false, fillAfter: true });
   }
   /** Reads every document in the investor's folder (all pages) and fills in their profile. */
   async function fillFromFolder(folderName: string, onboardingId: string, assigned: Record<string, Edit> = edits) {

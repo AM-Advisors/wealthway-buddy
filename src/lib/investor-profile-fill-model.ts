@@ -44,7 +44,8 @@ export function planProfileFill(cur: CurrentRecord, inv: ExtractedInvestor): Fil
   // Identity: always reviewed.
   consider("persons", "legal_first_name", inv.firstName, "first name", p["legal_first_name"], "review");
   consider("persons", "legal_last_name", inv.lastName, "last name", p["legal_last_name"], "review");
-  consider("persons", "email", inv.email, "email", p["email"], "review");
+  // Email: filled only into a blank, unclaimed record; otherwise reviewed.
+  consider("persons", "email", inv.email, "email", p["email"], "fill");
   consider("persons", "date_of_birth", inv.dateOfBirth, "date of birth", p["date_of_birth"], "review");
   consider("persons", "citizenship_country", inv.citizenship, "citizenship", p["citizenship_country"], "review");
   // Contact details: filled when blank.

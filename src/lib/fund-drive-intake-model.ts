@@ -169,3 +169,41 @@ export function pickInvestorFor<T extends Named>(names: readonly string[], list:
   if (hit.length > 1) return hit.find((i) => i.entityName && names.some((n) => namesMatch(i.entityName!, n))) ?? hit[0]!;
   return list.length === 1 ? list[0]! : null;
 }
+
+/** "UpliftHoldingsLLC" → "Uplift Holdings LLC"; leaves spaced text alone. */
+function spaceCamel(s: string): string {
+  return s.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2").replace(/\s+/g, " ").trim();
+}
+const FILE_ENTITY_END = /\b(llc|l\.l\.c\.?|inc\.?|corp\.?|corporation|lp|llp|ltd\.?|trust|holdings|ventures|partners)$/i;
+/**
+ * Investing entity named in a folder's file names, e.g. "subscription_agreement_UpliftHoldingsLLC.pdf"
+ * or "Capital Account Statement - AJ2 Ventures, LLC.pdf". The most frequent candidate wins; fund-named segments are ignored.
+ */
+export function entityFromFileNames(fileNames: readonly string[], ignore: readonly string[] = []): string | null {
+  const counts = new Map<string, { name: string; n: number }>();
+  for (const raw of fileNames) {
+    const base = raw.replace(/\.[a-z0-9]{2,5}$/i, "");
+    for (const seg of base.split(/[_]+|\s+-\s+|\s*\(\s*|\s*\)\s*/)) {
+      const name = spaceCamel(seg.replace(/,\s*(?=(llc|inc|lp|llp|ltd)\b)/i, " ")).replace(/^(signed|executed|final|copy)\s+/i, "");
+      if (!FILE_ENTITY_END.test(name) || name.split(" ").length < 2 || /\bfund\b/i.test(name)) continue;
+      if (ignore.some((i) => i && namesMatch(i, name))) continue;
+      const key = name.toLowerCase();
+      const c = counts.get(key) ?? { name, n: 0 };
+      c.n++; counts.set(key, c);
+    }
+  }
+  let best: { name: string; n: number } | null = null;
+  for (const c of counts.values()) if (!best || c.n > best.n) best = c;
+  return best?.name ?? null;
+}
+const EMAIL_RE = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i;
+/** Folder-name draft, upgraded from file names: an entity named in the files makes it Business/Trust with the folder person as signer. */
+export function draftFromFolderFiles(folder: string, fileNames: readonly string[], ignore: readonly string[] = []): FolderInvestorDraft {
+  const d = draftFromFolder(folder);
+  const email = fileNames.map((f) => f.match(EMAIL_RE)?.[0]).find(Boolean) ?? "";
+  if (email) d.email = email;
+  if (d.type !== "individual") return d;
+  const entity = entityFromFileNames(fileNames, ignore);
+  if (!entity) return d;
+  return { ...d, type: TRUST_WORDS.test(entity) ? "trust" : "entity", legalName: entity };
+}

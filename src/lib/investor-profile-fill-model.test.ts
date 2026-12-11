@@ -39,13 +39,18 @@ describe("completing an existing profile from documents", () => {
 
   it("fills blank contact, address, entity and amount details directly", () => {
     const plan = planProfileFill(cur(), inv);
-    expect(fields(plan.fill)).toEqual(["address_line1", "city", "country", "legal_name", "phone", "postal_code", "region", "requested_amount_cents"].sort());
+    expect(fields(plan.fill)).toEqual(["address_line1", "city", "country", "email", "legal_name", "phone", "postal_code", "region", "requested_amount_cents"].sort());
     expect(plan.fill.find((x) => x.field === "requested_amount_cents")!.value).toBe(25_000_000);
     expect(plan.details).toEqual({ jurisdiction: "Delaware" });
     expect(plan.related.map((r) => r.lastName)).toEqual(["Roe"]);
   });
-  it("sends email, birth date and citizenship to review instead of filling them", () => {
-    expect(fields(planProfileFill(cur(), inv).suggest)).toEqual(["citizenship_country", "date_of_birth", "email"]);
+  it("sends birth date and citizenship to review instead of filling them", () => {
+    expect(fields(planProfileFill(cur(), inv).suggest)).toEqual(["citizenship_country", "date_of_birth"]);
+  });
+  it("fills a blank email but sends a different recorded email to review", () => {
+    const plan = planProfileFill(cur({ person: { legal_first_name: "Jane", legal_last_name: "Doe", email: "old@doe.com" } }), inv);
+    expect(fields(plan.fill)).not.toContain("email");
+    expect(fields(plan.suggest)).toContain("email");
   });
   it("never overwrites a recorded value: a different phone or amount goes to review", () => {
     const plan = planProfileFill(cur({ person: { legal_first_name: "Jane", legal_last_name: "Doe", phone: "212-555-0199" }, investment: { requested_amount_cents: 10_000_000 } }), inv);

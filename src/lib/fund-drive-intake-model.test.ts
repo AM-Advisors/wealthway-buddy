@@ -64,3 +64,19 @@ describe("fund and investment documents in Drive intake", () => {
     expect(classifyFileName("Fund II Private Placement Memorandum.pdf")).toBe("fund_ppm");
   });
 });
+
+import { draftFromFolderFiles, entityFromFileNames } from "./fund-drive-intake-model";
+describe("entity from file names", () => {
+  it("reads a camel-case entity", () => {
+    expect(draftFromFolderFiles("Jeff Brimhall", ["subscription_agreement_UpliftHoldingsLLC.pdf"])).toMatchObject({ type: "entity", firstName: "Jeff", lastName: "Brimhall", legalName: "Uplift Holdings LLC" });
+  });
+  it("reads a spaced entity with a comma", () => {
+    expect(entityFromFileNames(["Capital Account Statement - AJ2 Ventures, LLC.pdf"])).toBe("AJ2 Ventures LLC");
+  });
+  it("stays individual without an entity and ignores fund names", () => {
+    expect(draftFromFolderFiles("Jody Papini", ["W-9.pdf", "Allegis Fund LLC Sub Agreement.pdf"]).type).toBe("individual");
+  });
+  it("picks up an email in a file name", () => {
+    expect(draftFromFolderFiles("Jody Papini", ["jody@example.com_questionnaire.pdf"]).email).toBe("jody@example.com");
+  });
+});
