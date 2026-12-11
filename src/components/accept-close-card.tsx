@@ -1,19 +1,21 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
-import { applyBankActivityFn, reviewDetailFn, taggedDepositsFn } from "@/lib/investor-onboarding.functions";
+import { applyBankActivityFn, closeInvestmentFn, reviewDetailFn, taggedDepositsFn } from "@/lib/investor-onboarding.functions";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { ApprovalButton } from "@/components/approval-button";
 
 const money = (c?: number | null) => (c == null ? "-" : `$${(c / 100).toLocaleString()}`);
 
-/** Staff-only: match tagged wires, accept the subscription and close/admit from the investor page. Server gates stay authoritative. */
+/** Authorized staff and exact-fund managers confirm admission; all server gates stay authoritative. */
 export function AcceptCloseCard({ onboardingId }: { onboardingId: string }) {
   const qc = useQueryClient();
   const detailFn = useServerFn(reviewDetailFn);
   const depositsFn = useServerFn(taggedDepositsFn);
   const matchFn = useServerFn(applyBankActivityFn);
+  const admitFn = useServerFn(closeInvestmentFn);
   const q = useQuery({ queryKey: ["onboarding-review", onboardingId], queryFn: () => detailFn({ data: { onboardingId } }) });
   const dq = useQuery({ queryKey: ["onboarding-review", onboardingId, "deposits"], queryFn: () => depositsFn({ data: { onboardingId } }).catch(() => ({ deposits: [] })) });
   const refresh = () => qc.invalidateQueries({ predicate: (x) => ["onboarding-review", "onboarding-queue", "fund-investor", "fund-investor-records", "investor-record", "investment-readiness", "onboarding"].includes(String(x.queryKey[0])) });
@@ -25,6 +27,11 @@ export function AcceptCloseCard({ onboardingId }: { onboardingId: string }) {
       else toast.success(r?.fundingStatus === "funded" ? "Wire matched. Funds reconciled." : "Wire matched. The amount doesn't equal the commitment yet; an exception was raised.");
       refresh();
     },
+    onError: err,
+  });
+  const admit = useMutation({
+    mutationFn: () => admitFn({ data: { onboardingId } }),
+    onSuccess: () => { toast.success("Investor admitted."); refresh(); },
     onError: err,
   });
 
@@ -68,7 +75,12 @@ export function AcceptCloseCard({ onboardingId }: { onboardingId: string }) {
           )}
         </div>
 
-        {closed ? <p className="text-muted-foreground">This investment is closed and admitted.</p> : <p className="text-muted-foreground">{funded ? "Funds received. Admission is pending the recorded fund signature and all required checks." : "Admission is pending funds, the recorded fund signature, and all required checks."}</p>}
+        {closed ? <p className="text-muted-foreground">This investment is closed and admitted.</p> : funded && q.data?.canAdmit ? <>
+          <p className="text-muted-foreground">Funds and required checks are complete. Confirm admission.</p>
+          <ApprovalButton title="Admit this investor?" description="Confirm this investor’s admission to the fund. Required signatures, verification and reconciled funds are checked again before admission." confirmLabel="Admit investor" onApprove={() => admit.mutate()} disabled={admit.isPending || match.isPending}>
+            {admit.isPending ? "Admitting…" : "Admit investor"}
+          </ApprovalButton>
+        </> : <p className="text-muted-foreground">{funded ? "Funds received. Admission is pending the recorded fund signature and all required checks." : "Admission is pending funds, the recorded fund signature, and all required checks."}</p>}
         {o.accepted_at ? <p className="text-muted-foreground">Accepted {new Date(o.accepted_at).toLocaleDateString()}{o.acceptance_capacity ? ` · ${o.acceptance_capacity}` : ""}</p> : null}
       </CardContent>
     </Card>

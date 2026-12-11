@@ -700,6 +700,20 @@ export function canCloseInvestment(input: ClosingGateInput): { allowed: boolean;
   return { allowed: reasons.length === 0, reasons };
 }
 
+/** Preflight for an explicit authorized admission confirmation, never a signature or payment. */
+export function canConfirmAdmission(input: ClosingGateInput): { allowed: boolean; reasons: string[] } {
+  if (!["harmonious_review", "approved_to_fund", "awaiting_funds", "funded", "accepted"].includes(input.stage)) {
+    return { allowed: false, reasons: ["This investment is not available for admission."] };
+  }
+  return canCloseInvestment({
+    ...input,
+    stage: "accepted",
+    // The confirmation records these decisions only after every other close gate passes.
+    approvedToFundAt: input.approvedToFundAt || "admission-confirmation",
+    acceptedAt: input.acceptedAt || "admission-confirmation",
+  });
+}
+
 // ------------------------------------------------------------ exceptions
 
 export const EXCEPTION_TYPES = [

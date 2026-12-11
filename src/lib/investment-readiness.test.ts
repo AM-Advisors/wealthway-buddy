@@ -98,13 +98,27 @@ describe("investment readiness engine", () => {
 });
 
 describe("audit and tasks", () => {
-  it("automatically finalizes acceptance without queuing another fund manager task", () => {
+  it("assigns funded, fully checked investments to the manager for admission confirmation", () => {
     const result = computeReadiness(input({ approvedToFundAt: NOW, fundingStatus: "funded" }));
-    expect(item(result, "acceptance")).toMatchObject({ status: "in_progress", owner: null, action: null, blocking: true });
-    const plan = readinessTaskPlan(new Set(["acceptance"]), result);
-    expect(plan.create.map(t => t.key)).not.toContain("acceptance");
-    expect(plan.resolve).toContain("acceptance");
+    expect(item(result, "acceptance")).toMatchObject({ status: "needs_fund_manager", owner: "fund_manager", blocking: true, automatic: false });
+    const plan = readinessTaskPlan(new Set(), result);
+    expect(plan.create.map(t => t.key)).toContain("acceptance");
+    expect(readinessTaskPlan(new Set(["acceptance"]), result).create.map(t => t.key)).not.toContain("acceptance");
     expect(result.closeReady).toBe(false);
+  });
+  it("does not offer admission while required signatures are outstanding", () => {
+    const result = computeReadiness(input({ fundingStatus: "funded" }, reqs({ sig: false })));
+    expect(item(result, "acceptance")).toMatchObject({ status: "not_started", owner: null });
+    expect(readinessTaskPlan(new Set(), result).create.map(t => t.key)).not.toContain("acceptance");
+  });
+  it("does not offer admission while a blocking issue is open", () => {
+    const result = computeReadiness(input({ fundingStatus: "funded", exceptions: [{ severity: "blocking", owner: "harmonious" }] }));
+    expect(item(result, "acceptance")).toMatchObject({ status: "not_started", owner: null });
+  });
+  it("resolves admission work only after recorded acceptance", () => {
+    const result = computeReadiness(input({ fundingStatus: "funded", acceptedAt: NOW, acceptedAmountCents: 10_000_000 }));
+    expect(readinessTaskPlan(new Set(["acceptance"]), result).resolve).toContain("acceptance");
+    expect(item(result, "acceptance")).toMatchObject({ status: "complete", owner: null });
   });
   it("retains the real fund countersignature task when funds have already arrived", () => {
     const requirements = reqs({ sig: false }).map(r => r.key === "signature" ? { ...r, awaitingCountersign: true } : r);

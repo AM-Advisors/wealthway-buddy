@@ -44,6 +44,7 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import {
   amountError,
   canCloseInvestment,
+  canConfirmAdmission,
   canInvestorFund,
   signingRequirementSatisfied,
   verificationAllowsSigning,
@@ -1889,6 +1890,7 @@ export async function reviewDetail(userId: string, onboardingId: string) {
     countersignTiming: facts.countersignTiming,
     openBlockingExceptions: blocking,
   });
+  const minimumMissing = await minimumSideLetterMissing(row, facts.offering);
   const closingGate = canCloseInvestment({
     stage: row.stage,
     requirements: facts.requirements,
@@ -1899,7 +1901,18 @@ export async function reviewDetail(userId: string, onboardingId: string) {
     fundingReconciled: isReconciledFunding(row.funding_status),
     acceptedAt: row.accepted_at,
     acceptedAmountCents: row.accepted_amount_cents,
-    minimumSideLetterMissing: await minimumSideLetterMissing(row, facts.offering),
+    minimumSideLetterMissing: minimumMissing,
+  });
+  const admissionGate = canConfirmAdmission({
+    stage: row.stage,
+    requirements: facts.requirements,
+    approvedToFundAt: row.approved_to_fund_at,
+    openBlockingExceptions: blocking,
+    fundingStatus: row.funding_status,
+    fundingReconciled: isReconciledFunding(row.funding_status),
+    acceptedAt: row.accepted_at,
+    acceptedAmountCents: Number(row.accepted_amount_cents ?? row.commitment_amount_cents ?? row.requested_amount_cents ?? 0),
+    minimumSideLetterMissing: minimumMissing,
   });
 
   return {
@@ -1931,6 +1944,7 @@ export async function reviewDetail(userId: string, onboardingId: string) {
     canApproveToFund: outstandingRequirements(facts.requirements).length === 0 && blocking === 0,
     fundingGate,
     closingGate,
+    canAdmit: !row.removed_at && admissionGate.allowed,
   };
 }
 
@@ -2491,8 +2505,36 @@ async function minimumSideLetterMissing(row: any, offering: any): Promise<boolea
 export async function closeInvestment(userId: string, input: { onboardingId: string; closingDate?: string }) {
   const actor = await assertAdmitter(userId, input.onboardingId);
   const row = await onboardingRow(input.onboardingId);
+  if (row.removed_at) fail("This investment was removed and cannot be admitted.");
+  if (row.stage === "closed") return { closed: true, positionId: row.position_id };
   const facts = await gatherFacts(row);
   const exceptions = await openExceptions(row.id);
+  const minimumMissing = await minimumSideLetterMissing(row, facts.offering);
+  if (!row.accepted_at) {
+    const amount = Number(row.accepted_amount_cents ?? row.commitment_amount_cents ?? row.requested_amount_cents ?? 0);
+    const confirmation = canConfirmAdmission({
+      stage: row.stage, requirements: facts.requirements, approvedToFundAt: row.approved_to_fund_at,
+      openBlockingExceptions: exceptions.filter((e) => e.severity === "blocking").length,
+      fundingStatus: row.funding_status, fundingReconciled: isReconciledFunding(row.funding_status),
+      acceptedAt: row.accepted_at, acceptedAmountCents: amount, minimumSideLetterMissing: minimumMissing,
+    });
+    if (!confirmation.allowed) fail(confirmation.reasons[0] ?? "The investment is not ready for admission.");
+    const at = nowIso();
+    const acceptance = {
+      stage: "accepted", accepted_at: at, accepted_by: actor.userId, accepted_amount_cents: amount,
+      acceptance_capacity: actor.role === "fund_manager" ? "Fund manager admission confirmation" : "Harmonious admission confirmation",
+      ...(row.approved_to_fund_at ? {} : { approved_to_fund_at: at, approved_to_fund_by: actor.userId }),
+    };
+    await touch(row.id, acceptance);
+    await recordEvent({
+      onboardingId: row.id, offeringId: row.offering_id, event: "subscription_accepted",
+      fromStatus: row.stage, toStatus: "accepted", actorUserId: actor.userId, actorRole: actor.role,
+      detail: { via: "admission_confirmation", acceptedAmountCents: amount, approvedToFund: !row.approved_to_fund_at },
+    });
+    Object.assign(row, acceptance);
+    const { onInvestmentAccepted } = await import("@/lib/drive.server");
+    await onInvestmentAccepted(row.id, actor.userId);
+  }
   const gate = canCloseInvestment({
     stage: row.stage,
     requirements: facts.requirements,
@@ -2503,7 +2545,7 @@ export async function closeInvestment(userId: string, input: { onboardingId: str
     fundingReconciled: isReconciledFunding(row.funding_status),
     acceptedAt: row.accepted_at,
     acceptedAmountCents: row.accepted_amount_cents,
-    minimumSideLetterMissing: await minimumSideLetterMissing(row, facts.offering),
+    minimumSideLetterMissing: minimumMissing,
   });
   if (!gate.allowed) fail(gate.reasons[0] ?? "The investment is not ready for admission.");
 

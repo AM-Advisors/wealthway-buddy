@@ -65,10 +65,22 @@ describe("automatic acceptance delegates to canonical admission", () => {
     expect(state.close).not.toHaveBeenCalled();
   });
   it("rechecks current authority before recording acceptance", async () => {
-    const f = fixture(); state.authorize.mockRejectedValueOnce(new Error("No longer authorized"));
-    await expect(acceptAfterCountersign(f.db, "investment")).rejects.toThrow("No longer authorized");
+    const f = fixture(); state.authorize.mockRejectedValueOnce(new Error("Forbidden: No longer authorized"));
+    expect(await acceptAfterCountersign(f.db, "investment")).toEqual({ accepted: false, reason: "fund_manager_confirmation_required" });
     expect(f.onboarding['accepted_at']).toBeNull();
     expect(state.close).not.toHaveBeenCalled();
+  });
+  it("leaves email-only countersignatures for an authorized manager to confirm", async () => {
+    const f = fixture({}, { signer_user_id: null });
+    expect(await acceptAfterCountersign(f.db, "investment")).toEqual({ accepted: false, reason: "fund_manager_confirmation_required" });
+    expect(f.onboarding['accepted_at']).toBeNull();
+    expect(state.authorize).not.toHaveBeenCalled();
+    expect(state.close).not.toHaveBeenCalled();
+  });
+  it("does not hide authority read failures as a missing manager confirmation", async () => {
+    const f = fixture(); state.authorize.mockRejectedValueOnce(new Error("Fund access could not be checked"));
+    await expect(acceptAfterCountersign(f.db, "investment")).rejects.toThrow("Fund access could not be checked");
+    expect(f.onboarding['accepted_at']).toBeNull();
   });
   it("does not accept with an outstanding verification or document requirement", async () => {
     state.outstanding = 1; const f = fixture();

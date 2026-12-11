@@ -91,12 +91,21 @@ export async function acceptAfterCountersign(db: any, onboardingId: string) {
   const { data: signer } = await db.from("document_signature_signers")
     .select("signer_user_id, signer_name, signed_at").eq("application_id", ob.application_id)
     .eq("offering_id", ob.offering_id)
-    .eq("role_key", "fund_manager").eq("status", "signed").not("signer_user_id", "is", null)
+    .eq("role_key", "fund_manager").eq("status", "signed")
     .order("signed_at", { ascending: false }).limit(1).maybeSingle();
   const { readinessBlockers, assertAdmitter, closeInvestment } = await import("@/lib/investor-onboarding.server");
-  if (!signer?.signer_user_id || signer.signer_user_id === ob.investor_user_id || ob.removed_at) return { accepted: false };
+  if (!signer) return { accepted: false };
+  if (!signer.signer_user_id) return { accepted: false, reason: "fund_manager_confirmation_required" };
+  if (signer.signer_user_id === ob.investor_user_id || ob.removed_at) return { accepted: false };
   // Recheck live exact-fund authority, never infer authority from a stored name.
-  await assertAdmitter(signer.signer_user_id, ob.id);
+  try {
+    await assertAdmitter(signer.signer_user_id, ob.id);
+  } catch (error) {
+    if (error instanceof Error && error.message.startsWith("Forbidden:")) {
+      return { accepted: false, reason: "fund_manager_confirmation_required" };
+    }
+    throw error;
+  }
   // Retry a previously accepted investment through the same final close gate.
   if (ob.accepted_at) {
     if (ob.stage === "closed") return { accepted: true, closed: true };

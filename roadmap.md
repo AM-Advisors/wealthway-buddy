@@ -1,5 +1,11 @@
 # Roadmap
 
+## Project monitoring admission repair (2026-12-11)
+- [x] Restore one explicit authorized admission action with all existing funding, signature, verification, minimum and own-investment checks.
+- [x] Keep automatic admission for live manager countersigners; email-only and non-manager signers leave actionable manager work.
+- [x] All 201 focused admission, authorization, readiness and distribution-fee regressions pass, including in-memory save/readback; preview build OK. Confirmed admission finding resolved.
+- [ ] Signed-in end-to-end verification is blocked by absent reviewed isolated QA evidence and synthetic sessions. No production records, email sends, auth changes or publishing.
+
 ## Persistent document usage saved status (2026-12-11)
 - [x] Show Saved for recorded, unchanged usage; changes restore Save usage and Cancel, and failed saves never show Saved. Existing authorization and save engine unchanged.
 - [x] Fictional desktop and 522px checks pass for edit, cancel, successful/failed save and normalized class selections, with no page errors or overflow. Fifty-one focused regressions pass; one existing approval test fails on outdated error wording.
