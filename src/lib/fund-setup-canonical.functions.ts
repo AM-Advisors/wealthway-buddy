@@ -436,6 +436,7 @@ export const applyFundSetupSuggestionFn = createServerFn({ method: "POST" })
     value: z.string().max(600).nullable(),
     expectedCurrent: z.string().max(600).nullable(),
     sources: z.array(z.object({ fileName: z.string().max(200), page: z.number().int().nullable() })).max(20),
+    related: z.object({ email: z.string().max(200).nullable().optional(), title: z.string().max(200).nullable().optional() }).optional(),
   }).parse)
   .handler(async ({ data, context }) => (await aiReader()).applyFundSetupSuggestion(context.userId, data, context.supabase));
 

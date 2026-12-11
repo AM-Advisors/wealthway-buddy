@@ -18,12 +18,15 @@ export const SETUP_PART_MAX_BYTES = 9 * 1024 * 1024;
 export type FundFieldKind = "text" | "cents" | "percent" | "date" | "months" | "fye" | "cik" | "secret";
 export type FundFieldGroup = "details" | "fees" | "tax" | "banking" | "questions" | "sec";
 /** How a field saves: through existing setup savers, or reference only (shown, never saved here). */
-export type FundFieldTarget = "legal_name" | "offering" | "address" | "setup" | "economics" | "regulatory" | "secure" | "reference";
+export type FundFieldTarget = "legal_name" | "offering" | "address" | "setup" | "economics" | "regulatory" | "secure" | "signatory" | "client" | "reference";
 
 export const FUND_FIELDS = [
   { key: "legalName", label: "Legal name", group: "details", kind: "text", target: "legal_name" },
   { key: "gpName", label: "GP or manager", group: "details", kind: "text", target: "offering" },
-  { key: "signatoryName", label: "Signatory", group: "details", kind: "text", target: "reference" },
+  { key: "signatoryName", label: "Signatory", group: "details", kind: "text", target: "signatory" },
+  { key: "signatoryEmail", label: "Signatory email", group: "details", kind: "text", target: "reference" },
+  { key: "clientName", label: "Client (managing company)", group: "details", kind: "text", target: "client" },
+  { key: "clientContactEmail", label: "Client main contact email", group: "details", kind: "text", target: "reference" },
   { key: "signatoryTitle", label: "Signatory title", group: "details", kind: "text", target: "offering" },
   { key: "entityType", label: "Entity type", group: "details", kind: "text", target: "offering" },
   { key: "seriesMaster", label: "Series LLC master", group: "details", kind: "text", target: "reference" },
@@ -58,6 +61,8 @@ export const FUND_FIELDS = [
   { key: "beneficiaryName", label: "Wire beneficiary", group: "banking", kind: "text", target: "reference" },
   { key: "bankAddress", label: "Bank address", group: "banking", kind: "text", target: "reference" },
   { key: "beneficiaryAddress", label: "Beneficiary address", group: "banking", kind: "text", target: "reference" },
+  { key: "statementPeriodEnd", label: "Statement period end", group: "banking", kind: "date", target: "reference" },
+  { key: "statementEndingBalanceCents", label: "Statement ending balance", group: "banking", kind: "cents", target: "reference" },
   { key: "investorEligibility", label: "Investor eligibility", group: "questions", kind: "text", target: "reference" },
   { key: "cik", label: "SEC CIK number", group: "sec", kind: "cik", target: "regulatory" },
   { key: "firstSaleDate", label: "Date of first sale", group: "sec", kind: "date", target: "regulatory" },
@@ -78,11 +83,11 @@ export const FUND_FIELD_KEYS = FUND_FIELDS.map((f) => f.key) as FundFieldKey[];
 export const fundField = (k: string) => FUND_FIELDS.find((f) => f.key === k) ?? null;
 export const GROUP_LABEL: Record<FundFieldGroup, string> = { details: "Fund details", fees: "Fees and terms", tax: "Tax", banking: "Banking", questions: "Investor questions", sec: "SEC filings" };
 
-export const DOC_KINDS = ["operating_agreement", "subscription_agreement", "ppm", "side_letter", "ein_letter", "ss4", "wire_instructions", "formation_certificate", "term_sheet", "questionnaire", "form_d", "form_id", "blue_sky_notice", "close_sheet", "other"] as const;
+export const DOC_KINDS = ["operating_agreement", "subscription_agreement", "ppm", "side_letter", "ein_letter", "ss4", "wire_instructions", "formation_certificate", "term_sheet", "questionnaire", "form_d", "form_id", "blue_sky_notice", "close_sheet", "bank_statement", "other"] as const;
 export type FundDocKind = (typeof DOC_KINDS)[number];
 export const DOC_KIND_LABEL: Record<FundDocKind, string> = {
   operating_agreement: "Operating Agreement", subscription_agreement: "Subscription Agreement", ppm: "PPM", side_letter: "Side letter",
-  ein_letter: "EIN letter", ss4: "SS-4", wire_instructions: "Wire instructions", formation_certificate: "Formation certificate", term_sheet: "Term sheet", questionnaire: "Investor questionnaire", form_d: "Form D", form_id: "Form ID / EDGAR access", blue_sky_notice: "State notice filing", close_sheet: "Close sheet", other: "Other",
+  ein_letter: "EIN letter", ss4: "SS-4", wire_instructions: "Wire instructions", formation_certificate: "Formation certificate", term_sheet: "Term sheet", questionnaire: "Investor questionnaire", form_d: "Form D", form_id: "Form ID / EDGAR access", blue_sky_notice: "State notice filing", close_sheet: "Close sheet", bank_statement: "Bank statement", other: "Other",
 };
 /** Fund Documents categories a reading can be added to (others are filed on their own steps). */
 export type FilingTarget =
@@ -90,7 +95,8 @@ export type FilingTarget =
   | { kind: "formation"; label: string; tab: "setup" }
   | { kind: "restricted"; docType: "ein_letter" | "ss4" | "wire_instructions"; label: string; tab: "setup" | "money" }
   | { kind: "compliance"; label: string; tab: "regulatory" }
-  | { kind: "close"; label: string; tab: "closes" };
+  | { kind: "close"; label: string; tab: "closes" }
+  | { kind: "statement"; label: string; tab: "money" };
 /** A file named as a close sheet is always a close, whatever the AI guessed. */
 export function isCloseSheetName(name: string): boolean {
   return /clos(e|ing)[\s_\-.]*(sheet|statement|memo|summary)/i.test(name);
@@ -102,6 +108,7 @@ export function filingTargetFor(kind: FundDocKind): FilingTarget {
   if (kind === "formation_certificate") return { kind: "formation", label: "Setup → Formation", tab: "setup" };
   if (kind === "ein_letter" || kind === "ss4") return { kind: "restricted", docType: kind, label: "Setup → Tax", tab: "setup" };
   if (kind === "wire_instructions") return { kind: "restricted", docType: "wire_instructions", label: "Money → Accounts & wires", tab: "money" };
+  if (kind === "bank_statement") return { kind: "statement", label: "Money → Bank statements", tab: "money" };
   if (kind === "close_sheet") return { kind: "close", label: "Close → saved as a draft close", tab: "closes" };
   if (kind === "form_d" || kind === "form_id" || kind === "blue_sky_notice") return { kind: "compliance", label: "Compliance → Filings & records", tab: "regulatory" };
   return { kind: "documents", category: "other", label: "Documents", tab: "documents" };
@@ -128,7 +135,7 @@ export const FUND_EXTRACT_SCHEMA = {
 } as const;
 
 export const FUND_EXTRACT_INSTRUCTIONS = [
-  "You read private fund documents (operating agreements, LLOAs, PPMs, subscription agreements, side letters, EIN letters, SS-4s, wire instructions, formation certificates, term sheets, investor questionnaires, SEC Form D and Form D/A filings, Form ID or EDGAR access confirmations, state Blue Sky notice filings, close sheets summarizing an investor closing) to help set up a fund.",
+  "You read private fund documents (operating agreements, LLOAs, PPMs, subscription agreements, side letters, EIN letters, SS-4s, wire instructions, formation certificates, term sheets, investor questionnaires, SEC Form D and Form D/A filings, Form ID or EDGAR access confirmations, state Blue Sky notice filings, close sheets summarizing an investor closing, bank statements) to help set up a fund.",
   "For each field return the value exactly as the document states it and the page number it appears on. Use null when the document does not state it. Never guess.",
   "Money: write the dollar amount, e.g. 250000. Percentages: write the number, e.g. 0.25 for 0.25%. Dates: YYYY-MM-DD. Fiscal year end: MM-DD. Terms and periods: number of months.",
   "managementFeePercent, carryPercent, preferredReturnPercent: the fund's default terms. If classes differ, summarize each class with its fee, carry and amount range in classesSummary.",
@@ -137,7 +144,8 @@ export const FUND_EXTRACT_INSTRUCTIONS = [
   "investorEligibility: who may invest, e.g. 'Accredited investors only' or 'Qualified purchasers'.",
   "SEC filings: cik is the issuer's CIK (it is public, return it). firstSaleDate is the Form D 'Date of First Sale'. formDFilingType: 'Original' or 'Amendment'. exemption: the rule claimed, e.g. 'Rule 506(b)'. amountSoldCents and amountRemainingCents: dollar amounts. investorCounts: e.g. '12 accredited, 0 non-accredited'. relatedPersons: 'Name (role)' separated by semicolons. blueSkyStates: state codes filed.",
   "Photos: if a page is blurry, cut off, rotated or too dark to read, add a note starting 'Retake this photo:' saying what is unreadable.",
-  "einNumber: the fund's own EIN (from an EIN letter, SS-4 or W-9). bankRoutingNumber and bankAccountNumber: the fund's receiving account from wire instructions, digits only. Return these only in those fields.",
+  "einNumber: the fund's own EIN (from an EIN letter, SS-4 or W-9). bankRoutingNumber and bankAccountNumber: the fund's receiving account from wire instructions, digits only. Return these only in those fields. A bank statement is the fund's own account: bankName, beneficiaryName (account holder), bankAccountNumber, bankRoutingNumber when printed, statementPeriodEnd and statementEndingBalanceCents.",
+  "signatoryName, signatoryTitle, signatoryEmail: the person who signs for the fund, as printed in its signature block. clientName: the managing company or GP entity that runs the fund (e.g. 'Y Capital Management LLC'), never the fund itself, an investor or a portfolio company. clientContactEmail: that company's main contact email when printed.",
   "bankName, beneficiaryName, bankAddress and beneficiaryAddress: the receiving bank's name and address and the fund receiving account's name and beneficiary address, only when stated. Never substitute an investor's sending account or guess missing banking details.",
   "NEVER return SSNs, ITINs, dates of birth, ID numbers, or any person's tax ID, and never put any account, routing or tax number in another field or in notes.",
   "notes: short plain-English points a reviewer should know, such as two values that disagree inside the document. No numbers that are listed as forbidden.",

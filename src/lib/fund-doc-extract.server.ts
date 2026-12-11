@@ -104,6 +104,14 @@ export async function fundSetupAiCurrentValues(userId: string, offeringId: strin
     if (entity.error || wire.error) throw new Error("Current tax or banking details couldn't be loaded. Try again.");
     Object.assign(out, fundSetupComparisonDetails(entity.data?.ein ?? null, wire.data?.details ?? {}));
   }
+  // Signatory and client: compared by name so approvals refuse when someone else changed them meanwhile.
+  const [{ data: sig }, { data: cl }] = await Promise.all([
+    db().from("fund_signatories").select("persons(legal_first_name, legal_last_name, preferred_name), client_contacts(full_name)").eq("offering_id", offeringId).eq("status", "active").eq("is_primary", true).maybeSingle(),
+    o.client_id ? db().from("clients").select("legal_name, name").eq("id", o.client_id).maybeSingle() : Promise.resolve({ data: null }),
+  ]);
+  const sp: any = (sig as any)?.persons;
+  out.signatoryName = str((sig as any)?.client_contacts?.full_name ?? (sp ? [sp.legal_first_name, sp.legal_last_name].filter(Boolean).join(" ") || sp.preferred_name : null));
+  out.clientName = str((cl as any)?.legal_name ?? (cl as any)?.name);
   out.managementFeePercent = str(terms?.managementFee?.ratePercent);
   out.carryPercent = str(terms?.carry?.ratePercent);
   out.preferredReturnPercent = str(terms?.preferredReturnPercent);
@@ -128,6 +136,7 @@ async function logDecision(userId: string, offeringId: string, detail: Record<st
  */
 export async function applyFundSetupSuggestion(userId: string, input: {
   offeringId: string; field: string; action: "approve" | "update" | "deny"; value: string | null; expectedCurrent: string | null; sources: Array<{ fileName: string; page: number | null }>;
+  related?: { email?: string | null | undefined; title?: string | null | undefined } | undefined;
 }, sb?: any) {
   const f = fundField(input.field);
   if (!f) throw new Error("Unknown setup detail.");
@@ -158,7 +167,35 @@ export async function applyFundSetupSuggestion(userId: string, input: {
   if ((now ?? null) !== (input.expectedCurrent ?? null)) throw new Error(`${f.label} was changed by someone else. Read the documents again to compare.`);
 
   const engine = await import("@/lib/fund-setup-canonical.server");
-  if (f.target === "legal_name") {
+  if (f.target === "signatory") {
+    // Adds the fund's signatory through the same contact + person resolution as the client's fund request.
+    if (now != null) throw new Error("This fund already has a signatory. Change it on the Signatories step.");
+    const email = signatoryEmailFor(input.related?.email);
+    const { addRequestedSignatory } = await import("@/lib/fund-signatories.server");
+    const r = await addRequestedSignatory(userId, input.offeringId, { fullName: value, email, title: input.related?.title ?? null });
+    if (!r.added) throw new Error(r.note ?? "The signatory couldn't be added. Add them on the Signatories step.");
+  } else if (f.target === "client") {
+    // Linking a fund to a client decides who can see it, so only Harmonious staff do it, and never over an existing link.
+    const actor = await assertFundAccess(userId, input.offeringId);
+    if (!actor.isStaff) throw new Error("Only Harmonious staff can link a fund to a client.");
+    const { data: o } = await db().from("offerings").select("client_id").eq("id", input.offeringId).maybeSingle();
+    if (o?.client_id) throw new Error("This fund is already linked to a client.");
+    const { data: matches } = await db().from("clients").select("id").ilike("legal_name", value.replace(/[%_]/g, "\\$&")).limit(2);
+    if ((matches ?? []).length > 1) throw new Error("More than one client has this name. Link the fund on its Setup page instead.");
+    let clientId = (matches?.[0] as any)?.id as string | undefined;
+    if (!clientId) {
+      const { data: c, error } = await db().from("clients").insert({ name: value, legal_name: value, status: "active" } as any).select("id").single();
+      if (error || !c) throw new Error("Couldn't add the client.");
+      clientId = c.id as string;
+    }
+    const { error } = await db().from("offerings").update({ client_id: clientId } as any).eq("id", input.offeringId).is("client_id", null);
+    if (error) throw new Error("Couldn't link the fund to the client.");
+    const contact = signatoryEmailFor(input.related?.email);
+    if (contact) {
+      const { data: has } = await db().from("client_contacts").select("id").eq("client_id", clientId).ilike("email", contact).limit(1);
+      if (!(has ?? []).length) await db().from("client_contacts").insert({ client_id: clientId, full_name: contact, email: contact, designations: [], status: "active", created_by: userId, added_for_offering_id: input.offeringId } as any);
+    }
+  } else if (f.target === "legal_name") {
     await engine.changeLegalName(userId, { offeringId: input.offeringId, legalName: value, reason: `From fund documents: ${sources.map((s) => s.fileName).join(", ")}`.slice(0, 500) });
   } else if (f.target === "offering") {
     const map: Record<string, string> = { gpName: "gpName", signatoryTitle: "signatoryTitle", entityType: "entityType", jurisdiction: "jurisdiction", formationDate: "formationDate", registeredAgent: "registeredAgent", principalAddress: "principalAddress", arbitrationCity: "arbitrationCity", arbitrationState: "arbitrationState", targetRaiseCents: "targetRaiseCents", maxOfferingCents: "maxOfferingCents", minInvestmentCents: "minInvestmentCents" };
@@ -199,6 +236,14 @@ export async function applyFundSetupSuggestion(userId: string, input: {
   await logDecision(userId, input.offeringId, { field: f.key, action: input.action, previous: now, value, sources });
   try { await (await import("@/lib/fund-setup-extras.server")).autoCompleteAfterSave({ offeringId: input.offeringId }); } catch { /* best effort */ }
   return { ok: true, value };
+}
+
+/** Emails read from documents: a valid address that is never a Harmonious staff address (staff never join fund teams). */
+export function signatoryEmailFor(raw: string | null | undefined): string | null {
+  const e = String(raw ?? "").trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) return null;
+  if (e.endsWith("@harmonious.co")) throw new Error("Harmonious staff can't be added as a fund's signatory or client contact.");
+  return e;
 }
 
 /** Records that a file could not be read (name, size, type, reason only; never its contents). */

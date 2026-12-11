@@ -6,6 +6,7 @@ import { FileText, Link2, Loader2, Sparkles } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { applyFundSetupSuggestionFn, logUnreadableDocumentFn, saveBankDetailsFn, createSetupDocumentFn, downloadSetupDriveFileFn, listSetupDriveLinkFn, fundSetupAiCurrentValuesFn, readFundSetupDocumentFn, uploadDocumentVersionFn, fileReaderRestrictedDocumentFn } from "@/lib/fund-setup-canonical.functions";
 import { fileCloseSheetAsCloseFn } from "@/lib/fund-close-requests.functions";
+import { uploadStatementFn } from "@/lib/fund-books.functions";
 import { DOC_READ_ACCEPT, DOC_READ_TYPES } from "@/lib/investor-doc-extract-model";
 import { DOCX_MIME } from "@/lib/drive-picker-model";
 import { addFormationDocumentFn } from "@/lib/fund-formation.functions";
@@ -179,6 +180,7 @@ export function FundSetupAiReader({ offeringId }: { offeringId: string }) {
   const fileFormation = useServerFn(addFormationDocumentFn);
   const fileCompliance = useServerFn(uploadComplianceFileFn);
   const fileClose = useServerFn(fileCloseSheetAsCloseFn);
+  const fileStatement = useServerFn(uploadStatementFn);
   const safeName = (n: string) => n.replace(/[^\w.\-]+/g, "_");
   /** Files one read document where staff already keep that kind; earlier versions stay. */
   const fileIt = async (fr: FileRead, quiet = false) => {
@@ -200,6 +202,9 @@ export function FundSetupAiReader({ offeringId }: { offeringId: string }) {
       } else if (t.kind === "close") {
         await fileClose({ data: { fundId: offeringId, fileName: fr.file.name.slice(0, 200), contentType: fr.file.type || "application/octet-stream", base64: await toBase64(fr.file) } });
         note = "Recorded as a draft close on the Close tab, with the sheet attached. Pick the investors there and send it when ready.";
+      } else if (t.kind === "statement") {
+        const r: any = await fileStatement({ data: { fundId: offeringId, fileName: fr.file.name.slice(0, 200), contentType: fr.file.type || "application/octet-stream", base64: await toBase64(fr.file) } });
+        note = `Filed in Money → Bank statements with ${r?.lines ?? 0} lines to review. Nothing is posted until someone confirms each line.`;
       } else if (t.kind === "compliance") {
         await fileCompliance({ data: { fundId: offeringId, label: `${DOC_KIND_LABEL[kind]}: ${fr.file.name}`.slice(0, 120), fileName: fr.file.name.slice(0, 200), contentType: fr.file.type || "application/octet-stream", base64: await toBase64(fr.file) } });
       } else {
@@ -300,7 +305,9 @@ export function FundFieldReview({ offeringId, rows, multiClass, resetKey }: { of
     setBusy(row.key);
     try {
       const sources = row.candidates.flatMap((c) => (value == null || c.value === value || action === "deny" ? c.sources : []));
-      await apply({ data: { offeringId, field: row.key, action, value, expectedCurrent: row.current, sources: sources.length ? sources : row.candidates.flatMap((c) => c.sources) } });
+      const first = (k: string) => rows.find((r) => r.key === k)?.candidates[0]?.value ?? null;
+      const related = row.key === "signatoryName" ? { email: first("signatoryEmail"), title: first("signatoryTitle") } : row.key === "clientName" ? { email: first("clientContactEmail") } : undefined;
+      await apply({ data: { offeringId, field: row.key, action, value, expectedCurrent: row.current, sources: sources.length ? sources : row.candidates.flatMap((c) => c.sources), ...(related ? { related } : {}) } });
       setDecided((d) => ({ ...d, [row.key]: { d: (action === "deny" ? "denied" : action === "update" ? "updated" : "approved") as Decision, ...(value != null ? { value } : {}) } }));
       setEditing(null);
       if (action !== "deny") { invalidateFund(qc, offeringId); toast.success(`${row.label} saved${row.group === "fees" ? " as a draft for approval" : ""}.`); }
