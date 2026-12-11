@@ -17,6 +17,8 @@ import { OfferingDocumentsSetup } from "@/components/offering-documents-setup";
 import { FORM_SECTIONS, changedBySection, type FieldDef } from "@/lib/fund-setup-form-model";
 
 import { FundOriginControl } from "@/components/fund-origin-control";
+import { FundSetupAiReader } from "@/components/fund-setup-ai-reader";
+import { FundFolderIntake } from "@/components/fund-folder-intake";
 import { FormationEvidenceSection } from "@/components/fund-setup-extras";
 import { FundW9Card } from "@/components/fund-w9-card";
 import { FundTeamAccessBox } from "@/components/fund-team-access-box";
@@ -164,6 +166,8 @@ export function FundSetupForm({ offeringId, mode, staffExtras, workspace = false
       </div>
 
       <FundOriginControl offeringId={offeringId} origin={d.fundOrigin} editable={isStaff} />
+      {isStaff && <FundFolderIntake offeringId={offeringId} />}
+      {isStaff && <FundSetupAiReader offeringId={offeringId} />}
       {fieldSection("basic")}
       {fieldSection("details")}
       {fieldSection("jurisdiction")}

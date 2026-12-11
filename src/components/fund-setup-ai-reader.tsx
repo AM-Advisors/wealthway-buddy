@@ -15,6 +15,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Checkbox } from "@/components/ui/checkbox";
 
 type FileRead = { file: File; reading: FundDocReading | null; error: string | null; added?: boolean };
 type Decision = "approved" | "updated" | "denied";
@@ -161,11 +162,21 @@ export function FundFieldReview({ offeringId, rows, multiClass, resetKey }: { of
 
   const groups = (Object.keys(GROUP_LABEL) as FundFieldGroup[]).map((g) => ({ g, items: rows.filter((r) => r.group === g) })).filter((x) => x.items.length);
   const agreeing = rows.filter((r) => r.status === "suggested" && !decided[r.key]);
-  const approveAgreeing = async () => { for (const r of agreeing) await decide(r, "approve", r.candidates[0]!.value); };
+  const [unchecked, setUnchecked] = useState<Record<string, boolean>>({});
+  const checkedRows = agreeing.filter((r) => !unchecked[r.key]);
+  const allChecked = agreeing.length > 0 && checkedRows.length === agreeing.length;
+  const loadChecked = async () => { for (const r of checkedRows) await decide(r, "approve", r.candidates[0]!.value); };
   return (
     <>
-      {agreeing.length > 1 && (
-        <Button variant="outline" disabled={!!busy} onClick={() => void approveAgreeing()}>Approve all {agreeing.length} details where the files agree</Button>
+      {agreeing.length > 0 && (
+        <div className="flex flex-wrap items-center gap-3 rounded-md border bg-muted/40 p-3">
+          <label className="flex items-center gap-2 text-sm">
+            <Checkbox checked={allChecked} onCheckedChange={(v) => setUnchecked(v ? {} : Object.fromEntries(agreeing.map((r) => [r.key, true])))} aria-label="Select all details" />
+            Select all
+          </label>
+          <span className="text-sm text-muted-foreground">Unchecked details are not loaded.</span>
+          <Button className="ml-auto" disabled={!!busy || !checkedRows.length} onClick={() => void loadChecked()}>Load {checkedRows.length} checked detail{checkedRows.length === 1 ? "" : "s"}</Button>
+        </div>
       )}
         {multiClass && rows.some((r) => r.group === "fees") && (
           <p className="rounded-md bg-muted p-3 text-sm">This fund has more than one class. Fees here save to the default terms. Set each class on Fees and terms.</p>
@@ -181,6 +192,7 @@ export function FundFieldReview({ offeringId, rows, multiClass, resetKey }: { of
                 return (
                   <div key={r.key} className="space-y-2 p-3">
                     <div className="flex flex-wrap items-center gap-2">
+                      {r.status === "suggested" && !done && <Checkbox checked={!unchecked[r.key]} onCheckedChange={(v) => setUnchecked((u) => ({ ...u, [r.key]: !v }))} aria-label={`Load ${r.label}`} />}
                       <span className="font-medium">{r.label}</span>
                       {r.status === "matches" && <Badge variant="secondary">Already matches</Badge>}
                       {r.status === "suggested" && !done && <Badge>Suggested</Badge>}
