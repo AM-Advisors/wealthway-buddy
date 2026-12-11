@@ -67,7 +67,12 @@ async function partsFor(f: File, contentType: string): Promise<Part[]> {
   }
   return parts;
 }
-const srcText = (s: { fileName: string; page: number | null }[]) => s.map((x) => `${x.fileName}${x.page ? `, p. ${x.page}` : ""}`).join(" · ");
+/** One entry per file, with its distinct pages: "File.pdf, p. 1, 3 · Other.pdf". */
+const srcText = (s: { fileName: string; page: number | null }[]) => {
+  const byFile = new Map<string, Set<number>>();
+  for (const x of s) { const p = byFile.get(x.fileName) ?? new Set<number>(); if (x.page) p.add(x.page); byFile.set(x.fileName, p); }
+  return [...byFile].map(([f, p]) => (p.size ? `${f}, p. ${[...p].sort((a, b) => a - b).join(", ")}` : f)).join(" · ");
+};
 
 /** Read fund documents with AI and approve, deny or update each detail before anything saves. */
 export function FundSetupAiReader({ offeringId }: { offeringId: string }) {
@@ -365,11 +370,12 @@ export function FundFieldReview({ offeringId, rows, multiClass, resetKey }: { of
                       {done && <Badge variant="outline">{done.d === "approved" ? "Approved" : done.d === "updated" ? "Updated" : "Denied"}</Badge>}
                     </div>
                     {flags[r.key] && !done && <p className="text-sm text-destructive">{flags[r.key]}</p>}
-                    {r.status !== "reference" && r.status !== "matches" && <div className="text-sm text-muted-foreground">Now: {displayFieldValue(r.kind, r.current)}</div>}
+                    {r.status !== "reference" && r.status !== "matches" && <div className="text-sm text-muted-foreground">Currently in Setup: {r.current ? displayFieldValue(r.kind, r.current) : "Not set yet"}</div>}
+                    <div className="text-sm font-medium text-muted-foreground">{r.candidates.length > 1 ? "Found in documents (pick one):" : "Found in documents:"}</div>
                     {r.candidates.map((c) => (
                       <div key={c.value} className="flex flex-wrap items-center gap-2 text-sm">
                         <span className={done?.d === "updated" ? "line-through" : ""}>{displayFieldValue(r.kind, c.value)}</span>
-                        <span className="text-muted-foreground">({srcText(c.sources)})</span>
+                        <span className="text-muted-foreground">from {srcText(c.sources)}</span>
                         {r.status === "conflict" && !done && <Button size="sm" disabled={busy === r.key} onClick={() => decide(r, "approve", c.value)}>Use this</Button>}
                       </div>
                     ))}
