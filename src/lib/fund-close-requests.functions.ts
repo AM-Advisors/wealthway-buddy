@@ -304,17 +304,42 @@ export const createFundCloseRequest = createServerFn({ method: "POST" })
 /** Exact-close authorized private document reader; never accepts arbitrary storage paths. */
 export const openCloseAttachment = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .validator((d) => z.object({ id: z.string().uuid(), kind: z.enum(["purchase_agreement", "wire_instructions"]) }).parse(d))
+  .validator((d) => z.object({ id: z.string().uuid(), kind: z.enum(["purchase_agreement", "wire_instructions", "close_sheet"]) }).parse(d))
   .handler(async ({ data, context }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const db = supabaseAdmin as any;
     const { data: row } = await db.from("fund_close_requests").select("offering_id, details").eq("id", data.id).maybeSingle();
     if (!row || !(await canViewFund(db, context.userId, row.offering_id))) throw new Error("You don't have access to this close.");
-    const path = data.kind === "purchase_agreement" ? row.details?.purchaseAgreementPath : row.details?.wireInstructionsPath;
+    const path = data.kind === "purchase_agreement" ? row.details?.purchaseAgreementPath : data.kind === "close_sheet" ? row.details?.closeSheetPath : row.details?.wireInstructionsPath;
     if (typeof path !== "string" || !path.startsWith(`close-requests/${row.offering_id}/${data.id}/`)) throw new Error("Attachment not found for this close.");
     const { data: result, error } = await db.storage.from("manager-uploads").createSignedUrl(path, 300);
     if (error || !result?.signedUrl) throw new Error("Couldn't open the close attachment.");
     return { url: result.signedUrl as string };
+  });
+
+/** Setup AI reader: a close sheet becomes a draft close on the Close tab, with the sheet attached. Nothing is submitted. */
+export const fileCloseSheetAsCloseFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((d) => z.object({ fundId: z.string().uuid(), fileName: z.string().min(1).max(200), contentType: z.string().max(120), base64: z.string().min(1), targetDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional() }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const db = supabaseAdmin as any;
+    const uid = context.userId;
+    if (!(await canViewFund(db, uid, data.fundId))) throw new Error("You don't have access to this Fund.");
+    const bytes = Buffer.from(data.base64, "base64");
+    if (!bytes.byteLength || bytes.byteLength > 25 * 1024 * 1024) throw new Error("The close sheet must be a nonempty file, 25 MB or smaller.");
+    const { data: off } = await db.from("offerings").select("client_id").eq("id", data.fundId).maybeSingle();
+    const { data: row, error } = await db.from("fund_close_requests").insert({
+      offering_id: data.fundId, client_id: off?.client_id ?? null, requested_by: uid, status: "draft",
+      target_date: data.targetDate ?? null, notes: `Recorded from close sheet: ${data.fileName}`.slice(0, 2000), onboarding_ids: [],
+    }).select("id").single();
+    if (error) throw new Error("Couldn't record the close.");
+    const path = `close-requests/${data.fundId}/${row.id}/close-sheet-${Date.now()}-${data.fileName.replace(/[^a-zA-Z0-9._-]+/g, "_")}`;
+    const { error: upErr } = await db.storage.from("manager-uploads").upload(path, bytes, { contentType: data.contentType || "application/octet-stream", upsert: false });
+    if (upErr) { await db.from("fund_close_requests").delete().eq("id", row.id).eq("status", "draft"); throw new Error("The close sheet couldn't be saved. Please try again."); }
+    await db.from("fund_close_requests").update({ details: { closeSheetPath: path, closeSheetName: data.fileName, source: "setup_ai_reader" } }).eq("id", row.id);
+    await db.from("fund_close_request_events").insert({ close_request_id: row.id, actor_id: uid, from_status: null, to_status: "draft", note: "Close recorded from a close sheet in the Setup AI reader." });
+    return { id: row.id as string };
   });
 
 /** Operations queue (staff only). */

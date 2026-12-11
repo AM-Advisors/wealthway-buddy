@@ -38,7 +38,7 @@ function Group({ title, children }: { title: string; children: React.ReactNode }
   return <section className="rounded-md border p-4"><p className="mb-3 font-semibold">{title}</p><dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{children}</dl></section>;
 }
 
-function CloseAttachment({ r, kind, name, path }: { r: any; kind: "purchase_agreement" | "wire_instructions"; name: string | undefined; path: string | undefined }) {
+function CloseAttachment({ r, kind, name, path }: { r: any; kind: "purchase_agreement" | "wire_instructions" | "close_sheet"; name: string | undefined; path: string | undefined }) {
   const openFile = useServerFn(openCloseAttachment);
   const [busy, setBusy] = useState(false);
   async function open() {
@@ -104,6 +104,7 @@ export function CloseDetailsSummary({ r }: { r: any }) {
         <Field k="Account number" v={wire.accountLast4 ? `Ending ${wire.accountLast4}` : null} />
         <Field k="Routing number" v={wire.routingLast4 ? `Ending ${wire.routingLast4}` : null} />
         <Field k="Wire instructions copy" v={<CloseAttachment r={r} kind="wire_instructions" name={d.wireInstructionsName} path={d.wireInstructionsPath} />} />
+        {d.closeSheetPath && <Field k="Close sheet" v={<CloseAttachment r={r} kind="close_sheet" name={d.closeSheetName} path={d.closeSheetPath} />} />}
       </Group>
     </div>
   );

@@ -71,18 +71,23 @@ export const FUND_FIELD_KEYS = FUND_FIELDS.map((f) => f.key) as FundFieldKey[];
 export const fundField = (k: string) => FUND_FIELDS.find((f) => f.key === k) ?? null;
 export const GROUP_LABEL: Record<FundFieldGroup, string> = { details: "Fund details", fees: "Fees and terms", tax: "Tax", banking: "Banking", questions: "Investor questions", sec: "SEC filings" };
 
-export const DOC_KINDS = ["operating_agreement", "subscription_agreement", "ppm", "side_letter", "ein_letter", "ss4", "wire_instructions", "formation_certificate", "term_sheet", "questionnaire", "form_d", "form_id", "blue_sky_notice", "other"] as const;
+export const DOC_KINDS = ["operating_agreement", "subscription_agreement", "ppm", "side_letter", "ein_letter", "ss4", "wire_instructions", "formation_certificate", "term_sheet", "questionnaire", "form_d", "form_id", "blue_sky_notice", "close_sheet", "other"] as const;
 export type FundDocKind = (typeof DOC_KINDS)[number];
 export const DOC_KIND_LABEL: Record<FundDocKind, string> = {
   operating_agreement: "Operating Agreement", subscription_agreement: "Subscription Agreement", ppm: "PPM", side_letter: "Side letter",
-  ein_letter: "EIN letter", ss4: "SS-4", wire_instructions: "Wire instructions", formation_certificate: "Formation certificate", term_sheet: "Term sheet", questionnaire: "Investor questionnaire", form_d: "Form D", form_id: "Form ID / EDGAR access", blue_sky_notice: "State notice filing", other: "Other",
+  ein_letter: "EIN letter", ss4: "SS-4", wire_instructions: "Wire instructions", formation_certificate: "Formation certificate", term_sheet: "Term sheet", questionnaire: "Investor questionnaire", form_d: "Form D", form_id: "Form ID / EDGAR access", blue_sky_notice: "State notice filing", close_sheet: "Close sheet", other: "Other",
 };
 /** Fund Documents categories a reading can be added to (others are filed on their own steps). */
 export type FilingTarget =
   | { kind: "documents"; category: "operating_agreement" | "subscription_agreement" | "ppm" | "other"; label: string; tab: "documents" }
   | { kind: "formation"; label: string; tab: "setup" }
   | { kind: "restricted"; docType: "ein_letter" | "ss4" | "wire_instructions"; label: string; tab: "setup" | "money" }
-  | { kind: "compliance"; label: string; tab: "regulatory" };
+  | { kind: "compliance"; label: string; tab: "regulatory" }
+  | { kind: "close"; label: string; tab: "closes" };
+/** A file named as a close sheet is always a close, whatever the AI guessed. */
+export function isCloseSheetName(name: string): boolean {
+  return /clos(e|ing)[\s_\-.]*(sheet|statement|memo|summary)/i.test(name);
+}
 /** Where the reader files each recognized document: the place staff already use for it. */
 export function filingTargetFor(kind: FundDocKind): FilingTarget {
   const cat = documentCategoryFor(kind);
@@ -90,6 +95,7 @@ export function filingTargetFor(kind: FundDocKind): FilingTarget {
   if (kind === "formation_certificate") return { kind: "formation", label: "Setup → Formation", tab: "setup" };
   if (kind === "ein_letter" || kind === "ss4") return { kind: "restricted", docType: kind, label: "Setup → Tax", tab: "setup" };
   if (kind === "wire_instructions") return { kind: "restricted", docType: "wire_instructions", label: "Money → Accounts & wires", tab: "money" };
+  if (kind === "close_sheet") return { kind: "close", label: "Close → saved as a draft close", tab: "closes" };
   if (kind === "form_d" || kind === "form_id" || kind === "blue_sky_notice") return { kind: "compliance", label: "Compliance → Filings & records", tab: "regulatory" };
   return { kind: "documents", category: "other", label: "Documents", tab: "documents" };
 }
@@ -115,7 +121,7 @@ export const FUND_EXTRACT_SCHEMA = {
 } as const;
 
 export const FUND_EXTRACT_INSTRUCTIONS = [
-  "You read private fund documents (operating agreements, LLOAs, PPMs, subscription agreements, side letters, EIN letters, SS-4s, wire instructions, formation certificates, term sheets, investor questionnaires, SEC Form D and Form D/A filings, Form ID or EDGAR access confirmations, state Blue Sky notice filings) to help set up a fund.",
+  "You read private fund documents (operating agreements, LLOAs, PPMs, subscription agreements, side letters, EIN letters, SS-4s, wire instructions, formation certificates, term sheets, investor questionnaires, SEC Form D and Form D/A filings, Form ID or EDGAR access confirmations, state Blue Sky notice filings, close sheets summarizing an investor closing) to help set up a fund.",
   "For each field return the value exactly as the document states it and the page number it appears on. Use null when the document does not state it. Never guess.",
   "Money: write the dollar amount, e.g. 250000. Percentages: write the number, e.g. 0.25 for 0.25%. Dates: YYYY-MM-DD. Fiscal year end: MM-DD. Terms and periods: number of months.",
   "managementFeePercent, carryPercent, preferredReturnPercent: the fund's default terms. If classes differ, summarize each class with its fee, carry and amount range in classesSummary.",

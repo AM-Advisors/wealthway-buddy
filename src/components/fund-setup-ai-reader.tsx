@@ -5,13 +5,14 @@ import { toast } from "sonner";
 import { FileText, Link2, Loader2, Sparkles } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { applyFundSetupSuggestionFn, logUnreadableDocumentFn, saveBankDetailsFn, createSetupDocumentFn, downloadSetupDriveFileFn, listSetupDriveLinkFn, fundSetupAiCurrentValuesFn, readFundSetupDocumentFn, uploadDocumentVersionFn, fileReaderRestrictedDocumentFn } from "@/lib/fund-setup-canonical.functions";
+import { fileCloseSheetAsCloseFn } from "@/lib/fund-close-requests.functions";
 import { DOC_READ_ACCEPT, DOC_READ_TYPES } from "@/lib/investor-doc-extract-model";
 import { DOCX_MIME } from "@/lib/drive-picker-model";
 import { addFormationDocumentFn } from "@/lib/fund-formation.functions";
 import { uploadComplianceFileFn } from "@/lib/fund-sec-compliance.functions";
 import { OFFICE_ACCEPT, OFFICE_MIMES, legacyOfficeHint, officeTextParts, officeTypeForName } from "@/lib/office-text";
 import {
-  DOC_KIND_LABEL, DOC_KINDS, filingTargetFor, type FundDocKind, FUND_DOC_MAX_FILES, QUESTION_SOURCE_KINDS, GROUP_LABEL, displayFieldValue, editableFieldValue, mergeFundReadings, missingFundDetails, amountSanityFlags, combinePartReadings, SETUP_FILE_MAX_BYTES, SETUP_PART_MAX_BYTES,
+  DOC_KIND_LABEL, DOC_KINDS, filingTargetFor, type FundDocKind, FUND_DOC_MAX_FILES, QUESTION_SOURCE_KINDS, GROUP_LABEL, displayFieldValue, editableFieldValue, mergeFundReadings, missingFundDetails, amountSanityFlags, combinePartReadings, SETUP_FILE_MAX_BYTES, SETUP_PART_MAX_BYTES, isCloseSheetName,
   type FieldRow, type FundDocReading, type FundFieldGroup,
 } from "@/lib/fund-doc-extract-model";
 import { invalidateFund } from "@/lib/fund-query-keys";
@@ -22,7 +23,7 @@ import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
 
 type FileRead = { file: File; reading: FundDocReading | null; error: string | null; added?: string; kind?: FundDocKind };
-const kindOf = (f: FileRead): FundDocKind | null => f.kind ?? f.reading?.documentKind ?? null;
+const kindOf = (f: FileRead): FundDocKind | null => f.kind ?? (isCloseSheetName(f.file.name) ? "close_sheet" : null) ?? f.reading?.documentKind ?? null;
 type Decision = "approved" | "updated" | "denied";
 
 const SETUP_ACCEPT = `${DOC_READ_ACCEPT},.docx,${DOCX_MIME},${OFFICE_ACCEPT},${OFFICE_MIMES.join(",")}`;
@@ -172,6 +173,7 @@ export function FundSetupAiReader({ offeringId }: { offeringId: string }) {
   const fileRestricted = useServerFn(fileReaderRestrictedDocumentFn);
   const fileFormation = useServerFn(addFormationDocumentFn);
   const fileCompliance = useServerFn(uploadComplianceFileFn);
+  const fileClose = useServerFn(fileCloseSheetAsCloseFn);
   const safeName = (n: string) => n.replace(/[^\w.\-]+/g, "_");
   /** Files one read document where staff already keep that kind; earlier versions stay. */
   const fileIt = async (fr: FileRead, quiet = false) => {
@@ -190,6 +192,9 @@ export function FundSetupAiReader({ offeringId }: { offeringId: string }) {
         if (error) throw new Error("The file couldn't be uploaded.");
         await uploadVersion({ data: { documentId, filePath: path, fileName: fr.file.name, fileSizeBytes: fr.file.size } });
         note = QUESTION_SOURCE_KINDS.includes(kind) ? "Filed in Documents. Once approved there, draft investor questions from it under Investor questions." : "Filed in Documents. It still needs approval there.";
+      } else if (t.kind === "close") {
+        await fileClose({ data: { fundId: offeringId, fileName: fr.file.name.slice(0, 200), contentType: fr.file.type || "application/octet-stream", base64: await toBase64(fr.file) } });
+        note = "Recorded as a draft close on the Close tab, with the sheet attached. Pick the investors there and send it when ready.";
       } else if (t.kind === "compliance") {
         await fileCompliance({ data: { fundId: offeringId, label: `${DOC_KIND_LABEL[kind]}: ${fr.file.name}`.slice(0, 120), fileName: fr.file.name.slice(0, 200), contentType: fr.file.type || "application/octet-stream", base64: await toBase64(fr.file) } });
       } else {
