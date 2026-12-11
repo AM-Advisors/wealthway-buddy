@@ -218,16 +218,13 @@ function DocumentRow({ doc, data, offeringId, onChanged }: { doc: Doc; data: Dat
         <div className="flex flex-wrap items-center gap-2">
           {doc.resignOpen.length > 0 && <Badge variant="destructive">{doc.resignOpen.length} re-sign needed</Badge>}
           {pendingRequests.length > 0 && <Badge variant="secondary">{pendingRequests.length} change request(s)</Badge>}
-          {latest && latestBadge && <Badge variant={latestBadge.ready ? "default" : latestBadge.label === "Needs Fund Signatory" ? "destructive" : "secondary"}>{latestBadge.label}</Badge>}
+          {latest && latestBadge && <Badge variant={latestBadge.ready ? "default" : latestBadge.label === "Needs Fund Signatory" ? "destructive" : "secondary"}>{latest.state === "uploaded_review_required" ? "New version uploaded" : latestBadge.label}</Badge>}
           {previewVersion && <OfferingDocumentViewButton onClick={() => setViewVersion(previewVersion.version)} />}
           {needsSigning && latest && data.canRelease && (
             <Button size="sm" variant="outline" onClick={openPlacement}>Signature spots (optional)</Button>
           )}
-          {data.canEdit && latest?.approval === "uploaded_review_required" && !latest.approvedTemplate && (!latest.reviewState || latest.canReview || isSuper) && latest.reviewState !== "returned" && (
-            <Button size="sm" variant="outline" disabled={busy} onClick={() => run(() => approve({ data: { documentId: doc.id, version: latest.version } }), "Document approved")}>Mark approved</Button>
-          )}
           {data.canRelease && latest && latest.approval !== "superseded" && !latest.isActive && latest.rolloutScope !== "single" && (
-            <Button size="sm" disabled={busy || !doc.usage || (latest.reviewState && latest.reviewState !== "approved") || (needsSigning && latest.signingStatus !== "confirmed")} onClick={() => { setOpen(true); void startActivate(latest.version); }}>{latest.reviewState ? "Make available" : "Approve and make available"}</Button>
+            <Button size="sm" disabled={busy || !doc.usage || (latest.reviewState && latest.reviewState !== "approved" && !(latest.reviewState === "pending" && data.canEdit && (latest.canReview || isSuper))) || (needsSigning && latest.signingStatus !== "confirmed")} onClick={() => { setOpen(true); void startActivate(latest.version); }}>{latest.approval === "approved" || latest.approvedTemplate ? "Make available" : "Approve and make available"}</Button>
           )}
           {!data.canEdit && active && <Button size="sm" variant="outline" onClick={() => setShowRequest(!showRequest)}>Request a change</Button>}
           {active && data.canRelease && <Button size="sm" onClick={() => setSendOpen(true)}>Send</Button>}
@@ -332,16 +329,13 @@ function DocumentRow({ doc, data, offeringId, onChanged }: { doc: Doc; data: Dat
                     Version {versionLabel(v.version)} · {v.fileName ?? "file"} · {new Date(v.uploadedAt).toLocaleDateString()}
                     {v.effectiveDate ? ` · effective ${v.effectiveDate}` : ""}
                   </span>
-                  <Badge variant="outline">{v.isActive ? "In use (template)" : v.rolloutScope === "single" && v.approval === "approved" ? "Individual version" : VERSION_STATE_LABELS[v.state]}</Badge>
+                  <Badge variant="outline">{v.isActive ? "In use (template)" : v.rolloutScope === "single" && v.approval === "approved" ? "Individual version" : v.state === "uploaded_review_required" ? "New version uploaded" : VERSION_STATE_LABELS[v.state]}</Badge>
                   <OfferingDocumentViewButton onClick={() => setViewVersion(v.version)} />
                 </div>
                 {(data.canEdit || doc.canConfigureTemplate) && v.approval !== "superseded" && (
                   <div className="mt-2 flex flex-wrap items-center gap-2">
-                    {data.canEdit && v.approval === "uploaded_review_required" && !v.approvedTemplate && (
-                      <Button size="sm" variant="outline" disabled={busy} onClick={() => run(() => approve({ data: { documentId: doc.id, version: v.version } }), "Approved for use")}>Mark approved</Button>
-                    )}
-                    {data.canRelease && (v.approval === "approved" || v.approvedTemplate) && !v.isActive && v.rolloutScope !== "single" && (
-                      <Button size="sm" disabled={busy || (needsSigning && v.signingStatus !== "confirmed")} onClick={() => startActivate(v.version)}>Use this version</Button>
+                    {data.canRelease && !v.isActive && v.rolloutScope !== "single" && v !== latest && (
+                      <Button size="sm" disabled={busy || !doc.usage || (v.reviewState && v.reviewState !== "approved" && !(v.reviewState === "pending" && data.canEdit && (v.canReview || isSuper))) || (needsSigning && v.signingStatus !== "confirmed")} onClick={() => startActivate(v.version)}>{v.approval === "approved" || v.approvedTemplate ? "Make available" : "Approve and make available"}</Button>
                     )}
                     {needsSigning && v.signingStatus !== "confirmed" && !v.isActive && (
                       <span className="text-xs text-muted-foreground">Confirm the signature blocks first.</span>
@@ -362,7 +356,13 @@ function DocumentRow({ doc, data, offeringId, onChanged }: { doc: Doc; data: Dat
               busy={busy}
               onCancel={() => setRollout(null)}
               onConfirm={(scope, targetOnboardingId, note) =>
-                run(() => activate({ data: { documentId: doc.id, version: rollout.version, scope, targetOnboardingId, note } }), scope === "single" ? "Individual version assigned" : "Version is now the Fund template").then(() => setRollout(null))
+                run(async () => {
+                  const selected = doc.versions.find((v) => v.version === rollout.version);
+                  if (selected?.reviewState === "pending") {
+                    await approve({ data: { documentId: doc.id, version: rollout.version } });
+                  }
+                  return activate({ data: { documentId: doc.id, version: rollout.version, scope, targetOnboardingId, note } });
+                }, scope === "single" ? "Individual version assigned" : "Version is now the Fund template").then((saved) => { if (saved) setRollout(null); })
               }
             />
           )}
