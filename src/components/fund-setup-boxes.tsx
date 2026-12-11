@@ -1,8 +1,8 @@
 import { invalidateFund } from "@/lib/fund-query-keys";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { CheckCircle2, FileText, Pencil, Upload } from "lucide-react";
+import { CheckCircle2, FileText, Pencil, Upload, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -17,6 +17,7 @@ import { getFundWireInstructions, saveManagedWireInstructions } from "@/lib/wire
 import { bankComplete, EIN_RE, einComplete, formatEin, validateBankEntry } from "@/lib/fund-setup-complete";
 import { fundW9StateFn } from "@/lib/fund-w9.functions";
 import { readBankLetterFn } from "@/lib/fund-setup-canonical.functions";
+import { bankFieldsFromSaved } from "@/lib/bank-upload-reset";
 
 const inputCls = "h-12 w-full rounded-xl border border-input bg-background px-4 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-ring/30";
 const toBase64 = (f: File) => new Promise<string>((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(",")[1] ?? ""); r.onerror = rej; r.readAsDataURL(f); });
@@ -52,13 +53,17 @@ export function EditSheet({ open, onOpenChange, title, children }: { open: boole
 }
 
 function LetterPicker({ label, file, setFile, existing, hint }: { label: string; file: File | null; setFile: (f: File | null) => void; existing?: any; hint?: React.ReactNode }) {
+  const input = useRef<HTMLInputElement>(null);
   return (
-    <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-dashed bg-background px-4 py-3 text-sm"
+    <div className="flex items-center gap-3 rounded-xl border border-dashed bg-background px-4 py-3 text-sm"
       onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); const d = e.dataTransfer.files?.[0]; if (d) setFile(d); }}>
+      <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-3">
       <Upload className="h-4 w-4 text-muted-foreground" aria-hidden />
-      <span className="min-w-0 flex-1"><span className="block">{file ? file.name : existing ? `${label}: ${existing.file_name ?? existing.title} (replace)` : `Upload or drop ${label}`}</span>{hint && <span className="block text-xs text-muted-foreground">{hint}</span>}</span>
-      <input type="file" accept="application/pdf,image/*" className="sr-only" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
-    </label>
+      <span className="min-w-0 flex-1"><span className="block break-words">{file ? file.name : existing ? `${label}: ${existing.file_name ?? existing.title} (replace)` : `Upload or drop ${label}`}</span>{hint && <span className="block text-xs text-muted-foreground">{hint}</span>}</span>
+      <input ref={input} type="file" accept="application/pdf,image/*" className="sr-only" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+      </label>
+      {file && <Button type="button" variant="ghost" size="icon" className="shrink-0" aria-label="Remove uploaded document" title="Remove uploaded document" onClick={() => { if (input.current) input.current.value = ""; setFile(null); }}><X className="h-4 w-4" aria-hidden /></Button>}
+    </div>
   );
 }
 
@@ -181,24 +186,27 @@ export function BankBox({ offeringId, isStaff, onChanged, footer }: { offeringId
 function BankForm({ offeringId, prior, letter, preferredBank, onSaved }: { offeringId: string; prior: Record<string, string>; letter: any; preferredBank?: string | null; onSaved: () => void }) {
   const save = useServerFn(saveManagedWireInstructions);
   const upload = useServerFn(uploadFundFileFn);
-  const [v, setV] = useState({ bankName: prior["bank_name"] ?? "", accountName: prior["account_name"] ?? "", bankAddress: prior["bank_address"] ?? "", beneficiaryAddress: prior["beneficiary_address"] ?? "", account: "", account2: "", routing: "", routing2: "" });
+  const [v, setV] = useState(() => bankFieldsFromSaved(prior));
+  const readVersion = useRef(0);
   const [file, setFileRaw] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const readLetter = useServerFn(readBankLetterFn);
   const [reading, setReading] = useState<"idle" | "reading" | "done" | "failed">("idle");
   const setFile = async (fl: File | null) => {
+    const version = ++readVersion.current;
     setFileRaw(fl);
-    if (!fl) return;
+    if (!fl) { setV(bankFieldsFromSaved(prior)); setReading("idle"); return; }
     if (fl.size > 10 * 1024 * 1024) return void toast.error("Files must be 10 MB or smaller.");
     setReading("reading");
     try {
       const r = await readLetter({ data: { offeringId, fileName: fl.name, contentType: fl.type || "application/pdf", base64: await toBase64(fl) } });
+      if (version !== readVersion.current) return;
       setV((cur) => ({
         bankName: r.bankName || cur.bankName, accountName: r.accountName || cur.accountName, bankAddress: r.bankAddress || cur.bankAddress, beneficiaryAddress: r.beneficiaryAddress || cur.beneficiaryAddress,
         account: r.accountNumber || cur.account, account2: r.accountNumber || cur.account2, routing: r.routingNumber || cur.routing, routing2: r.routingNumber || cur.routing2,
       }));
       setReading("done");
-    } catch (e) { setReading("failed"); toast.error((e as Error).message); }
+    } catch (e) { if (version !== readVersion.current) return; setReading("failed"); toast.error((e as Error).message); }
   };
   const f = (k: keyof typeof v, label: string, mono = false, type = "text") => (
     <input className={`${inputCls} ${mono ? "font-mono" : ""}`} type={type} autoComplete="off" inputMode={mono ? "numeric" : undefined} placeholder={label} aria-label={label} value={v[k]} onChange={(e) => setV({ ...v, [k]: mono ? e.target.value.replace(/[^\d]/g, "") : e.target.value })} />
