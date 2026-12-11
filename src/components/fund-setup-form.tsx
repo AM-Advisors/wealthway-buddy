@@ -2,7 +2,7 @@ import { invalidateFund } from "@/lib/fund-query-keys";
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { ChevronDown, ChevronLeft, ChevronUp } from "lucide-react";
+import { ChevronDown, ChevronUp } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { guidedSetupFn, staffSaveSetupFn } from "@/lib/fund-setup-guided.functions";
@@ -28,7 +28,10 @@ import { FundQuestionSectionCard } from "@/components/fund-question-section-card
 import { RequestAnswersHere, questionsLabel, requestCheckLabel, useSetupRequestCheck } from "@/components/setup-request-check";
 import type { SetupPlace } from "@/lib/setup-request-check";
 import { EconomicsCard } from "@/components/fund-setup-canonical";
-import { getFundSetupOverview } from "@/lib/fund-setup-canonical.functions";
+import { fundSetupDetailsFn, getFundSetupOverview, saveFundSetupDetailsFn } from "@/lib/fund-setup-canonical.functions";
+import { setupDetailsKey } from "@/components/fund-setup-more-details";
+import { Textarea } from "@/components/ui/textarea";
+import { clientNotesEdit } from "@/lib/fund-setup-form-model";
 import { SeriesMasterFirstEntryHint, SeriesMasterJurisdiction, useSeriesMaster } from "@/components/series-master-jurisdiction";
 
 type Mode = "staff" | "manager";
@@ -38,11 +41,14 @@ type Mode = "staff" | "manager";
  * Mode only changes where Save goes: staff write to the fund record; managers submit for Harmonious review.
  * Every save is still authorized on the server.
  */
-export function FundSetupForm({ offeringId, mode, staffExtras, workspace = false }: { offeringId: string; mode: Mode; staffExtras?: React.ReactNode; workspace?: boolean }) {
+export function FundSetupForm({ offeringId, mode, staffExtras, workspace = false, formationAction }: { offeringId: string; mode: Mode; staffExtras?: React.ReactNode; workspace?: boolean; formationAction?: React.ReactNode }) {
   const qc = useQueryClient();
   const load = useServerFn(guidedSetupFn);
   const staffSave = useServerFn(staffSaveSetupFn);
   const submit = useServerFn(submitFundInfoFn);
+  const loadDetails = useServerFn(fundSetupDetailsFn);
+  const saveDetails = useServerFn(saveFundSetupDetailsFn);
+  const detailsQuery = useQuery({ queryKey: setupDetailsKey(offeringId), queryFn: () => loadDetails({ data: { offeringId } }) });
   const q = useQuery({ queryKey: ["fund-setup-form", offeringId], queryFn: () => load({ data: { offeringId } }) });
   const d: any = q.data;
   const prior = useMemo<Record<string, string>>(() => ({ ...(d?.onFile?.fees_team ?? {}), ...(d?.onFile?.fund_details ?? {}) }), [d]);
@@ -51,6 +57,11 @@ export function FundSetupForm({ offeringId, mode, staffExtras, workspace = false
   const [busy, setBusy] = useState(false);
   const [editingSection, setEditingSection] = useState<string | null>(null);
   const isStaff = mode === "staff" && !!d?.isStaff;
+  const notesPrior = detailsQuery.data?.details.client_notes ?? "";
+  const detailPrior = (k: string) => String((detailsQuery.data?.details as Record<string, unknown> | undefined)?.[k] ?? "");
+  // Setup-detail text kept inside a step's own Edit panel (one Edit per card).
+  const STEP_TEXT: Record<string, [string, string]> = { basic: ["client_notes", "Notes from the client"], jurisdiction: ["series_master", "Series master details"] };
+  const canEditNotes = isStaff && detailsQuery.data?.canEdit === true;
   const seriesMaster = useSeriesMaster(offeringId);
   const { check } = useSetupRequestCheck(offeringId);
 
@@ -63,28 +74,41 @@ export function FundSetupForm({ offeringId, mode, staffExtras, workspace = false
   const waiting = (s: string) => !isStaff && !d.directSetupEdits && stepOf(s)?.status === "waiting_harmonious";
   const returned = (s: string) => (d.items as any[]).find((i) => i.section === s && i.status !== "withdrawn")?.status === "returned" ? (d.items as any[]).find((i) => i.section === s && i.status !== "withdrawn") : null;
   const changes = changedBySection(vals, prior);
-  const dirty = Object.keys(changes).length > 0;
+  const dirty = Object.keys(changes).length > 0 || (canEditNotes && (clientNotesEdit(vals, notesPrior) !== null || clientNotesEdit({ client_notes: vals["series_master"] as string }, detailPrior("series_master")) !== null && vals["series_master"] !== undefined));
   const refresh = () => { void invalidateFund(qc, offeringId); };
 
   // Saves all changes, or only one form section's fields when `keys` is given.
   const save = async (keys?: string[], label?: string) => {
     const picked = keys ? Object.fromEntries(Object.entries(vals).filter(([k]) => keys.includes(k))) : vals;
     const todo = changedBySection(picked, prior);
-    if (!Object.keys(todo).length) { toast.message("Nothing changed"); return; }
+    const textEdits: Record<string, string> = {};
+    if (canEditNotes) for (const [k] of Object.values(STEP_TEXT)) { const e = clientNotesEdit({ client_notes: picked[k] as string }, detailPrior(k)); if (picked[k] !== undefined && e !== null) textEdits[k] = e; }
+    const notes = Object.keys(textEdits).length ? textEdits : null;
+    if (!Object.keys(todo).length && notes === null) { toast.message("Nothing changed"); return false; }
     setBusy(true);
     const failed: string[] = [];
+    const savedKeys: string[] = [];
     let reviewed = false;
     for (const [section, payload] of Object.entries(todo)) {
       try {
         if (isStaff) await staffSave({ data: { offeringId, section: section as any, payload } });
         else { const r: any = await submit({ data: { offeringId, section: section as any, payload } }); if (!r?.applied) reviewed = true; }
+        savedKeys.push(...Object.keys(payload));
       } catch (e: any) { failed.push(e?.message ?? "Could not save"); }
+    }
+    if (notes !== null) {
+      try {
+        await saveDetails({ data: { offeringId, details: notes } });
+        savedKeys.push(...Object.keys(notes));
+        await qc.invalidateQueries({ queryKey: setupDetailsKey(offeringId) });
+      } catch (e: any) { failed.push(e?.message ?? "Could not save client notes"); }
     }
     if (failed.length) toast.error(failed[0] ?? "Could not save");
     else toast.success(`${label ? `${label}: ` : ""}${isStaff || !reviewed ? "Saved to the fund record" : "Sent to Harmonious for review"}`);
-    if (!failed.length) setVals((cur) => keys ? Object.fromEntries(Object.entries(cur).filter(([k]) => !keys.includes(k))) : {});
+    setVals((cur) => Object.fromEntries(Object.entries(cur).filter(([k]) => !savedKeys.includes(k))));
     refresh();
     setBusy(false);
+    return failed.length === 0;
   };
 
   const statusFor = (fields: FieldDef[], section?: string) => {
@@ -114,8 +138,8 @@ export function FundSetupForm({ offeringId, mode, staffExtras, workspace = false
     const s = FORM_SECTIONS.find((x) => x.id === id);
     if (!s) return null;
     const ret = returned("fund_details");
-    const keys = s.fields.map((f) => f.key);
-    const changed = keys.some((k) => k in vals && (vals[k] ?? "") !== (prior[k] ?? ""));
+    const keys = [...s.fields.map((f) => f.key), ...(STEP_TEXT[id] && canEditNotes ? [STEP_TEXT[id]![0]] : [])];
+    const changed = keys.some((k) => k in vals && (vals[k] ?? "") !== (k === STEP_TEXT[id]?.[0] ? detailPrior(k) : prior[k] ?? ""));
     const required = s.fields.filter((f) => f.required && !f.disabled).map((f) => f.key);
     const filled = s.fields.filter((f) => !f.disabled && String(prior[f.key] ?? "").trim()).length;
     const editable = s.fields.filter((f) => !f.disabled).length;
@@ -123,17 +147,21 @@ export function FundSetupForm({ offeringId, mode, staffExtras, workspace = false
     const saveBar = (after?: () => void) => (
       <div className="flex justify-end gap-2 pt-1">
         {changed && <Button size="sm" variant="ghost" disabled={busy} onClick={() => setVals((cur) => Object.fromEntries(Object.entries(cur).filter(([k]) => !keys.includes(k))))}>Cancel</Button>}
-        <Button size="sm" disabled={!changed || busy} onClick={async () => { await save(keys, s.title); after?.(); }}>{isStaff || d.directSetupEdits ? "Save" : "Submit"}</Button>
+        <Button size="sm" disabled={!changed || busy} onClick={async () => { if (await save(keys, s.title)) after?.(); }}>{busy ? "Saving…" : isStaff || d.directSetupEdits ? "Save" : "Submit"}</Button>
       </div>
     );
-    const fromRequest = <RequestAnswersHere offeringId={offeringId} places={[id as SetupPlace]} onSaved={refresh} />;
-    const fields = <div className="space-y-3">{s.fields.map((f) => <div key={f.key}>{renderField(f)}{f.key === "jurisdiction" && seriesMaster && !seriesMaster.jurisdiction && <SeriesMasterFirstEntryHint master={seriesMaster} />}</div>)}</div>;
+    const fromRequest = <RequestAnswersHere offeringId={offeringId} places={[id as SetupPlace]} skipKeys={STEP_TEXT[id] ? [`d:${STEP_TEXT[id]![0]}`] : []} onSaved={refresh} />;
+    const st = STEP_TEXT[id];
+    const notesField = st && (detailsQuery.isPending ? <p className="text-sm text-muted-foreground">Loading {st[1].toLowerCase()}…</p> : detailsQuery.isError ? <p role="alert" className="text-sm text-destructive">{st[1]} could not be loaded.</p> : canEditNotes ? <label className="block space-y-2 text-sm"><span>{st[1]}</span><Textarea rows={4} maxLength={2000} value={vals[st[0]] ?? detailPrior(st[0])} disabled={busy} onChange={(e) => set(st[0], e.target.value)} /></label> : <div className="text-sm"><p className="text-xs text-muted-foreground">{st[1]}</p><p className="whitespace-pre-wrap break-words">{detailPrior(st[0]) || "Not given"}</p></div>);
+    const fields = <div className="space-y-3">{s.fields.map((f) => <div key={f.key}>{renderField(f)}{f.key === "jurisdiction" && seriesMaster && !seriesMaster.jurisdiction && <SeriesMasterFirstEntryHint master={seriesMaster} />}</div>)}{notesField}</div>;
+    const summaryRows: [string, React.ReactNode][] = s.fields.map((f) => [f.label, display(f)]);
+    if (st) summaryRows.push([st[1], detailsQuery.isPending ? "Loading…" : detailsQuery.isError ? <span role="alert">{st[1]} could not be loaded.</span> : <span className="whitespace-pre-wrap">{detailPrior(st[0]) || "Not given"}</span>]);
     if (!ret && !waiting(s.fields[0]?.section ?? "") && fieldSectionComplete(required, prior, changed && editingSection !== id)) {
       return (
         <div key={id} className="[&:has(>[data-class-summary])>[data-fees-defaults]]:hidden">
           {id === "fees" && <FundClassSummary offeringId={offeringId} onEdit={() => setEditingSection(id)} />}
           <div data-fees-defaults={id === "fees" || undefined}>
-          <SummaryBox title={s.title} rows={s.fields.map((f) => [f.label, display(f)] as [string, React.ReactNode])} onEdit={() => setEditingSection(id)} footer={fromRequest} />
+          <SummaryBox title={s.title} rows={summaryRows} onEdit={() => setEditingSection(id)} footer={fromRequest} />
           </div>
           <EditSheet open={editingSection === id} onOpenChange={(o) => { if (!o) { setVals((cur) => Object.fromEntries(Object.entries(cur).filter(([k]) => !keys.includes(k)))); setEditingSection(null); } }} title={s.title}>
             {!isStaff && !d.directSetupEdits && <p className="text-sm text-muted-foreground">An investor has signed or sent capital. Changes need Harmonious review.</p>}
@@ -155,17 +183,7 @@ export function FundSetupForm({ offeringId, mode, staffExtras, workspace = false
 
   return (
     <div className="space-y-4 bg-background">
-      <div className="flex items-center gap-3 rounded-2xl border bg-card px-3 py-3">
-        {!workspace && <Button variant="outline" size="icon" aria-label="Back" onClick={() => window.history.back()}><ChevronLeft className="h-4 w-4" /></Button>}
-        <div className="min-w-0 flex-1">
-          <h2 className="truncate font-heading text-lg font-semibold">{allDone ? d.fundName : `Fund setup · ${d.fundName}`}</h2>
-          {!allDone && <p className="text-xs text-muted-foreground">Launch readiness {d.launchPercent}%</p>}
-        </div>
-      </div>
-
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="min-w-0 flex-1"><FundOriginControl offeringId={offeringId} origin={d.fundOrigin} editable={isStaff} /></div>
-      </div>
+      <FundOriginControl offeringId={offeringId} origin={d.fundOrigin} editable={isStaff} leadingAction={formationAction} />
       {fieldSection("basic")}
       {fieldSection("details")}
       {fieldSection("jurisdiction")}

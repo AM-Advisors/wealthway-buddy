@@ -8,17 +8,20 @@ import { Label } from "@/components/ui/label";
 import { saveFundOriginFn } from "@/lib/fund-origin.functions";
 import { fundOriginLabel, type FundOrigin } from "@/lib/fund-origin";
 import { invalidateFund } from "@/lib/fund-query-keys";
-export function FundOriginControl({ offeringId, origin, editable = false }: { offeringId: string; origin: unknown; editable?: boolean }) {
+export function FundOriginControl({ offeringId, origin, editable = false, leadingAction }: { offeringId: string; origin: unknown; editable?: boolean; leadingAction?: React.ReactNode }) {
   const save = useServerFn(saveFundOriginFn);
   const qc = useQueryClient();
   const [choice, setChoice] = useState<FundOrigin | null>(null);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   return <section className="space-y-3 border-b pb-4">
-    <div className="flex flex-wrap items-center gap-3"><h3 className="text-sm font-medium">Setup path</h3>
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      {leadingAction}
+      <div className="ml-auto flex flex-wrap items-center justify-end gap-3"><h3 className="text-sm font-medium">Setup path</h3>
       {editable ? <div className="flex gap-1" role="group" aria-label="Fund classification">
         {(["new", "migration"] as const).map((value) => <Button key={value} size="sm" variant={(choice ?? origin) === value ? "default" : "outline"} aria-pressed={(choice ?? origin) === value} disabled={busy} onClick={() => setChoice(value)}>{fundOriginLabel(value)}</Button>)}
       </div> : <span className="text-sm text-muted-foreground">{fundOriginLabel(origin)}</span>}
+      </div>
     </div>
     {choice && choice !== origin && <form className="flex flex-wrap items-end gap-2" onSubmit={async (e) => {
       e.preventDefault(); setBusy(true);

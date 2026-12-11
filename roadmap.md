@@ -1,5 +1,17 @@
 # Roadmap
 
+## Simplify Setup navigation
+- [x] Remove the redundant Setup sub-view row and place Formation & EIN beside the right-aligned fund classification control.
+- [x] Preserve existing classification saves and add Back to Setup within Formation & EIN.
+- [x] All 25 focused navigation, classification and setup regressions pass; preview compilation is clean.
+- [ ] Authenticated visual verification is blocked by missing reviewed isolated QA/session evidence; nothing published.
+
+## Combine Basic Details and client notes
+- [x] Move client notes into the main Basic Details editor, retain read-only notes, and remove its separate edit action.
+- [x] Reuse existing authorized saves; allow clearing notes and retain failed edits.
+- [x] All 31 focused regressions pass and the preview build is clean.
+- [ ] Signed-in save/readback is blocked by missing reviewed QA isolation evidence and an explicit QA origin; no browser navigation, production changes, or publishing.
+
 ## Project monitoring admission repair (2026-12-11)
 - [x] Restore one explicit authorized admission action with all existing funding, signature, verification, minimum and own-investment checks.
 - [x] Keep automatic admission for live manager countersigners; email-only and non-manager signers leave actionable manager work.

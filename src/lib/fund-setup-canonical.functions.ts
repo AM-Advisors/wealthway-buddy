@@ -444,3 +444,8 @@ export const downloadSetupDriveFileFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator(z.object({ offeringId: uuid, fileId: z.string().min(10).max(120) }).parse)
   .handler(async ({ data, context }) => (await driveLink()).downloadSetupDriveFile(context.userId, data));
+
+export const readBankLetterFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator(z.object({ offeringId: uuid, fileName: z.string().min(1).max(200), contentType: z.string().max(60), base64: z.string().min(16).max(14_500_000) }).parse)
+  .handler(async ({ data, context }) => (await import("@/lib/bank-letter-extract.server")).readBankLetter(context.userId, data));

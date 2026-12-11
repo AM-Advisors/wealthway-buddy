@@ -31,7 +31,6 @@ export function OpsFundPage({ fundId, tab = "setup", onTab }: { fundId: string; 
           <FundSetupCanonical offeringId={fundId} staffOnly hideLaunch />
         </SetupRequirementsProvider>
       )}
-      {d.canUseOperations && <p className="text-sm text-muted-foreground">EIN and Form SS-4, tax documents and the sign-off queue are on the <button type="button" className="text-primary underline" onClick={() => onTab("formation")}>Formation &amp; EIN</button> tab.</p>}
     </> : <p>Fund details are available to the Operations team.</p>}
   </>;
   const openTask = (d.tasks ?? []).find((t: { status: string }) => t.status !== "complete") as { label: string } | undefined;
@@ -56,6 +55,6 @@ export function OpsFundPage({ fundId, tab = "setup", onTab }: { fundId: string; 
         <DemoFundToggle fundId={fundId} />
         <Button size="sm" variant="outline" onClick={() => { requestFundPaymentsSection(); onTab("accounting"); }}>Payments</Button>
       </>}
-      extraTabs={[{ value: "setup", label: "Setup", content: <FundSetupForm offeringId={fundId} mode="staff" staffExtras={setupBody} /> }, { value: "record", label: "Activity & record", content: <OpsRecordPage type="fund" id={fundId} /> }, { value: "formation", label: "Formation & EIN", content: <OperationsFund fundId={fundId} /> }]} />}
+      extraTabs={[{ value: "setup", label: "Setup", content: <FundSetupForm offeringId={fundId} mode="staff" staffExtras={setupBody} formationAction={<Button size="sm" variant="outline" onClick={() => onTab("formation")}>Formation &amp; EIN</Button>} /> }, { value: "record", label: "Activity & record", content: <OpsRecordPage type="fund" id={fundId} /> }, { value: "formation", label: "Formation & EIN", content: <><Button size="sm" variant="ghost" onClick={() => onTab("setup")}>← Back to Setup</Button><OperationsFund fundId={fundId} /></> }]} />}
   </main>;
 }

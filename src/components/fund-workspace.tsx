@@ -101,7 +101,7 @@ export function FundTabBar({ fundId, mode, tab, extraTabs }: { fundId: string; m
           return <span key={p.value} className="shrink-0">{tabLink(first, p.label, pill(active.value === p.value), active.value === p.value)}</span>;
         })}
       </div>
-      {subs.length > 1 && (
+      {active.value !== "setup" && subs.length > 1 && (
         <div className="flex gap-1 overflow-x-auto" aria-label={`${active.label} views`}>
           {subs.map((g) => (
             <span key={g} className="shrink-0">{tabLink(g, FUND_SUB_LABEL[g] ?? g, cn("inline-flex rounded-md border px-3 py-1.5 text-sm transition-colors", tab === g ? "border-primary bg-primary text-primary-foreground" : "text-muted-foreground hover:border-primary hover:text-foreground"), tab === g)}</span>

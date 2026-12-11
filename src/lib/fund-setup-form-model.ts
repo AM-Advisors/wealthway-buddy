@@ -57,6 +57,13 @@ export const FORM_SECTIONS: { id: string; title: string; fields: FieldDef[] }[] 
 
 const SECTION_OF = new Map(FORM_SECTIONS.flatMap((s) => s.fields).filter((f) => f.section).map((f) => [f.key, f.section!]));
 
+/** Notes use the existing setup-details save; an explicit blank clears them. */
+export function clientNotesEdit(vals: Record<string, string>, prior: string): string | null {
+  const value = vals["client_notes"];
+  if (value === undefined || value.trim() === prior.trim()) return null;
+  return value.trim();
+}
+
 /** Group changed, non-empty values by the save section they belong to. */
 export function changedBySection(vals: Record<string, string>, prior: Record<string, string>) {
   const out: Record<string, Record<string, string>> = {};

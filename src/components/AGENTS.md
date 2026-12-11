@@ -46,3 +46,5 @@
 - Capital call rows open with one "Open" button (OpenCallDialog) that reads capitalCallDetailForStaffFn: staff or that fund's own manager see every investor line with fees, receipts and remaining; staff can open released-wire PDF letters, and an authorized viewer can confirm the existing publish action — why: details, letters and investor access stay together without a second calculator or approval path.
 - Fund bank details are entered, verified and released only in Money → Accounts & wires (full BankingCard via FundBankingReview); Setup shows a pointer and old fund-banking routes redirect — why: one banking place.
 - Fund Approvals tab lists money approvals (capital calls, pending bank details) via FundMoneyApprovals, display-only links to where each is approved — why: one approvals list, unchanged authority.
+
+- Basic Details edits client notes in its main panel through the existing setup-details save; its request footer omits the duplicate notes editor, and failed saves retain pending edits. Why: one edit action without changing permissions or stored facts.
