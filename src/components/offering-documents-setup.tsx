@@ -209,9 +209,9 @@ function DocumentRow({ doc, data, offeringId, onChanged }: { doc: Doc; data: Dat
             {" · "}{doc.usage ? DOCUMENT_USAGE_LABELS[doc.usage] : "Usage not chosen"}
             {" · "}{appliesTo}
           </p>
-          {(signedSummary.length > 0 || u.waiting > 0 || u.notSent > 0) && (
+          {(signedSummary.length > 0 || u.waiting > 0) && (
             <p className="text-xs text-muted-foreground">
-              {[...signedSummary, u.waiting ? `${u.waiting} waiting to sign` : null, u.notSent ? `${u.notSent} not sent` : null, u.individual ? `${u.individual} individual version(s)` : null].filter(Boolean).join(" · ")}
+              {[...signedSummary, u.waiting ? `${u.waiting} waiting to sign` : null, u.individual ? `${u.individual} individual version(s)` : null].filter(Boolean).join(" · ")}
             </p>
           )}
         </div>
