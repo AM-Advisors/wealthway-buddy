@@ -418,50 +418,38 @@ function SigningEditor({ doc, version, data, onChanged }: { doc: Doc; version: D
   const save = useServerFn(saveSigningConfigFn);
   const confirmed = version.signingStatus === "confirmed";
   const [signers, setSigners] = useState<SignerConfig[]>(version.signingConfig?.signers ?? []);
-  const [editing, setEditing] = useState(!confirmed);
+  const [savedSigners, setSavedSigners] = useState<SignerConfig[]>(version.signingConfig?.signers ?? []);
+  const [savedConfirmed, setSavedConfirmed] = useState(confirmed);
+  const [saving, setSaving] = useState(false);
+  const changed = JSON.stringify(signers) !== JSON.stringify(savedSigners);
+  const showConfirmation = !savedConfirmed || changed;
   const has = (r: SignerRole) => signers.find((s) => s.role === r);
   const toggleRole = (r: SignerRole) =>
     setSigners((xs) => (has(r) ? xs.filter((s) => s.role !== r) : [...xs, { role: r, fields: ["signature", "printed_name", "date_signed"], order: xs.length + 1 }]));
   const toggleField = (r: SignerRole, f: BlockField) =>
     setSigners((xs) => xs.map((s) => (s.role !== r ? s : { ...s, fields: s.fields.includes(f) ? s.fields.filter((x) => x !== f) : [...s.fields, f] })));
-  const restoreConfirmed = () => setSigners(version.signingConfig?.signers ?? []);
+  const restoreConfirmed = () => setSigners(savedSigners);
   const submit = async (confirm: boolean) => {
+    if (saving) return;
+    setSaving(true);
     try {
       await save({ data: { documentId: doc.id, version: version.version, config: { signers }, confirm } });
-      toast.success(confirm ? (confirmed ? "Signing setup changes saved" : "Signing setup confirmed") : "Signing setup saved");
-      if (confirm) setEditing(false);
+      setSavedSigners(signers);
+      setSavedConfirmed(confirm);
+      toast.success(confirm ? "Signing setup confirmed" : "Signing setup saved");
       onChanged();
     } catch (e: any) {
       toast.error(e.message);
+    } finally {
+      setSaving(false);
     }
   };
-  if (confirmed && !editing) {
-    return (
-      <div className="mt-2 space-y-2 border-t pt-2">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="flex items-center gap-2 text-xs font-medium">
-            Signing setup for Version {versionLabel(version.version)}
-            <Badge variant="outline">Confirmed</Badge>
-          </p>
-          {data.canEdit && <Button size="sm" variant="outline" onClick={() => setEditing(true)}>Edit signing setup</Button>}
-        </div>
-        <div className="space-y-1 text-xs">
-          {signers.map((s) => (
-            <p key={s.role}>
-              <span className="font-medium">{SIGNER_ROLE_LABELS[s.role]}:</span>{" "}
-              <span className="text-muted-foreground">{s.fields.map((f) => BLOCK_FIELD_LABELS[f]).join(", ")}</span>
-            </p>
-          ))}
-        </div>
-        <p className="text-xs text-muted-foreground">This sets who signs. Place their signature spots on the PDF below.</p>
-      </div>
-    );
-  }
   return (
     <div className="mt-2 space-y-2 border-t pt-2">
       <p className="text-xs font-medium">
         Signing setup for Version {versionLabel(version.version)}
-        {version.signingStatus === "needs_review" && <span className="text-destructive"> · Signing Setup Needs Review</span>}
+        {savedConfirmed && !changed && <Badge variant="outline" className="ml-2">Confirmed</Badge>}
+        {version.signingStatus === "needs_review" && !savedConfirmed && <span className="text-destructive"> · Signing Setup Needs Review</span>}
       </p>
       {data.canEdit && signers.length === 0 && (
         <div className="flex flex-wrap items-center gap-2 rounded-md border border-dashed p-2">
@@ -481,7 +469,7 @@ function SigningEditor({ doc, version, data, onChanged }: { doc: Doc; version: D
       <p className="text-xs text-muted-foreground">Choose who signs, then the fields in each signature block.</p>
       <div className="flex flex-wrap gap-1">
         {SIGNER_ROLES.map((r) => (
-          <Button key={r} size="sm" variant={has(r) ? "secondary" : "ghost"} disabled={!data.canEdit} onClick={() => toggleRole(r)}>{SIGNER_ROLE_LABELS[r]}</Button>
+          <Button key={r} size="sm" variant={has(r) ? "secondary" : "ghost"} disabled={!data.canEdit || saving} onClick={() => toggleRole(r)}>{SIGNER_ROLE_LABELS[r]}</Button>
         ))}
       </div>
       {signers.map((s) => (
@@ -489,7 +477,7 @@ function SigningEditor({ doc, version, data, onChanged }: { doc: Doc; version: D
           <span className="w-40 font-medium">{SIGNER_ROLE_LABELS[s.role]}</span>
           {BLOCK_FIELDS.map((f) => (
             <label key={f} className="inline-flex items-center gap-1 rounded border px-2 py-1">
-              <input type="checkbox" checked={s.fields.includes(f)} disabled={!data.canEdit} onChange={() => toggleField(s.role, f)} />
+              <input type="checkbox" checked={s.fields.includes(f)} disabled={!data.canEdit || saving} onChange={() => toggleField(s.role, f)} />
               {BLOCK_FIELD_LABELS[f]}
             </label>
           ))}
@@ -498,19 +486,14 @@ function SigningEditor({ doc, version, data, onChanged }: { doc: Doc; version: D
       {has("fund_signatory") && !data.hasFundSignatory && (
         <p className="text-xs text-destructive">Add a Fund Signatory in the Fund Signatories section first.</p>
       )}
-      {data.canEdit && (
+      {data.canEdit && showConfirmation && (
         <div className="flex gap-2">
-          {confirmed ? (
-            <>
-              <Button size="sm" variant="outline" onClick={() => { restoreConfirmed(); setEditing(false); }}>Cancel</Button>
-              <Button size="sm" onClick={() => submit(true)}>Save changes</Button>
-            </>
+          {savedConfirmed ? (
+            <Button size="sm" variant="outline" disabled={saving} onClick={restoreConfirmed}>Cancel</Button>
           ) : (
-            <>
-              <Button size="sm" variant="outline" onClick={() => submit(false)}>Save draft</Button>
-              <Button size="sm" onClick={() => submit(true)}>Confirm signing setup</Button>
-            </>
+            <Button size="sm" variant="outline" disabled={saving} onClick={() => submit(false)}>Save draft</Button>
           )}
+          <Button size="sm" disabled={saving} onClick={() => submit(true)}>{saving ? "Saving…" : "Confirm signing setup"}</Button>
         </div>
       )}
       <p className="text-xs text-muted-foreground">This sets who signs. Place their signature spots on the PDF below.</p>
