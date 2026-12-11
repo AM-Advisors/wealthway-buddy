@@ -4,7 +4,12 @@
  * merges readings across documents (flagging disagreements) and compares with current setup.
  * Nothing here saves; every value needs an explicit person's Approve or Update.
  */
-export const FUND_DOC_MAX_FILES = 15;
+/**
+ * Most documents one AI read run takes. Each document gets its own read (two at a time,
+ * 10 MB each), and every detail it suggests still needs a person's Approve, Update or Deny,
+ * so the cap bounds both the run and the review list. Set at 30 on 2026-12-11.
+ */
+export const FUND_DOC_MAX_FILES = 30;
 
 export type FundFieldKind = "text" | "cents" | "percent" | "date" | "months" | "fye";
 export type FundFieldGroup = "details" | "fees" | "tax" | "banking" | "questions";

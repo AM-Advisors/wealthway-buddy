@@ -81,7 +81,9 @@ export function FundSetupAiReader({ offeringId }: { offeringId: string }) {
   };
 
   const run = async (list: FileList | File[] | null) => {
-    const picked = Array.from(list ?? []).slice(0, FUND_DOC_MAX_FILES);
+    const all = Array.from(list ?? []);
+    const picked = all.slice(0, FUND_DOC_MAX_FILES);
+    if (all.length > picked.length) toast.warning(`Only the first ${FUND_DOC_MAX_FILES} files were read. ${all.length - picked.length} left out.`);
     if (!picked.length) setProgress(null);
     if (!picked.length) return;
     setProgress({ done: 0, total: picked.length });
@@ -141,7 +143,7 @@ export function FundSetupAiReader({ offeringId }: { offeringId: string }) {
       <CardContent className="space-y-5">
         <label className="flex cursor-pointer flex-col items-center gap-2 rounded-md border-2 border-dashed border-border p-6 text-center hover:bg-muted/40">
           {progress ? <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /> : <FileText className="h-6 w-6 text-muted-foreground" />}
-          <span className="text-base font-medium">{progress ? `Reading ${progress.done} of ${progress.total}…` : "Choose files (up to 15)"}</span>
+          <span className="text-base font-medium">{progress ? `Reading ${progress.done} of ${progress.total}…` : `Choose files (up to ${FUND_DOC_MAX_FILES})`}</span>
           <span className="text-sm text-muted-foreground">PDF or photo, 10 MB each. Files are read, not stored.</span>
           <input type="file" multiple accept={DOC_READ_ACCEPT} className="sr-only" disabled={!!progress} onChange={(e) => { void run(e.target.files); e.target.value = ""; }} />
         </label>
