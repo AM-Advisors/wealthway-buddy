@@ -161,8 +161,10 @@ function DocumentRow({ doc, data, offeringId, onChanged }: { doc: Doc; data: Dat
       await fn();
       toast.success(ok);
       onChanged();
+      return true;
     } catch (e: any) {
       toast.error(e.message);
+      return false;
     } finally {
       setBusy(false);
     }
@@ -383,33 +385,64 @@ function Step({ n, title, done, children }: { n: number; title: string; done: bo
   );
 }
 
-function UsageEditor({ doc, data, busy, onSave }: { doc: Doc; data: Data; busy: boolean; onSave: (u: DocumentUsage, a: { profileTypes: string[]; classKeys: string[] }) => void }) {
+function UsageEditor({ doc, data, busy, onSave }: { doc: Doc; data: Data; busy: boolean; onSave: (u: DocumentUsage, a: { profileTypes: string[]; classKeys: string[] }) => Promise<boolean> }) {
   const [usage, setUsage] = useState<DocumentUsage | "">(doc.usage ?? "");
   const [profiles, setProfiles] = useState<string[]>(doc.applicability.profileTypes ?? []);
   const [classes, setClasses] = useState((doc.applicability.classKeys ?? []).join(", "));
+  const [saved, setSaved] = useState({ usage: doc.usage ?? "", profiles: doc.applicability.profileTypes ?? [], classes: doc.applicability.classKeys ?? [] });
+  const [saving, setSaving] = useState(false);
+  const classKeys = classes.split(",").map((s) => s.trim()).filter(Boolean);
+  const normalize = (values: string[]) => JSON.stringify([...new Set(values)].sort());
+  const changed = usage !== saved.usage || normalize(profiles) !== normalize(saved.profiles) || normalize(classKeys) !== normalize(saved.classes);
+  const disabled = !data.canEdit || busy || saving;
+  const submit = async () => {
+    if (!usage || disabled) return;
+    setSaving(true);
+    try {
+      if (await onSave(usage, { profileTypes: profiles, classKeys })) {
+        setSaved({ usage, profiles: [...profiles], classes: classKeys });
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+  const restore = () => {
+    setUsage(saved.usage as DocumentUsage | "");
+    setProfiles(saved.profiles);
+    setClasses(saved.classes.join(", "));
+  };
   const toggle = (p: string) => setProfiles((xs) => (xs.includes(p) ? xs.filter((x) => x !== p) : [...xs, p]));
   return (
     <div className="space-y-2">
       <p className="text-sm font-medium">How is this document used?</p>
       <div className="flex flex-wrap gap-2">
         {DOCUMENT_USAGES.map((u) => (
-          <Button key={u} size="sm" variant={usage === u ? "default" : "outline"} disabled={!data.canEdit} onClick={() => setUsage(u)}>{DOCUMENT_USAGE_LABELS[u]}</Button>
+          <Button key={u} size="sm" variant={usage === u ? "default" : "outline"} disabled={disabled} onClick={() => setUsage(u)}>{DOCUMENT_USAGE_LABELS[u]}</Button>
         ))}
       </div>
       <p className="text-xs text-muted-foreground">Applies to profile types (none selected = all):</p>
       <div className="flex flex-wrap gap-1">
         {PROFILE_TYPES.map((p) => (
-          <Button key={p} size="sm" variant={profiles.includes(p) ? "secondary" : "ghost"} disabled={!data.canEdit} onClick={() => toggle(p)} className="capitalize">{p}</Button>
+          <Button key={p} size="sm" variant={profiles.includes(p) ? "secondary" : "ghost"} disabled={disabled} onClick={() => toggle(p)} className="capitalize">{p}</Button>
         ))}
       </div>
       {data.hasMultipleClasses && (
         <div className="space-y-1">
           <Label htmlFor={`cls-${doc.id}`} className="text-xs">Applies to classes (comma-separated keys, blank = all)</Label>
-          <Input id={`cls-${doc.id}`} value={classes} disabled={!data.canEdit} onChange={(e) => setClasses(e.target.value)} />
+          <Input id={`cls-${doc.id}`} value={classes} disabled={disabled} onChange={(e) => setClasses(e.target.value)} />
         </div>
       )}
-      {data.canEdit && (
-        <Button size="sm" variant="outline" disabled={busy || !usage} onClick={() => usage && onSave(usage, { profileTypes: profiles, classKeys: classes.split(",").map((s) => s.trim()).filter(Boolean) })}>Save usage</Button>
+      {!!saved.usage && !changed && (
+        <div role="status" className="flex items-center gap-2 rounded-md border bg-muted px-3 py-2 text-sm font-medium text-foreground">
+          <CheckCircle2 aria-hidden="true" className="h-4 w-4 shrink-0 text-primary" />
+          Saved
+        </div>
+      )}
+      {data.canEdit && (!saved.usage || changed) && (
+        <div className="flex gap-2">
+          <Button size="sm" variant="outline" disabled={disabled || !usage} onClick={submit}>{saving ? "Saving…" : "Save usage"}</Button>
+          {changed && <Button size="sm" variant="ghost" disabled={disabled} onClick={restore}>Cancel</Button>}
+        </div>
       )}
     </div>
   );

@@ -1,5 +1,10 @@
 # Roadmap
 
+## Persistent document usage saved status (2026-12-11)
+- [x] Show Saved for recorded, unchanged usage; changes restore Save usage and Cancel, and failed saves never show Saved. Existing authorization and save engine unchanged.
+- [x] Fictional desktop and 522px checks pass for edit, cancel, successful/failed save and normalized class selections, with no page errors or overflow. Fifty-one focused regressions pass; one existing approval test fails on outdated error wording.
+- Signed-in durable save/readback remains unverified without reviewed isolated QA/session evidence. No production records or publishing.
+
 ## Hide redundant outside-verification action (2026-12-10)
 - [x] Reuse the investor record’s existing identity status to hide the outside-verification button and its form after approval; keep document-copy review and all saved decisions unchanged.
 - [x] All 43 focused verification and upload-review tests pass; preview build OK. No verification decisions or document-copy statuses changed.
