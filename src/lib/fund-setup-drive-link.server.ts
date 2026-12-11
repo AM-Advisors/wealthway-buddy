@@ -4,6 +4,7 @@
  * Same authorization as the upload reader. Nothing is stored.
  */
 import { SETUP_FILE_MAX_BYTES } from "@/lib/fund-doc-extract-model";
+import { GOOGLE_SHEET_MIME, GOOGLE_SLIDES_MIME } from "@/lib/office-text";
 import { FOLDER_MIME, GOOGLE_DOC_MIME, driveIdFromLink, driveQueryLiteral, isDriveId, pickLinkFiles, readableAs } from "@/lib/drive-picker-model";
 import { FUND_DOC_MAX_FILES } from "@/lib/fund-doc-extract-model";
 
@@ -50,14 +51,16 @@ export async function downloadSetupDriveFile(userId: string, input: { offeringId
   if (!isDriveId(input.fileId)) throw new Error("That file link isn't valid.");
   const m: Meta = await get(`/files/${encodeURIComponent(input.fileId)}?supportsAllDrives=true&fields=id,name,mimeType,size,trashed`);
   const r = readableAs(m.mimeType, m.size == null ? null : Number(m.size), SETUP_READ_OPTS);
-  if (m.trashed || !r.ok) throw new Error(`${m.name}: only PDFs, Word files, images and Google Docs can be read.`);
-  const path = m.mimeType === GOOGLE_DOC_MIME ? `/files/${encodeURIComponent(m.id)}/export?mimeType=application%2Fpdf` : `/files/${encodeURIComponent(m.id)}?alt=media&supportsAllDrives=true`;
+  if (m.trashed || !r.ok) throw new Error(`${m.name}: ${r.ok ? "it's in the Drive trash." : r.why}`);
+  const google = m.mimeType === GOOGLE_DOC_MIME || m.mimeType === GOOGLE_SHEET_MIME || m.mimeType === GOOGLE_SLIDES_MIME;
+  const path = google ? `/files/${encodeURIComponent(m.id)}/export?mimeType=${encodeURIComponent(r.as)}` : `/files/${encodeURIComponent(m.id)}?alt=media&supportsAllDrives=true`;
   const res = await fetch(`${GATEWAY}${path}`, { headers: headers() });
   if (!res.ok) { console.error(`Setup drive link download failed [${res.status}]`); throw new Error(`${m.name} couldn't be downloaded from Drive.`); }
   const bytes = new Uint8Array(await res.arrayBuffer());
   if (!bytes.byteLength) throw new Error(`${m.name} is empty.`);
   if (bytes.byteLength > SETUP_FILE_MAX_BYTES) throw new Error(`${m.name} is over 25 MB. Upload a smaller copy or split it.`);
   let bin = ""; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  const name = m.mimeType === GOOGLE_DOC_MIME && !/\.pdf$/i.test(m.name) ? `${m.name}.pdf` : m.name;
+  const ext = m.mimeType === GOOGLE_DOC_MIME ? ".pdf" : m.mimeType === GOOGLE_SHEET_MIME ? ".xlsx" : m.mimeType === GOOGLE_SLIDES_MIME ? ".pptx" : "";
+  const name = ext && !m.name.toLowerCase().endsWith(ext) ? `${m.name}${ext}` : m.name;
   return { fileName: name.slice(0, 200), contentType: r.as, base64: btoa(bin) };
 }

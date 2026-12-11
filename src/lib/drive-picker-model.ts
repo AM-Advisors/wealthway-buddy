@@ -6,7 +6,8 @@ export const MAX_PICK_BYTES = 10 * 1024 * 1024;
 export const MAX_PICK_FILES = 10;
 
 export const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
-export type PickMime = "application/pdf" | "image/png" | "image/jpeg" | "image/webp" | typeof DOCX_MIME;
+import { GOOGLE_SHEET_MIME, GOOGLE_SLIDES_MIME, OFFICE_MIMES, PPTX_MIME, XLSX_MIME } from "@/lib/office-text";
+export type PickMime = "application/pdf" | "image/png" | "image/jpeg" | "image/webp" | typeof DOCX_MIME | string;
 export type ReadOpts = { maxBytes?: number; allowDocx?: boolean };
 const DIRECT: readonly string[] = ["application/pdf", "image/png", "image/jpeg", "image/webp"];
 
@@ -33,8 +34,10 @@ export function driveIdFromLink(text: string): { id: string; kind: "folder" | "f
 /** Whether the AI reader can take this file, and what it is sent as. Google Docs are exported as PDF. */
 export function readableAs(mimeType: string, size: number | null, opts: ReadOpts = {}): { ok: true; as: PickMime } | { ok: false; why: string } {
   if (mimeType === GOOGLE_DOC_MIME) return { ok: true, as: "application/pdf" };
-  const docx = !!opts.allowDocx && mimeType === DOCX_MIME;
-  if (!DIRECT.includes(mimeType) && !docx) return { ok: false, why: opts.allowDocx ? "Only PDFs, Word files, images and Google Docs can be read." : "Only PDFs, images and Google Docs can be read." };
+  if (opts.allowDocx && mimeType === GOOGLE_SHEET_MIME) return { ok: true, as: XLSX_MIME };
+  if (opts.allowDocx && mimeType === GOOGLE_SLIDES_MIME) return { ok: true, as: PPTX_MIME };
+  const extended = !!opts.allowDocx && (mimeType === DOCX_MIME || OFFICE_MIMES.includes(mimeType));
+  if (!DIRECT.includes(mimeType) && !extended) return { ok: false, why: opts.allowDocx ? "This file type can't be read. Use PDF, Word, Excel, PowerPoint, Google Docs, Sheets or Slides, text or images." : "Only PDFs, images and Google Docs can be read." };
   const max = opts.maxBytes ?? MAX_PICK_BYTES;
   if (size != null && size > max) return { ok: false, why: `Over ${Math.round(max / 1048576)} MB.` };
   return { ok: true, as: mimeType as PickMime };

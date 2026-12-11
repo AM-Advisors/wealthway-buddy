@@ -7,6 +7,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { applyFundSetupSuggestionFn, logUnreadableDocumentFn, saveBankDetailsFn, createSetupDocumentFn, downloadSetupDriveFileFn, listSetupDriveLinkFn, fundSetupAiCurrentValuesFn, readFundSetupDocumentFn, uploadDocumentVersionFn } from "@/lib/fund-setup-canonical.functions";
 import { DOC_READ_ACCEPT, DOC_READ_TYPES } from "@/lib/investor-doc-extract-model";
 import { DOCX_MIME } from "@/lib/drive-picker-model";
+import { OFFICE_ACCEPT, OFFICE_MIMES, legacyOfficeHint, officeTextParts, officeTypeForName } from "@/lib/office-text";
 import {
   DOC_KIND_LABEL, FUND_DOC_MAX_FILES, QUESTION_SOURCE_KINDS, GROUP_LABEL, displayFieldValue, documentCategoryFor, editableFieldValue, mergeFundReadings, missingFundDetails, amountSanityFlags, combinePartReadings, SETUP_FILE_MAX_BYTES, SETUP_PART_MAX_BYTES,
   type FieldRow, type FundDocReading, type FundFieldGroup,
@@ -21,10 +22,11 @@ import { Checkbox } from "@/components/ui/checkbox";
 type FileRead = { file: File; reading: FundDocReading | null; error: string | null; added?: boolean };
 type Decision = "approved" | "updated" | "denied";
 
-const SETUP_ACCEPT = `${DOC_READ_ACCEPT},.docx,${DOCX_MIME}`;
+const SETUP_ACCEPT = `${DOC_READ_ACCEPT},.docx,${DOCX_MIME},${OFFICE_ACCEPT},${OFFICE_MIMES.join(",")}`;
 const typeFor = (f: File) => {
-  if ((DOC_READ_TYPES as readonly string[]).includes(f.type) || f.type === DOCX_MIME) return f.type;
+  if ((DOC_READ_TYPES as readonly string[]).includes(f.type) || f.type === DOCX_MIME || OFFICE_MIMES.includes(f.type)) return f.type;
   const n = f.name.toLowerCase();
+  const office = officeTypeForName(n); if (office) return office;
   return n.endsWith(".docx") ? DOCX_MIME : n.endsWith(".pdf") ? "application/pdf" : n.endsWith(".png") ? "image/png" : /\.jpe?g$/.test(n) ? "image/jpeg" : n.endsWith(".webp") ? "image/webp" : null;
 };
 const toBase64 = (f: File) => new Promise<string>((resolve, reject) => {
@@ -42,6 +44,10 @@ async function partsFor(f: File, contentType: string): Promise<Part[]> {
     const { value } = await mammoth.extractRawText({ arrayBuffer: await f.arrayBuffer() });
     if (!value.trim()) throw new Error("This Word file has no readable text.");
     return [{ contentType: "text/plain", base64: bytesToBase64(new TextEncoder().encode(value)), pageOffset: 0 }];
+  }
+  if (OFFICE_MIMES.includes(contentType)) {
+    const texts = await officeTextParts(await f.arrayBuffer(), contentType, f.name);
+    return texts.map((t) => ({ contentType: "text/plain", base64: bytesToBase64(new TextEncoder().encode(t)), pageOffset: 0 }));
   }
   if (contentType !== "application/pdf" || f.size <= SETUP_PART_MAX_BYTES) return [{ contentType, base64: await toBase64(f), pageOffset: 0 }];
   const { PDFDocument } = await import("pdf-lib");
@@ -112,7 +118,7 @@ export function FundSetupAiReader({ offeringId }: { offeringId: string }) {
   const logUnreadable = useServerFn(logUnreadableDocumentFn);
   const readOne = async (f: File, contentType: string | null): Promise<FileRead> => {
     let row: FileRead;
-    if (!contentType) row = { file: f, reading: null, error: "This file type can't be read. Save it as a PDF or Word file, or take a photo (PNG or JPG)." };
+    if (!contentType) row = { file: f, reading: null, error: legacyOfficeHint(f.name) ?? "This file type can't be read. Use PDF, Word, Excel, PowerPoint, CSV, text, or a photo (PNG or JPG)." };
     else if (f.size > SETUP_FILE_MAX_BYTES) row = { file: f, reading: null, error: "Over 25 MB. Save a smaller copy or split it into parts." };
     else {
       try {
@@ -193,7 +199,7 @@ export function FundSetupAiReader({ offeringId }: { offeringId: string }) {
         <label className="flex cursor-pointer flex-col items-center gap-2 rounded-md border-2 border-dashed border-border p-6 text-center hover:bg-muted/40">
           {progress ? <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /> : <FileText className="h-6 w-6 text-muted-foreground" />}
           <span className="text-base font-medium">{progress ? `Reading ${progress.done} of ${progress.total}…` : `Choose files (up to ${FUND_DOC_MAX_FILES})`}</span>
-          <span className="text-sm text-muted-foreground">PDF, Word, JPG or PNG, up to 25 MB each. Files are read, not stored.</span>
+          <span className="text-sm text-muted-foreground">PDF, Word, Excel, PowerPoint, CSV, text, JPG or PNG, up to 25 MB each. Files are read, not stored.</span>
           <input type="file" multiple accept={SETUP_ACCEPT} className="sr-only" disabled={!!progress} onChange={(e) => { void run(e.target.files); e.target.value = ""; }} />
         </label>
 
