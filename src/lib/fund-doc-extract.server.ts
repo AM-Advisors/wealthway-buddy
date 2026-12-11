@@ -214,7 +214,7 @@ export async function applyFundSetupSuggestion(userId: string, input: {
     const { terms, classes } = await currentEconomics(s?.id ?? null);
     const t: any = { managementFee: null, carry: null, ...(terms ?? {}) };
     const na = (k: string) => (t.notApplicable ?? []).filter((x: string) => x !== k);
-    if (f.key === "managementFeePercent") { t.managementFee = { basis: null, frequency: null, ...(t.managementFee ?? {}), ratePercent: Number(value) }; t.notApplicable = na("managementFee"); }
+    if (f.key === "managementFeePercent") { t.managementFee = { ...(t.managementFee ?? {}), ratePercent: Number(value) }; t.managementFee.basis ||= "committed_capital"; t.managementFee.frequency ||= "one_time"; t.notApplicable = na("managementFee"); }
     if (f.key === "carryPercent") { t.carry = { ...(t.carry ?? {}), ratePercent: Number(value) }; t.notApplicable = na("carry"); }
     if (f.key === "preferredReturnPercent") { t.preferredReturnPercent = Number(value); t.notApplicable = na("preferredReturn"); }
     if (f.key === "distributionFrequency") { t.distributionFrequency = value.slice(0, 100); t.notApplicable = na("distributionFrequency"); }

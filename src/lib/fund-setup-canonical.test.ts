@@ -107,3 +107,13 @@ describe("fund setup canonical rules", () => {
     expect(defaults.carry.ratePercent).toBe(20);
   });
 });
+
+import { withFeeDefaults as _wfd } from "./fund-setup-canonical";
+describe("fee defaults", () => {
+  it("fills committed capital and one time when a rate has no basis or frequency", () => {
+    expect(_wfd({ managementFee: { ratePercent: 5, basis: null, frequency: null } } as any).managementFee).toMatchObject({ basis: "committed_capital", frequency: "one_time" });
+  });
+  it("keeps recorded choices", () => {
+    expect(_wfd({ managementFee: { ratePercent: 2, basis: "nav", frequency: "annual" } } as any).managementFee).toMatchObject({ basis: "nav", frequency: "annual" });
+  });
+});

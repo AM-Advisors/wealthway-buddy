@@ -583,7 +583,7 @@ export function EconomicsCard({ d, offeringId, onSaved, footer }: { d: D; offeri
         <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <Field label="Management fee (%)">
             <PresetSelect disabled={!d.economics.canEdit} options={FEE_PRESETS} na={isNa("managementFee")} value={fee.ratePercent}
-              onChange={(v, na) => { setNa("managementFee", na); setFee(na ? { ratePercent: null, basis: null, frequency: null } : { ratePercent: v, basis: fee.basis ?? (v != null ? "committed_capital" : null), frequency: fee.frequency ?? (v != null ? "annual" : null) }); }} suffix="%" />
+              onChange={(v, na) => { setNa("managementFee", na); setFee(na ? { ratePercent: null, basis: null, frequency: null } : { ratePercent: v, basis: fee.basis ?? (v != null ? "committed_capital" : null), frequency: fee.frequency ?? (v != null ? "one_time" : null) }); }} suffix="%" />
           </Field>
           <Field label="Basis">
             <select className="h-9 w-full rounded-md border bg-background px-2 text-sm" disabled={!d.economics.canEdit || isNa("managementFee")} value={isNa("managementFee") ? "na" : fee.basis ?? ""} onChange={(e) => setFee({ basis: e.target.value || null })}>

@@ -200,6 +200,17 @@ export function classDifferences(defaults: EconomicTerms & { minInvestmentCents?
   ];
 }
 
+/** Default fee terms when a rate is recorded without them: committed capital, one time. */
+export const DEFAULT_FEE_BASIS = "committed_capital" as const;
+export const DEFAULT_FEE_FREQUENCY = "one_time" as const;
+
+/** Fills a missing basis/frequency on any fee that has a rate; leaves recorded choices untouched. */
+export function withFeeDefaults<T extends { managementFee?: EconomicTerms["managementFee"] }>(t: T): T {
+  const f = t.managementFee;
+  if (!f || f.ratePercent == null || (f.basis && f.frequency)) return t;
+  return { ...t, managementFee: { ...f, basis: f.basis || DEFAULT_FEE_BASIS, frequency: f.frequency || DEFAULT_FEE_FREQUENCY } };
+}
+
 const pct = (v: unknown) => typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 100;
 
 /** Validates structured economics. Never infers one term from another. */

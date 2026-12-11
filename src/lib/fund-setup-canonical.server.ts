@@ -12,6 +12,7 @@ import {
   classErrors,
   classKey,
   economicsErrors,
+  withFeeDefaults,
   legalNameChangeWarning,
   sectionStatuses,
   structureForFundType,
@@ -361,6 +362,7 @@ export async function saveFundEconomics(
   input: { offeringId: string; terms: EconomicTerms; classes: FundClass[]; changeReason?: string | null; classDifferencesConfirmed?: boolean | null },
 ) {
   await assertRead(userId, input.offeringId);
+  input = { ...input, terms: withFeeDefaults(input.terms), classes: input.classes.map((c) => withFeeDefaults(c)) };
   const errors = [...economicsErrors(input.terms), ...classErrors(input.classes)];
   if (errors.length) throw new Error(errors[0]);
   const { data: o } = await db().from("offerings").select("fund_type, has_multiple_classes, planned_class_count").eq("id", input.offeringId).maybeSingle();
