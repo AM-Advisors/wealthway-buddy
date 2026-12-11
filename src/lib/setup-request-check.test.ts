@@ -135,13 +135,19 @@ describe("one-class funds have one set of terms", () => {
     expect(place("provider_counsel")).toBe("team");
     expect(place("bank")).toBe("bank");
     expect(place("documents_path")).toBe("documents");
-    expect(place("investment_asset")).toBe("details");
+    expect(rows.find((r) => r.key === "investment_asset")).toBeUndefined();
   });
   it("each request-only Setup field is edited in exactly one step", () => {
-    const all = [...SETUP_DETAIL_FIELDS.map((f) => `d:${f.key}`), ...PROVIDER_FIELDS.map((f) => `p:${f.key}`), "investment_strategy", "services"];
+    const all = [...SETUP_DETAIL_FIELDS.map((f) => `d:${f.key}`), ...PROVIDER_FIELDS.map((f) => `p:${f.key}`), "services"];
     const placed = [...Object.values(STEP_DETAIL_KEYS).flat(), ...WIRED_DETAIL_KEYS];
     for (const k of all) expect(placed.filter((x) => x === k)).toHaveLength(1);
     expect(placed.filter((k) => !all.includes(k))).toEqual([]);
+  });
+  it("the request's Investment answer is not a Setup field", () => {
+    const rows = checkRequestAgainstSetup({ ...request, investment_asset: "Real estate" }, snap({ investmentStrategy: "Real estate" }));
+    expect(rows.find((r) => r.key === "investment_asset")).toBeUndefined();
+    expect(Object.values(STEP_DETAIL_KEYS).flat()).not.toContain("investment_strategy");
+    expect(checkSummary(rows, questionsStatus([])).toDo.some((t) => t.includes('"Investment"'))).toBe(false);
   });
   it("banking and management company answers are checked against the real Banking and Team records", () => {
     const r = { ...request, banking_path: "harmonious", management_llc_path: "setup" };

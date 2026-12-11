@@ -66,16 +66,17 @@ export const SETUP_PLACES = {
 export type SetupPlace = keyof typeof SETUP_PLACES;
 
 /**
- * Request-only fund facts (fund_setups.setup_details, service providers, strategy), each edited
+ * Request-only fund facts (fund_setups.setup_details, service providers), each edited
  * inside the Setup step it belongs to, so the request questionnaire reads as part of Setup.
- * Keys: "investment_strategy", "p:<provider>", "d:<detail>", "services" (requested services, read-only).
+ * Keys: "p:<provider>", "d:<detail>", "services" (requested services, read-only).
+ * The request's "Investment" answer (fund_setups.investment_strategy) is not a Setup field: it stays
+ * on the request record and is read where a screen needs it, never prompted or shown under Fund Details.
  * Investor eligibility, preferred bank and management company are not free-text fields here: they feed
  * the eligibility requirements, Banking and the fund's management company record (WIRED_DETAIL_KEYS).
  */
 export const WIRED_DETAIL_KEYS = ["d:investor_eligibility", "d:bank_name", "d:management_llc_path"] as const;
 export const STEP_DETAIL_KEYS: Partial<Record<SetupPlace, readonly string[]>> = {
   basic: ["d:client_notes", "services"],
-  details: ["investment_strategy"],
   jurisdiction: ["d:series_master"],
 
   fees: ["d:class_name", "d:gp_commitment"],
@@ -188,7 +189,6 @@ export function requestAnswers(details: Record<string, any> | null | undefined):
     const a = v2 ? str(details[k]) : [str(details[k]?.name), str(details[k]?.firm)].filter(Boolean).join(", ");
     add({ key: `provider_${k}`, question: q, answer: a, place: "team", setup: (s) => s.serviceProviders[sk] ?? null });
   }
-  add({ key: "investment_asset", question: "Investment", answer: str(details["investment_asset"]), place: "details", setup: (s) => s.investmentStrategy });
   if (classes.length === 1) {
     const only = classes[0];
     // One class is the fund's default terms in Setup, never a separate class.

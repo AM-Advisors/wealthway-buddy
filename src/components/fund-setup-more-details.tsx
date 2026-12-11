@@ -29,7 +29,6 @@ export function FundSetupMoreDetails({ offeringId, onSaved, only }: { offeringId
   if (q.isError || !q.data) return <p role="alert" className="text-sm text-destructive">Fund details could not be loaded.</p>;
   const d = q.data;
   const cur: Record<string, string> = {
-    investment_strategy: d.investmentStrategy ?? "",
     ...Object.fromEntries(PROVIDER_FIELDS.map((f) => [`p:${f.key}`, String(d.providers?.[f.key] ?? "")])),
     ...Object.fromEntries(SETUP_DETAIL_FIELDS.map((f) => [`d:${f.key}`, String(d.details?.[f.key] ?? "")])),
   };
@@ -38,8 +37,7 @@ export function FundSetupMoreDetails({ offeringId, onSaved, only }: { offeringId
   const services = shown("services") ? d.details?.requested_services ?? [] : [];
   const providerFields = PROVIDER_FIELDS.filter((f) => shown(`p:${f.key}`));
   const detailFields = SETUP_DETAIL_FIELDS.filter((f) => shown(`d:${f.key}`));
-  const showStrategy = shown("investment_strategy");
-  if (!showStrategy && !providerFields.length && !detailFields.length && !services.length) return null;
+  if (!providerFields.length && !detailFields.length && !services.length) return null;
 
   const submit = async () => {
     const changed = Object.entries(vals).filter(([k, x]) => (x ?? "").trim() !== (cur[k] ?? "").trim());
@@ -47,13 +45,11 @@ export function FundSetupMoreDetails({ offeringId, onSaved, only }: { offeringId
     setBusy(true);
     try {
       const details: Record<string, string> = {}, providers: Record<string, string> = {};
-      let investmentStrategy: string | undefined;
       for (const [k, x] of changed) {
-        if (k === "investment_strategy") investmentStrategy = x;
-        else if (k.startsWith("p:")) providers[k.slice(2)] = x;
+        if (k.startsWith("p:")) providers[k.slice(2)] = x;
         else if (k.startsWith("d:")) details[k.slice(2)] = x;
       }
-      await save({ data: { offeringId, details, providers, ...(investmentStrategy !== undefined ? { investmentStrategy } : {}) } });
+      await save({ data: { offeringId, details, providers } });
       toast.success("Fund details saved");
       setVals({}); setEditing(false);
       void qc.invalidateQueries({ queryKey: setupDetailsKey(offeringId) });
@@ -64,7 +60,6 @@ export function FundSetupMoreDetails({ offeringId, onSaved, only }: { offeringId
   };
 
   const rows: [string, string][] = [
-    ...(showStrategy ? [["Investment", cur["investment_strategy"] ?? ""] as [string, string]] : []),
     ...providerFields.map((f) => [f.label, cur[`p:${f.key}`] ?? ""] as [string, string]),
     ...detailFields.map((f) => [f.label, detailLabel(f.key, cur[`d:${f.key}`])] as [string, string]),
   ];
@@ -95,7 +90,6 @@ export function FundSetupMoreDetails({ offeringId, onSaved, only }: { offeringId
         </>
       ) : (
         <div className="space-y-3">
-          {showStrategy && <Field label="Investment" long value={v("investment_strategy")} onChange={(x) => setVals((s) => ({ ...s, investment_strategy: x }))} />}
           {providerFields.length > 0 && <div className="grid gap-3 sm:grid-cols-2">
             {providerFields.map((f) => <Field key={f.key} label={f.label} value={v(`p:${f.key}`)} onChange={(x) => setVals((s) => ({ ...s, [`p:${f.key}`]: x }))} />)}
           </div>}
