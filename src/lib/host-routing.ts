@@ -196,7 +196,12 @@ export const SITE_ORIGIN = "https://harmonious.co";
 
 /** Retired former site addresses. Mail and DNS records stay at the registrar;
  * only page visits move on. */
-export const RETIRED_SITE_HOSTS = ["harmoniouscapitaladmin.com", "www.harmoniouscapitaladmin.com"];
+export const RETIRED_SITE_HOSTS = [
+  "harmoniouscapitaladmin.com",
+  "www.harmoniouscapitaladmin.com",
+  "harmonious.technology",
+  "www.harmonious.technology",
+];
 
 export type CanonicalRedirect = { location: string; status: 302 };
 
