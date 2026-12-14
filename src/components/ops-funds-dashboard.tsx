@@ -168,7 +168,7 @@ export function OpsFundsDashboard({ initialFilter }: { initialFilter?: FundFilte
                   <span className={sd.operating && pct != null && pct < 100 ? "text-xs leading-tight text-muted-foreground" : undefined}>{sd.text}</span>
                 </span>
                 <span><span className="lg:hidden text-muted-foreground">Investors </span>{f.metrics.ready}/{f.metrics.investors} ready</span>
-                <span className={cn("text-right text-xs lg:text-left", f.metrics.blocked ? "text-destructive" : f.metrics.needsAttention ? "font-medium" : "text-muted-foreground")}>{next}</span>
+                <span className={cn("text-right text-xs lg:text-left", f.metrics.needsAttention ? "font-medium" : "text-muted-foreground")}>{next}</span>
                 <span className="text-xs text-muted-foreground lg:text-sm lg:text-foreground">{f.owner?.name ?? "Unassigned"}</span>
                 <span className="flex items-center justify-end gap-1">
                   <ViewAsPicker offeringId={f.id} label="Preview" />

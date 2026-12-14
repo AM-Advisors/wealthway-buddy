@@ -67,7 +67,7 @@ export function totals(rows: { isOpen: boolean; metrics: FundMetrics }[]) {
 export function attentionLines(m: FundMetrics): string[] {
   const out: string[] = [];
   const p = (n: number, one: string, many: string) => (n === 1 ? one : many.replace("#", String(n)));
-  if (m.blocked) out.push(p(m.blocked, "1 investor blocked", "# investors blocked"));
+  if (m.blocked) out.push(p(m.blocked, "1 investor needs review", "# investors need review"));
   if (m.needsHarmonious) out.push(p(m.needsHarmonious, "1 investor needs Harmonious review", "# investors need Harmonious review"));
   if (m.waitingManager) out.push(p(m.waitingManager, "1 waiting on the fund manager", "# waiting on the fund manager"));
   if (m.ready) out.push(p(m.ready, "1 investor ready for close", "# investors ready for close"));

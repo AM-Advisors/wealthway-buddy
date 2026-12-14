@@ -27,7 +27,11 @@ describe("Operations fund metrics", () => {
       const key = k === "needs_harmonious" ? "needsHarmonious" : k;
       expect(rows.filter((r) => matchesFilter({ ...r, targetClose: null }, k)).length).toBe(totals(rows)[key]);
     }
-    expect(attentionLines(rows[0]!.metrics)).toEqual(["1 investor blocked", "1 investor needs Harmonious review", "1 investor ready for close"]);
+    expect(attentionLines(rows[0]!.metrics)).toEqual(["1 investor needs review", "1 investor needs Harmonious review", "1 investor ready for close"]);
+  });
+  it("says investors need review when several are held", () => {
+    const m = fundMetrics(A, [f({ blocked: true }), f({ blocked: true }), f({ blocked: true }), f({ blocked: true }), f({ blocked: true })], []);
+    expect(attentionLines(m)).toEqual(["5 investors need review"]);
   });
   it("closing soon is an explicit date window only", () => {
     const now = Date.parse("2026-09-28T12:00:00Z");
