@@ -113,9 +113,8 @@ function walkLines(b: Batch, deductions: DeductionItem[], totalNet: number, paid
   const proceeds = saleProceeds(b);
   if (proceeds) out.push(["Sale proceeds received", usd(proceeds)]);
   out.push(["Cash available for this distribution", usd(b.cashCents), true]);
-  for (const d of deductions.filter((x) => x.kind !== "carry")) {
-    out.push([`${d.label}${d.paidOn ? ` (already paid ${longDate(d.paidOn)})` : ""}`, d.paidOn ? "Paid earlier" : `(${usd(d.amountCents)})`]);
-  }
+  const unpaidFees = deductions.filter((x) => x.kind !== "carry" && !x.paidOn).reduce((sum, d) => sum + d.amountCents, 0);
+  if (unpaidFees) out.push(["Total unpaid fees (see Fees)", `(${usd(unpaidFees)})`]);
   const carry = deductions.find((x) => x.kind === "carry");
   out.push(["Carried interest to the general partner", carry?.amountCents ? `(${usd(carry.amountCents)})` : usd(0)]);
   out.push([paid ? "Distributed to investors" : "Proposed distribution to investors", usd(totalNet), true]);
@@ -174,9 +173,8 @@ export async function buildDistributionSheetPdf(b: Batch, rows: Row[], o: { hasC
     ["Planned distribution", b.paymentDate ? longDate(b.paymentDate) : TBC],
     [o.hasCash ? (paid ? "To investors" : "Proposed to investors") : "Shares", o.hasCash ? usd(totalNet) : (b.shareCount ?? 0).toLocaleString()],
     ["Investors", String(rows.length)],
-    ["Harmonious fee", `${usd(b.harmoniousFeeCents + b.custodianCostCents)}${b.feePaidOn ? " · paid" : ""}`],
   ];
-  const cw = (W - 2 * M - 3 * 10) / 4;
+  const cw = (W - 2 * M - (cards.length - 1) * 10) / cards.length;
   const cardsY = 140 + (subtitle.length - 1) * 13;
   doc.setFont("helvetica", "bold"); doc.setFontSize(11);
   const cardValueLines = cards.map(([, value]) => doc.splitTextToSize(value, cw - 20) as string[]);
@@ -212,16 +210,20 @@ export async function buildDistributionSheetPdf(b: Batch, rows: Row[], o: { hasC
     if (y > H - 220) y = newPage();
     const r = bankReconciliation({ openingCents: b.openingBalanceCents ?? null, proceedsCents: saleProceeds(b), deductions, bankBalanceCents: b.bankBalanceCents ?? null, payoutCents: totalNet });
     const signed = (n: number) => (n < 0 ? `(${usd(-n)})` : usd(n));
-    const lines: [string, string, boolean?][] = r.lines.map((l): [string, string, boolean?] => (l.total ? [l.label, signed(l.cents), true] : [l.label, signed(l.cents)]));
+    // Itemized fees belong only in Fees; the bank check retains their combined debit.
+    const paidFees = deductions.filter((d) => d.kind !== "carry" && d.paidOn && d.amountCents > 0);
+    const lines: [string, string, boolean?][] = r.lines.filter((l) => l.total || l.label === "Balance before the sale wire" || l.label === "Sale proceeds received").flatMap((l): [string, string, boolean?][] => {
+      const debit: [string, string, boolean?][] = l.total && paidFees.length ? [["Total fees already paid (see Fees)", signed(-paidFees.reduce((sum, d) => sum + d.amountCents, 0))]] : [];
+      return [...debit, l.total ? [l.label, signed(l.cents), true] : [l.label, signed(l.cents)]];
+    });
     if (b.bankBalanceCents != null) lines.push([`Bank balance${b.bankBalanceOn ? ` on ${longDate(b.bankBalanceOn)}` : ""}`, usd(b.bankBalanceCents), true]);
     y = ledger(c, y, "Bank check", lines);
-    const paidFees = deductions.filter((d) => d.kind !== "carry" && d.paidOn && d.amountCents > 0);
     const byDay = new Map<string, DeductionItem[]>();
     for (const d of paidFees) byDay.set(`${d.paidOn}|${d.payee ?? ""}`, [...(byDay.get(`${d.paidOn}|${d.payee ?? ""}`) ?? []), d]);
     for (const group of byDay.values()) {
       if (group.length < 2) continue;
       const g0 = group[0]!; const sum = group.reduce((a, d) => a + d.amountCents, 0);
-      const txt = `One bank debit of ${usd(sum)}${g0.payee ? ` to ${g0.payee}` : ""} posted ${longDate(g0.paidOn)} covers: ${group.map((d) => `${d.label} ${usd(d.amountCents)}`).join(", ")}. These are parts of one bank debit, already paid; not deducted from investors again.`;
+      const txt = `One bank debit of ${usd(sum)}${g0.payee ? ` to ${g0.payee}` : ""} posted ${longDate(g0.paidOn)} covers ${group.length} items listed in Fees. Already paid; not deducted from investors again.`;
       doc.setFont("helvetica", "normal"); doc.setFontSize(8.5); doc.setTextColor(...INK);
       const l = doc.splitTextToSize(txt, W - 2 * M); doc.text(l, M, y - 4); y += l.length * 11;
     }
