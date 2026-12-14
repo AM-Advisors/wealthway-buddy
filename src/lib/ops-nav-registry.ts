@@ -62,7 +62,7 @@ export function consolidateOpsMenus(groups: NavGroup[]): NavGroup[] {
       sub: selected.flatMap((i) => [{ title: i.title, url: i.url }, ...(i.sub ?? []).filter((s) => s.url !== i.url)]),
     });
   };
-  combine(operations, ["approvals", "queue", "stalled"], "work-approvals", "Work & approvals");
+  combine(operations, ["approvals", "queue"], "work-approvals", "Work & approvals");
   const investors = operations?.items.find((i) => i.id === "investors");
   if (operations && investors) {
     const related = operations.items.filter((i) => ["investor-progress", "verifications"].includes(i.id));

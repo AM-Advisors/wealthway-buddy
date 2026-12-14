@@ -6,7 +6,7 @@ const urls = (groups: NavGroup[]) => new Set(groups.flatMap((g) => g.items.flatM
 const fixture = (): NavGroup[] => [
   { id: "operations", label: "Operations", items: [
     entry("ops-command", "/ops/command-center"), entry("dash-ops", "/ops/dashboards/operations"),
-    entry("approvals", "/ops/approvals"), entry("queue", "/ops/queue"), entry("stalled", "/ops/stalled"),
+    entry("approvals", "/ops/approvals"), entry("queue", "/ops/queue"),
     entry("investor-progress", "/ops/investor-progress"), entry("verifications", "/ops/verifications"), entry("investors", "/ops/investors"),
   ] },
   { id: "team", label: "Team", items: [entry("tasks", "/ops/tasks"), entry("tech", "/ops/tech"), entry("software-issues", "/ops/software-issues")] },
@@ -18,7 +18,7 @@ describe("Operations menu consolidation", () => {
     const result = dedupeNav(consolidateOpsMenus(original));
     expect(urls(result)).toEqual(urls(original));
     expect(result.flatMap((g) => g.items)).toHaveLength(5);
-    expect(original[0]?.items).toHaveLength(8);
+    expect(original[0]?.items).toHaveLength(7);
   });
   it("never adds investor or review destinations absent from the caller's menu", () => {
     const original = [{ id: "operations", label: "Operations", items: [entry("verifications", "/ops/verifications")] }];
