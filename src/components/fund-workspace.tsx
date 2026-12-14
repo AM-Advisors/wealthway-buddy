@@ -26,7 +26,7 @@ import { Link } from "@tanstack/react-router";
 import { CloseRequestCard } from "@/components/close-request-review";
 import { FundDistributions } from "@/components/fund-distributions";
 import { useServerFn } from "@tanstack/react-start";
-import { ChevronRight, Clock } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 import { Badge } from "@/components/ui/badge";
@@ -224,7 +224,6 @@ export function FundWorkspace({ fundId, tab: rawTab, onTab, mode = "client", ext
 
           <FundChangeSummary fundId={fundId} onNavigate={onTab} />
           {tab === "overview" && <FundCommandCenter fundId={fundId} onNavigate={(t) => onTab(t === "capital" ? "distributions" : t)} setupTodos={steps.filter((s) => s.owner === "You" && (!s.done || s.section === "economics")).flatMap((s) => { const st = fundTodoState(s, cap?.hasApprovedTerms ?? false); return st.complete ? [] : [{ id: s.id, label: s.section === "economics" ? "Fees & terms" : s.label, description: s.description ?? null, dueDate: s.dueDate ?? null, target: st.action.target, actionLabel: st.action.label, review: st.review }]; })} />}
-          {staff && <HarmoniousTodos steps={steps as any} onSetup={() => onTab("setup")} />}
           <ManagerInvestorTodoList fundId={fundId} title="Investor reviews needed" collapsible />
           <TodosTab steps={steps.filter((s) => s.owner === "You" && (!s.done || s.section === "economics"))} hasApprovedTerms={cap?.hasApprovedTerms ?? false} onNavigate={onTab} />
         </TabsContent>
@@ -312,39 +311,6 @@ export function FundWorkspace({ fundId, tab: rawTab, onTab, mode = "client", ext
 
       <RequestCloseDialog fundId={fundId} open={closeOpen} onOpenChange={setCloseOpen} onDone={() => onTab("closes")} request={closeDraft} canSend={!staff} />
     </div>
-  );
-}
-
-const OPEN_TODO_LABEL: Record<string, string> = {
-  "ein received": "Get and record the EIN",
-  "offering details configured": "Set up offering details",
-  "offering configuration complete": "Set up offering details",
-  "investor onboarding configured": "Set up investor onboarding",
-  "investor onboarding steps configured": "Set up investor onboarding steps",
-  "investor eligibility rules configured": "Set up investor eligibility rules",
-  "tax setup complete": "Complete tax setup",
-  "accounting book opened": "Open the accounting book",
-  "reporting configuration complete": "Set up reporting",
-};
-const openTodoLabel = (l: string) => OPEN_TODO_LABEL[l.trim().toLowerCase()] ?? l;
-
-function HarmoniousTodos({ steps, onSetup }: { steps: { label: string; owner: string; done: boolean; status: string; answer?: string }[]; onSetup: () => void }) {
-  const mine = steps.filter((s) => s.owner === "Harmonious" && !s.done);
-  const toReview = steps.filter((s) => !s.done && (s.status === "review" || s.answer?.trim()));
-  return (
-    <Card>
-      <CardHeader className="flex-row items-start justify-between gap-3 space-y-0">
-        <div><CardTitle className="text-base">Harmonious to dos</CardTitle>
-        <CardDescription>{mine.length} waiting on Harmonious · {toReview.length} answered by the manager and waiting for review.</CardDescription></div>
-        <Button size="sm" onClick={onSetup}>Process in Setup</Button>
-      </CardHeader>
-      <CardContent className="space-y-1.5 text-sm">
-        {!mine.length && !toReview.length ? <Empty text="Nothing is waiting on Harmonious." /> : [...toReview, ...mine.filter((m) => !toReview.includes(m))].map((s, i) => (
-          <div key={i} className="flex items-center gap-3"><Clock className="size-4 text-muted-foreground" /><span>{openTodoLabel(s.label)}</span>
-            <Badge variant="outline" className="ml-auto">{toReview.includes(s) ? "Review answer" : "Harmonious to complete"}</Badge></div>
-        ))}
-      </CardContent>
-    </Card>
   );
 }
 

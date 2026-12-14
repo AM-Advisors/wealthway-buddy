@@ -49,3 +49,4 @@
 
 - Basic Details edits client notes in its main panel through the existing setup-details save; its request footer omits the duplicate notes editor, and failed saves retain pending edits. Why: one edit action without changing permissions or stored facts.
 - Shared Label links itself to the following field via src/lib/label-link.ts when htmlFor is absent; the More tab menu sits beside, not inside, the tablist — why: WCAG field names and valid tab roles everywhere without editing hundreds of forms.
+- Fund Overview omits the staff-only "Harmonious to dos" card; internal setup items stay on the Setup tab — why: the card duplicated Setup and sat empty on the manager page.
