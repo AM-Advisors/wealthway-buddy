@@ -187,7 +187,7 @@ export async function buildDistributionSheetPdf(b: Batch, rows: Row[], o: { hasC
     if (y > H - 220) y = newPage();
     const r = bankReconciliation({ openingCents: b.openingBalanceCents ?? null, proceedsCents: saleProceeds(b), deductions, bankBalanceCents: b.bankBalanceCents ?? null, payoutCents: totalNet });
     const signed = (n: number) => (n < 0 ? `−${usd(-n)}` : usd(n));
-    const lines: [string, string, boolean?][] = r.lines.map((l) => [l.label, signed(l.cents), l.total]);
+    const lines: [string, string, boolean?][] = r.lines.map((l): [string, string, boolean?] => (l.total ? [l.label, signed(l.cents), true] : [l.label, signed(l.cents)]));
     if (b.bankBalanceCents != null) lines.push([`Bank balance${b.bankBalanceOn ? ` on ${longDate(b.bankBalanceOn)}` : ""}`, usd(b.bankBalanceCents), true]);
     y = ledger(c, y, "Bank check", lines);
     const msg = [
