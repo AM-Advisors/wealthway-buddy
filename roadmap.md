@@ -1,5 +1,10 @@
 # Roadmap
 
+## Distribution PDF investor page
+- [x] Start the investor table on its own landscape page; keep readable columns and overflow pagination for larger rosters.
+- [x] Render fictional 11-investor and 45-investor PDFs; all 11 investors and totals are on one page and no larger-roster investors are missing.
+- [x] Visually inspected the fictional investor page: all names, amounts and totals are readable without overlap; focused tests pass. Real signed-in Rumpl download remains unverified; nothing published.
+
 ## Started-work fee approvals
 - [x] Review fee gates across operational and commercial paths; leave new-sales pricing, enrollment and additional-charge authority unchanged.
 - [x] Remove the separate distribution fee blocker and required step without approving fees, changing amounts or marking payments paid.

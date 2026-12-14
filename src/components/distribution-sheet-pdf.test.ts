@@ -3,9 +3,11 @@ import { describe, expect, it, vi } from "vitest";
 const drawn = vi.hoisted(() => [] as string[]);
 const wrapped = vi.hoisted(() => [] as { text: string; width: number }[]);
 const constructions = vi.hoisted(() => [] as { orientation?: string }[]);
+const placements = vi.hoisted(() => [] as { text: string; page: number }[]);
 
 vi.mock("jspdf", () => {
   class FakeDoc {
+    page = 1;
     constructor(options: { orientation?: string }) { constructions.push(options); }
     internal = { pageSize: { getWidth: () => 792, getHeight: () => 612 } };
     setFont() {}
@@ -18,10 +20,13 @@ vi.mock("jspdf", () => {
     roundedRect() {}
     line() {}
     addImage() {}
-    addPage() {}
+    addPage() { this.page++; }
     getImageProperties() { return { width: 200, height: 80 }; }
     splitTextToSize(t: string, width: number) { wrapped.push({ text: String(t), width }); return [String(t)]; }
-    text(t: unknown) { drawn.push(Array.isArray(t) ? t.join(" ") : String(t)); }
+    text(t: unknown) {
+      const text = Array.isArray(t) ? t.join(" ") : String(t);
+      drawn.push(text); placements.push({ text, page: this.page });
+    }
     setGState() {}
     output() { return new Blob([""]); }
   }
@@ -38,6 +43,16 @@ const batch = {
 const rows = [{ investor: "Hippo", ownershipPct: 29.3, cashCents: 1930599, withholdingCents: 0, netCents: 1930599, paidInCents: 10245000 }];
 
 describe("distribution sheet PDF", () => {
+  it("keeps eleven investors and totals together after the summary pages", async () => {
+    placements.length = 0;
+    const roster = Array.from({ length: 11 }, (_, i) => ({ ...rows[0]!, investor: `Fictional investor ${i + 1}` }));
+    await buildDistributionSheetPdf(batch, roster, { hasCash: true, hasShares: false });
+    const investorPages = roster.map((r) => placements.find((p) => p.text === r.investor)?.page);
+    expect(investorPages.every((p) => p != null)).toBe(true);
+    expect(new Set(investorPages).size).toBe(1);
+    expect(investorPages[0]).toBeGreaterThan(1);
+    expect(placements.find((p) => p.text === "Totals")?.page).toBe(investorPages[0]);
+  });
   it("keeps planned, prepared and actual distribution dates separate", async () => {
     drawn.length = 0;
     await buildDistributionSheetPdf(

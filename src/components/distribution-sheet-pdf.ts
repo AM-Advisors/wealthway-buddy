@@ -273,8 +273,9 @@ export async function buildDistributionSheetPdf(b: Batch, rows: Row[], o: { hasC
     doc.text(feeNote, M, y + 12); y += feeNote.length * 10 + 20;
   }
 
-  // The main sheet is landscape so every investor column has its own space.
-  if (y > H - 170) y = newPage();
+  // Give investors a dedicated landscape page instead of splitting a short roster
+  // across the space left after bank and fee details. Oversized rosters still paginate.
+  y = newPage();
   y += 6;
   doc.setFont("helvetica", "bold"); doc.setFontSize(11); doc.setTextColor(...NAVY); doc.text("Investors", M, y); y += 10;
   const er = enrichDistributionRows(rows, deductions, b.saleShareCount);
