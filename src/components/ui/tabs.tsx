@@ -109,13 +109,17 @@ const TabsList = React.forwardRef<
   const activeInMore = !!ctx.value && more.includes(ctx.value);
 
   return (
-    <TabsPrimitive.List ref={ref} className={cn(listClass, "overflow-visible")} {...props}>
+    // The More menu sits beside the tab list, not inside it, so screen readers
+    // see a tab list that holds only tabs.
+    <div className={cn(listClass, "overflow-visible")}>
+    <TabsPrimitive.List ref={ref} className="contents" {...props}>
       {visible.map((v) => byValue.get(v))}
       {/* Hidden triggers keep keyboard/ARIA wiring for tabs in the More menu. */}
       {more.map((v) => {
         const t = byValue.get(v)!;
         return React.cloneElement(t, { key: v, className: cn(t.props.className, "hidden") });
       })}
+    </TabsPrimitive.List>
       <DropdownMenu>
         <DropdownMenuTrigger
           className={cn(
@@ -123,7 +127,7 @@ const TabsList = React.forwardRef<
             activeInMore && "bg-background text-foreground shadow",
           )}
         >
-          More <ChevronDown className="h-3.5 w-3.5" />
+          More <ChevronDown className="h-3.5 w-3.5" aria-hidden />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start">
           {more.map((v) => {
@@ -141,7 +145,7 @@ const TabsList = React.forwardRef<
           })}
         </DropdownMenuContent>
       </DropdownMenu>
-    </TabsPrimitive.List>
+    </div>
   );
 });
 TabsList.displayName = TabsPrimitive.List.displayName;

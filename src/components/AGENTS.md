@@ -48,3 +48,4 @@
 - Fund Approvals tab lists money approvals (capital calls, pending bank details) via FundMoneyApprovals, display-only links to where each is approved — why: one approvals list, unchanged authority.
 
 - Basic Details edits client notes in its main panel through the existing setup-details save; its request footer omits the duplicate notes editor, and failed saves retain pending edits. Why: one edit action without changing permissions or stored facts.
+- Shared Label links itself to the following field via src/lib/label-link.ts when htmlFor is absent; the More tab menu sits beside, not inside, the tablist — why: WCAG field names and valid tab roles everywhere without editing hundreds of forms.

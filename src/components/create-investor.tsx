@@ -271,7 +271,7 @@ export function CreateInvestor({ fundId, isStaff, onDone, teamMember = false }: 
 
         {!chosen?.profileId ? (
           <div className="space-y-1"><Label>Investing as</Label>
-            <Select value={type} onValueChange={(v) => { setProfileTouched(true); set("profileType")(v); }}><SelectTrigger><SelectValue /></SelectTrigger>
+            <Select value={type} onValueChange={(v) => { setProfileTouched(true); set("profileType")(v); }}><SelectTrigger aria-label="Investing as"><SelectValue /></SelectTrigger>
               <SelectContent>{PROFILE_TYPES.map((t) => <SelectItem key={t} value={t}>{PROFILE_TYPE_LABELS[t]}</SelectItem>)}</SelectContent></Select></div>
         ) : null}
         <div className="grid gap-3 sm:grid-cols-2">{field("amount", "Investment amount (USD)", { inputMode: "decimal" })}</div>
