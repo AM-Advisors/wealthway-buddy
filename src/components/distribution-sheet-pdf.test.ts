@@ -47,7 +47,7 @@ describe("distribution sheet PDF", () => {
         carry: null,
         approvals: [
           { step: "Prepared", by: null, at: "2026-11-13" },
-          { step: "Fund manager approved", by: "Nick Manager", at: "2026-11-14" },
+          { step: "Fund manager approved", by: null, at: "2026-11-14" },
         ],
       },
     );
@@ -55,6 +55,6 @@ describe("distribution sheet PDF", () => {
     const text = drawn.join("\n");
     expect(text).toContain("November 13, 2026");
     expect(text).not.toContain("Recorded");
-    expect(text).toContain("Nick Manager");
+    expect(text).toContain("November 14, 2026");
   });
 });

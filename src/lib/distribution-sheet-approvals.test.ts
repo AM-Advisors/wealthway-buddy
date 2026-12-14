@@ -4,7 +4,7 @@ import { sheetApprovalSteps } from "./distributions-inkind-model";
 const nameOf = (id: string | null) => (id ? `Person ${id}` : null);
 
 describe("distribution sheet approvals", () => {
-  it("never names the person who prepared the sheet", () => {
+  it("never names anyone on the sheet", () => {
     const steps = sheetApprovalSteps({
       preparedAt: "2026-11-13",
       feeApprovedBy: "f",
@@ -19,7 +19,7 @@ describe("distribution sheet approvals", () => {
     const prepared = steps.find((s) => s.step === "Prepared");
     expect(prepared?.by).toBeNull();
     expect(prepared?.at).toBe("2026-11-13");
-    expect(steps.map((s) => s.by)).toEqual([null, "Person f", "Person m", "Person a"]);
+    expect(steps.map((s) => s.by)).toEqual([null, null, null, null]);
   });
 
   it("keeps the standard-fee label and leaves unfinished steps unnamed", () => {

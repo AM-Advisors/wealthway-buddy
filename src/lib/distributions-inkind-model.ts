@@ -138,9 +138,9 @@ export function enrichDistributionRows<R extends { cashCents: number; netCents: 
 export type SheetApprovalStep = { step: string; by: string | null; at: string | null };
 
 /**
- * Approval steps printed on the distribution sheet. The person who prepared the
- * sheet is never named: the sheet is shared with fund managers and investors,
- * and who typed it up is internal. The date it was prepared still shows.
+ * Approval steps printed on the distribution sheet. No person is ever named:
+ * the sheet is shared with fund managers and investors, and internal names stay
+ * off it. Each step shows only its date (the standard fee keeps its label).
  */
 export function sheetApprovalSteps(input: {
   preparedAt: string | null;
@@ -150,16 +150,12 @@ export function sheetApprovalSteps(input: {
   managerApprovedAt: string | null;
   finalApprovedBy: string | null;
   finalApprovedAt: string | null;
-  nameOf: (id: string | null) => string | null;
+  nameOf?: (id: string | null) => string | null;
 }): SheetApprovalStep[] {
   return [
     { step: "Prepared", by: null, at: input.preparedAt },
-    {
-      step: "Fee approved",
-      by: input.feeApprovedBy ? input.nameOf(input.feeApprovedBy) : input.feeApprovedAt ? "Standard fee" : null,
-      at: input.feeApprovedAt,
-    },
-    { step: "Fund manager approved", by: input.nameOf(input.managerApprovedBy), at: input.managerApprovedAt },
-    { step: "Final approval", by: input.nameOf(input.finalApprovedBy), at: input.finalApprovedAt },
+    { step: "Fee approved", by: !input.feeApprovedBy && input.feeApprovedAt ? "Standard fee" : null, at: input.feeApprovedAt },
+    { step: "Fund manager approved", by: null, at: input.managerApprovedAt },
+    { step: "Final approval", by: null, at: input.finalApprovedAt },
   ];
 }
