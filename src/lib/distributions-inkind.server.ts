@@ -8,7 +8,7 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import {
   proposeDistribution, distributionAuthority, distributionRole, destinationFromRow, distributionBatchRow,
 } from "@/lib/distributions.server";
-import { allocateShares, distributionFee, validateSetup, type DistributionKind } from "@/lib/distributions-inkind-model";
+import { allocateShares, distributionFee, validateSetup, sheetApprovalSteps, type DistributionKind } from "@/lib/distributions-inkind-model";
 import type { DistributionType } from "@/lib/distributions-model";
 
 const db = () => supabaseAdmin as any;
@@ -189,16 +189,20 @@ export async function distributionSheet(userId: string, batchId: string) {
     if (!["approved", "executing", "completed"].includes(st) || l.distribution_batches?.cancelled_at || !l.position_id) continue;
     prior.set(String(l.position_id), (prior.get(String(l.position_id)) ?? 0) + Number(l.gross_cents ?? 0));
   }
-  const ids = [batch.prepared_by, batch.fee_approved_by, batch.manager_approved_by, batch.final_approved_by].filter(Boolean).map(String);
+  const ids = [batch.fee_approved_by, batch.manager_approved_by, batch.final_approved_by].filter(Boolean).map(String);
   const { data: people } = ids.length ? await db().from("profiles").select("user_id, legal_name, email").in("user_id", ids) : { data: [] };
   const nameOf = (id: unknown) => { if (!id) return null; const p = ((people ?? []) as any[]).find((x) => String(x.user_id) === String(id)); return p ? String(p.legal_name || p.email || "Harmonious") : "Harmonious"; };
   const t0 = ((terms ?? []) as any[])[0];
-  const approvals = [
-    { step: "Prepared", by: nameOf(batch.prepared_by), at: (batch.prepared_at as string | null) ?? null },
-    { step: "Fee approved", by: batch.fee_approved_by ? nameOf(batch.fee_approved_by) : batch.fee_approved_at ? "Standard fee" : null, at: (batch.fee_approved_at as string | null) ?? null },
-    { step: "Fund manager approved", by: nameOf(batch.manager_approved_by), at: (batch.manager_approved_at as string | null) ?? null },
-    { step: "Final approval", by: nameOf(batch.final_approved_by), at: (batch.final_approved_at as string | null) ?? null },
-  ];
+  const approvals = sheetApprovalSteps({
+    preparedAt: (batch.prepared_at as string | null) ?? null,
+    feeApprovedBy: batch.fee_approved_by ? String(batch.fee_approved_by) : null,
+    feeApprovedAt: (batch.fee_approved_at as string | null) ?? null,
+    managerApprovedBy: batch.manager_approved_by ? String(batch.manager_approved_by) : null,
+    managerApprovedAt: (batch.manager_approved_at as string | null) ?? null,
+    finalApprovedBy: batch.final_approved_by ? String(batch.final_approved_by) : null,
+    finalApprovedAt: (batch.final_approved_at as string | null) ?? null,
+    nameOf,
+  });
   return {
     deductions,
     fundName: String(off?.legal_entity_name || off?.name || "Fund"),

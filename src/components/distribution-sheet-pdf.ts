@@ -131,9 +131,11 @@ function approvalBlock(c: Ctx, y: number, extra: SheetExtra | undefined) {
     doc.setFillColor(242, 246, 250); doc.roundedRect(x, y, cw, 50, 5, 5, "F");
     doc.setFont("helvetica", "normal"); doc.setFontSize(7.5); doc.setTextColor(...MUTED); doc.text(a.step.toUpperCase(), x + 8, y + 14);
     doc.setFont("helvetica", "bold"); doc.setFontSize(9); doc.setTextColor(...(a.at ? NAVY : MUTED));
-    doc.text(doc.splitTextToSize(a.at ? (a.by ?? "Recorded") : "Pending", cw - 16)[0], x + 8, y + 29);
+    // A step with no name (the sheet's preparer) shows its date in its place.
+    const label = a.by ?? (a.at ? longDate(a.at) : "Pending");
+    doc.text(doc.splitTextToSize(label, cw - 16)[0], x + 8, y + 29);
     doc.setFont("helvetica", "normal"); doc.setFontSize(8); doc.setTextColor(...MUTED);
-    if (a.at) doc.text(longDate(a.at), x + 8, y + 42);
+    if (a.at && a.by) doc.text(longDate(a.at), x + 8, y + 42);
   });
   return y + 66;
 }

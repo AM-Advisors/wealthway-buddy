@@ -133,3 +133,33 @@ export function enrichDistributionRows<R extends { cashCents: number; netCents: 
     };
   });
 }
+
+/** One row of the distribution sheet's Approvals block. */
+export type SheetApprovalStep = { step: string; by: string | null; at: string | null };
+
+/**
+ * Approval steps printed on the distribution sheet. The person who prepared the
+ * sheet is never named: the sheet is shared with fund managers and investors,
+ * and who typed it up is internal. The date it was prepared still shows.
+ */
+export function sheetApprovalSteps(input: {
+  preparedAt: string | null;
+  feeApprovedBy: string | null;
+  feeApprovedAt: string | null;
+  managerApprovedBy: string | null;
+  managerApprovedAt: string | null;
+  finalApprovedBy: string | null;
+  finalApprovedAt: string | null;
+  nameOf: (id: string | null) => string | null;
+}): SheetApprovalStep[] {
+  return [
+    { step: "Prepared", by: null, at: input.preparedAt },
+    {
+      step: "Fee approved",
+      by: input.feeApprovedBy ? input.nameOf(input.feeApprovedBy) : input.feeApprovedAt ? "Standard fee" : null,
+      at: input.feeApprovedAt,
+    },
+    { step: "Fund manager approved", by: input.nameOf(input.managerApprovedBy), at: input.managerApprovedAt },
+    { step: "Final approval", by: input.nameOf(input.finalApprovedBy), at: input.finalApprovedAt },
+  ];
+}
