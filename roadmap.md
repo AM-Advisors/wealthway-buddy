@@ -1,5 +1,11 @@
 # Roadmap
 
+## Started-work fee approvals
+- [x] Review fee gates across operational and commercial paths; leave new-sales pricing, enrollment and additional-charge authority unchanged.
+- [x] Remove the separate distribution fee blocker and required step without approving fees, changing amounts or marking payments paid.
+- [x] All 121 focused fee, approval, distribution safeguard and sheet regressions pass; preview compilation is clean.
+- [ ] Signed-in verification is blocked by absent reviewed isolated QA/session evidence; no production records changed and nothing published.
+
 ## Separate distribution dates
 - [x] Label preparation and planned distribution dates separately in the fund list, detail and PDF; actual dates use only recorded investor payment sent dates, never a fallback.
 - [x] Nine focused distribution-sheet and reconciliation regressions pass; preview compilation is clean. Rumpl is still a draft with no recorded investor payments; no dates or money records changed.

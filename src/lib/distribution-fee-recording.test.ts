@@ -46,6 +46,7 @@ describe("fees shown only when paid or actually deducted", () => {
     await setupDistribution("staff", { offeringId: "fund", kind: "cash", distributionType: "return_of_capital", cashCents: 6581590, harmoniousFeeCents: 200000 });
     const fees = await listDeductions("batch");
     expect(fees).toEqual([]);
+    expect(state.batch['fee_approved_at']).toBeNull();
     expect(state.lines[0]?.['cash_cents']).toBe(6581590);
     expect(enrichDistributionRows([{ cashCents: 6581590, netCents: 6581590, paidInCents: 37500000 }], fees, null)[0]?.unpaidFeeShareCents).toBe(0);
   });
@@ -61,6 +62,7 @@ describe("fees shown only when paid or actually deducted", () => {
     state.deductions = [{ id: "fee", batch_id: "batch", kind: "harmonious_fee", label: "Fee", amount_cents: 250000, paid_on: null, note: null }];
     await updateDistributionFee("staff", { batchId: "batch", feeCents: 200000, paidOn: "2026-11-13" });
     expect(state.batch['harmonious_fee_cents']).toBe(200000);
+    expect(state.batch['fee_approved_at']).toBeNull();
     expect((await listDeductions("batch"))[0]).toMatchObject({ amountCents: 200000, paidOn: "2026-11-13" });
     expect(state.lines[0]?.['gross_cents']).toBe(6581590);
   });

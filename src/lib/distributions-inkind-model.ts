@@ -31,14 +31,14 @@ export function completeSaleFigures(f: { shares?: number | null; price?: number 
 
 export function distributionFee(kind: DistributionKind, quote?: { harmoniousFeeCents?: number | null | undefined; custodianCostCents?: number | null | undefined }) {
   if (kind === "cash") {
-    // A typed cash fee replaces the standard one; anything below standard is a quote that needs CEO/CRO approval.
+    // Operational fee records do not require a separate approval; final distribution approval stays mandatory.
     const typed = quote?.harmoniousFeeCents;
     const h = typed == null ? CASH_DISTRIBUTION_FEE_CENTS : Math.max(0, Math.round(typed));
-    return { harmoniousFeeCents: h, custodianCostCents: 0, needsApproval: h < CASH_DISTRIBUTION_FEE_CENTS };
+    return { harmoniousFeeCents: h, custodianCostCents: 0, needsApproval: false };
   }
   const h = Math.max(0, Math.round(quote?.harmoniousFeeCents ?? 0));
   const c = Math.max(0, Math.round(quote?.custodianCostCents ?? 0));
-  return { harmoniousFeeCents: h, custodianCostCents: c, needsApproval: true };
+  return { harmoniousFeeCents: h, custodianCostCents: c, needsApproval: false };
 }
 
 /**
@@ -140,7 +140,7 @@ export type SheetApprovalStep = { step: string; by: string | null; at: string | 
 /**
  * Approval steps printed on the distribution sheet. No person is ever named:
  * the sheet is shared with fund managers and investors, and internal names stay
- * off it. Each step shows only its date (the standard fee keeps its label).
+ * off it. Fee review is not a required operational step; retained fee decisions stay in the record.
  */
 export function sheetApprovalSteps(input: {
   preparedAt: string | null;
@@ -154,7 +154,6 @@ export function sheetApprovalSteps(input: {
 }): SheetApprovalStep[] {
   return [
     { step: "Prepared", by: null, at: input.preparedAt },
-    { step: "Fee approved", by: !input.feeApprovedBy && input.feeApprovedAt ? "Standard fee" : null, at: input.feeApprovedAt },
     { step: "Fund manager approved", by: null, at: input.managerApprovedAt },
     { step: "Final approval", by: null, at: input.finalApprovedAt },
   ];

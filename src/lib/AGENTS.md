@@ -525,3 +525,5 @@
 - Setup AI reader: close sheets (kind close_sheet or file named close/closing sheet) become a draft fund_close_requests row with the sheet attached via fileCloseSheetAsCloseFn — why: a close sheet records a close, never a loose document.
 - Setup AI reader signatory/client suggestions reuse addRequestedSignatory and fill only blank records; linking a fund to a client is staff-only and never over an existing link; bank statements file through uploadStatement — why: no duplicate people/clients, unchanged authority.
 - Bank letter Office uploads use bank-letter-file.ts to prepare an in-memory PDF for the existing authorized reader; explicit Save retains the original via uploadFundFileFn. Why: broader formats without changing bank verification, storage or approval authority.
+
+- Operational distribution fees (distributionFee) require no separate fee approval; finalApproveDistribution retains authority, balance, withholding, identity, destination and execution controls. Retain historical fee decisions, never fabricate approval timestamps on fee saves. Why: required started work must continue without a commercial fee blocker.

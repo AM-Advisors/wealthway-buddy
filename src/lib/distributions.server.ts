@@ -1596,9 +1596,7 @@ export async function finalApproveDistribution(userId: string, batchId: string) 
     fail(`${(batch.basis_stale_detail as any)?.reason ?? "STALE ALLOCATION BASIS: capital activity exists after the basis date."} Select a newer basis or have a reviewer approve the older one with a reason.`);
   }
   const { actor, role } = await assertCan(userId, String(batch.offering_id), "final_approve");
-  if (String(batch.distribution_kind ?? "cash") !== "cash" && !batch.fee_approved_at) {
-    fail("The Harmonious fee quote for this share distribution must be approved by the CEO or CRO first.");
-  }
+  // Commercial fee review must not block prepared work. Final money-path checks remain below.
 
   const balance = await refreshBatchTotals(batchId);
   if (!balance.balances) {

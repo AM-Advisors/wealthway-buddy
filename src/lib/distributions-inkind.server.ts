@@ -42,7 +42,7 @@ export async function setupDistribution(userId: string, input: InKindSetup) {
   const shareValue = input.kind === "cash" ? 0 : Math.round(Number(input.shareCount) * Number(input.sharePriceCents));
   const declared = input.kind === "shares" ? shareValue : Math.round(Number(input.cashCents));
   const fee = distributionFee(input.kind, input);
-  if (fee.needsApproval && input.kind !== "cash" && !input.feeNote?.trim()) fail("Explain the share fee quote (public/private, custodian costs).");
+  if (input.kind !== "cash" && !input.feeNote?.trim()) fail("Explain the share fee quote (public/private, custodian costs).");
 
   const res: any = await proposeDistribution(userId, {
     offeringId: input.offeringId,
@@ -66,7 +66,7 @@ export async function setupDistribution(userId: string, input: InKindSetup) {
     custodian_cost_cents: fee.custodianCostCents,
     fee_note: input.feeNote?.trim() || (input.kind === "cash" ? "Standard cash distribution fee" : null),
     fee_quoted_by: userId,
-    fee_approved_at: fee.needsApproval ? null : new Date().toISOString(),
+    fee_approved_at: null,
     fee_paid_on: input.feePaidOn || null,
     fee_paid_recorded_by: input.feePaidOn ? userId : null,
     sale_share_count: input.saleShareCount ?? null,
@@ -121,7 +121,7 @@ export async function updateDistributionFee(userId: string, input: { batchId: st
   if (feeRow && !feeRow.paid_on && String(batch.distribution_kind ?? "cash") === "cash") fail("This fee was taken out of the payments. Change it under Fees and deductions so each payment is recalculated.");
   const { error } = await db().from("distribution_batches").update({
     harmonious_fee_cents: fee.harmoniousFeeCents,
-    ...(changed ? { fee_quoted_by: userId, fee_approved_at: fee.needsApproval ? null : new Date().toISOString(), fee_approved_by: null } : {}),
+    ...(changed ? { fee_quoted_by: userId, fee_approved_at: null, fee_approved_by: null } : {}),
     fee_paid_on: input.paidOn, fee_paid_recorded_by: input.paidOn ? userId : null,
     ...(input.saleShareCount !== undefined || input.salePricePerShare !== undefined ? { sale_share_count: input.saleShareCount ?? null, sale_price_per_share: input.salePricePerShare ?? null } : {}),
   }).eq("id", input.batchId);

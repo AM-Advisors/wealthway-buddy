@@ -14,7 +14,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import {
-  setupDistributionFn, fundDistributionsFn, distributionSheetFn, approveDistributionFeeFn,
+  setupDistributionFn, fundDistributionsFn, distributionSheetFn,
   setShareDestinationFn, distributionBankFileFn, recordShareTransferFn, updateDistributionFeeFn, saveDistributionDeductionsFn, saveDistributionSaleDetailsFn,
 } from "@/lib/distributions-inkind.functions";
 import { DISTRIBUTION_KIND_LABELS, CASH_DISTRIBUTION_FEE_CENTS, K1_FEE_CENTS, saleTotalCents, poolAfterDeductions, type DeductionItem, type DistributionKind } from "@/lib/distributions-inkind-model";
@@ -58,7 +58,7 @@ export function FundDistributions({ fundId, mode }: { fundId: string; mode: "cli
                   <TableCell>{DISTRIBUTION_KIND_LABELS[b.kind as DistributionKind] ?? b.kind}</TableCell>
                   <TableCell>{b.kind === "shares" ? `${b.shareCount?.toLocaleString()} sh ${b.shareIssuer ?? ""}` : usd(b.declaredCents)}{b.kind === "cash_and_shares" && <div className="text-xs text-muted-foreground">+ {b.shareCount?.toLocaleString()} sh {b.shareIssuer}</div>}</TableCell>
                   <TableCell><Badge variant="secondary" className="capitalize">{b.status.replaceAll("_", " ")}</Badge></TableCell>
-                  <TableCell>{usd(b.feeCents)}{b.feePaidOn && <div className="text-xs text-muted-foreground">Paid {b.feePaidOn}</div>}{!b.feeApproved && <div className="text-xs text-destructive">Quote needs approval</div>}</TableCell>
+                  <TableCell>{usd(b.feeCents)}{b.feePaidOn && <div className="text-xs text-muted-foreground">Paid {b.feePaidOn}</div>}</TableCell>
                   <TableCell><Button size="sm" variant="outline" onClick={() => setSelected(b.id)}>Open</Button></TableCell>
                 </TableRow>))}
               </TableBody>
@@ -135,14 +135,14 @@ function NewDistributionDialog({ fundId, open, onOpenChange, onCreated }: { fund
             <p className="text-sm font-medium">Harmonious fee (paid by the fund)</p>
             {!shares ? <>
               <div><Label>Fee (USD)</Label><Input inputMode="decimal" value={f.fee} onChange={set("fee")} placeholder={(CASH_DISTRIBUTION_FEE_CENTS / 100).toLocaleString("en-US", { minimumFractionDigits: 2 })} /></div>
-              <p className="text-xs text-muted-foreground">Leave blank for the standard {usd(CASH_DISTRIBUTION_FEE_CENTS)} fee. A lower fee needs CEO or CRO approval.</p>
+              <p className="text-xs text-muted-foreground">Leave blank for the standard {usd(CASH_DISTRIBUTION_FEE_CENTS)} fee. Record the fee for this work; no separate fee approval is required.</p>
             </> : <>
               <div className="grid grid-cols-2 gap-3">
                 <div><Label>Harmonious fee (USD)</Label><Input inputMode="decimal" value={f.fee} onChange={set("fee")} /></div>
                 <div><Label>Custodian cost (USD)</Label><Input inputMode="decimal" value={f.custodianCost} onChange={set("custodianCost")} /></div>
               </div>
               <div><Label>Quote notes</Label><Textarea value={f.feeNote} onChange={set("feeNote")} placeholder="Private company, transfer agent charges per certificate…" /></div>
-              <p className="text-xs text-muted-foreground">The CEO or CRO must approve this quote before final approval.</p>
+              <p className="text-xs text-muted-foreground">Record the fee and custodian costs. Final distribution approval is still required.</p>
             </>}
             <FeePaidFields paid={f.feePaid} paidOn={f.feePaidOn} onChange={(paid, paidOn) => setF({ ...f, feePaid: paid, feePaidOn: paidOn })} />
           </div>
@@ -156,7 +156,6 @@ function NewDistributionDialog({ fundId, open, onOpenChange, onCreated }: { fund
 function DistributionDetail({ batchId, fundId, mode, isStaff, onClose }: { batchId: string; fundId: string; mode: "client" | "harmonious"; isStaff: boolean; onClose: () => void }) {
   const qc = useQueryClient();
   const load = useServerFn(distributionSheetFn);
-  const approveFee = useServerFn(approveDistributionFeeFn);
   const setDest = useServerFn(setShareDestinationFn);
   const bankFile = useServerFn(distributionBankFileFn);
   const recordTransfer = useServerFn(recordShareTransferFn);
@@ -210,7 +209,6 @@ function DistributionDetail({ batchId, fundId, mode, isStaff, onClose }: { batch
   const steps = [
     { l: "Calculated", done: true },
     { l: "Wire / share accounts verified", done: rows.every((r) => (!hasCash || r.cashCents <= 0 || r.destinationVerified) && (!hasShares || !(r.shares ?? 0) || !!r.shareDestination)) },
-    { l: "Fee approved", done: b.feeApproved },
     { l: "Manager approved", done: b.managerApproved },
     { l: "Final approval", done: b.finalApproved },
     { l: "Sent & confirmed", done: b.status === "completed" },
@@ -247,7 +245,6 @@ function DistributionDetail({ batchId, fundId, mode, isStaff, onClose }: { batch
           <SheetPdfButton b={b} rows={rows} hasCash={hasCash} hasShares={hasShares} deductions={deductions} extra={{ fundName: q.data.fundName, carry: q.data.carry, approvals: q.data.approvals }} />
           {hasCash && <StatementsButton b={b} rows={rows} deductions={deductions} extra={{ fundName: q.data.fundName, carry: q.data.carry, approvals: q.data.approvals }} />}
           <Button size="sm" variant="outline" onClick={exportSheet}>Excel</Button>
-          {isStaff && !b.feeApproved && <Button size="sm" variant="outline" onClick={async () => { try { await approveFee({ data: { batchId } }); toast.success("Fee approved."); refresh(); } catch (e) { err(e); } }}>Approve fee quote</Button>}
           {isStaff && approved && hasCash && <Button size="sm" onClick={downloadBank}>Download bank file</Button>}
           {isStaff && approved && hasShares && <Button size="sm" onClick={transferLetter}>Share transfer letter</Button>}
         </div>
@@ -426,7 +423,7 @@ function DeductionsEditor({ batchId, cashCents, deductions, feeCents, feePaidOn,
             <FeePaidFields paid={x.paid} paidOn={x.paidOn} onChange={(paid, paidOn) => upd(x.key, { paid, paidOn })} />
           </div>}
           {x.include && x.paid && <div><Label>Paid to</Label><Input value={x.payee ?? ""} onChange={(e) => upd(x.key, { payee: e.target.value })} placeholder="e.g. AM Advisors" /></div>}
-          {x.include && x.kind === "harmonious_fee" && (toCents(x.amount) ?? 0) < CASH_DISTRIBUTION_FEE_CENTS && <p className="text-xs text-muted-foreground">Below the standard {usd(CASH_DISTRIBUTION_FEE_CENTS)}, so the CEO or CRO approves it once.</p>}
+          {x.include && x.kind === "harmonious_fee" && (toCents(x.amount) ?? 0) < CASH_DISTRIBUTION_FEE_CENTS && <p className="text-xs text-muted-foreground">Below the standard {usd(CASH_DISTRIBUTION_FEE_CENTS)}. Record the agreed fee; no separate fee approval is required.</p>}
         </li>))}
       </ul>
       <Button size="sm" variant="outline" onClick={() => setItems((xs) => [...xs, { key: `other-${Math.random()}`, kind: "other", label: "", amount: "", include: true, paid: false, paidOn: "", note: "" }])}>Add other fee</Button>

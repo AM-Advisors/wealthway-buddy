@@ -19,10 +19,10 @@ describe("distribution sheet approvals", () => {
     const prepared = steps.find((s) => s.step === "Prepared");
     expect(prepared?.by).toBeNull();
     expect(prepared?.at).toBe("2026-11-13");
-    expect(steps.map((s) => s.by)).toEqual([null, null, null, null]);
+    expect(steps.map((s) => s.by)).toEqual([null, null, null]);
   });
 
-  it("keeps the standard-fee label and leaves unfinished steps unnamed", () => {
+  it("omits fee approval without inventing dates for unfinished final approval", () => {
     const steps = sheetApprovalSteps({
       preparedAt: null,
       feeApprovedBy: null,
@@ -34,8 +34,8 @@ describe("distribution sheet approvals", () => {
       nameOf,
     });
 
-    expect(steps[1]).toEqual({ step: "Fee approved", by: "Standard fee", at: "2026-11-13" });
-    expect(steps[2]!.by).toBeNull();
-    expect(steps[3]!.by).toBeNull();
+    expect(steps.map(s => s.step)).toEqual(["Prepared", "Fund manager approved", "Final approval"]);
+    expect(steps[1]).toEqual({ step: "Fund manager approved", by: null, at: null });
+    expect(steps[2]).toEqual({ step: "Final approval", by: null, at: null });
   });
 });
