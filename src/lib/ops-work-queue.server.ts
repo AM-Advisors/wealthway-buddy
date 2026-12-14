@@ -124,8 +124,14 @@ async function fillPeople(s: any, lookup: Lookup, ids: (string | null | undefine
   const people = await safely(async () =>
     rows(await s.from("profiles").select("user_id, legal_name, email").in("user_id", unique)),
   );
+  // Investing party name from their investment profile before any email fallback.
+  const parties = await safely(async () =>
+    rows(await s.from("investment_profiles").select("owner_user_id, legal_name, display_label").in("owner_user_id", unique)),
+  );
+  const partyName = new Map<string, string>();
+  for (const p of parties as any[]) { const n = (p.legal_name || p.display_label || "").trim(); if (n && !partyName.has(p.owner_user_id)) partyName.set(p.owner_user_id, n); }
   for (const p of people as any[]) {
-    lookup.people.set(p.user_id, p.legal_name || p.email || "Unnamed person");
+    lookup.people.set(p.user_id, p.legal_name || partyName.get(p.user_id) || p.email || "Unnamed person");
   }
 }
 
