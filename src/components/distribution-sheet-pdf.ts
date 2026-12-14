@@ -41,6 +41,9 @@ async function logoData(): Promise<string | null> {
 }
 
 const isDraft = (b: Batch) => !b.finalApproved && !["approved", "executing", "completed"].includes(b.status);
+const TBC = "To be confirmed with fund manager";
+/** Paid only once an investor payment is recorded; before that every amount is a proposal. */
+export const isPaidOut = (b: { actualSentDates?: string[] }) => (b.actualSentDates?.length ?? 0) > 0;
 const saleProceeds = (b: Batch) => b.saleProceedsCents ?? saleTotalCents(b.saleShareCount, b.salePricePerShare);
 
 async function newDoc() {
@@ -98,7 +101,7 @@ function saleLine(b: Batch) {
   ].filter(Boolean).join("  ·  ");
 }
 
-function walkLines(b: Batch, deductions: DeductionItem[], totalNet: number): [string, string, boolean?][] {
+function walkLines(b: Batch, deductions: DeductionItem[], totalNet: number, paid: boolean): [string, string, boolean?][] {
   const out: [string, string, boolean?][] = [];
   const proceeds = saleProceeds(b);
   if (proceeds) out.push(["Sale proceeds received", usd(proceeds)]);
@@ -108,16 +111,17 @@ function walkLines(b: Batch, deductions: DeductionItem[], totalNet: number): [st
   }
   const carry = deductions.find((x) => x.kind === "carry");
   out.push(["Carried interest to the general partner", carry?.amountCents ? `−${usd(carry.amountCents)}` : usd(0)]);
-  out.push(["Distributed to investors", usd(totalNet), true]);
+  out.push([paid ? "Distributed to investors" : "Proposed distribution to investors", usd(totalNet), true]);
   return out;
 }
 
-function carryNote(extra: SheetExtra | undefined, rows: Row[], deductions: DeductionItem[]) {
+function carryNote(extra: SheetExtra | undefined, rows: Row[], deductions: DeductionItem[], paid = true) {
   const carry = deductions.find((x) => x.kind === "carry");
   if (!extra?.carry) return carry?.note ?? "No carried interest terms are recorded for this fund.";
   const paidIn = rows.reduce((s, r) => s + (r.paidInCents ?? 0), 0);
   const returned = rows.reduce((s, r) => s + (r.priorDistributionsCents ?? 0) + r.cashCents, 0);
   const base = `Under the fund agreement, investors first receive 100% of their capital contributions back, then the balance is split ${100 - extra.carry.pct}% to investors and ${extra.carry.pct}% carried interest to the general partner.`;
+  if (!carry?.amountCents && !paid && returned < paidIn) return `${base} No carried interest is due on this proposed distribution because investors would not yet have received their full capital back.`;
   if (!carry?.amountCents) return `${base} Carried interest on this distribution is $0: investors have received ${usd(returned)} of their ${usd(paidIn)} back, including this distribution.`;
   return `${base} ${carry.note ?? ""}`.trim();
 }
@@ -147,6 +151,7 @@ export async function buildDistributionSheetPdf(b: Batch, rows: Row[], o: { hasC
   const c = await newDoc();
   const { doc, W, H, M, header, footer, watermark } = c;
   const draft = isDraft(b);
+  const paid = isPaidOut(b);
   let page = 1;
   const newPage = () => { footer(page); doc.addPage(); page++; header(); if (draft) watermark(); return 96; };
 
@@ -158,8 +163,8 @@ export async function buildDistributionSheetPdf(b: Batch, rows: Row[], o: { hasC
 
   const totalNet = rows.reduce((s, r) => s + r.netCents, 0);
   const cards: [string, string][] = [
-    ["Planned distribution", b.paymentDate ? longDate(b.paymentDate) : "Not set"],
-    [o.hasCash ? "To investors" : "Shares", o.hasCash ? usd(totalNet) : (b.shareCount ?? 0).toLocaleString()],
+    ["Planned distribution", b.paymentDate ? longDate(b.paymentDate) : TBC],
+    [o.hasCash ? (paid ? "To investors" : "Proposed to investors") : "Shares", o.hasCash ? usd(totalNet) : (b.shareCount ?? 0).toLocaleString()],
     ["Investors", String(rows.length)],
     ["Harmonious fee", `${usd(b.harmoniousFeeCents + b.custodianCostCents)}${b.feePaidOn ? " · paid" : ""}`],
   ];
@@ -174,6 +179,7 @@ export async function buildDistributionSheetPdf(b: Batch, rows: Row[], o: { hasC
 
   let y = ledger(c, 214, "Distribution dates", [
     ["Prepared date", longDate(b.preparedAt)],
+    ["Planned distribution", b.paymentDate ? longDate(b.paymentDate) : TBC],
     ["Actual distribution date(s)", b.actualSentDates?.length ? b.actualSentDates.map(longDate).join(", ") : "Not recorded"],
   ]);
   const sl = saleLine(b);
@@ -187,7 +193,7 @@ export async function buildDistributionSheetPdf(b: Batch, rows: Row[], o: { hasC
     doc.setFont("helvetica", "normal");
     y += 36 + sLines.length * 12;
   }
-  if (o.hasCash) y = ledger(c, y + 6, "Where the money goes", walkLines(b, deductions, totalNet));
+  if (o.hasCash) y = ledger(c, y + 6, "Where the money goes", walkLines(b, deductions, totalNet, paid));
   if (o.hasCash && (b.openingBalanceCents != null || b.bankBalanceCents != null)) {
     if (y > H - 220) y = newPage();
     const r = bankReconciliation({ openingCents: b.openingBalanceCents ?? null, proceedsCents: saleProceeds(b), deductions, bankBalanceCents: b.bankBalanceCents ?? null, payoutCents: totalNet });
@@ -195,6 +201,16 @@ export async function buildDistributionSheetPdf(b: Batch, rows: Row[], o: { hasC
     const lines: [string, string, boolean?][] = r.lines.map((l): [string, string, boolean?] => (l.total ? [l.label, signed(l.cents), true] : [l.label, signed(l.cents)]));
     if (b.bankBalanceCents != null) lines.push([`Bank balance${b.bankBalanceOn ? ` on ${longDate(b.bankBalanceOn)}` : ""}`, usd(b.bankBalanceCents), true]);
     y = ledger(c, y, "Bank check", lines);
+    const paidFees = deductions.filter((d) => d.kind !== "carry" && d.paidOn && d.amountCents > 0);
+    const byDay = new Map<string, DeductionItem[]>();
+    for (const d of paidFees) byDay.set(`${d.paidOn}|${d.payee ?? ""}`, [...(byDay.get(`${d.paidOn}|${d.payee ?? ""}`) ?? []), d]);
+    for (const group of byDay.values()) {
+      if (group.length < 2) continue;
+      const g0 = group[0]!; const sum = group.reduce((a, d) => a + d.amountCents, 0);
+      const txt = `One bank debit of ${usd(sum)}${g0.payee ? ` to ${g0.payee}` : ""} posted ${longDate(g0.paidOn)} covers: ${group.map((d) => `${d.label} ${usd(d.amountCents)}`).join(", ")}. These are parts of one bank debit, already paid; not deducted from investors again.`;
+      doc.setFont("helvetica", "normal"); doc.setFontSize(8.5); doc.setTextColor(...INK);
+      const l = doc.splitTextToSize(txt, W - 2 * M); doc.text(l, M, y - 4); y += l.length * 11;
+    }
     const msg = [
       r.bankDiffCents == null ? "Bank balance not recorded." : r.bankDiffCents === 0 ? "Bank balance matches the expected balance." : `Bank balance differs from the expected balance by ${usd(Math.abs(r.bankDiffCents))}.`,
       r.coverDiffCents === 0 ? "The payout uses the full balance." : r.coverDiffCents > 0 ? `${usd(r.coverDiffCents)} stays in the account after the payout.` : `The payout is ${usd(-r.coverDiffCents)} more than the balance.`,
@@ -236,10 +252,11 @@ export async function buildDistributionSheetPdf(b: Batch, rows: Row[], o: { hasC
     ...(hasSaleShares ? [{ h: "Shares sold", w: 50, a: "right" as const, v: (r: ER) => (r.sharesSold ?? 0).toLocaleString() }] : []),
     ...(o.hasShares ? [{ h: "Shares", w: 50, a: "right" as const, v: (r: ER) => (r.shares ?? 0).toLocaleString() }] : []),
     { h: "Fee share", w: 52, a: "right", v: (r) => usd(r.paidFeeShareCents + r.unpaidFeeShareCents) },
-    ...(o.hasCash ? [{ h: "This payment", w: 62, a: "right" as const, v: (r: ER) => usd(r.netCents) }] : []),
-    { h: "To date", w: 60, a: "right", v: (r) => usd(r.receivedToDateCents) },
+    ...(!paid ? [{ h: "Already received", w: 58, a: "right" as const, v: (r: ER) => usd(r.priorDistributionsCents ?? 0) }] : []),
+    ...(o.hasCash ? [{ h: paid ? "This payment" : "Proposed", w: 56, a: "right" as const, v: (r: ER) => usd(r.netCents) }] : []),
+    { h: paid ? "To date" : "Total if paid", w: 60, a: "right", v: (r) => usd(r.receivedToDateCents) },
     { h: "Returned", w: 44, a: "right", v: (r) => pct(r.returnPct) },
-    { h: "Gain / loss", w: 58, a: "right", v: (r) => { const g = gainCents(r.paidInCents, r.receivedToDateCents); return g < 0 ? `−${usd(-g)}` : usd(g); } },
+    { h: "Gain or unreturned", w: 62, a: "right", v: (r) => { const g = gainCents(r.paidInCents, r.receivedToDateCents); return g < 0 ? `${usd(-g)} unreturned` : `${usd(g)} gain`; } },
   ];
   cols[0]!.w = W - 2 * M - cols.reduce((sum, x) => sum + x.w, 0);
   const head = () => {
@@ -269,14 +286,14 @@ export async function buildDistributionSheetPdf(b: Batch, rows: Row[], o: { hasC
   doc.setFont("helvetica", "bold"); doc.setFontSize(8.5); doc.setTextColor(...NAVY);
   doc.text("Totals", M + 7, y + 16);
   { let x = M; for (const col of cols) {
-    const v = ({ "Paid in": usd(tot.paidIn), "Own %": "100.00%", "Shares sold": tot.sold.toLocaleString(), Shares: tot.shares.toLocaleString(), "Fee share": usd(tot.fees), "This payment": usd(tot.net), "To date": usd(tot.toDate), Returned: pct(returnPct(tot.paidIn, tot.toDate)), "Gain / loss": (tot.toDate - tot.paidIn) < 0 ? `−${usd(tot.paidIn - tot.toDate)}` : usd(tot.toDate - tot.paidIn) } as Record<string, string>)[col.h];
+    const v = ({ "Paid in": usd(tot.paidIn), "Own %": "100.00%", "Shares sold": tot.sold.toLocaleString(), Shares: tot.shares.toLocaleString(), "Fee share": usd(tot.fees), "Already received": usd(tot.toDate - tot.net), "This payment": usd(tot.net), Proposed: usd(tot.net), "To date": usd(tot.toDate), "Total if paid": usd(tot.toDate), Returned: pct(returnPct(tot.paidIn, tot.toDate)), "Gain or unreturned": (tot.toDate - tot.paidIn) < 0 ? `${usd(tot.paidIn - tot.toDate)} unreturned` : `${usd(tot.toDate - tot.paidIn)} gain` } as Record<string, string>)[col.h];
     if (v) doc.text(v, x + col.w - 5, y + 16, { align: "right" }); x += col.w; } }
   y += 30;
   // Check line and fund result
   const feeTotal = deductions.filter((d) => d.kind !== "carry").reduce((a, d) => a + d.amountCents, 0);
   const ok = (a: number, e: number) => (a === e ? "matches" : `differs by ${usd(Math.abs(a - e))}`);
   const checks = [
-    `Payments ${usd(tot.net)} ${ok(tot.net, totalNet)} the amount distributed`,
+    `${paid ? "Payments" : "Proposed payments"} ${usd(tot.net)} ${ok(tot.net, totalNet)} the ${paid ? "amount distributed" : "proposed distribution"}`,
     `fee shares ${usd(tot.fees)} ${ok(tot.fees, feeTotal)} total fees`,
     ...(hasSaleShares ? [`shares ${tot.sold.toLocaleString()} ${tot.sold === b.saleShareCount ? "match" : "differ from"} shares sold`] : []),
   ];
@@ -284,7 +301,10 @@ export async function buildDistributionSheetPdf(b: Batch, rows: Row[], o: { hasC
   { const l = doc.splitTextToSize(`Check: ${checks.join("; ")}.`, W - 2 * M); doc.text(l, M, y); y += l.length * 10 + 6; }
   const gain = tot.toDate - tot.paidIn;
   doc.setFont("helvetica", "bold"); doc.setFontSize(9.5); doc.setTextColor(...NAVY);
-  doc.text(`Fund result to date: ${usd(tot.toDate)} returned on ${usd(tot.paidIn)} paid in · ${pct(returnPct(tot.paidIn, tot.toDate))} returned · ${gain >= 0 ? `${usd(gain)} gain` : `${usd(-gain)} not yet returned`}`, M, y + 4);
+  if (!paid) {
+    const l = doc.splitTextToSize(`If paid as proposed, investors would receive ${usd(tot.net)} on ${usd(tot.paidIn)} paid in (${pct(returnPct(tot.paidIn, tot.toDate))}), ${gain >= 0 ? `a gain of ${usd(gain)}` : `leaving ${usd(-gain)} of capital not yet returned`}.`, W - 2 * M);
+    doc.text(l, M, y + 4); y += (l.length - 1) * 12;
+  } else doc.text(`Fund result to date: ${usd(tot.toDate)} returned on ${usd(tot.paidIn)} paid in · ${pct(returnPct(tot.paidIn, tot.toDate))} returned · ${gain >= 0 ? `${usd(gain)} gain` : `${usd(-gain)} not yet returned`}`, M, y + 4);
   doc.setFont("helvetica", "normal");
   y += 30;
 
@@ -292,7 +312,7 @@ export async function buildDistributionSheetPdf(b: Batch, rows: Row[], o: { hasC
   if (y > H - 140) y = newPage();
   doc.setFont("helvetica", "bold"); doc.setFontSize(11); doc.setTextColor(...NAVY); doc.text("Carried interest", M, y); y += 14;
   doc.setFont("helvetica", "normal"); doc.setFontSize(9); doc.setTextColor(...INK);
-  { const l = doc.splitTextToSize(carryNote(extra, rows, deductions), W - 2 * M); doc.text(l, M, y); y += l.length * 12 + 16; }
+  { const l = doc.splitTextToSize(carryNote(extra, rows, deductions, paid), W - 2 * M); doc.text(l, M, y); y += l.length * 12 + 16; }
 
   if (y > H - 140) y = newPage();
   y = approvalBlock(c, y, extra);
@@ -300,8 +320,8 @@ export async function buildDistributionSheetPdf(b: Batch, rows: Row[], o: { hasC
   doc.setFont("helvetica", "normal"); doc.setFontSize(8); doc.setTextColor(...MUTED);
   const notes = [
     "Fees marked already paid were paid by the fund earlier and are not taken from investors' amounts. Unpaid fees were deducted before the split.",
-    "Ownership is each investor's portion of the total paid in. Fee share and shares sold are split by ownership; fees already paid by the fund are shown for information and do not reduce payments. \"To date\" includes this distribution; \"Returned\" is the total received as a percentage of paid in (above 100% is a gain); \"Gain / loss\" is the total received minus paid in, so a negative amount is capital not yet returned.",
-    "Payments are made only after approval and verified bank details.",
+    "Ownership is each investor's portion of the total paid in. Fee share and shares sold are split by ownership; fees already paid by the fund are shown for information and do not reduce payments. " + (paid ? "\"To date\" includes this distribution" : "\"Already received\" counts only recorded payments; \"Total if paid\" adds this proposed distribution") + "; \"Returned\" is the total as a percentage of paid in. Capital not yet returned is not a tax gain or loss.",
+    paid ? "Payment dates and amounts come from recorded investor payments." : "This is a proposal. Nothing has been paid to investors yet; payments are made only after approval and verified bank details.",
   ];
   for (const n of notes) { const l = doc.splitTextToSize(n, W - 2 * M); if (y > H - 60) y = newPage(); doc.text(l, M, y); y += l.length * 10 + 4; }
   footer(page);
@@ -326,6 +346,7 @@ async function investorStatement(b: Batch, r: Row, deductions: DeductionItem[], 
     doc.text(l, M, y); y += l.length * 12 + 12;
   }
   const prior = r.priorDistributionsCents ?? 0;
+  const paid = isPaidOut(b);
   const e = enrichDistributionRows(allRows, deductions, b.saleShareCount)[idx]!;
   y = ledger(c, y, "Your distribution", [
     ...(e.sharesSold != null ? [["Your portion of the shares sold", e.sharesSold.toLocaleString()] as [string, string]] : []),
@@ -335,22 +356,22 @@ async function investorStatement(b: Batch, r: Row, deductions: DeductionItem[], 
     ["Your ownership share", `${r.ownershipPct.toFixed(2)}%`],
     ["Gross amount", usd(r.cashCents)],
     ...(r.withholdingCents ? [["Tax withheld", `−${usd(r.withholdingCents)}`] as [string, string]] : []),
-    ["Amount to you", usd(r.netCents), true],
+    [paid ? "Amount to you" : "Proposed amount to you", usd(r.netCents), true],
     ["Prepared date", longDate(b.preparedAt)],
-    ["Planned distribution date", longDate(b.paymentDate)],
+    ["Planned distribution date", b.paymentDate ? longDate(b.paymentDate) : TBC],
     ["Actual distribution date(s)", r.actualSentDates?.length ? r.actualSentDates.map(longDate).join(", ") : "Not recorded"],
     ["Paid to", r.destination ?? "Bank details to be confirmed"],
   ]);
   y = ledger(c, y, "Your history with the fund", [
     ["Distributions before this one", usd(prior)],
-    ["Total distributed to you, including this one", usd(prior + r.cashCents), true],
+    [paid ? "Total distributed to you, including this one" : "Total if paid as proposed", usd(prior + r.cashCents), true],
     ["Your original investment", usd(r.paidInCents)],
     ["Percentage of your investment returned", pct(e.returnPct)],
-    (() => { const g = gainCents(r.paidInCents, prior + r.cashCents); return [g >= 0 ? "Your gain to date" : "Your capital not yet returned", usd(Math.abs(g))] as [string, string]; })(),
+    (() => { const g = gainCents(r.paidInCents, prior + r.cashCents); return [g >= 0 ? (paid ? "Your gain to date" : "Your gain if paid as proposed") : (paid ? "Your capital not yet returned" : "Your capital not yet returned if paid as proposed"), usd(Math.abs(g))] as [string, string]; })(),
     ["Capital still to be returned before carried interest", usd(Math.max(0, (r.paidInCents ?? 0) - prior - r.cashCents))],
   ]);
   doc.setFont("helvetica", "normal"); doc.setFontSize(8.5); doc.setTextColor(...MUTED);
-  const l = doc.splitTextToSize(carryNote(extra, [r], deductions.filter((d) => d.kind === "carry")).replace(/investors have received .*? back/, `you have received ${usd(prior + r.cashCents)} of your ${usd(r.paidInCents)} back`), W - 2 * M);
+  const l = doc.splitTextToSize(carryNote(extra, [r], deductions.filter((d) => d.kind === "carry"), paid).replace(/investors have received .*? back/, `you have received ${usd(prior + r.cashCents)} of your ${usd(r.paidInCents)} back`), W - 2 * M);
   doc.text(l, M, y); y += l.length * 10 + 8;
   doc.text(doc.splitTextToSize("Questions about this notice? Reply to your Harmonious contact. Harmonious will never ask you to change bank details by email.", W - 2 * M), M, y);
   footer(1);

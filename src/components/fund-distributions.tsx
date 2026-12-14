@@ -54,7 +54,7 @@ export function FundDistributions({ fundId, mode }: { fundId: string; mode: "cli
               <TableHeader><TableRow><TableHead>Distribution</TableHead><TableHead>Type</TableHead><TableHead>Amount</TableHead><TableHead>Status</TableHead><TableHead>Fee</TableHead><TableHead /></TableRow></TableHeader>
               <TableBody>{batches.map((b) => (
                 <TableRow key={b.id}>
-                  <TableCell>{b.title ?? "Distribution"}<div className="text-xs text-muted-foreground">Prepared: {b.preparedAt ? new Date(b.preparedAt).toLocaleDateString() : "Not recorded"}</div><div className="text-xs text-muted-foreground">Planned distribution: {b.paymentDate ?? "Not set"}</div></TableCell>
+                  <TableCell>{b.title ?? "Distribution"}<div className="text-xs text-muted-foreground">Prepared: {b.preparedAt ? new Date(b.preparedAt).toLocaleDateString() : "Not recorded"}</div><div className="text-xs text-muted-foreground">Planned distribution: {b.paymentDate ?? "To be confirmed with fund manager"}</div></TableCell>
                   <TableCell>{DISTRIBUTION_KIND_LABELS[b.kind as DistributionKind] ?? b.kind}</TableCell>
                   <TableCell>{b.kind === "shares" ? `${b.shareCount?.toLocaleString()} sh ${b.shareIssuer ?? ""}` : usd(b.declaredCents)}{b.kind === "cash_and_shares" && <div className="text-xs text-muted-foreground">+ {b.shareCount?.toLocaleString()} sh {b.shareIssuer}</div>}</TableCell>
                   <TableCell><Badge variant="secondary" className="capitalize">{b.status.replaceAll("_", " ")}</Badge></TableCell>
@@ -233,7 +233,7 @@ function DistributionDetail({ batchId, fundId, mode, isStaff, onClose }: { batch
       <CardContent className="space-y-4">
         <dl className="grid gap-3 rounded-md border p-3 text-sm sm:grid-cols-3">
           <div><dt className="text-muted-foreground">Prepared date</dt><dd>{b.preparedAt ? new Date(b.preparedAt).toLocaleDateString() : "Not recorded"}</dd></div>
-          <div><dt className="text-muted-foreground">Planned distribution date</dt><dd>{b.paymentDate ?? "Not set"}</dd></div>
+          <div><dt className="text-muted-foreground">Planned distribution date</dt><dd>{b.paymentDate ?? "To be confirmed with fund manager"}</dd></div>
           <div><dt className="text-muted-foreground">Actual distribution date(s)</dt><dd>{b.actualSentDates.length ? b.actualSentDates.join(", ") : "Not recorded"}</dd></div>
         </dl>
         <p className="text-sm text-muted-foreground">The prepared date is when the calculation was created. Actual dates come from recorded investor bank transfers, not approval, sale or fee-payment dates. Different investors may be paid on different dates.</p>
