@@ -1627,7 +1627,6 @@ export async function onboardingDetail(userId: string, onboardingId: string): Pr
     profileType: (facts.profile?.profile_type ?? null) as string | null,
     requirements: facts.requirements,
     checklist: progressChecklist(facts.requirements, Boolean(row.approved_to_fund_at)),
-    onboardingChecklist: onboardingChecklist(readiness.items),
     readinessNextAction: readiness.nextAction ? { label: readiness.nextAction.label, owner: readiness.nextAction.owner } : null,
     readinessItems: readiness.items.map((i) => ({ key: i.key, label: i.label, status: i.status })),
     approvedToFund: Boolean(row.approved_to_fund_at),

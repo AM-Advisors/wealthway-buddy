@@ -1,6 +1,5 @@
 import { TrustPeopleCard } from "@/components/trust-people-card";
 import { MyOwnDetailsCard } from "@/components/my-own-details-card";
-import { checklistSteps, moneyBeforePaperwork, nextItem, waitingLabel, type ChecklistItem, type ChecklistStep } from "@/lib/onboarding-checklist";
 import { useEffect, useRef, useState } from "react";
 import { newProfilePrefill } from "@/lib/known-person-facts";
 import { fillMissingInvestorAnswers } from "@/lib/subscription-prefill";
@@ -151,8 +150,6 @@ export function InvestorOnboardingJourney({
       </header>
 
       <RecentlyCompleted labels={recentSteps} />
-
-      {Array.isArray(d.onboardingChecklist) && !h.complete ? <OnboardingChecklistCard items={d.onboardingChecklist} onOpen={(step) => setActive(step)} /> : null}
 
       <Card>
         <CardContent className="space-y-5 pt-6">
@@ -1096,27 +1093,3 @@ const VERIFY_HELP: Record<string, { title: string; fix: string }> = {
   accreditation: { title: "Accredited investor proof", fix: "After verification, confirm accreditation and upload proof. You can keep signing while it's reviewed." },
 };
 
-/** Which journey screen handles each checklist step. */
-const STEP_SCREEN: Record<ChecklistStep, JourneyStep> = { answer: "about", provide: "verify", sign: "sign", fund: "fund" };
-
-function OnboardingChecklistCard({ items, onOpen }: { items: ChecklistItem[]; onOpen: (step: JourneyStep) => void }) {
-  const steps = checklistSteps(items).filter((s) => s.state !== "empty");
-  const next = nextItem(items);
-  return (
-    <Card>
-      <CardContent className="space-y-4 pt-6">
-        <p className="text-lg font-semibold">Your checklist</p>
-        {moneyBeforePaperwork(items) ? <p className="rounded-md bg-muted p-3 text-base">Money received. Your paperwork is still needed to finish.</p> : null}
-        <ol className="grid gap-3 sm:grid-cols-2">
-          {steps.map((s, i) => (
-            <li key={s.step} className="rounded-md border border-border p-3">
-              <p className="text-base font-medium">{i + 1}. {s.label} <span className="text-sm font-normal text-muted-foreground">{s.state === "done" ? "· Done" : s.state === "todo" ? "· Your turn" : s.state === "blocked" ? "· Needs attention" : `· ${waitingLabel(s.open[0]?.waitingOn ?? null)}`}</span></p>
-              {s.open.length ? <ul className="mt-1 list-disc space-y-0.5 pl-5 text-sm">{s.open.map((x) => <li key={x.key}>{x.label}{x.state === "waiting" ? ` (${waitingLabel(x.waitingOn).toLowerCase()})` : ""}</li>)}</ul> : null}
-            </li>
-          ))}
-        </ol>
-        {next && next.state !== "waiting" ? <Button size="lg" onClick={() => onOpen(STEP_SCREEN[next.step])}>Next: {next.label}</Button> : next ? <p className="text-base text-muted-foreground">Nothing for you to do right now. {waitingLabel(next.waitingOn)}.</p> : null}
-      </CardContent>
-    </Card>
-  );
-}
