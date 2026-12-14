@@ -1,10 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 
 const drawn = vi.hoisted(() => [] as string[]);
+const wrapped = vi.hoisted(() => [] as { text: string; width: number }[]);
+const constructions = vi.hoisted(() => [] as { orientation?: string }[]);
 
 vi.mock("jspdf", () => {
   class FakeDoc {
-    internal = { pageSize: { getWidth: () => 612, getHeight: () => 792 } };
+    constructor(options: { orientation?: string }) { constructions.push(options); }
+    internal = { pageSize: { getWidth: () => 792, getHeight: () => 612 } };
     setFont() {}
     setFontSize() {}
     setTextColor() {}
@@ -17,7 +20,7 @@ vi.mock("jspdf", () => {
     addImage() {}
     addPage() {}
     getImageProperties() { return { width: 200, height: 80 }; }
-    splitTextToSize(t: string) { return [String(t)]; }
+    splitTextToSize(t: string, width: number) { wrapped.push({ text: String(t), width }); return [String(t)]; }
     text(t: unknown) { drawn.push(Array.isArray(t) ? t.join(" ") : String(t)); }
     setGState() {}
     output() { return new Blob([""]); }
@@ -59,6 +62,21 @@ describe("distribution sheet PDF", () => {
     const text = drawn.join("\n");
     expect(text).toContain("Actual distribution date(s)\nNot recorded");
     expect(text).toContain("Prepared date\nDecember 10, 2026");
+  });
+
+  it("gives the widest investor table a landscape page and a full name column", async () => {
+    wrapped.length = 0;
+    constructions.length = 0;
+    const longName = "An investor with a long legal name";
+    await buildDistributionSheetPdf(
+      { ...batch, saleShareCount: 168845 } as never,
+      [{ ...rows[0]!, investor: longName }] as never,
+      { hasCash: true, hasShares: true },
+      [],
+    );
+    expect(constructions[0]?.orientation).toBe("landscape");
+    expect(wrapped.find((entry) => entry.text === longName)?.width).toBeGreaterThanOrEqual(110);
+    expect(wrapped.find((entry) => entry.text === "Gain / (unreturned)")?.width).toBeGreaterThan(0);
   });
 
   it("prints preparation and approval dates without internal names", async () => {
