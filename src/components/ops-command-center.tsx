@@ -16,7 +16,7 @@ import { fmtDate, titleCase } from "@/lib/service-engagement-labels";
 
 export const OPS_VIEWS = [
   ["command", "Command Center"], ["my-work", "My Work"], ["portfolio", "Funds & SPVs"], ["sla", "SLA"], ["client-actions", "Client Actions"],
-  ["investors", "Investor Exceptions"], ["third-party", "Third-Party Blockers"], ["approvals", "Approvals"], ["requests", "Requests"],
+  ["investors", "Investor Exceptions"], ["third-party", "Third-Party Blockers"], ["requests", "Requests"],
   ["calendar", "Calendar"], ["reporting", "Reporting"], ["capital", "Capital Activity"], ["exceptions", "Exceptions"], ["limits", "Service Limits"],
   ["reviews", "Service Reviews"], ["capacity", "Team Capacity"], ["relationship", "Relationship View"], ["administrator", "Administrator View"],
   ["accounting", "Accounting View"], ["economics", "Service Economics"], ["leadership", "Leadership"], ["settings", "Settings"],
@@ -78,7 +78,6 @@ function ViewBody({ view, d, filter, pkg, search }: { view: OpsView; d: D; filte
     case "client-actions": return <ClientActions rows={f(d.clientActions)} />;
     case "investors": return <InvestorEx rows={f(d.investorExceptions)} />;
     case "third-party": return <ThirdParty rows={f(d.thirdParty)} />;
-    case "approvals": return <ApprovalsOps rows={f(d.approvals)} />;
     case "requests": return <RequestsOps rows={f(d.requests)} />;
     case "calendar": return <CalendarOps rows={f(d.calendar)} today={d.today} />;
     case "reporting": return <ReportingOps rows={f(d.reporting)} today={d.today} />;
@@ -119,7 +118,7 @@ function Scoreboard({ d }: { d: D }) {
   return (
     <section className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-6">
       {tiles.map(([label, n, v, fl]) => (
-        <Link key={label} to="/ops/command-center" search={{ view: v, filter: fl } as any} className="rounded-lg border bg-card p-3 hover:border-primary">
+        <Link key={label} to={v === "approvals" ? "/ops/approvals" : "/ops/command-center"} search={v === "approvals" ? {} : { view: v, filter: fl } as any} className="rounded-lg border bg-card p-3 hover:border-primary">
           <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p><p className={`text-2xl font-semibold ${n && (label.includes("breach") || label === "Overdue") ? "text-destructive" : ""}`}>{n}</p>
         </Link>
       ))}
@@ -278,25 +277,6 @@ function ThirdParty({ rows }: { rows: any[] }) {
           <td className="p-2">{r.waitingSince ? fmtDate(r.waitingSince) : " · "}</td><td className="p-2">{r.daysWaiting ?? " · "}</td><td className="p-2">{r.due ? fmtDate(r.due) : " · "}</td><td className="p-2">{r.assignedName ?? " · "}</td><td className="p-2">{r.followUp ? fmtDate(r.followUp) : " · "}</td></tr>
       ))}
     </Table>
-  );
-}
-
-function ApprovalsOps({ rows }: { rows: any[] }) {
-  const [st, setSt] = useState("open");
-  const list = rows.filter((r) => st === "all" || (st === "open" ? !["COMPLETED", "WITHDRAWN", "EXPIRED"].includes(r.status) : st === "overdue" ? r.overdue : r.status === st));
-  return (
-    <section className="space-y-2">
-      <select aria-label="Status" value={st} onChange={(e) => setSt(e.target.value)} className={sel}>
-        <option value="open">Open</option><option value="INTERNAL_REVIEW">Awaiting internal review</option><option value="AWAITING_APPROVAL">Awaiting client</option><option value="CHANGES_REQUESTED">Changes requested</option><option value="overdue">Overdue</option><option value="COMPLETED">Completed</option><option value="all">All</option></select>
-      <Table head={["Approval", "Vehicle", "Package", "Type", "Amount", "Prepared by", "Reviewer", "2nd approver", "Step-up", "Version", "Requested", "Due", "Status", "Age"]} empty={!list.length}>
-        {list.map((r) => (
-          <tr key={r.id} className={`border-t ${r.overdue ? "bg-destructive/5" : ""}`}><td className="p-2"><a href={`/manager/fund/${r.fund_id}/approvals?approval=${r.id}`} className="underline">{r.title}</a></td><Veh r={r} /><Pkg r={r} />
-            <td className="p-2">{titleCase(r.approval_type)}{r.highRisk ? <Badge variant="secondary" className="ml-1">High risk</Badge> : null}</td><td className="p-2">{usd(r.approval_amount)}</td><td className="p-2">{r.preparedByName ?? " · "}</td><td className="p-2">{r.reviewerName ?? " · "}</td>
-            <td className="p-2">{r.secondApproverRequired ? "Required" : "No"}</td><td className="p-2 text-xs">Typed confirmation (re-sign-in not built)</td><td className="p-2">v{r.version}</td>
-            <td className="p-2">{r.requested_at ? fmtDate(r.requested_at) : " · "}</td><td className="p-2">{r.due_date ? fmtDate(r.due_date) : " · "}</td><td className="p-2">{titleCase(r.status)}</td><td className="p-2">{r.age ?? " · "}d</td></tr>
-        ))}
-      </Table>
-    </section>
   );
 }
 

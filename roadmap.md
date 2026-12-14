@@ -1653,3 +1653,9 @@
 - [x] Send an event-specific managed email after an authorized capital-call review request, with exact-fund recipient and review link, preserving approval/publish safeguards. Saved pending requests support idempotent delivery retry without a new review event.
 - [x] Verify recipient selection, request integration, rendered managed sends, suppression/failure handling and retry deduplication using fictional offline tests. No real email or capital-call mutation was performed.
 - [ ] Live email delivery and signed-in review readback: blocked by isolated-QA/session requirements and existing no-publishing instruction; do not touch real calls.
+
+## Remove Command Center Approvals tab
+- [x] Remove the tab and sidebar child; retain the live Approvals inbox and existing approval engines.
+- [x] Redirect old view links and point the pending-approval tile to the existing inbox.
+- [x] Eight navigation/redirect regressions pass; preview compilation is clean.
+- Signed-in visual verification remains blocked by the draft account’s required identity check; no identity checks, records or approval authority changed. Nothing published.

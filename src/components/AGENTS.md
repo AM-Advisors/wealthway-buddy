@@ -52,3 +52,5 @@
 - Fund Overview omits the staff-only "Harmonious to dos" card; internal setup items stay on the Setup tab — why: the card duplicated Setup and sat empty on the manager page.
 - Distribution sheet investor tables start on a dedicated landscape page, with normal readable row sizes and overflow pagination for larger rosters — why: bank/fee sections must not split a roster that fits on one page.
 - Distribution sheet itemized fees appear only in Fees, never in summary cards; cash and bank sections use combined totals — why: explain the math without repeating each charge.
+
+- Operations Command Center omits the retired Approvals view; legacy view links and its pending-approval tile go to /ops/approvals. Why: one live approval inbox without changing approval authority.

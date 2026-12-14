@@ -1,11 +1,14 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 import { z } from "zod";
-import { OpsCommandCenter, OPS_VIEWS, type OpsView } from "@/components/ops-command-center";
+import { OpsCommandCenter, OPS_VIEWS } from "@/components/ops-command-center";
 
-const views = OPS_VIEWS.map((v) => v[0]) as [OpsView, ...OpsView[]];
+const views = ["approvals", ...OPS_VIEWS.map((v) => v[0])] as const;
 
 export const Route = createFileRoute("/_authenticated/ops/command-center")({
   validateSearch: (s) => z.object({ view: z.enum(views).optional().catch(undefined), filter: z.string().max(40).optional().catch(undefined) }).parse(s),
+  beforeLoad: ({ search }) => {
+    if (search.view === "approvals") throw redirect({ to: "/ops/approvals", replace: true });
+  },
   head: () => ({ meta: [
     { title: "Operations Command Center | Harmonious" },
     { name: "description", content: "Harmonious internal operations: priorities, SLA, client and investor blockers, reporting, capital activity, capacity and service reviews." },
@@ -18,5 +21,5 @@ export const Route = createFileRoute("/_authenticated/ops/command-center")({
 
 function Page() {
   const { view, filter } = Route.useSearch();
-  return <OpsCommandCenter view={view ?? "command"} filter={filter} />;
+  return <OpsCommandCenter view={view && view !== "approvals" ? view : "command"} filter={filter} />;
 }
