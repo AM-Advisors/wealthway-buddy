@@ -1,5 +1,10 @@
 # Roadmap
 
+## Separate distribution dates
+- [x] Label preparation and planned distribution dates separately in the fund list, detail and PDF; actual dates use only recorded investor payment sent dates, never a fallback.
+- [x] Nine focused distribution-sheet and reconciliation regressions pass; preview compilation is clean. Rumpl is still a draft with no recorded investor payments; no dates or money records changed.
+- Signed-in visual/download verification remains blocked by the project's reviewed-isolation/session requirements. Nothing published.
+
 ## Broader bank letter uploads
 - [x] Accept Word, Excel, PowerPoint, CSV and text alongside PDF/photos using in-memory conversion for the existing bank reader; retain the original on explicit Save.
 - [x] All 33 focused conversion and bank regressions pass, including real fictional Word/workbook/slide conversion, exact account/routing digits and original-file validation; preview build OK.

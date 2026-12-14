@@ -35,7 +35,33 @@ const batch = {
 const rows = [{ investor: "Hippo", ownershipPct: 29.3, cashCents: 1930599, withholdingCents: 0, netCents: 1930599, paidInCents: 10245000 }];
 
 describe("distribution sheet PDF", () => {
-  it("prints the prepared date instead of a person's name, and still prints approver names", async () => {
+  it("keeps planned, prepared and actual distribution dates separate", async () => {
+    drawn.length = 0;
+    await buildDistributionSheetPdf(
+      { ...batch, preparedAt: "2026-12-10", paymentDate: "2026-12-15", actualSentDates: ["2026-12-16"] } as never,
+      rows as never, { hasCash: true, hasShares: false }, [],
+    );
+    const text = drawn.join("\n");
+    expect(text).toContain("PLANNED DISTRIBUTION");
+    expect(text).toContain("December 15, 2026");
+    expect(text).toContain("Prepared date");
+    expect(text).toContain("December 10, 2026");
+    expect(text).toContain("Actual distribution date(s)");
+    expect(text).toContain("December 16, 2026");
+  });
+
+  it("does not turn a prepared or planned date into an actual payment", async () => {
+    drawn.length = 0;
+    await buildDistributionSheetPdf(
+      { ...batch, preparedAt: "2026-12-10", actualSentDates: [] } as never,
+      rows as never, { hasCash: true, hasShares: false }, [],
+    );
+    const text = drawn.join("\n");
+    expect(text).toContain("Actual distribution date(s)\nNot recorded");
+    expect(text).toContain("Prepared date\nDecember 10, 2026");
+  });
+
+  it("prints preparation and approval dates without internal names", async () => {
     drawn.length = 0;
     await buildDistributionSheetPdf(
       batch as never,

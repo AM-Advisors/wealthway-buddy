@@ -176,6 +176,20 @@ export async function distributionSheet(userId: string, batchId: string) {
   const { role } = await distributionRole(userId, String(batch.offering_id));
   if (role === "investor") fail("Only Harmonious staff and this fund's managers can see the distribution sheet.");
   const { list, instrById, transfers, totalGross } = await loadSheet(batchId);
+  // Read recorded economic payment dates, never execution timestamps or planned dates.
+  const payments: { distribution_line_id: string; sent_on: string | null }[] = [];
+  for (let offset = 0; ; ) {
+    const { data, error } = await db().from("distribution_payments")
+      .select("distribution_line_id, sent_on").eq("batch_id", batchId)
+      .in("status", ["submitted", "confirmed"]).order("id").range(offset, offset + 499);
+    if (error) fail("Could not load actual distribution dates.");
+    if (!data?.length) break;
+    payments.push(...data);
+    offset += data.length;
+  }
+  const sentDates = (lineId?: string) => [...new Set(payments
+    .filter((p) => !lineId || p.distribution_line_id === lineId)
+    .map((p) => p.sent_on).filter((d): d is string => Boolean(d)))].sort();
   const latestTransfer = new Map<string, any>();
   for (const t of transfers) latestTransfer.set(String(t.distribution_line_id), t);
   const deductions = await (await import("@/lib/distribution-deductions.server")).listDeductions(batchId);
@@ -212,6 +226,7 @@ export async function distributionSheet(userId: string, batchId: string) {
     approvals,
     batch: {
       id: String(batch.id), title: batch.title ?? null, status: String(batch.status), kind: String(batch.distribution_kind ?? "cash"),
+      preparedAt: (batch.prepared_at as string | null) ?? null, actualSentDates: sentDates(),
       paymentDate: batch.payment_date ?? null, cashCents: Number(batch.cash_amount_cents ?? batch.declared_amount_cents ?? 0),
       shareIssuer: batch.share_issuer, shareClass: batch.share_class, shareCount: batch.share_count == null ? null : Number(batch.share_count),
       sharePriceCents: batch.share_price_cents == null ? null : Number(batch.share_price_cents), shareIsPublic: batch.share_is_public,
@@ -233,6 +248,7 @@ export async function distributionSheet(userId: string, batchId: string) {
       const i = l.payment_instruction_id ? instrById.get(String(l.payment_instruction_id)) : null;
       const t = latestTransfer.get(String(l.id));
       return {
+        actualSentDates: sentDates(String(l.id)),
         lineId: String(l.id), investor: String(l.display_name ?? "Investor"),
         ownershipPct: totalGross ? Math.round((Number(l.gross_cents) / totalGross) * 10000) / 100 : 0,
         cashCents: Number(l.cash_cents ?? (String(batch.distribution_kind ?? "cash") === "shares" ? 0 : l.gross_cents) ?? 0),
@@ -303,11 +319,12 @@ export async function recordShareTransfer(userId: string, input: { lineId: strin
 export async function fundDistributions(userId: string, offeringId: string) {
   const { role } = await distributionRole(userId, offeringId);
   if (role === "investor") fail("Not available for this fund.");
-  const { data } = await db().from("distribution_batches").select("id, title, status, distribution_kind, declared_amount_cents, share_count, share_issuer, payment_date, created_at, harmonious_fee_cents, fee_approved_at, fee_paid_on")
+  const { data } = await db().from("distribution_batches").select("id, title, status, distribution_kind, declared_amount_cents, share_count, share_issuer, payment_date, prepared_at, created_at, harmonious_fee_cents, fee_approved_at, fee_paid_on")
     .eq("offering_id", offeringId).order("created_at", { ascending: false });
   return { isStaff: role === "harmonious", batches: ((data ?? []) as any[]).map((b) => ({
     id: String(b.id), title: b.title ?? null, status: String(b.status), kind: String(b.distribution_kind ?? "cash"),
     declaredCents: Number(b.declared_amount_cents ?? 0), shareCount: b.share_count == null ? null : Number(b.share_count),
+    preparedAt: (b.prepared_at as string | null) ?? null,
     shareIssuer: b.share_issuer ?? null, paymentDate: b.payment_date ?? null, createdAt: String(b.created_at),
     feeCents: Number(b.harmonious_fee_cents ?? 0), feeApproved: Boolean(b.fee_approved_at), feePaidOn: (b.fee_paid_on as string | null) ?? null,
   })) };

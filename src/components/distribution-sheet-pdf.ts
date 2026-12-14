@@ -19,9 +19,11 @@ type Batch = {
   saleShareCount?: number | null; salePricePerShare?: number | null; saleProceedsCents?: number | null;
   saleCompany?: string | null; saleShareClass?: string | null; saleDate?: string | null; saleBuyer?: string | null;
   openingBalanceCents?: number | null; bankBalanceCents?: number | null; bankBalanceOn?: string | null;
+  preparedAt?: string | null; actualSentDates?: string[];
   finalApproved?: boolean;
 };
 type Row = {
+  actualSentDates?: string[];
   investor: string; ownershipPct: number; cashCents: number; shares?: number | null; withholdingCents: number; netCents: number;
   paidInCents?: number; priorDistributionsCents?: number; destination?: string | null;
 };
@@ -156,7 +158,7 @@ export async function buildDistributionSheetPdf(b: Batch, rows: Row[], o: { hasC
 
   const totalNet = rows.reduce((s, r) => s + r.netCents, 0);
   const cards: [string, string][] = [
-    ["Payment date", b.paymentDate ? longDate(b.paymentDate) : "Not set"],
+    ["Planned distribution", b.paymentDate ? longDate(b.paymentDate) : "Not set"],
     [o.hasCash ? "To investors" : "Shares", o.hasCash ? usd(totalNet) : (b.shareCount ?? 0).toLocaleString()],
     ["Investors", String(rows.length)],
     ["Harmonious fee", `${usd(b.harmoniousFeeCents + b.custodianCostCents)}${b.feePaidOn ? " · paid" : ""}`],
@@ -170,7 +172,10 @@ export async function buildDistributionSheetPdf(b: Batch, rows: Row[], o: { hasC
     doc.setFont("helvetica", "normal");
   });
 
-  let y = 214;
+  let y = ledger(c, 214, "Distribution dates", [
+    ["Prepared date", longDate(b.preparedAt)],
+    ["Actual distribution date(s)", b.actualSentDates?.length ? b.actualSentDates.map(longDate).join(", ") : "Not recorded"],
+  ]);
   const sl = saleLine(b);
   if (sl) {
     doc.setFont("helvetica", "bold"); doc.setFontSize(9.5);
@@ -331,7 +336,9 @@ async function investorStatement(b: Batch, r: Row, deductions: DeductionItem[], 
     ["Gross amount", usd(r.cashCents)],
     ...(r.withholdingCents ? [["Tax withheld", `−${usd(r.withholdingCents)}`] as [string, string]] : []),
     ["Amount to you", usd(r.netCents), true],
-    ["Payment date", b.paymentDate ? longDate(b.paymentDate) : "Not set"],
+    ["Prepared date", longDate(b.preparedAt)],
+    ["Planned distribution date", longDate(b.paymentDate)],
+    ["Actual distribution date(s)", r.actualSentDates?.length ? r.actualSentDates.map(longDate).join(", ") : "Not recorded"],
     ["Paid to", r.destination ?? "Bank details to be confirmed"],
   ]);
   y = ledger(c, y, "Your history with the fund", [
