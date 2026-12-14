@@ -211,7 +211,6 @@ export function OpsSidebar({ onSignOut }: { onSignOut: () => void }) {
     { id: "ops-command", title: "Command Center", url: "/ops/command-center", icon: "report", sub: [{ title: "Overview", url: "/ops/command-center" }, ...commandSub] },
     ...(leader || has("operations", "fund_administration") ? [{ id: "dash-ops", title: "Operations dashboard", url: "/ops/dashboards/operations", icon: "report" }] : []),
     ...(allowedUrls.has("/ops/queue") ? [{ id: "approvals", title: "Approvals inbox", url: "/ops/approvals", icon: "check", badge: approvalsCount }] : []),
-    ...(allowedUrls.has("/ops/queue") ? [{ id: "queue", title: "Work queue", url: "/ops/queue", icon: "tasks" }] : []),
     ...(allowedUrls.has("/ops/queue") ? [{ id: "stalled", title: "Stalled items", url: "/ops/stalled", icon: "tasks" }] : []),
     ...(allowedUrls.has("/ops/queue") ? [{ id: "investor-progress", title: "Investor progress", url: "/ops/investor-progress", icon: "tasks" }] : []),
     ...(has(...ACCOUNT_KYC_DECIDERS) ? [{ id: "verifications", title: "KYC & AML verification", url: "/ops/verifications", icon: "shield" }] : []),
