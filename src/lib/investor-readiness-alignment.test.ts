@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { computeReadiness } from "./investment-readiness";
-import { journeyFromReadiness, journeySteps, investorHomeAction, type JourneyFacts } from "./investor-journey-model";
+import { journeyFromReadiness, journeySteps, investorHomeAction, investorProgressPercent, type JourneyFacts } from "./investor-journey-model";
 import { checklistSteps, nextItem, onboardingChecklist } from "./onboarding-checklist";
 import type { RequirementResult } from "./investor-onboarding-model";
 
@@ -99,6 +99,7 @@ describe("one readiness result for investor and Operations", () => {
     expect(readiness.nextAction?.owner).toBe("investor");
     expect(journey.find((step) => step.key === "sign")?.state).toBe("action_required");
     expect(home.nextAction).toBe(journey.find((step) => step.key === "sign")?.message);
-    expect(journey.every((step) => step.progressPercent === readiness.percentComplete)).toBe(true);
+    expect(journey.every((step) => step.progressPercent === investorProgressPercent(readiness))).toBe(true);
+    expect(investorProgressPercent({ percentComplete: 50, items: [{ key: "a", required: true, status: "complete" }, { key: "acceptance", required: true, status: "not_started" }] })).toBe(100);
   });
 });

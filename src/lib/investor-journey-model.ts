@@ -194,7 +194,7 @@ export function journeyFromReadiness(
     },
     { key: "fund", label: JOURNEY_STEP_LABELS.fund, state: fund, message: fundMessage },
   ];
-  return steps.map((step) => ({ ...step, progressPercent: readiness.percentComplete }));
+  return steps.map((step) => ({ ...step, progressPercent: investorProgressPercent(readiness) }));
 }
 
 /** Compatibility input for pure callers; production readers pass their existing canonical result directly. */
@@ -393,4 +393,16 @@ export function verificationSummary(requirements: RequirementResult[]): "complet
   if (v.every((r) => r.state === "missing")) return "not_started";
   if (v.some((r) => r.state === "review_required")) return "in_progress";
   return "action_required";
+}
+
+/**
+ * Investor-facing progress: the canonical required items, without the automatic
+ * "Subscription accepted" milestone (countersignature plus received funds is acceptance).
+ */
+export function investorProgressPercent(readiness: { items?: { key: string; required?: boolean; status: string }[]; percentComplete: number }): number {
+  const items = readiness.items;
+  if (!Array.isArray(items)) return readiness.percentComplete;
+  const required = items.filter((i) => i.required && i.key !== "acceptance");
+  if (!required.length) return readiness.percentComplete;
+  return Math.floor((required.filter((i) => i.status === "complete").length / required.length) * 100);
 }

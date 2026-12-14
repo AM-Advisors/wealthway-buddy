@@ -28,7 +28,7 @@ function Steps({ step, stepsDone }: { step: number; stepsDone?: boolean[] }) {
         const done = stepsDone?.[i] ?? i < step, current = !done && i === step;
         return (
           <li key={s} className="text-center" aria-current={current ? "step" : undefined}>
-            <div className={`h-1.5 rounded ${done || current ? "bg-primary" : "bg-muted"}`} />
+            <div className={`h-1.5 rounded ${done ? "bg-primary" : current ? "bg-primary/30" : "bg-muted"}`} />
             <p className={`mt-1 text-xs ${current ? "font-semibold" : "text-muted-foreground"}`}>{done ? <Check className="mr-0.5 inline h-3 w-3" aria-hidden /> : null}{s}{done ? <span className="sr-only"> (done)</span> : current ? <span className="sr-only"> (current)</span> : null}</p>
           </li>
         );
