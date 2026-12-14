@@ -73,7 +73,7 @@ export function validateSetup(input: { kind: DistributionKind; cashCents?: numbe
 
 export const K1_FEE_CENTS = 250_000;
 export type DeductionKind = "harmonious_fee" | "k1_fee" | "carry" | "legal" | "other";
-export type DeductionItem = { kind: DeductionKind; label: string; amountCents: number; paidOn: string | null; note: string | null; payee?: string | null };
+export type DeductionItem = { kind: DeductionKind; label: string; amountCents: number; paidOn: string | null; note: string | null; payee?: string | null | undefined };
 
 /** Unpaid deductions (other than computed carry) come out of cash before the split; paid ones are record-only. */
 export function poolAfterDeductions(cashCents: number, items: DeductionItem[]) {
