@@ -9,7 +9,7 @@ const fixture = (): NavGroup[] => [
     entry("approvals", "/ops/approvals"), entry("queue", "/ops/queue"), entry("stalled", "/ops/stalled"),
     entry("investor-progress", "/ops/investor-progress"), entry("verifications", "/ops/verifications"), entry("investors", "/ops/investors"),
   ] },
-  { id: "team", label: "Team", items: [entry("tasks", "/ops/tasks"), entry("tech", "/ops/tech"), entry("software-issues", "/ops/software-issues"), entry("client-approvals", "/ops/client-approvals")] },
+  { id: "team", label: "Team", items: [entry("tasks", "/ops/tasks"), entry("tech", "/ops/tech"), entry("software-issues", "/ops/software-issues")] },
 ];
 
 describe("Operations menu consolidation", () => {

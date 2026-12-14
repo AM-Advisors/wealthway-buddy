@@ -62,13 +62,7 @@ export function consolidateOpsMenus(groups: NavGroup[]): NavGroup[] {
       sub: selected.flatMap((i) => [{ title: i.title, url: i.url }, ...(i.sub ?? []).filter((s) => s.url !== i.url)]),
     });
   };
-  // Place existing client-review work beside the staff work queue, not in a second section.
-  const clientReviews = team?.items.find((i) => i.id === "client-approvals");
-  if (operations && clientReviews) {
-    operations.items.push(clientReviews);
-    if (team) team.items = team.items.filter((i) => i.id !== "client-approvals");
-  }
-  combine(operations, ["approvals", "queue", "stalled", "client-approvals"], "work-approvals", "Work & approvals");
+  combine(operations, ["approvals", "queue", "stalled"], "work-approvals", "Work & approvals");
   const investors = operations?.items.find((i) => i.id === "investors");
   if (operations && investors) {
     const related = operations.items.filter((i) => ["investor-progress", "verifications"].includes(i.id));

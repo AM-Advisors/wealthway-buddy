@@ -167,3 +167,12 @@ describe("ROAS client billing menu section", () => {
     for (const url of ROAS) expect(opsSub).not.toContain(url);
   });
 });
+
+describe("screens removed from the Operations sidebar", () => {
+  it("no longer offers Client approvals & requests, but the page still opens for existing links", () => {
+    const src = readFileSync("src/components/ops-sidebar.tsx", "utf8");
+    expect(src).not.toContain("/ops/client-approvals");
+    expect(src).not.toContain("Client approvals & requests");
+    expect(routes).toContain("ops.client-approvals");
+  });
+});

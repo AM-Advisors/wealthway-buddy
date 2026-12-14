@@ -240,7 +240,6 @@ export function OpsSidebar({ onSignOut }: { onSignOut: () => void }) {
     { id: "software-issues", title: "Software issues", url: "/ops/software-issues", icon: "tasks", badge: issueAlerts },
     ...(has("super_admin", "executive", "admin") ? [{ id: "session-recordings", title: "Screen recordings", url: "/ops/session-recordings", icon: "document" as const }] : []),
     ...(!salesOnly ? [
-    { id: "client-approvals", title: "Client approvals & requests", url: "/ops/client-approvals", icon: "document" },
     ...(peopleSub.length ? [{ id: "people-access", title: "People & Access", url: "/ops/people-access", icon: "people" }] : []),
     ...(canSee("mailboxes", staffRoles) ? [{ id: "mailboxes", title: "Mailboxes", url: "/ops/mailboxes", icon: "document" }] : []),
     { id: "mail", title: "Mail", url: "/ops/mail", icon: "document" },
