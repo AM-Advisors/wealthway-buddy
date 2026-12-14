@@ -201,7 +201,17 @@ function DocumentRow({ doc, data, offeringId, onChanged, openSetup }: { doc: Doc
 
   const startActivate = async (version: number) => {
     try {
-      setRollout({ version, r: await preview({ data: { documentId: doc.id } }) });
+      const r = await preview({ data: { documentId: doc.id } });
+      // First version with nobody affected: finish in one click, no rollout question.
+      if (!r.hasActive && !doc.resignOpen.length) {
+        await run(async () => {
+          const selected = doc.versions.find((v) => v.version === version);
+          if (selected?.reviewState === "pending") await approve({ data: { documentId: doc.id, version } });
+          return activate({ data: { documentId: doc.id, version, scope: "new_only" } });
+        }, "Version is now the Fund template");
+        return;
+      }
+      setRollout({ version, r });
     } catch (e: any) {
       toast.error(e.message);
     }
