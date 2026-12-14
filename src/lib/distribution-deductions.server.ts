@@ -13,8 +13,8 @@ const fail = (m: string): never => { throw new Error(m); };
 const LOCKED = ["approved", "executing", "completed"];
 
 export async function listDeductions(batchId: string) {
-  const { data } = await db().from("distribution_deductions").select("kind, label, amount_cents, paid_on, note").eq("batch_id", batchId).order("created_at");
-  return ((data ?? []) as any[]).map((d) => ({ kind: d.kind, label: String(d.label), amountCents: Number(d.amount_cents), paidOn: d.paid_on ?? null, note: d.note ?? null })) as DeductionItem[];
+  const { data } = await db().from("distribution_deductions").select("kind, label, amount_cents, paid_on, note, payee").eq("batch_id", batchId).order("created_at");
+  return ((data ?? []) as any[]).map((d) => ({ kind: d.kind, label: String(d.label), amountCents: Number(d.amount_cents), paidOn: d.paid_on ?? null, note: d.note ?? null, payee: d.payee ?? null })) as DeductionItem[];
 }
 
 async function carryBps(offeringId: string) {
@@ -94,7 +94,7 @@ export async function saveDeductions(userId: string, input: {
     : { kind: "carry" as const, label: "Carried interest to the general partner", amountCents: gpTotal, paidOn: null, note: bps == null ? "No carry terms on file" : `${bps / 100}% after return of capital (fund agreement)` };
   await db().from("distribution_deductions").delete().eq("batch_id", input.batchId);
   const rows = [...manual.filter((i) => i.amountCents > 0), carryRow].map((i) => ({
-    batch_id: input.batchId, kind: i.kind, label: i.label.trim() || i.kind, amount_cents: Math.max(0, i.amountCents), paid_on: i.paidOn, note: i.note?.trim() || null, created_by: userId,
+    batch_id: input.batchId, kind: i.kind, label: i.label.trim() || i.kind, amount_cents: Math.max(0, i.amountCents), paid_on: i.paidOn, note: i.note?.trim() || null, payee: i.payee?.trim() || null, created_by: userId,
   }));
   const { error: de } = await db().from("distribution_deductions").insert(rows);
   if (de) fail("Could not save the fees.");

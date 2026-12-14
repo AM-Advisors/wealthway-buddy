@@ -1,4 +1,4 @@
-import { saleTotalCents, enrichDistributionRows, returnPct, type DeductionItem } from "@/lib/distributions-inkind-model";
+import { saleTotalCents, enrichDistributionRows, returnPct, bankReconciliation, gainCents, type DeductionItem } from "@/lib/distributions-inkind-model";
 import logo from "@/assets/logo-navy.png.asset.json";
 
 /** Harmonious-branded distribution sheet and per-investor statements. Brand values are PDF colors, not UI tokens. */
@@ -18,6 +18,7 @@ type Batch = {
   harmoniousFeeCents: number; custodianCostCents: number; feePaidOn?: string | null;
   saleShareCount?: number | null; salePricePerShare?: number | null; saleProceedsCents?: number | null;
   saleCompany?: string | null; saleShareClass?: string | null; saleDate?: string | null; saleBuyer?: string | null;
+  openingBalanceCents?: number | null; bankBalanceCents?: number | null; bankBalanceOn?: string | null;
   finalApproved?: boolean;
 };
 type Row = {
@@ -182,6 +183,39 @@ export async function buildDistributionSheetPdf(b: Batch, rows: Row[], o: { hasC
     y += 36 + sLines.length * 12;
   }
   if (o.hasCash) y = ledger(c, y + 6, "Where the money goes", walkLines(b, deductions, totalNet));
+  if (o.hasCash && (b.openingBalanceCents != null || b.bankBalanceCents != null)) {
+    if (y > H - 220) y = newPage();
+    const r = bankReconciliation({ openingCents: b.openingBalanceCents ?? null, proceedsCents: saleProceeds(b), deductions, bankBalanceCents: b.bankBalanceCents ?? null, payoutCents: totalNet });
+    const signed = (n: number) => (n < 0 ? `−${usd(-n)}` : usd(n));
+    const lines: [string, string, boolean?][] = r.lines.map((l) => [l.label, signed(l.cents), l.total]);
+    if (b.bankBalanceCents != null) lines.push([`Bank balance${b.bankBalanceOn ? ` on ${longDate(b.bankBalanceOn)}` : ""}`, usd(b.bankBalanceCents), true]);
+    y = ledger(c, y, "Bank check", lines);
+    const msg = [
+      r.bankDiffCents == null ? "Bank balance not recorded." : r.bankDiffCents === 0 ? "Bank balance matches the expected balance." : `Bank balance differs from the expected balance by ${usd(Math.abs(r.bankDiffCents))}.`,
+      r.coverDiffCents === 0 ? "The payout uses the full balance." : r.coverDiffCents > 0 ? `${usd(r.coverDiffCents)} stays in the account after the payout.` : `The payout is ${usd(-r.coverDiffCents)} more than the balance.`,
+    ].join(" ");
+    doc.setFont("helvetica", "bold"); doc.setFontSize(8.5); doc.setTextColor(...(r.bankDiffCents === 0 && r.coverDiffCents >= 0 ? NAVY : [176, 40, 40] as [number, number, number]));
+    doc.text(doc.splitTextToSize(msg, W - 2 * M), M, y - 4); doc.setFont("helvetica", "normal"); y += 16;
+  }
+  const feeItems = deductions.filter((d) => d.kind !== "carry" && d.amountCents > 0);
+  if (o.hasCash && feeItems.length) {
+    if (y > H - 160) y = newPage();
+    doc.setFont("helvetica", "bold"); doc.setFontSize(11); doc.setTextColor(...NAVY); doc.text("Fees", M, y); y += 8;
+    const fc = [{ h: "Fee", w: 0 }, { h: "Paid to", w: 120 }, { h: "Date paid", w: 92 }, { h: "Amount", w: 70, r: true }, { h: "Taken from investors", w: 96, r: true }];
+    fc[0]!.w = W - 2 * M - fc.reduce((a, x) => a + x.w, 0);
+    doc.setFillColor(...NAVY); doc.rect(M, y, W - 2 * M, 20, "F");
+    doc.setFontSize(8); doc.setTextColor(255, 255, 255);
+    { let x = M; for (const h of fc) { doc.text(h.h, h.r ? x + h.w - 5 : x + 7, y + 13.5, { align: h.r ? "right" : "left" }); x += h.w; } }
+    y += 20; doc.setFont("helvetica", "normal"); doc.setTextColor(...INK);
+    feeItems.forEach((d, i) => {
+      if (i % 2) { doc.setFillColor(247, 249, 251); doc.rect(M, y, W - 2 * M, 20, "F"); }
+      const v = [d.label, d.payee ?? "-", d.paidOn ? longDate(d.paidOn) : "Not paid yet", usd(d.amountCents), d.paidOn ? "No, paid earlier" : "Yes, before the split"];
+      let x = M; fc.forEach((h, j) => { doc.text(doc.splitTextToSize(v[j]!, h.w - 10)[0], h.r ? x + h.w - 5 : x + 7, y + 13.5, { align: h.r ? "right" : "left" }); x += h.w; });
+      y += 20;
+    });
+    doc.setFontSize(8); doc.setTextColor(...MUTED);
+    doc.text("Each investor's share of these fees, by ownership, is in the Fee share column below.", M, y + 12); y += 30;
+  }
 
   // Investor table
   if (y > H - 200) y = newPage();
@@ -192,14 +226,15 @@ export async function buildDistributionSheetPdf(b: Batch, rows: Row[], o: { hasC
   const hasSaleShares = er.some((r) => r.sharesSold != null);
   const cols: { h: string; w: number; a?: "right"; v: (r: ER) => string; t?: string }[] = [
     { h: "Investor", w: 0, v: (r) => r.investor },
-    { h: "Paid in", w: 66, a: "right", v: (r) => usd(r.paidInCents) },
-    { h: "Own %", w: 42, a: "right", v: (r) => `${r.ownershipPct.toFixed(2)}%` },
-    ...(hasSaleShares ? [{ h: "Shares sold", w: 58, a: "right" as const, v: (r: ER) => (r.sharesSold ?? 0).toLocaleString() }] : []),
+    { h: "Paid in", w: 62, a: "right", v: (r) => usd(r.paidInCents) },
+    { h: "Own %", w: 38, a: "right", v: (r) => `${r.ownershipPct.toFixed(2)}%` },
+    ...(hasSaleShares ? [{ h: "Shares sold", w: 50, a: "right" as const, v: (r: ER) => (r.sharesSold ?? 0).toLocaleString() }] : []),
     ...(o.hasShares ? [{ h: "Shares", w: 50, a: "right" as const, v: (r: ER) => (r.shares ?? 0).toLocaleString() }] : []),
-    { h: "Fee share", w: 56, a: "right", v: (r) => usd(r.paidFeeShareCents + r.unpaidFeeShareCents) },
-    ...(o.hasCash ? [{ h: "This payment", w: 66, a: "right" as const, v: (r: ER) => usd(r.netCents) }] : []),
-    { h: "To date", w: 64, a: "right", v: (r) => usd(r.receivedToDateCents) },
-    { h: "Returned", w: 50, a: "right", v: (r) => pct(r.returnPct) },
+    { h: "Fee share", w: 52, a: "right", v: (r) => usd(r.paidFeeShareCents + r.unpaidFeeShareCents) },
+    ...(o.hasCash ? [{ h: "This payment", w: 62, a: "right" as const, v: (r: ER) => usd(r.netCents) }] : []),
+    { h: "To date", w: 60, a: "right", v: (r) => usd(r.receivedToDateCents) },
+    { h: "Returned", w: 44, a: "right", v: (r) => pct(r.returnPct) },
+    { h: "Gain / loss", w: 58, a: "right", v: (r) => { const g = gainCents(r.paidInCents, r.receivedToDateCents); return g < 0 ? `−${usd(-g)}` : usd(g); } },
   ];
   cols[0]!.w = W - 2 * M - cols.reduce((sum, x) => sum + x.w, 0);
   const head = () => {
@@ -229,7 +264,7 @@ export async function buildDistributionSheetPdf(b: Batch, rows: Row[], o: { hasC
   doc.setFont("helvetica", "bold"); doc.setFontSize(8.5); doc.setTextColor(...NAVY);
   doc.text("Totals", M + 7, y + 16);
   { let x = M; for (const col of cols) {
-    const v = ({ "Paid in": usd(tot.paidIn), "Own %": "100.00%", "Shares sold": tot.sold.toLocaleString(), Shares: tot.shares.toLocaleString(), "Fee share": usd(tot.fees), "This payment": usd(tot.net), "To date": usd(tot.toDate), Returned: pct(returnPct(tot.paidIn, tot.toDate)) } as Record<string, string>)[col.h];
+    const v = ({ "Paid in": usd(tot.paidIn), "Own %": "100.00%", "Shares sold": tot.sold.toLocaleString(), Shares: tot.shares.toLocaleString(), "Fee share": usd(tot.fees), "This payment": usd(tot.net), "To date": usd(tot.toDate), Returned: pct(returnPct(tot.paidIn, tot.toDate)), "Gain / loss": (tot.toDate - tot.paidIn) < 0 ? `−${usd(tot.paidIn - tot.toDate)}` : usd(tot.toDate - tot.paidIn) } as Record<string, string>)[col.h];
     if (v) doc.text(v, x + col.w - 5, y + 16, { align: "right" }); x += col.w; } }
   y += 30;
   // Check line and fund result
@@ -260,7 +295,7 @@ export async function buildDistributionSheetPdf(b: Batch, rows: Row[], o: { hasC
   doc.setFont("helvetica", "normal"); doc.setFontSize(8); doc.setTextColor(...MUTED);
   const notes = [
     "Fees marked already paid were paid by the fund earlier and are not taken from investors' amounts. Unpaid fees were deducted before the split.",
-    "Ownership is each investor's portion of the total paid in. Fee share and shares sold are split by ownership; fees already paid by the fund are shown for information and do not reduce payments. \"To date\" includes this distribution; \"Returned\" is the total received as a percentage of paid in (above 100% is a gain).",
+    "Ownership is each investor's portion of the total paid in. Fee share and shares sold are split by ownership; fees already paid by the fund are shown for information and do not reduce payments. \"To date\" includes this distribution; \"Returned\" is the total received as a percentage of paid in (above 100% is a gain); \"Gain / loss\" is the total received minus paid in, so a negative amount is capital not yet returned.",
     "Payments are made only after approval and verified bank details.",
   ];
   for (const n of notes) { const l = doc.splitTextToSize(n, W - 2 * M); if (y > H - 60) y = newPage(); doc.text(l, M, y); y += l.length * 10 + 4; }
@@ -304,6 +339,7 @@ async function investorStatement(b: Batch, r: Row, deductions: DeductionItem[], 
     ["Total distributed to you, including this one", usd(prior + r.cashCents), true],
     ["Your original investment", usd(r.paidInCents)],
     ["Percentage of your investment returned", pct(e.returnPct)],
+    (() => { const g = gainCents(r.paidInCents, prior + r.cashCents); return [g >= 0 ? "Your gain to date" : "Your capital not yet returned", usd(Math.abs(g))] as [string, string]; })(),
     ["Capital still to be returned before carried interest", usd(Math.max(0, (r.paidInCents ?? 0) - prior - r.cashCents))],
   ]);
   doc.setFont("helvetica", "normal"); doc.setFontSize(8.5); doc.setTextColor(...MUTED);

@@ -61,6 +61,7 @@ const deductionItem = z.object({
   kind: z.enum(["harmonious_fee", "k1_fee", "carry", "legal", "other"]),
   label: z.string().max(200), amountCents: z.number().int().nonnegative().max(1e13),
   paidOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(), note: z.string().max(1000).nullable(),
+  payee: z.string().max(200).nullish(),
 });
 export const saveDistributionDeductionsFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
   .validator(z.object({
@@ -75,5 +76,7 @@ export const saveDistributionSaleDetailsFn = createServerFn({ method: "POST" })
     batchId: z.string().uuid(), shares: z.number().int().positive().nullable(), pricePerShare: z.number().positive().max(1e12).nullable(),
     proceedsCents: z.number().int().positive().nullable(), company: z.string().max(200).nullable(), shareClass: z.string().max(200).nullable(),
     saleDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(), buyer: z.string().max(200).nullable(),
+    openingBalanceCents: z.number().int().min(0).max(1e13).nullish(), bankBalanceCents: z.number().int().min(0).max(1e13).nullish(),
+    bankBalanceOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullish(),
   }).parse)
   .handler(async ({ data, context }) => (await import("@/lib/distributions-inkind.server")).saveSaleDetails(context.userId, data));

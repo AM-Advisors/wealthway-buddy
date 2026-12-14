@@ -336,7 +336,7 @@ function FeeEditor({ batchId, feeCents, paidOn, saleShareCount, salePricePerShar
   );
 }
 
-type EditLine = { key: string; kind: DeductionItem["kind"]; label: string; amount: string; include: boolean; paid: boolean; paidOn: string; note: string };
+type EditLine = { key: string; kind: DeductionItem["kind"]; label: string; amount: string; include: boolean; paid: boolean; paidOn: string; note: string; payee?: string };
 const dollars = (c: number) => (c / 100).toFixed(2);
 
 function DeductionsSummary({ deductions }: { deductions: DeductionItem[] }) {
@@ -360,7 +360,7 @@ function DeductionsEditor({ batchId, cashCents, deductions, feeCents, feePaidOn,
   const find = (k: DeductionItem["kind"]) => deductions.find((d) => d.kind === k);
   const mk = (kind: DeductionItem["kind"], label: string, d: DeductionItem | undefined, fallback: number, include: boolean): EditLine => ({
     key: `${kind}-${Math.random()}`, kind, label: d?.label ?? label, amount: dollars(d?.amountCents ?? fallback), include: Boolean(d) || include,
-    paid: Boolean(d?.paidOn), paidOn: d?.paidOn ?? "", note: d?.note ?? "",
+    paid: Boolean(d?.paidOn), paidOn: d?.paidOn ?? "", note: d?.note ?? "", payee: d?.payee ?? "",
   });
   const hf = find("harmonious_fee");
   const [cash, setCash] = useState(dollars(cashCents));
@@ -378,7 +378,7 @@ function DeductionsEditor({ batchId, cashCents, deductions, feeCents, feePaidOn,
   const upd = (key: string, patch: Partial<EditLine>) => setItems((xs) => xs.map((x) => (x.key === key ? { ...x, ...patch } : x)));
   const asItems = (): DeductionItem[] => items.filter((x) => x.include).map((x) => ({
     kind: x.kind, label: x.label, amountCents: toCents(x.amount) ?? 0,
-    paidOn: x.paid ? (x.paidOn || new Date().toISOString().slice(0, 10)) : null, note: x.note || null,
+    paidOn: x.paid ? (x.paidOn || new Date().toISOString().slice(0, 10)) : null, note: x.note || null, payee: x.paid ? x.payee || null : null,
   }));
   const cashC = toCents(cash) ?? 0;
   const preview = poolAfterDeductions(cashC, asItems());
@@ -419,6 +419,7 @@ function DeductionsEditor({ batchId, cashCents, deductions, feeCents, feePaidOn,
             <div><Label>Amount (USD)</Label><Input inputMode="decimal" value={x.amount} onChange={(e) => upd(x.key, { amount: e.target.value })} /></div>
             <FeePaidFields paid={x.paid} paidOn={x.paidOn} onChange={(paid, paidOn) => upd(x.key, { paid, paidOn })} />
           </div>}
+          {x.include && x.paid && <div><Label>Paid to</Label><Input value={x.payee ?? ""} onChange={(e) => upd(x.key, { payee: e.target.value })} placeholder="e.g. AM Advisors" /></div>}
           {x.include && x.kind === "harmonious_fee" && (toCents(x.amount) ?? 0) < CASH_DISTRIBUTION_FEE_CENTS && <p className="text-xs text-muted-foreground">Below the standard {usd(CASH_DISTRIBUTION_FEE_CENTS)}, so the CEO or CRO approves it once.</p>}
         </li>))}
       </ul>
@@ -483,6 +484,7 @@ function SaleDetailsBox({ b, editable, batchId, onSaved }: { b: any; editable: b
     shares: b.saleShareCount ? String(b.saleShareCount) : "", price: b.salePricePerShare ? String(b.salePricePerShare) : "",
     proceeds: b.saleProceedsCents ? (b.saleProceedsCents / 100).toFixed(2) : "", company: b.saleCompany ?? "", shareClass: b.saleShareClass ?? "",
     saleDate: b.saleDate ?? "", buyer: b.saleBuyer ?? "",
+    opening: b.openingBalanceCents != null ? (b.openingBalanceCents / 100).toFixed(2) : "", bank: b.bankBalanceCents != null ? (b.bankBalanceCents / 100).toFixed(2) : "", bankOn: b.bankBalanceOn ?? "",
   });
   const [busy, setBusy] = useState(false);
   const calc = completeSaleFigures({ shares: toCount(v.shares), price: toNum(v.price), proceedsCents: toCents(v.proceeds) });
@@ -499,7 +501,7 @@ function SaleDetailsBox({ b, editable, batchId, onSaved }: { b: any; editable: b
   async function submit() {
     setBusy(true);
     try {
-      await save({ data: { batchId, shares: toCount(v.shares), pricePerShare: toNum(v.price), proceedsCents: toCents(v.proceeds), company: v.company || null, shareClass: v.shareClass || null, saleDate: v.saleDate || null, buyer: v.buyer || null } });
+      await save({ data: { batchId, shares: toCount(v.shares), pricePerShare: toNum(v.price), proceedsCents: toCents(v.proceeds), company: v.company || null, shareClass: v.shareClass || null, saleDate: v.saleDate || null, buyer: v.buyer || null, openingBalanceCents: v.opening === "" ? null : toCents(v.opening) ?? null, bankBalanceCents: v.bank === "" ? null : toCents(v.bank) ?? null, bankBalanceOn: v.bankOn || null } });
       toast.success("Sale details saved."); onSaved();
     } catch (e) { err(e); } finally { setBusy(false); }
   }
@@ -519,6 +521,12 @@ function SaleDetailsBox({ b, editable, batchId, onSaved }: { b: any; editable: b
         <div><Label>Share class</Label><Input value={v.shareClass} onChange={set("shareClass")} placeholder="e.g. Series A Preferred" /></div>
         <div><Label>Sale date</Label><Input type="date" value={v.saleDate} onChange={set("saleDate")} /></div>
         <div><Label>Buyer</Label><Input value={v.buyer} onChange={set("buyer")} placeholder="Optional" /></div>
+      </div>
+      <p className="text-xs text-muted-foreground">Bank check: the sheet compares the balance before the sale wire, plus proceeds, minus fees paid from the account, with the bank balance.</p>
+      <div className="grid gap-3 sm:grid-cols-3">
+        <div><Label>Balance before the sale wire (USD)</Label><Input inputMode="decimal" value={v.opening} onChange={set("opening")} placeholder="Optional" /></div>
+        <div><Label>Current bank balance (USD)</Label><Input inputMode="decimal" value={v.bank} onChange={set("bank")} placeholder="Optional" /></div>
+        <div><Label>Balance as of</Label><Input type="date" value={v.bankOn} onChange={set("bankOn")} /></div>
       </div>
       <Button size="sm" onClick={submit} disabled={busy}>{busy ? "Saving…" : "Save sale details"}</Button>
     </div>

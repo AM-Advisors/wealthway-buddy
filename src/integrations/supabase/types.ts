@@ -14676,6 +14676,8 @@ export type Database = {
           allocation_run_id: string | null
           balance_detail: NonNullable<Json>
           balances: boolean
+          bank_balance_cents: number | null
+          bank_balance_on: string | null
           basis_as_of: string | null
           basis_override_at: string | null
           basis_override_by: string | null
@@ -14714,6 +14716,7 @@ export type Database = {
           manager_approved_by: string | null
           nav_version_id: string | null
           offering_id: string
+          opening_balance_cents: number | null
           payment_date: string | null
           payment_status: string
           prepared_at: string | null
@@ -14761,6 +14764,8 @@ export type Database = {
           allocation_run_id?: string | null
           balance_detail?: NonNullable<Json>
           balances?: boolean
+          bank_balance_cents?: number | null
+          bank_balance_on?: string | null
           basis_as_of?: string | null
           basis_override_at?: string | null
           basis_override_by?: string | null
@@ -14799,6 +14804,7 @@ export type Database = {
           manager_approved_by?: string | null
           nav_version_id?: string | null
           offering_id: string
+          opening_balance_cents?: number | null
           payment_date?: string | null
           payment_status?: string
           prepared_at?: string | null
@@ -14845,6 +14851,8 @@ export type Database = {
           allocation_run_id?: string | null
           balance_detail?: NonNullable<Json>
           balances?: boolean
+          bank_balance_cents?: number | null
+          bank_balance_on?: string | null
           basis_as_of?: string | null
           basis_override_at?: string | null
           basis_override_by?: string | null
@@ -14883,6 +14891,7 @@ export type Database = {
           manager_approved_by?: string | null
           nav_version_id?: string | null
           offering_id?: string
+          opening_balance_cents?: number | null
           payment_date?: string | null
           payment_status?: string
           prepared_at?: string | null
@@ -14967,6 +14976,7 @@ export type Database = {
           label: string
           note: string | null
           paid_on: string | null
+          payee: string | null
         }
         ComputedFields: never
         Insert: {
@@ -14979,6 +14989,7 @@ export type Database = {
           label: string
           note?: string | null
           paid_on?: string | null
+          payee?: string | null
         }
         Update: {
           amount_cents?: number
@@ -14990,6 +15001,7 @@ export type Database = {
           label?: string
           note?: string | null
           paid_on?: string | null
+          payee?: string | null
         }
         Relationships: [
           {

@@ -73,7 +73,7 @@ export function validateSetup(input: { kind: DistributionKind; cashCents?: numbe
 
 export const K1_FEE_CENTS = 250_000;
 export type DeductionKind = "harmonious_fee" | "k1_fee" | "carry" | "legal" | "other";
-export type DeductionItem = { kind: DeductionKind; label: string; amountCents: number; paidOn: string | null; note: string | null };
+export type DeductionItem = { kind: DeductionKind; label: string; amountCents: number; paidOn: string | null; note: string | null; payee?: string | null };
 
 /** Unpaid deductions (other than computed carry) come out of cash before the split; paid ones are record-only. */
 export function poolAfterDeductions(cashCents: number, items: DeductionItem[]) {
@@ -159,3 +159,21 @@ export function sheetApprovalSteps(input: {
     { step: "Final approval", by: null, at: input.finalApprovedAt },
   ];
 }
+
+export type BankReconLine = { label: string; cents: number; total?: boolean };
+/** Bank check for a cash distribution: opening + sale wire − fees paid from the account should equal the bank balance, and that should cover the payout. */
+export function bankReconciliation(i: { openingCents: number | null; proceedsCents: number | null; deductions: DeductionItem[]; bankBalanceCents: number | null; payoutCents: number }) {
+  const paid = i.deductions.filter((d) => d.kind !== "carry" && d.paidOn && d.amountCents > 0);
+  const lines: BankReconLine[] = [];
+  if (i.openingCents != null) lines.push({ label: "Balance before the sale wire", cents: i.openingCents });
+  if (i.proceedsCents != null) lines.push({ label: "Sale proceeds received", cents: i.proceedsCents });
+  for (const d of paid) lines.push({ label: `${d.label}${d.payee ? ` to ${d.payee}` : ""}`, cents: -d.amountCents });
+  const expected = (i.openingCents ?? 0) + (i.proceedsCents ?? 0) - paid.reduce((s, d) => s + d.amountCents, 0);
+  lines.push({ label: "Expected bank balance", cents: expected, total: true });
+  const bankDiff = i.bankBalanceCents == null ? null : i.bankBalanceCents - expected;
+  const coverDiff = (i.bankBalanceCents ?? expected) - i.payoutCents;
+  return { lines, expectedCents: expected, bankDiffCents: bankDiff, coverDiffCents: coverDiff, complete: i.openingCents != null && i.proceedsCents != null && i.bankBalanceCents != null };
+}
+
+/** Gain or loss to date: total received (including this payment) minus paid in. */
+export const gainCents = (paidInCents: number | null | undefined, receivedToDateCents: number) => receivedToDateCents - (paidInCents ?? 0);

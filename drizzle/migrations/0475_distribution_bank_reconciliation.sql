@@ -1,0 +1,2 @@
+ALTER TABLE public.distribution_deductions ADD COLUMN IF NOT EXISTS payee text;
+ALTER TABLE public.distribution_batches ADD COLUMN IF NOT EXISTS opening_balance_cents bigint, ADD COLUMN IF NOT EXISTS bank_balance_cents bigint, ADD COLUMN IF NOT EXISTS bank_balance_on date;

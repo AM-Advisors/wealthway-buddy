@@ -137,6 +137,7 @@ export async function updateDistributionFee(userId: string, input: { batchId: st
 export type SaleDetailsInput = {
   batchId: string; shares: number | null; pricePerShare: number | null; proceedsCents: number | null;
   company: string | null; shareClass: string | null; saleDate: string | null; buyer: string | null;
+  openingBalanceCents?: number | null | undefined; bankBalanceCents?: number | null | undefined; bankBalanceOn?: string | null | undefined;
 };
 
 /** Staff record the sale behind a distribution. Any two of shares/price/proceeds fill in the third. Record only. */
@@ -151,6 +152,7 @@ export async function saveSaleDetails(userId: string, input: SaleDetailsInput) {
   const { error } = await db().from("distribution_batches").update({
     sale_share_count: f.shares, sale_price_per_share: f.price, sale_proceeds_cents: f.proceedsCents,
     sale_company: t(input.company), sale_share_class: t(input.shareClass), sale_date: input.saleDate || null, sale_buyer: t(input.buyer),
+    opening_balance_cents: input.openingBalanceCents ?? null, bank_balance_cents: input.bankBalanceCents ?? null, bank_balance_on: input.bankBalanceOn || null,
   }).eq("id", input.batchId);
   if (error) fail("Could not save the sale details.");
   return { ok: true, derived: f.derived };
@@ -221,6 +223,8 @@ export async function distributionSheet(userId: string, batchId: string) {
       saleProceedsCents: batch.sale_proceeds_cents == null ? null : Number(batch.sale_proceeds_cents),
       saleCompany: (batch.sale_company as string | null) ?? null, saleShareClass: (batch.sale_share_class as string | null) ?? null,
       saleDate: (batch.sale_date as string | null) ?? null, saleBuyer: (batch.sale_buyer as string | null) ?? null,
+      openingBalanceCents: batch.opening_balance_cents == null ? null : Number(batch.opening_balance_cents),
+      bankBalanceCents: batch.bank_balance_cents == null ? null : Number(batch.bank_balance_cents), bankBalanceOn: (batch.bank_balance_on as string | null) ?? null,
       feeApproved: Boolean(batch.fee_approved_at), managerApproved: Boolean(batch.manager_approved_at), finalApproved: Boolean(batch.final_approved_at),
     },
     canApproveFee: role === "harmonious",
