@@ -86,7 +86,6 @@ function Shell({
     <div className="mx-auto w-full max-w-5xl px-4 py-8">
       <nav className="mb-6 flex flex-wrap gap-2 text-sm">
         {[
-          { to: "/ops", label: "Overview" },
           { to: "/ops/banking", label: "Banking" },
           { to: "/ops/ss4", label: "EIN and SS-4" },
           { to: "/ops/tax-documents", label: "Tax documents" },
