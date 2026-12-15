@@ -1,4 +1,5 @@
 import { onboardingChecklist } from "@/lib/onboarding-checklist";
+import { ownersApply, validateOwners, type OwnerInput } from "@/lib/entity-owners";
 import { managerComplianceLabel, managerTaxLabel } from "@/lib/onboarding-compliance-model";
 import { queueInvestorLabel } from "@/lib/review-queue-label";
 import { investmentAmountCents, isLiveInvestment } from "@/lib/investment-amounts";
@@ -605,6 +606,7 @@ async function gatherFacts(row: any, inputs?: ReadinessInputs) {
           entityAmlStatus: entity?.entity_aml_status ?? null,
           entityVerificationExpiresAt: entity?.expires_at ?? null,
           relatedPeople: gatingPeople,
+          noOwnersOver25: (profile as any).details?.kyc?.no_owners_over_25 === true,
           // An uploaded proof not yet reviewed waits on staff, not the investor.
           accreditationStatus: accreditation?.status
             ?? (selectProfileDocumentEvidence(I.profileDocuments, row).some((u: any) =>
@@ -854,10 +856,11 @@ export async function chooseProfile(
   input: {
     onboardingId: string;
     profileId?: string | null | undefined;
-    create?: { profileType: string; displayLabel: string; legalName?: string | null; kyc?: Record<string, string> | undefined } | undefined;
+    create?: { profileType: string; displayLabel: string; legalName?: string | null; kyc?: Record<string, string> | undefined; owners?: OwnerInput[] | undefined; noOwnersOver25?: boolean | undefined } | undefined;
   },
 ) {
   const { actor, row } = await assertInvestorOwns(userId, input.onboardingId);
+  let newOwners: OwnerInput[] = [];
 
   let profileId = input.profileId ?? null;
   if (profileId) {
@@ -873,6 +876,14 @@ export async function chooseProfile(
     const { sanitizeKycInput } = await import("@/lib/kyc-fields");
     const kyc = sanitizeKycInput(input.create.profileType, input.create.kyc ?? {});
     if (kyc.missing.length) fail(`Please add: ${kyc.missing.join(", ")}.`);
+    // Companies list each owner of 25% or more as a person, who is then asked to verify.
+    const noOwners = Boolean(input.create.noOwnersOver25);
+    if (ownersApply(input.create.profileType)) {
+      const ownerProblem = validateOwners(input.create.owners ?? [], noOwners);
+      if (ownerProblem) fail(ownerProblem);
+      newOwners = input.create.owners ?? [];
+      if (noOwners) (kyc.details as Record<string, unknown>)["no_owners_over_25"] = true;
+    }
     const { data: person } = await db()
       .from("persons")
       .select("id")
@@ -919,6 +930,18 @@ export async function chooseProfile(
   if (!row.person_id && row.investor_user_id === actor.userId) {
     try { await linkPersonIfMissing(row); } catch (e) { console.error("[onboard] person link skipped", (e as Error).message); }
   }
+  let ownerOutcome: { sent: number; notSent: number; failed: string[] } | null = null;
+  if (newOwners.length && profileId) {
+    const { saveOwners } = await import("@/lib/entity-owners.server");
+    const res = await saveOwners({ onboardingId: row.id, offeringId: row.offering_id, profileId, userId: actor.userId }, newOwners);
+    const others = res.saved.filter((o) => !o.isSelf);
+    ownerOutcome = { sent: others.filter((o) => o.emailed).length, notSent: others.filter((o) => !o.emailed).length, failed: res.failed };
+    await recordEvent({
+      onboardingId: row.id, offeringId: row.offering_id, event: "entity_owners_added", subjectTable: "investment_profiles", subjectId: profileId,
+      detail: { added: res.saved.length, identityChecksSent: ownerOutcome.sent, notSaved: res.failed.length },
+      actorUserId: actor.userId, actorRole: "investor",
+    });
+  }
   await recordEvent({
     onboardingId: row.id,
     offeringId: row.offering_id,
@@ -928,7 +951,68 @@ export async function chooseProfile(
     actorUserId: actor.userId,
     actorRole: "investor",
   });
-  return { profileId };
+  return { profileId, owners: ownerOutcome };
+}
+
+/** The investing company's profile on the investor's own investment, for owner changes. */
+async function ownerContext(userId: string, onboardingId: string) {
+  const { actor, row } = await assertInvestorOwns(userId, onboardingId);
+  if (!row.investment_profile_id) fail("Choose how you are investing first.");
+  const { data: prof } = await db().from("investment_profiles").select("id, owner_user_id, profile_type").eq("id", row.investment_profile_id).maybeSingle();
+  if (!prof || prof.owner_user_id !== actor.userId) forbid("that investment profile is not yours.");
+  if (!ownersApply(prof.profile_type)) fail("Owners are only listed for companies and other entities.");
+  return { row, ctx: { onboardingId: row.id as string, offeringId: row.offering_id as string, profileId: prof.id as string, userId: actor.userId } };
+}
+
+async function assertOwnerEditWindow(row: any) {
+  const { investorEditWindow } = await import("@/lib/manager-edit-window.server");
+  if (!(await investorEditWindow(row))) forbid("signing or funding has started; ask Harmonious to change the owners.");
+}
+
+export async function listEntityOwners(userId: string, onboardingId: string) {
+  const { actor, row } = await assertInvestorOwns(userId, onboardingId);
+  if (!row.investment_profile_id) return { applies: false, owners: [], noOwnersOver25: false, totalPercent: 0 };
+  const { data: prof } = await db().from("investment_profiles").select("id, owner_user_id, profile_type").eq("id", row.investment_profile_id).maybeSingle();
+  if (!prof || prof.owner_user_id !== actor.userId || !ownersApply(prof.profile_type)) return { applies: false, owners: [], noOwnersOver25: false, totalPercent: 0 };
+  const { listOwners } = await import("@/lib/entity-owners.server");
+  return { applies: true, ...(await listOwners(prof.id, actor.userId)) };
+}
+
+export async function addEntityOwner(userId: string, input: { onboardingId: string; owner: OwnerInput }) {
+  const { row, ctx } = await ownerContext(userId, input.onboardingId);
+  await assertOwnerEditWindow(row);
+  const { addOwner, confirmNoOwners } = await import("@/lib/entity-owners.server");
+  const res = await addOwner(ctx, input.owner);
+  await confirmNoOwners(ctx.profileId, false).catch(() => null);
+  await recordEvent({
+    onboardingId: row.id, offeringId: row.offering_id, event: "entity_owners_added", subjectTable: "investment_profile_relationships", subjectId: res.relationshipId,
+    detail: { added: 1, identityChecksSent: res.emailed ? 1 : 0, self: res.isSelf },
+    actorUserId: ctx.userId, actorRole: "investor",
+  });
+  return { emailed: res.emailed, isSelf: res.isSelf, alreadyVerified: res.alreadyVerified };
+}
+
+export async function resendEntityOwnerCheck(userId: string, input: { onboardingId: string; relationshipId: string }) {
+  const { row, ctx } = await ownerContext(userId, input.onboardingId);
+  const { resendOwnerCheck } = await import("@/lib/entity-owners.server");
+  const res = await resendOwnerCheck(ctx, input.relationshipId);
+  await recordEvent({
+    onboardingId: row.id, offeringId: row.offering_id, event: "entity_owner_check_resent", subjectTable: "investment_profile_relationships", subjectId: input.relationshipId,
+    actorUserId: ctx.userId, actorRole: "investor",
+  });
+  return res;
+}
+
+export async function confirmNoEntityOwners(userId: string, input: { onboardingId: string; none: boolean }) {
+  const { row, ctx } = await ownerContext(userId, input.onboardingId);
+  await assertOwnerEditWindow(row);
+  const { confirmNoOwners } = await import("@/lib/entity-owners.server");
+  await confirmNoOwners(ctx.profileId, input.none);
+  await recordEvent({
+    onboardingId: row.id, offeringId: row.offering_id, event: "entity_no_owners_over_25", subjectTable: "investment_profiles", subjectId: ctx.profileId,
+    detail: { none: input.none }, actorUserId: ctx.userId, actorRole: "investor",
+  });
+  return { ok: true };
 }
 
 export async function setInvestmentAmount(

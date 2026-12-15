@@ -19,12 +19,12 @@ const ADDRESS: KycField[] = [
   { key: "country", label: "Country", required: true },
   { key: "phone", label: "Phone", required: true },
 ];
+// Owners of 25% or more are added one person at a time (entity-owners.ts), not typed here.
 const ENTITY: KycField[] = [
   { key: "formation_state", label: "State of formation", required: true },
   { key: "formation_date", label: "Date formed", required: true, kind: "date" },
   { key: "tax_id", label: "EIN", required: true, kind: "taxid" },
   { key: "control_person", label: "Person who controls or signs (name and title)", required: true },
-  { key: "beneficial_owners", label: "Owners of 25% or more (name, ownership %, date of birth)", required: true },
 ];
 
 export function kycFieldsFor(profileType: string, alreadyVerified: boolean): KycField[] {

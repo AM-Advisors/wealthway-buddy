@@ -14,7 +14,7 @@ function diditKey(): string {
 
 const nm = (p: any) => p.preferred_name || [p.legal_first_name, p.legal_last_name].filter(Boolean).join(" ") || "there";
 
-export async function sendPersonKycLink(person: any, createdBy: string, opts: { helperCc?: string | null } = {}): Promise<{ id: string; emailed: boolean; url: string | null }> {
+export async function sendPersonKycLink(person: any, createdBy: string, opts: { helperCc?: string | null; ownerOf?: { companyName: string; fundName?: string | null } | null } = {}): Promise<{ id: string; emailed: boolean; url: string | null }> {
   if (!person?.email) throw new Error("Add an email address first so we can send the link.");
   const workflow = process.env["DIDIT_WORKFLOW_ID"]?.trim();
   if (!workflow) throw new Error("Identity checks aren't configured yet.");
@@ -51,7 +51,9 @@ export async function sendPersonKycLink(person: any, createdBy: string, opts: { 
         templateData: {
           managerName: nm(person),
           headline: "Please verify your identity",
-          intro: "Harmonious needs to confirm your identity. It takes a few minutes: you'll photograph your ID and take a quick selfie.",
+          intro: opts.ownerOf
+            ? `${opts.ownerOf.companyName} listed you as an owner of 25% or more for its investment${opts.ownerOf.fundName ? ` in ${opts.ownerOf.fundName}` : ""}. Harmonious needs to confirm your identity before the investment can go ahead. It takes a few minutes: you'll photograph your ID and take a quick selfie.`
+            : "Harmonious needs to confirm your identity. It takes a few minutes: you'll photograph your ID and take a quick selfie.",
           offeringName: "Harmonious",
           details: [{ label: "What you'll need", value: "Government ID and a selfie" }],
           portalUrl: url,

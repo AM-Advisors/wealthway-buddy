@@ -272,6 +272,8 @@ export interface ProfileFacts {
   entityVerificationExpiresAt?: string | null;
   /** Gating related people (control persons, trustees, signers, beneficial owners). */
   relatedPeople?: { role: string; personId?: string | null; kycStatus?: string | null; signer?: boolean }[];
+  /** The investor confirmed that no one owns 25% or more of the company. */
+  noOwnersOver25?: boolean;
   accreditationStatus?: string | null;
   accreditationExpiresAt?: string | null;
   accreditationMethod?: string | null;
@@ -400,7 +402,9 @@ export function determineOnboardingRequirements(input: DeterminationInput): Requ
       reuseState(profile.kybStatus, profile.entityVerificationExpiresAt, nowIso),
     );
     const gating = profile.relatedPeople ?? [];
-    const gaps = missingRelatedRoles(profileType, gating.map((p) => p.role));
+    // A company with no owner at 25% or more still needs its control person and signer.
+    const gaps = missingRelatedRoles(profileType, gating.map((p) => p.role))
+      .filter((g) => !(profile.noOwnersOver25 && g.includes("beneficial_owner")));
     if (gaps.length > 0) {
       add(
         "beneficial_owners",

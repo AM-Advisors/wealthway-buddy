@@ -28,6 +28,8 @@ import type { PortalStep, PortalStepView, PortalView } from "@/lib/onboard-porta
 import { identityCheckFromReadiness, journeyStepDone, ownersNeededFromReadiness, portalViewForJourneyStep } from "@/lib/onboard-portal-model";
 import { cn } from "@/lib/utils";
 import { kycFieldsFor } from "@/lib/kyc-fields";
+import { ownersApply, validateOwners, type OwnerInput } from "@/lib/entity-owners";
+import { EntityOwnersCard, EntityOwnersEditor } from "@/components/entity-owners-editor";
 import { ConfirmYourInformation, ReviewPreparedDocuments } from "@/components/prepared-investor-review";
 import { EligibilityPanel, FinancialBackgroundPanel, TaxAndCompliancePanel } from "@/components/onboard-compliance-panels";
 import { OnboardingUploadsCard } from "@/components/investor-onboarding-extras";
@@ -252,6 +254,7 @@ function VerificationStep({ d, onboardingId, done }: { d: any; onboardingId: str
         <CardDescription>We need to verify your identity before your investment can be completed.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
+        <EntityOwnersCard onboardingId={onboardingId} onChanged={done} />
         {state === "complete" || state === "not_applicable" ? (
           <div className="space-y-1">
             <p className="flex items-center gap-2 text-sm font-medium"><Check className="h-4 w-4 text-primary" /> Your identity is verified.</p>
@@ -294,7 +297,10 @@ function ProfileChooser({ onboardingId, done }: { onboardingId: string; done: ()
   }, [known]);
   const prefilled = Object.keys(newProfilePrefill(type, known).kyc).length > 0;
   const fields = kycFieldsFor(type as any, false);
-  const kycMissing = fields.some((f) => f.required && !(kyc[f.key] ?? "").trim());
+  const [newOwners, setNewOwners] = useState<OwnerInput[]>([]);
+  const [noOwners, setNoOwners] = useState(false);
+  const listsOwners = ownersApply(type);
+  const kycMissing = fields.some((f) => f.required && !(kyc[f.key] ?? "").trim()) || (listsOwners && validateOwners(newOwners, noOwners) !== null);
   const choose = useMutation({
     mutationFn: (v: any) => chooseFn({ data: v }),
     onSuccess: done,
@@ -343,11 +349,12 @@ function ProfileChooser({ onboardingId, done }: { onboardingId: string; done: ()
               />
             </div>
           ))}
+          {listsOwners ? <EntityOwnersEditor idPrefix="ob-owner" owners={newOwners} onOwnersChange={setNewOwners} none={noOwners} onNoneChange={setNoOwners} /> : null}
           <p className="text-xs text-muted-foreground">We use these details to verify this profile once. Your tax ID is stored encrypted and only the last four digits are ever shown, so your tax form won't ask for it again.</p>
           <Button
             className="w-full sm:w-auto"
             disabled={name.trim().length < 2 || kycMissing || choose.isPending}
-            onClick={() => choose.mutate({ onboardingId, create: { profileType: type, displayLabel: name.trim(), legalName: name.trim(), kyc } })}
+            onClick={() => choose.mutate({ onboardingId, create: { profileType: type, displayLabel: name.trim(), legalName: name.trim(), kyc, ...(listsOwners ? { owners: newOwners, noOwnersOver25: noOwners } : {}) } })}
           >
             Continue
           </Button>

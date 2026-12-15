@@ -36,6 +36,8 @@ import {
 } from "@/lib/investor-onboarding.functions";
 import { investorHomeAction, investorHomeSummary, nextJourneyStep, openableStep, minutesLeft, STEP_MINUTES, type JourneyStep, type JourneyStepView } from "@/lib/investor-journey-model";
 import { kycFieldsFor } from "@/lib/kyc-fields";
+import { ownersApply, validateOwners, type OwnerInput } from "@/lib/entity-owners";
+import { EntityOwnersCard, EntityOwnersEditor } from "@/components/entity-owners-editor";
 import { DealReview } from "@/components/deal-review";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -248,7 +250,10 @@ export function AboutYou({ d, onboardingId, done }: { d: any; onboardingId: stri
   const [newName, setNewName] = useState("");
   const [kyc, setKyc] = useState<Record<string, string>>({});
   const fields = kycFieldsFor(newType, false);
-  const missing = fields.some((f) => f.required && !(kyc[f.key] ?? "").trim());
+  const [newOwners, setNewOwners] = useState<OwnerInput[]>([]);
+  const [noOwners, setNoOwners] = useState(false);
+  const listsOwners = ownersApply(newType);
+  const missing = fields.some((f) => f.required && !(kyc[f.key] ?? "").trim()) || (listsOwners && validateOwners(newOwners, noOwners) !== null);
   const [amount, setAmount] = useState(d.requestedAmountCents ? String(d.requestedAmountCents / 100) : "");
   const choose = useAction(chooseFn, "Saved.", done);
   const setAmt = useAction(amountFn, "Amount saved.", done);
@@ -334,13 +339,14 @@ export function AboutYou({ d, onboardingId, done }: { d: any; onboardingId: stri
               </div>
             ))}
           </div>
+          {listsOwners ? <EntityOwnersEditor idPrefix="new-owner" owners={newOwners} onOwnersChange={setNewOwners} none={noOwners} onNoneChange={setNoOwners} /> : null}
           <p className="text-xs text-muted-foreground">We use these details to verify this profile once. Your tax ID is stored encrypted and only the last four digits are ever shown, so your tax form won't ask for it again.</p>
           <Button
             variant="outline"
             disabled={newName.trim().length < 2 || missing}
             onClick={() =>
               choose.mutate({
-                data: { onboardingId, create: { profileType: newType, displayLabel: newName.trim(), legalName: newName.trim(), kyc } },
+                data: { onboardingId, create: { profileType: newType, displayLabel: newName.trim(), legalName: newName.trim(), kyc, ...(listsOwners ? { owners: newOwners, noOwnersOver25: noOwners } : {}) } },
               } as any)
             }
           >
@@ -355,6 +361,7 @@ export function AboutYou({ d, onboardingId, done }: { d: any; onboardingId: stri
             <Link to="/profile" className="underline">Add them to this profile</Link>.
           </p>
         ) : null}
+        {d.investmentProfileId ? <EntityOwnersCard onboardingId={onboardingId} onChanged={done} /> : null}
         {owners && owners.state !== "not_applicable" && d.investmentProfileId ? <><TrustPeopleCard onboardingId={onboardingId} mode="investor" /><MyOwnDetailsCard onboardingId={onboardingId} /></> : null}
 
         <div className="flex flex-wrap items-end gap-3">

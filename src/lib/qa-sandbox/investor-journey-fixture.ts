@@ -53,7 +53,7 @@ export const QA_JOURNEY_FNS = [
   "getDocumentsStep", "saveSubscription", "signDocument", "getSigningStates", "readOfferingDocument", "recordStepView", "getFundScope",
   "getAccreditation", "submitSelfCertification", "getMyPortfolioValue", "getMyPersonalInvestmentLinks",
   "investorDashboardFn", "myParticipantAssignmentsFn", "getAttention", "listMyNotifications", "markNotificationsRead", "myInvitedFundsFn", "myInvestorUpdatesFn",
-  "investorPerspectiveFn",
+  "investorPerspectiveFn", "listEntityOwnersFn",
 ] as const;
 
 const allSigned = (j: QaJourney) => DOCS.filter((d) => d.requiresSignature).every((d) => j.signatures[d.id]);
@@ -163,6 +163,7 @@ export function handleQaJourneyCall(fnName: string, data: any, j: QaJourney): un
     case "myInvitedFundsFn": return [];
     case "myInvestorUpdatesFn": return { funds: [], updates: [] };
     case "onboardingDetailFn": return qaJourneyDetail(j);
+    case "listEntityOwnersFn": return { applies: false, owners: [], noOwnersOver25: false, totalPercent: 0 };
     case "eligibleProfilesFn": return { profiles: j.profile ? [{ id: j.profile.id, display_label: j.profile.name, legal_name: j.profile.name, profile_type: j.profile.type }] : [] };
     case "chooseProfileFn": {
       const name = String(data?.create?.legalName ?? QA_JOURNEY_INVESTOR).trim();

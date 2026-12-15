@@ -7,9 +7,11 @@ describe("KYC/KYB fields for a new investment profile", () => {
     expect(keys).toContain("date_of_birth");
     expect(keys).toContain("tax_id");
   });
-  it("asks an LLC for owners of 25% or more and EIN", () => {
+  it("asks an LLC for its EIN and control person; owners are added one person at a time", () => {
     const keys = kycFieldsFor("llc", false).map((f) => f.key);
-    expect(keys).toContain("beneficial_owners");
+    expect(keys).toContain("tax_id");
+    expect(keys).toContain("control_person");
+    expect(keys).not.toContain("beneficial_owners");
     expect(keys).not.toContain("date_of_birth");
   });
   it("asks nothing when the profile is already verified", () => {

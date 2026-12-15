@@ -20,6 +20,16 @@ async function reconciled<T>(onboardingId: string | null | undefined, userId: st
 
 const onboardingInput = z.object({ onboardingId: z.string().min(1) });
 
+/** One owner of 25% or more; the full rules live in entity-owners.ts and are re-checked on the server. */
+const ownerSchema = z.object({
+  firstName: z.string().trim().max(100),
+  lastName: z.string().trim().max(100),
+  email: z.string().trim().max(255),
+  phone: z.string().trim().max(40),
+  ownershipPercent: z.union([z.number(), z.string().max(12)]),
+  isSelf: z.boolean().optional(),
+});
+
 /** Public fund landing: launched offerings only, investor-facing fields only. */
 export const getOfferingLanding = createServerFn({ method: "POST" })
   .validator(z.object({ slug: z.string().min(1) }).parse)
@@ -60,6 +70,8 @@ export const chooseProfileFn = createServerFn({ method: "POST" })
           displayLabel: z.string().min(1),
           legalName: z.string().nullish(),
           kyc: z.record(z.string(), z.string().max(500)).optional(),
+          owners: z.array(ownerSchema).max(4).optional(),
+          noOwnersOver25: z.boolean().optional(),
         })
         .optional(),
     }).parse,
@@ -68,8 +80,41 @@ export const chooseProfileFn = createServerFn({ method: "POST" })
     reconciled(data.onboardingId, context.userId, "chooseProfile", (await engine()).chooseProfile(context.userId, {
       onboardingId: data.onboardingId,
       profileId: data.profileId ?? null,
-      ...(data.create ? { create: { ...data.create, legalName: data.create.legalName ?? null } } : {}),
+      ...(data.create ? { create: {
+        profileType: data.create.profileType, displayLabel: data.create.displayLabel, legalName: data.create.legalName ?? null,
+        ...(data.create.kyc ? { kyc: data.create.kyc } : {}),
+        ...(data.create.owners ? { owners: data.create.owners.map((o) => ({ ...o, isSelf: o.isSelf === true })) } : {}),
+        ...(data.create.noOwnersOver25 ? { noOwnersOver25: true } : {}),
+      } } : {}),
     })),
+  );
+
+// ------------------------------------------------ owners of 25% or more
+export const listEntityOwnersFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator(onboardingInput.parse)
+  .handler(async ({ data, context }) => (await engine()).listEntityOwners(context.userId, data.onboardingId));
+
+export const addEntityOwnerFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator(z.object({ onboardingId: z.string().min(1), owner: ownerSchema }).parse)
+  .handler(async ({ data, context }) =>
+    reconciled(data.onboardingId, context.userId, "entityOwnerAdded", (await engine()).addEntityOwner(context.userId, {
+      onboardingId: data.onboardingId,
+      owner: { ...data.owner, isSelf: data.owner.isSelf === true },
+    })),
+  );
+
+export const resendEntityOwnerCheckFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator(z.object({ onboardingId: z.string().min(1), relationshipId: z.string().uuid() }).parse)
+  .handler(async ({ data, context }) => (await engine()).resendEntityOwnerCheck(context.userId, data));
+
+export const confirmNoEntityOwnersFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator(z.object({ onboardingId: z.string().min(1), none: z.boolean() }).parse)
+  .handler(async ({ data, context }) =>
+    reconciled(data.onboardingId, context.userId, "entityNoOwners", (await engine()).confirmNoEntityOwners(context.userId, data)),
   );
 
 export const setInvestmentAmountFn = createServerFn({ method: "POST" })
