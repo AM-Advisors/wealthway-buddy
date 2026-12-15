@@ -772,6 +772,7 @@ export function Sign({ d, onboardingId, done }: { d: any; onboardingId: string; 
   const questionnaireFn = useServerFn(saveQuestionnaireFn);
   const confirmFn = useServerFn(recordSubscriptionSignatureFn);
   const [signer, setSigner] = useState("");
+  const [finalAgreed, setFinalAgreed] = useState(false);
   const [open, setOpen] = useState<SignTaskKey | null>(null);
   const [userPicked, setUserPicked] = useState(false);
   const saveQ = useAction(questionnaireFn, "Answers saved.", done);
@@ -798,6 +799,7 @@ export function Sign({ d, onboardingId, done }: { d: any; onboardingId: string; 
     feesRequired: !!fees.q.data?.terms,
     feesAccepted: fees.ok,
     submitted: !!d.executedSnapshot,
+    questionnaireSubscription: d.questionnaireSubscription === true,
   });
   const doneCount = tasks.filter((t) => t.state === "complete").length;
   const firstOpen = tasks.find((t) => t.state === "todo" || t.state === "review")?.key ?? null;
@@ -880,7 +882,7 @@ export function Sign({ d, onboardingId, done }: { d: any; onboardingId: string; 
             {!signed && docs.some((x) => x.requiresSignature && !x.signed && !x.investorSigned) ? (
               <p className="text-sm text-muted-foreground">Select Review &amp; Sign next to each document to sign it here.</p>
             ) : null}
-            <p className="text-xs text-muted-foreground">A document shows as signed only once the signing service confirms it, this can take a minute.</p>
+            <p className="text-xs text-muted-foreground">{d.questionnaireSubscription ? "Your Subscription Agreement signature is recorded with your questionnaire and the final Submit subscription confirmation." : "A document shows as signed only once the signing service confirms it, this can take a minute."}</p>
           </div>
         );
       case "submit": {
@@ -905,12 +907,18 @@ export function Sign({ d, onboardingId, done }: { d: any; onboardingId: string; 
         }
         return (
           <div className="space-y-3">
-            <p className="text-sm">Everything is done. Confirm who signed to send your subscription to the fund manager.</p>
+            <p className="text-sm">{d.questionnaireSubscription ? "Sign this final confirmation to submit your questionnaire and Subscription Agreement to the fund manager." : "Everything is done. Confirm who signed to send your subscription to the fund manager."}</p>
+            {d.questionnaireSubscription ? (
+              <div className="space-y-3 text-sm">
+                <ol className="list-decimal space-y-2 pl-5">{questionnaireDisclosures(docs.find(x => String(x.category ?? "").includes("subscription"))?.title).map(line => <li key={line}>{line}</li>)}</ol>
+                <div className="flex items-start gap-2"><Checkbox id="final-subscription-consent" checked={finalAgreed} onCheckedChange={v => setFinalAgreed(v === true)} /><Label htmlFor="final-subscription-consent">I agree to these statements and sign my questionnaire and Subscription Agreement electronically.</Label></div>
+              </div>
+            ) : null}
             <div className="max-w-sm">
               <Label htmlFor="signer">Signer's full legal name</Label>
               <Input id="signer" value={signer} onChange={(e) => setSigner(e.target.value)} />
             </div>
-            <Button disabled={signer.trim().length < 2 || confirm.isPending} onClick={() => confirm.mutate({ data: { onboardingId, signerName: signer.trim() } })}>Submit subscription</Button>
+            <Button disabled={signer.trim().length < 2 || confirm.isPending || (d.questionnaireSubscription && !finalAgreed)} onClick={() => confirm.mutate({ data: { onboardingId, signerName: signer.trim(), ...(d.questionnaireSubscription ? { agreed: finalAgreed, disclosureVersion: QUESTIONNAIRE_DISCLOSURE_VERSION } : {}) } })}>Submit subscription</Button>
           </div>
         );
       }

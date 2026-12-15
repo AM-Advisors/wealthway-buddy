@@ -38,6 +38,7 @@ export function buildSignTasks(input: {
   feesRequired: boolean;
   feesAccepted: boolean;
   submitted: boolean;
+  questionnaireSubscription?: boolean;
 }): SignTask[] {
   const req = (k: string) => input.requirements.find((r) => r.key === k)?.state;
   const tasks: SignTask[] = [];
@@ -67,7 +68,7 @@ export function buildSignTasks(input: {
   const docsUnlocked = done(q) && done(tax) && done(cert) && acc !== "todo" && (!input.feesRequired || input.feesAccepted);
   // Acknowledging reference papers cannot satisfy a still-required subscription signature.
   // Keep setup work visible rather than opening a Submit button the server will reject.
-  const signingSetupMissing = !signed && req("signature") === "missing" && !input.documents.some((d) => d.requiresSignature);
+  const signingSetupMissing = !input.questionnaireSubscription && !signed && req("signature") === "missing" && !input.documents.some((d) => d.requiresSignature);
   const docState: SignTaskState = signed || (!signingSetupMissing && input.documents.length > 0 && left === 0)
     ? "complete" : docsUnlocked ? "todo" : "locked";
   add("subscription_documents", docState,

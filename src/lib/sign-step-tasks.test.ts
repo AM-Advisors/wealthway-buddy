@@ -10,6 +10,11 @@ const base = {
 };
 
 describe("sign step tasks", () => {
+  it("opens the final step for an acknowledgment-only questionnaire subscription", () => {
+    const tasks = buildSignTasks({ ...base, questionnaireSubscription: true, documents: [{ requiresAcknowledgment: true, acknowledged: true }], requirements: [{ key: "signature", state: "missing" }] });
+    expect(tasks.find(t => t.key === "subscription_documents")?.state).toBe("complete");
+    expect(tasks.find(t => t.key === "submit")?.state).toBe("todo");
+  });
   it("keeps submit locked when only acknowledgment documents exist but a signature is required", () => {
     const tasks = buildSignTasks({ ...base, documents: [{ requiresSignature: false, requiresAcknowledgment: true, acknowledged: true }], requirements: [
       { key: "signature", state: "missing" }, { key: "subscription_questionnaire", state: "valid" },

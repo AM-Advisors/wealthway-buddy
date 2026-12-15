@@ -1674,8 +1674,9 @@
 
 ## Jenner subscription submission
 - [x] Confirm exact Ontolo investment has no signing rows and fund documents use acknowledgment only.
-- [x] Keep Submit locked and explain missing signing setup rather than showing all documents complete.
+- [x] Follow Alyssa's clarified flow: acknowledgment-only agreement signs under the questionnaire and at final submission, without a separate signing window.
 - [x] All 52 focused signing/checklist regressions pass; preview compilation is clean.
 - [x] Read both investor entry flows, Home/manager readiness, outstanding tasks, document signing, manual submission and automatic signing reconciliation; only the shared Review & Sign completion checklist contradicted the signature requirement.
 - [ ] Jenner's signed-in screen was not exercised: isolated synthetic sessions and reviewed QA evidence are unavailable.
-- [ ] Ontolo signing configuration and Jenner's real submission require an authorized fund manager or staff member; no signature or fund configuration was changed.
+- [x] Preserve separate signature documents, identity/tax/fee checks, final fund approval and existing settled records; do not alter fund signing settings.
+- [x] All 116 focused signature, checklist, review, readiness and outstanding-task checks pass; preview compilation is clean after the clarification.

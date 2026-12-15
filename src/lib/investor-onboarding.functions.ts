@@ -167,6 +167,8 @@ export const recordSubscriptionSignatureFn = createServerFn({ method: "POST" })
       onboardingId: z.string().min(1),
       signerName: z.string().min(2).max(120),
       capacity: z.string().max(120).nullish(),
+      agreed: z.boolean().optional(),
+      disclosureVersion: z.number().optional(),
     }).parse,
   )
   .handler(async ({ data, context }) => {
@@ -175,6 +177,8 @@ export const recordSubscriptionSignatureFn = createServerFn({ method: "POST" })
       onboardingId: data.onboardingId,
       signerName: data.signerName,
       capacity: data.capacity ?? null,
+      agreed: data.agreed,
+      disclosureVersion: data.disclosureVersion,
     }));
   });
 
