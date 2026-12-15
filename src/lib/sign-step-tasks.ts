@@ -65,10 +65,13 @@ export function buildSignTasks(input: {
   const acc = fromReq(req("accreditation"));
   const cert = fromReq(req("certifications"));
   const docsUnlocked = done(q) && done(tax) && done(cert) && acc !== "todo" && (!input.feesRequired || input.feesAccepted);
-  const docState: SignTaskState = signed || (input.documents.length > 0 && left === 0)
+  // Acknowledging reference papers cannot satisfy a still-required subscription signature.
+  // Keep setup work visible rather than opening a Submit button the server will reject.
+  const signingSetupMissing = !signed && req("signature") === "missing" && !input.documents.some((d) => d.requiresSignature);
+  const docState: SignTaskState = signed || (!signingSetupMissing && input.documents.length > 0 && left === 0)
     ? "complete" : docsUnlocked ? "todo" : "locked";
   add("subscription_documents", docState,
-    docState === "locked" ? "Finish the tasks above first" : docState === "todo" ? (input.documents.length ? `${left} left` : "Being prepared") : undefined);
+    docState === "locked" ? "Finish the tasks above first" : signingSetupMissing ? "Awaiting signing setup" : docState === "todo" ? (input.documents.length ? `${left} left` : "Being prepared") : undefined);
 
   const outstanding = tasks.filter((t) => t.state !== "complete");
   add("submit", input.submitted ? "complete" : outstanding.length ? "locked" : "todo",

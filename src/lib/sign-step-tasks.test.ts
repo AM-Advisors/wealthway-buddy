@@ -10,6 +10,27 @@ const base = {
 };
 
 describe("sign step tasks", () => {
+  it("keeps submit locked when only acknowledgment documents exist but a signature is required", () => {
+    const tasks = buildSignTasks({ ...base, documents: [{ requiresSignature: false, requiresAcknowledgment: true, acknowledged: true }], requirements: [
+      { key: "signature", state: "missing" }, { key: "subscription_questionnaire", state: "valid" },
+    ] });
+    expect(tasks.find(t => t.key === "subscription_documents")?.state).toBe("todo");
+    expect(tasks.find(t => t.key === "subscription_documents")?.detail).toBe("Awaiting signing setup");
+    expect(tasks.find(t => t.key === "submit")?.state).toBe("locked");
+  });
+
+  it("does not reopen signing setup after confirmed completion or an existing submission", () => {
+    const input = { ...base, documents: [{ requiresAcknowledgment: true, acknowledged: true }], requirements: [{ key: "signature", state: "valid" }] };
+    expect(buildSignTasks(input).find(t => t.key === "subscription_documents")?.state).toBe("complete");
+    expect(buildSignTasks({ ...input, submitted: true, requirements: [{ key: "signature", state: "missing" }] }).find(t => t.key === "submit")?.state).toBe("complete");
+  });
+
+  it("keeps acknowledgment-only completion when the canonical signature requirement is not applicable", () => {
+    const tasks = buildSignTasks({ ...base, documents: [{ requiresAcknowledgment: true, acknowledged: true }], requirements: [{ key: "signature", state: "not_applicable" }] });
+    expect(tasks.find(t => t.key === "subscription_documents")?.state).toBe("complete");
+    expect(tasks.find(t => t.key === "submit")?.state).toBe("todo");
+  });
+
   it("keeps the fixed order", () => {
     const t = buildSignTasks({ ...base, requirements: [
       { key: "subscription_questionnaire", state: "valid" }, { key: "accreditation", state: "valid" },

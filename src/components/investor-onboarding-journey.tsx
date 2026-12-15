@@ -831,6 +831,13 @@ export function Sign({ d, onboardingId, done }: { d: any; onboardingId: string; 
       case "subscription_documents":
         return (
           <div className="space-y-3">
+            {tasks.find((t) => t.key === "subscription_documents")?.detail === "Awaiting signing setup" ? (
+              <div className="space-y-2 rounded-md border p-3 text-sm">
+                <p>Your subscription still needs a signature, but the fund's documents are not available for signing yet. Acknowledging a document does not sign it.</p>
+                <p className="text-muted-foreground">The fund manager or Harmonious needs to finish the signing setup. Your completed answers and acknowledgments are saved.</p>
+                <Button type="button" variant="outline" size="sm" onClick={done}>Check again</Button>
+              </div>
+            ) : null}
             <ol className="space-y-2">
               {docs.map((doc) => {
                 const status = doc.signed ? "Signed" : doc.investorSigned ? "Signed by you · awaiting countersignature" : doc.requiresSignature ? "To sign" : doc.requiresAcknowledgment ? (doc.acknowledged ? "Acknowledged" : "To acknowledge") : "To review";

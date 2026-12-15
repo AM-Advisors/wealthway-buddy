@@ -1671,3 +1671,11 @@
 - [x] Remove the staff recheck button.
 - [x] All 46 database and funding-rule regression checks pass; compilation verified.
 - Real LumaSenseye investor verification waits on draft acceptance; no publishing performed.
+
+## Jenner subscription submission
+- [x] Confirm exact Ontolo investment has no signing rows and fund documents use acknowledgment only.
+- [x] Keep Submit locked and explain missing signing setup rather than showing all documents complete.
+- [x] All 52 focused signing/checklist regressions pass; preview compilation is clean.
+- [x] Read both investor entry flows, Home/manager readiness, outstanding tasks, document signing, manual submission and automatic signing reconciliation; only the shared Review & Sign completion checklist contradicted the signature requirement.
+- [ ] Jenner's signed-in screen was not exercised: isolated synthetic sessions and reviewed QA evidence are unavailable.
+- [ ] Ontolo signing configuration and Jenner's real submission require an authorized fund manager or staff member; no signature or fund configuration was changed.
