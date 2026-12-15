@@ -18,10 +18,10 @@ export function PersonalInvestmentLinkCard({ onboardingId, email, noAccount }: {
   const [checking, setChecking] = useState(false);
   const run = async (fn: () => Promise<unknown>, ok: string) => { setBusy(true); try { await fn(); toast.success(ok); await qc.invalidateQueries({ queryKey: key }); } catch (e) { toast.error((e as Error).message); } finally { setBusy(false); } };
   const copy = async (url: string) => { try { if (!navigator.clipboard) throw new Error("Copy isn't available in this browser."); await navigator.clipboard.writeText(url); toast.success("Link copied"); void copied({ data: { onboardingId } }).catch(() => null); } catch { toast.error("Couldn't copy the link. Please try again."); } };
-  const status = personalLinkStatus(data?.link ?? null);
+  const status = personalLinkStatus(data?.link ?? null, data);
   return (
     <Card className="md:col-span-2"><CardHeader><CardTitle className="text-base">Investor invitation</CardTitle>{email && <p className="break-all text-sm text-muted-foreground">{email}</p>}</CardHeader><CardContent className="space-y-3 text-sm">
-      {noAccount ? <p className="text-muted-foreground">Investor has not created an account yet. Send the invite below so they can sign in and complete their steps.</p> : null}
+      {noAccount && data && !data.hasAccount ? <p className="text-muted-foreground">Investor has not created an account yet. Send the invite below so they can sign in and complete their steps.</p> : null}
       {error ? <div><p className="text-destructive">Couldn't check this invitation.</p><Button variant="outline" onClick={() => refetch()}>Check again</Button></div> : isLoading || !data ? <p className="text-muted-foreground">Checking invitation…</p> : data.link ? <>
         <div className="flex flex-wrap items-center gap-2"><Badge variant={data.link.state === "claimed" ? "default" : "secondary"}>{status.label}</Badge>
           <span>{data.link.lastSentAt ? `Last emailed ${new Date(data.link.lastSentAt).toLocaleString()}` : "Not emailed"}</span>
@@ -37,11 +37,14 @@ export function PersonalInvestmentLinkCard({ onboardingId, email, noAccount }: {
             try {
               const r = await refetch();
               if (r.error) throw r.error;
-              toast.success(`Invitation status: ${personalLinkStatus(r.data?.link ?? null).label}`);
+              toast.success(`Invitation status: ${personalLinkStatus(r.data?.link ?? null, r.data).label}`);
             } catch { toast.error("Couldn't check this invitation. Please try again."); }
             finally { setChecking(false); }
           }}>{checking ? "Checking…" : "Check status"}</Button>
         </div>
+      </> : data.hasAccount ? <>
+        <Badge>{status.label}</Badge>
+        <p className="text-muted-foreground">{data.joinedViaFundLink ? "The investor created their account and joined via the fund link. No invitation is needed." : "The investor has connected their account. No invitation is needed."}</p>
       </> : <>
         <Badge variant="outline">Not invited</Badge>
         {data.canCreate ? <Button disabled={busy} onClick={() => run(async () => { await create({ data: { onboardingId } }); const result = await send({ data: { onboardingId } }); if (!result.emailSent) throw new Error("The link was created but the email wasn't sent. Check status and try again."); }, "Invite email sent")}>{busy ? "Sending…" : "Invite investor"}</Button> : !data.hasEmail ? <p className="text-muted-foreground">Add the investor's email first.</p> : null}
@@ -96,6 +99,7 @@ export function InviteInvestorButton({ onboardingId, compact = false }: { onboar
   const { data } = useQuery({ queryKey: key, queryFn: () => load({ data: { onboardingId } }) });
   const [busy, setBusy] = useState(false);
   if (!data) return null;
+  if (!data.link && data.hasAccount) return <p className="text-sm text-muted-foreground">{personalLinkStatus(null, data).label}. No invitation is needed.</p>;
   if (data.link?.state === "claimed") return <p className="text-sm text-muted-foreground">Invite accepted. No new invite is needed.</p>;
   if (!data.hasEmail) return compact ? null : <p className="text-sm text-muted-foreground">Add the investor's email to send an invite.</p>;
   if (!data.link && !data.canCreate) return null;
@@ -120,6 +124,7 @@ export function InviteInvestorMenuItem({ onboardingId, label = "Invite investor"
   return <DropdownMenuItem onClick={async () => {
     try {
       const cur = await load({ data: { onboardingId } });
+      if (!cur.link && cur.hasAccount) { toast.message("This investor already has an account connected. No invitation is needed."); return; }
       if (cur.link?.state === "claimed") { toast.message("This investor already accepted their invite."); return; }
       if (!cur.link) await create({ data: { onboardingId } });
       await send({ data: { onboardingId } });

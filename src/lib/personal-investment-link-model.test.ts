@@ -1,5 +1,20 @@
 import { describe, expect, it } from "vitest";
-import { personalLinkPermissions, personalLinkStatus } from "./personal-investment-link-model";
+import { personalInvestorAccount, personalLinkPermissions, personalLinkStatus } from "./personal-investment-link-model";
+
+describe("connected investor entry", () => {
+  it("recognizes a self-started investment without an individual invitation", () => {
+    expect(personalInvestorAccount({ investorUserId: "investor", invitationId: null, entrySource: "investor" })).toEqual({ hasAccount: true, joinedViaFundLink: true });
+  });
+  it("does not call an unclaimed record joined", () => {
+    expect(personalInvestorAccount({ investorUserId: null, invitationId: null, entrySource: "investor" })).toEqual({ hasAccount: false, joinedViaFundLink: false });
+  });
+  it("does not mislabel prepared or invited investments", () => {
+    for (const entrySource of ["harmonious", "fund_manager", null]) {
+      expect(personalInvestorAccount({ investorUserId: "investor", invitationId: null, entrySource }).joinedViaFundLink).toBe(false);
+    }
+    expect(personalInvestorAccount({ investorUserId: "investor", invitationId: "invite", entrySource: "investor" }).joinedViaFundLink).toBe(false);
+  });
+});
 
 describe("recorded invitation status", () => {
   it("accepted invitations remain usable", () => {

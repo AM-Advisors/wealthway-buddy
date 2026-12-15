@@ -3783,7 +3783,7 @@ export async function readinessQueue(userId: string) {
 // Each investor's own link is the existing email-bound invitation (/onboard/<token>), attached to
 // their investment so claiming it opens that exact investment. Creating one never sends email.
 async function personalLinkRow(onboardingId: string) {
-  const { data: row } = await db().from("investor_onboardings").select("id, offering_id, invitation_id, investor_user_id, person_id, requested_amount_cents, commitment_amount_cents, removed_at, persons(email, legal_first_name, legal_last_name)").eq("id", onboardingId).maybeSingle();
+  const { data: row } = await db().from("investor_onboardings").select("id, offering_id, invitation_id, investor_user_id, entry_source, person_id, requested_amount_cents, commitment_amount_cents, removed_at, persons(email, legal_first_name, legal_last_name)").eq("id", onboardingId).maybeSingle();
   if (!row || row.removed_at) fail("That investor record was not found.");
   // Not yet connected to a person: use the login's single own record so a saved email is found.
   await (await import("@/lib/unlinked-person.server")).fillOwnPerson(db(), row as any, "email, legal_first_name, legal_last_name");
@@ -3809,9 +3809,10 @@ export async function getPersonalLink(userId: string, onboardingId: string) {
   const { data: setup } = await db().from("fund_setups").select("launch_state, launched_at").eq("offering_id", row.offering_id).maybeSingle();
   const launched = Boolean(setup?.launched_at);
   const link = await linkView(row);
-  const { personalLinkPermissions } = await import("@/lib/personal-investment-link-model");
+  const { personalLinkPermissions, personalInvestorAccount } = await import("@/lib/personal-investment-link-model");
+  const account = personalInvestorAccount({ investorUserId: row.investor_user_id ?? null, invitationId: row.invitation_id ?? null, entrySource: row.entry_source ?? null });
   const perms = personalLinkPermissions({ isInvestor, hasLink: Boolean(link), linkActive: link?.state === "active", hasEmail: Boolean(row.persons?.email) });
-  return { link, launched, hasEmail: Boolean(row.persons?.email), canCreate: perms.canCreate, canSend: perms.canSend, canRenew: !isInvestor && link?.state === "expired" && Boolean(row.persons?.email) };
+  return { link, launched, ...account, hasEmail: Boolean(row.persons?.email), canCreate: perms.canCreate, canSend: perms.canSend, canRenew: !isInvestor && link?.state === "expired" && Boolean(row.persons?.email) };
 }
 export async function createPersonalLink(userId: string, onboardingId: string) {
   const row = await personalLinkRow(onboardingId);
