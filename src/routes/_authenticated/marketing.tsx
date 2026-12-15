@@ -17,7 +17,7 @@ function MarketingDashboard() {
   const q = useQuery({ queryKey: ["mk-dashboard"], queryFn: () => load(), retry: false });
   const d = q.data;
   return (
-    <MkPage title="Marketing" intro="Plan, design and schedule social posts and emails. Everything needs a second person's approval before it goes out."
+    <MkPage title="Marketing" intro="What is scheduled, what is waiting for approval and how recent posts and emails did."
       actions={<div className="flex gap-2"><Button asChild variant="outline"><Link to="/marketing/emails/$id" params={{ id: "new" }}>New email</Link></Button><Button asChild><Link to="/marketing/posts/$id" params={{ id: "new" }}>New post</Link></Button></div>}>
       {q.isLoading && <p className="text-sm text-muted-foreground">Loading…</p>}
       {q.error && <p className="text-sm text-destructive">{(q.error as Error).message}</p>}
@@ -31,9 +31,6 @@ function MarketingDashboard() {
           <Stat label="Failed" value={d.stats.failed} />
         </div>
         <div className="grid gap-4 md:grid-cols-2">
-          <Panel title="Waiting for approval" action={<Link to="/marketing/approvals" className="text-sm text-primary underline">Open approvals</Link>}>
-            <p className="text-sm text-muted-foreground">Posts, emails, articles and collateral waiting for a decision are all in one list.</p>
-          </Panel>
           <Panel title="Coming up this week" action={<Link to="/marketing/calendar" className="text-sm text-primary underline">Calendar</Link>}>
             {d.upcoming.length === 0 ? <p className="text-sm text-muted-foreground">Nothing scheduled in the next 7 days.</p> : (
               <ul className="divide-y">{d.upcoming.map((u) => (
@@ -43,8 +40,8 @@ function MarketingDashboard() {
                 </li>))}</ul>
             )}
           </Panel>
-          <Panel title="Waiting for approval">
-            {d.waiting.length === 0 ? <p className="text-sm text-muted-foreground">Nothing waiting.</p> : (
+          <Panel title="Waiting for approval" action={<Link to="/marketing/approvals" className="text-sm text-primary underline">Open approvals</Link>}>
+            {d.waiting.length === 0 ? <p className="text-sm text-muted-foreground">No posts or emails are waiting. Articles and collateral are listed in Approvals.</p> : (
               <ul className="divide-y">{d.waiting.map((w) => (
                 <li key={w.kind + w.id} className="flex items-center justify-between gap-2 py-2 text-sm">
                   <Link to={w.kind === "post" ? "/marketing/posts/$id" : "/marketing/emails/$id"} params={{ id: w.id }} className="truncate hover:underline">{w.title}</Link>

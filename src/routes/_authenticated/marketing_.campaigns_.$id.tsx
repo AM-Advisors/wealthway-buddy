@@ -50,7 +50,7 @@ function CampaignPage() {
   return (
     <MkPage title={d.campaign.name} intro={d.campaign.theme || "Plan this campaign's emails and posts."}
       actions={<div className="flex gap-2">
-        <Button variant="outline" asChild><Link to="/marketing/campaigns">All campaigns</Link></Button>
+        <Button variant="outline" asChild><Link to="/marketing/calendar" search={{ show: "campaigns", panel: "campaigns" }}>All campaigns</Link></Button>
         <Button variant="ghost" disabled={busy} onClick={() => { if (window.confirm("Archive this campaign? Its emails and posts stay as they are.")) void run(() => archive({ data: { id } }), "Campaign archived.").then(() => nav({ to: "/marketing/campaigns" })); }}>Archive</Button>
       </div>}>
       <div className="grid gap-6 xl:grid-cols-[380px_1fr]">

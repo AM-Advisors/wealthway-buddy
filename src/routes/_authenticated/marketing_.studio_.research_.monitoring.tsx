@@ -43,8 +43,8 @@ function Monitoring() {
   const alerts = ((d?.alerts ?? []) as any[]).filter((a) => showResolved || !a.resolved_at);
 
   return (
-    <MkPage title="Research monitoring" intro={`Health of every research source and the hourly job. Failed or unverified sources never produce content. Times in ${tz}.`}
-      actions={<div className="flex gap-2"><Button variant="outline" asChild><Link to="/marketing/studio/research">Research feed</Link></Button>
+    <MkPage title="Source health" intro={`Health of every research source and the hourly job. Failed or unverified sources never produce content. Times in ${tz}.`}
+      actions={<div className="flex gap-2">
         {d?.canManage && <Button disabled={!!busy} onClick={() => doRetry(null)}>{busy === "all" ? "Running…" : "Retry all sources"}</Button>}</div>}>
       {!d ? <p className="text-sm text-muted-foreground">{q.error ? (q.error as Error).message : "Loading…"}</p> : <div className="space-y-4">
         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">

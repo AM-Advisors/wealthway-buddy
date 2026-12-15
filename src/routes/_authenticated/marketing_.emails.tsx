@@ -16,7 +16,7 @@ function Emails() {
   const q = useQuery({ queryKey: ["mk-emails"], queryFn: () => load(), retry: false });
   return (
     <MkPage title="Emails" intro="Branded email campaigns to your audiences. Unsubscribed people are always skipped."
-      actions={<div className="flex gap-2"><Button variant="outline" asChild><Link to="/marketing/audiences">Audiences</Link></Button><Button asChild><Link to="/marketing/emails/$id" params={{ id: "new" }}>New email</Link></Button></div>}>
+      actions={<div className="flex gap-2"><Button asChild><Link to="/marketing/emails/$id" params={{ id: "new" }}>New email</Link></Button></div>}>
       {q.isLoading && <p className="text-sm text-muted-foreground">Loading…</p>}
       {q.error && <p className="text-sm text-destructive">{(q.error as Error).message}</p>}
       {q.data && (q.data.length === 0 ? <p className="text-sm text-muted-foreground">No emails yet.</p> : (

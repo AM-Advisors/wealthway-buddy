@@ -1,6 +1,6 @@
 import { useApprovalsInbox } from "@/components/approvals-inbox-banner";
 import { ACCOUNT_KYC_DECIDERS } from "@/lib/account-kyc-model";
-import { mkSectionFor } from "@/components/marketing-ui";
+import { MK_EDITORIAL_MENU, MK_MENU, mkMenuIsActive } from "@/lib/marketing-nav";
 import { useMyActionAlerts } from "@/components/my-action-alerts";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -292,19 +292,9 @@ export function OpsSidebar({ onSignOut }: { onSignOut: () => void }) {
 
   const showMk = canSee("marketing", staffRoles);
   const publishing = canSee("marketingPublishing", staffRoles);
-  const mkItems: NavItem[] = showMk ? publishing ? [
-    { id: "mk-dashboard", title: "Overview", url: "/marketing", icon: "report" },
-    { id: "mk-approvals", title: "Approvals", url: "/marketing/approvals", icon: "tasks" },
-    { id: "mk-content", title: "Content", url: "/marketing/studio", icon: "document" },
-    { id: "mk-posts", title: "Social posts", url: "/marketing/posts", icon: "document" },
-    { id: "mk-emails", title: "Email", url: "/marketing/emails", icon: "people" },
-    { id: "mk-calendar", title: "Calendar", url: "/marketing/calendar", icon: "tasks" },
-    { id: "mk-library", title: "Library", url: "/marketing/drive", icon: "document" },
-    { id: "mk-performance", title: "Performance", url: "/marketing/performance", icon: "report" },
-    { id: "mk-channels", title: "Accounts", url: "/marketing/channels", icon: "settings" },
-    { id: "mk-classroom", title: "Classroom", url: "/marketing/classroom", icon: "document" },
-    { id: "mk-assists", title: "Sales requests", url: "/marketing/assists", icon: "briefcase" },
-  ] : [{ id: "mk-editorial", title: "Editorial studio", url: "/marketing/studio", icon: "document" }, { id: "mk-editorial-calendar", title: "Editorial calendar", url: "/marketing/studio/calendar", icon: "tasks" }] : [];
+  // Six homes; related pages are tabs inside each (src/lib/marketing-nav.ts).
+  const mkIcon: Record<string, string> = { Home: "report", Studio: "document", "Posts & email": "people", Calendar: "tasks", Library: "document", Accounts: "settings" };
+  const mkItems: NavItem[] = showMk ? (publishing ? MK_MENU : MK_EDITORIAL_MENU).map((m) => ({ id: `mk-${m.url}`, title: m.title, url: m.url, icon: mkIcon[m.title] ?? "document" })) : [];
 
   if (!salesOnly && (leader || has("finance", "account_manager", "client_success", "operations"))) financeItems.push({ id: "payment-reminders", title: "Payment reminders", url: "/ops/payment-reminders", icon: "money" });
   const navGrants = ((session as { opsNavGrants?: { url: string; title: string }[] } | null)?.opsNavGrants ?? []);
@@ -459,7 +449,7 @@ export function OpsSidebar({ onSignOut }: { onSignOut: () => void }) {
             <NavSection id="commercial" label="Connected workflow" items={G("commercial")} pathname={pathname} collapsed={collapsed} onNavigate={close} isActive={exact} />
             <NavSection id="sales" label="Sales" items={G("sales")} pathname={pathname} collapsed={collapsed} onNavigate={close} isActive={exact} />
             <NavSection id="account-management" label="Account Management" items={G("account-management")} pathname={pathname} collapsed={collapsed} onNavigate={close} isActive={exact} />
-            <NavSection id="marketing" label="Marketing" items={G("marketing")} pathname={pathname} collapsed={collapsed} onNavigate={close} compactGroups isActive={(i) => i.url === "/marketing" ? pathname === i.url : (() => { const hit = mkSectionFor(pathname); return hit ? hit.section.tabs.some(([to]) => to === i.url) : pathname === i.url || pathname.startsWith(`${i.url}/`); })()} />
+            <NavSection id="marketing" label="Marketing" items={G("marketing")} pathname={pathname} collapsed={collapsed} onNavigate={close} compactGroups isActive={(i) => mkMenuIsActive(i.url, pathname)} />
             <NavSection id="team" label="Team" items={G("team")} pathname={pathname} collapsed={collapsed} onNavigate={close} compactGroups isActive={(i) => i.id === "people-access" ? pathname.startsWith("/ops/people-access") || pathname.startsWith("/ops/employees") : navUrlIsActive(i.url, pathname) || !!i.sub?.some((s) => navUrlIsActive(s.url, pathname))} />
             <NavSection id="extra-access" label="Extra access" items={groups.extra} pathname={pathname} collapsed={collapsed} onNavigate={close} isActive={exact} />
             <NavSection id="leadership" label="Leadership" items={G("leadership")} pathname={pathname} collapsed={collapsed} onNavigate={close}

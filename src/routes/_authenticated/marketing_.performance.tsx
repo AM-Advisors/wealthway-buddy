@@ -26,7 +26,7 @@ function Page() {
   const mq = useQuery({ queryKey: ["pub-mode"], queryFn: () => mode() });
   const d: any = q.data;
   return (
-    <MkPage title="Publishing & performance" intro="Approved posts publish through the queue. Numbers come only from the platforms and Search Console; anything they don't report shows as Not available.">
+    <MkPage title="Performance" intro="Approved posts publish through the queue. Numbers come only from the platforms and Search Console; anything they don't report shows as Not available.">
       <div className="space-y-4">
         <ModePanel m={mq.data} />
         <div className="flex flex-wrap items-center gap-1 border-b border-border">

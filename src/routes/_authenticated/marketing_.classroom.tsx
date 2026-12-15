@@ -1,3 +1,4 @@
+import { MkSectionTabs } from "@/components/marketing-ui";
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -76,6 +77,7 @@ function ClassroomAdmin() {
 
   return (
     <div className="mx-auto max-w-none space-y-6 p-6">
+      <MkSectionTabs />
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="font-heading text-2xl font-semibold">Harmonious Classroom</h1>

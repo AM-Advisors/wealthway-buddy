@@ -1,6 +1,7 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import { Badge } from "@/components/ui/badge";
 import { CHANNEL_LABEL, STATUS_LABEL, type Channel } from "@/lib/marketing-model";
+import { mkSectionFor } from "@/lib/marketing-nav";
 
 export function mkHead(title: string, description: string) {
   return () => ({
@@ -58,35 +59,33 @@ export async function fileToBase64(f: File): Promise<string> {
   return btoa(s);
 }
 
-/** One tab row per marketing area so related pages live under a single menu item. */
-export const MK_SECTIONS: { label: string; tabs: [string, string][] }[] = [
-  { label: "Content", tabs: [["/marketing/studio", "Studio"], ["/marketing/studio/research", "Research"], ["/marketing/content-studio", "AI drafts"], ["/marketing/design-studio", "Design"]] },
-  { label: "Email", tabs: [["/marketing/emails", "Emails"], ["/marketing/flows", "Follow-up flows"], ["/marketing/audiences", "Audiences"]] },
-  { label: "Calendar", tabs: [["/marketing/calendar", "Publishing"], ["/marketing/studio/calendar", "Editorial"], ["/marketing/campaigns", "Campaigns"]] },
-  { label: "Library", tabs: [["/marketing/drive", "Drive & sheets"], ["/marketing/collateral", "Collateral"], ["/marketing/imports", "Imports"]] },
-  { label: "Accounts", tabs: [["/marketing/channels", "Company pages"], ["/marketing/linkedin", "LinkedIn profiles"]] },
-];
+export { MK_SECTIONS, mkSectionFor } from "@/lib/marketing-nav";
 
-/** Longest matching tab wins, so /marketing/studio/calendar belongs to Calendar, not Content. */
-export function mkSectionFor(path: string) {
-  let best: { section: (typeof MK_SECTIONS)[number]; tab: string } | null = null;
-  for (const section of MK_SECTIONS) for (const [to] of section.tabs) {
-    if ((path === to || path.startsWith(to + "/")) && (!best || to.length > best.tab.length)) best = { section, tab: to };
-  }
-  return best;
-}
+const tabCls = (on: boolean) => `rounded-md px-3 py-1.5 text-base ${on ? "bg-primary text-primary-foreground" : "text-foreground hover:bg-muted"}`;
+const subCls = (on: boolean) => `rounded-md border px-3 py-1 text-sm ${on ? "border-primary bg-accent text-accent-foreground" : "border-transparent text-muted-foreground hover:text-foreground"}`;
 
+/** One tab row per marketing area, plus a second row for views inside a tab. Shown on list pages, not on editors. */
 export function MkSectionTabs() {
   const path = useRouterState({ select: (r) => r.location.pathname });
   const hit = mkSectionFor(path);
-  if (!hit || path !== hit.tab) return null;
+  if (!hit || !hit.exact || (hit.section.tabs.length < 2 && !hit.subTabs)) return null;
   return (
-    <nav aria-label={hit.section.label} className="flex flex-wrap gap-1 border-b pb-2">
-      <span className="mr-2 self-center font-heading text-xs uppercase tracking-[0.16em] text-muted-foreground">{hit.section.label}</span>
-      {hit.section.tabs.map(([to, label]) => (
-        <Link key={to} to={to as never} className={`rounded-md px-3 py-1.5 text-sm ${hit.tab === to ? "bg-primary text-primary-foreground" : "text-foreground hover:bg-muted"}`}>{label}</Link>
-      ))}
-    </nav>
+    <div className="space-y-2 border-b pb-2">
+      {hit.section.tabs.length > 1 && (
+        <nav aria-label={hit.section.label} className="flex flex-wrap items-center gap-1">
+          <span className="mr-2 font-heading text-xs uppercase tracking-[0.16em] text-muted-foreground">{hit.section.label}</span>
+          {hit.section.tabs.map(([to, label]) => (
+            <Link key={to} to={to as never} aria-current={hit.tab === to ? "page" : undefined} className={tabCls(hit.tab === to)}>{label}</Link>
+          ))}
+        </nav>
+      )}
+      {hit.subTabs && (
+        <nav aria-label="Views" className="flex flex-wrap gap-1">
+          {hit.subTabs.map(([to, label]) => (
+            <Link key={to} to={to as never} aria-current={hit.sub === to ? "page" : undefined} className={subCls(hit.sub === to)}>{label}</Link>
+          ))}
+        </nav>
+      )}
+    </div>
   );
 }
-

@@ -41,9 +41,8 @@ function ResearchPage() {
   const sel = "rounded-md border border-input bg-background px-2 py-1 text-xs";
 
   return (
-    <MkPage title="Research feed" intro="Ranked stories from official sources and suggested ideas per series. Nothing here is ever published automatically."
+    <MkPage title="Research" intro="Ranked stories from official sources and suggested ideas per series. Nothing here is ever published automatically."
       actions={<div className="flex flex-wrap gap-2">
-        <Button variant="outline" asChild><Link to="/marketing/studio">Studio</Link></Button><Button variant="outline" asChild><Link to="/marketing/studio/research/monitoring">Monitoring</Link></Button>
         <Button variant="outline" disabled={busy} onClick={() => act(() => run({ data: { ideas: false } }), "Feeds refreshed")}>Refresh feeds</Button>
         <Button disabled={busy} onClick={() => act(() => run({ data: { ideas: true } }), "Feeds refreshed and ideas suggested")}>Suggest ideas</Button>
       </div>}>
@@ -142,7 +141,7 @@ function ResearchPage() {
                       </ul>
                       {i.unverified_claims > 0 && <p className="text-xs text-destructive">{i.unverified_claims} unverified claim(s) — this can't be approved until each has a primary source.</p>}
                       {i.converted_item_id
-                        ? <p className="text-xs text-muted-foreground">On the calendar <Link to="/marketing/studio/calendar" className="underline">open calendar</Link></p>
+                        ? <p className="text-xs text-muted-foreground">On the calendar <Link to="/marketing/calendar" search={{ show: "plan" }} className="underline">open calendar</Link></p>
                         : <ConvertButton busy={busy} onConvert={(at) => act(() => convert({ data: { id: i.id, publish_at: at } }), "Added to the calendar")} weekday={s.weekday} />}
                     </article>
                   ))}

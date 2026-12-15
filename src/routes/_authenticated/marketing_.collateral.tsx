@@ -18,9 +18,9 @@ import { decideMarketingCollateral, listMarketingCollateral, saveMarketingCollat
 
 export const Route = createFileRoute("/_authenticated/marketing_/collateral")({
   head: () => ({ meta: [
-    { title: "Collateral Studio | Harmonious Marketing" },
+    { title: "Collateral | Harmonious Marketing" },
     { name: "description", content: "Build on-brand SPV, Fund of Funds, Cap Table and social collateral with built-in brand checks." },
-    { property: "og:title", content: "Collateral Studio | Harmonious Marketing" },
+    { property: "og:title", content: "Collateral | Harmonious Marketing" },
     { property: "og:description", content: "On-brand collateral with built-in brand checks, approval and export." },
     { property: "og:type", content: "website" },
     { name: "twitter:card", content: "summary" },
@@ -99,7 +99,7 @@ function Studio() {
     <main className="mx-auto w-full max-w-none space-y-5 p-6">
       <MkLibraryTabs />
       <header className="space-y-1">
-        <h1 className="text-3xl">Collateral Studio</h1>
+        <h1 className="text-3xl">Collateral</h1>
         <p className="text-sm text-muted-foreground">Pick a template, edit the content, and export on-brand sheets. Layout, colors and fonts are fixed by the Harmonious brand rules.</p>
       </header>
 

@@ -1,7 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery } from "@tanstack/react-query";
-import { Button } from "@/components/ui/button";
 import { MkPage, mkHead } from "@/components/marketing-ui";
 import { getSeoClusters } from "@/lib/marketing-content.functions";
 
@@ -15,8 +14,7 @@ function Clusters() {
   const q = useQuery({ queryKey: ["seo-clusters"], queryFn: () => load() });
   const rows = (q.data ?? []) as any[];
   return (
-    <MkPage title="Topical authority" intro="What Harmonious already covers per topic, where the gaps are, and what's in progress. Published articles are never changed from here."
-      actions={<Button variant="outline" asChild><Link to="/marketing/content-studio">Content Studio</Link></Button>}>
+    <MkPage title="Topical authority" intro="What Harmonious already covers per topic, where the gaps are, and what's in progress. Published articles are never changed from here.">
       {!q.data ? <p className="text-sm text-muted-foreground">Loading…</p> : <div className="grid gap-3 md:grid-cols-2">
         {rows.map((c) => <section key={c.key} className="rounded-lg border border-border bg-card p-3 text-xs">
           <header className="mb-2 flex items-center justify-between"><h2 className="text-sm font-semibold">{c.label}</h2>

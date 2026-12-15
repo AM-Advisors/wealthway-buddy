@@ -23,8 +23,7 @@ const SOURCES = [
 function DesignStudio() {
   const [tab, setTab] = useState<"designs" | "kit">("designs");
   return (
-    <MkPage title="Design Studio" intro="Every design stays editable and keeps links to its source article, story and claims. Nothing here publishes."
-      actions={<div className="flex gap-2"><Button variant="outline" asChild><Link to="/marketing/content-studio">Content Studio</Link></Button><Button variant="outline" asChild><Link to="/marketing/studio">Back to Studio</Link></Button></div>}>
+    <MkPage title="Design" intro="Every design stays editable and keeps links to its source article, story and claims. Nothing here publishes.">
       <div className="flex gap-1 border-b border-border">{(["designs", "kit"] as const).map((t) => <button key={t} onClick={() => setTab(t)} className={`px-3 py-2 text-sm ${tab === t ? "border-b-2 border-primary font-semibold" : "text-muted-foreground"}`}>{t === "designs" ? "Designs" : "Brand Kit"}</button>)}</div>
       {tab === "designs" ? <Designs /> : <BrandKitPanel />}
     </MkPage>

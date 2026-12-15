@@ -19,7 +19,7 @@ function Channels() {
   const load = useServerFn(getMarketingChannels);
   const q = useQuery({ queryKey: ["mk-channels"], queryFn: () => load(), retry: false });
   return (
-    <MkPage title="Channels" intro="Company pages that approved posts publish to.">
+    <MkPage title="Company pages" intro="Company pages that approved posts publish to.">
       {q.isLoading && <p className="text-sm text-muted-foreground">Loading…</p>}
       {q.error && <p className="text-sm text-destructive">{(q.error as Error).message}</p>}
       <div className="grid gap-4 md:grid-cols-3">{(q.data?.channels ?? []).map((c: any) => <ChannelCard key={c.channel} c={c} canEdit={!!q.data?.canEdit} />)}</div>
