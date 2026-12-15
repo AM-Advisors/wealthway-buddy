@@ -1,5 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { FundRoutineWorkspace } from "@/components/fund-routine-workspace";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -10,9 +11,10 @@ import { getSharedFund, listMySharedFunds } from "@/lib/fund-team-access.functio
 import { fundTeamRoleLabel } from "@/lib/fund-team-access";
 import { AssistantDrafts } from "@/components/fund-team-drafts";
 import { ManagerFundInvestors } from "@/components/manager-fund-investors";
+import { SharedFundBankingAndBooks, SharedFundDocuments } from "@/components/shared-fund-records";
 
 export const Route = createFileRoute("/_authenticated/shared-funds")({
-  validateSearch: z.object({ fund: z.string().optional(), review: z.enum(["terms", "questions", "document", "side_letter"]).optional(), item: z.string().optional() }),
+  validateSearch: z.object({ fund: z.string().optional(), view: z.string().optional(), review: z.enum(["terms", "questions", "document", "side_letter"]).optional(), item: z.string().optional() }),
   head: () => ({
     meta: [
       { title: "Shared funds | Harmonious" },
@@ -28,6 +30,7 @@ export const Route = createFileRoute("/_authenticated/shared-funds")({
 
 function Page() {
   const search = Route.useSearch();
+  const navigate = Route.useNavigate();
   const listFn = useServerFn(listMySharedFunds);
   const getFn = useServerFn(getSharedFund);
   const list = useQuery({ queryKey: ["my-shared-funds"], queryFn: () => listFn() });
@@ -38,6 +41,11 @@ function Page() {
     queryFn: () => { if (!fundId) throw new Error("Choose a fund."); return getFn({ data: { fundId } }); },
     enabled: !!fundId,
   });
+  const view = search.view === "banking" && fund.data?.canViewBanking
+    ? "banking"
+    : search.view === "documents" && fund.data?.canViewDocuments
+      ? "documents"
+      : "investors";
 
   return (
     <main className="mx-auto max-w-none p-6 space-y-6">
@@ -66,9 +74,18 @@ function Page() {
               <p className="text-sm text-muted-foreground mb-4">
                 {fund.data.canAddInvestors
                   ? "You can add and invite investors. The fund manager changes investor records, approvals, banking and fund settings."
-                  : `Your access: ${fundTeamRoleLabel(fund.data.role)}. Bank, tax ID and identity details are not shown.`}
+                  : `Your access: ${fundTeamRoleLabel(fund.data.role)}. Only the areas shared with you are shown. Identity records and investor tax documents are not included.`}
               </p>
-              {fundId ? <ManagerFundInvestors fundId={fundId} /> : null}
+              {(fund.data.canViewBanking || fund.data.canViewDocuments) && <Tabs value={view} onValueChange={(value) => void navigate({ to: ".", search: (previous) => ({ ...previous, view: value }), replace: true, resetScroll: false })} className="mb-5">
+                <TabsList aria-label="Shared fund areas">
+                  <TabsTrigger value="investors">Investors</TabsTrigger>
+                  {fund.data.canViewBanking && <TabsTrigger value="banking">Banking &amp; books</TabsTrigger>}
+                  {fund.data.canViewDocuments && <TabsTrigger value="documents">Documents</TabsTrigger>}
+                </TabsList>
+              </Tabs>}
+              {fundId && view === "investors" ? <ManagerFundInvestors fundId={fundId} /> : null}
+              {fundId && view === "banking" ? <SharedFundBankingAndBooks fundId={fundId} /> : null}
+              {fundId && view === "documents" ? <SharedFundDocuments fundId={fundId} /> : null}
             </section>
           )}
           {fund.data?.role === "fund_assistant" && fundId && <AssistantDrafts fundId={fundId} />}

@@ -55,21 +55,21 @@ export function BankStatementsSection({ fundId, staff }: { fundId: string; staff
   return <StatementUpload fundId={fundId} investors={d.investors ?? []} canEnter={staff} />;
 }
 
-export function BankTransactionsSection({ fundId, staff }: { fundId: string; staff: boolean }) {
+export function BankTransactionsSection({ fundId, staff, readOnly = false }: { fundId: string; staff: boolean; readOnly?: boolean }) {
   const q = useBooks(fundId);
   const d = q.data as any;
   if (q.isPending) return <p className="text-sm text-muted-foreground">Loading bank transactions…</p>;
   if (q.error || !d) return booksProblem(q);
   return (
     <div className="space-y-5">
-      <Transactions fundId={fundId} d={d} />
+      <Transactions fundId={fundId} d={d} readOnly={readOnly} />
       <RepeatCosts d={d} />
-      {staff && <ManualTransactionForm fundId={fundId} investors={d.investors ?? []} />}
+      {staff && !readOnly && <ManualTransactionForm fundId={fundId} investors={d.investors ?? []} />}
     </div>
   );
 }
 
-export function Transactions({ fundId, d }: { fundId: string; d: any }) {
+export function Transactions({ fundId, d, readOnly = false }: { fundId: string; d: any; readOnly?: boolean }) {
   const qc = useQueryClient();
   const [show, setShow] = useState<"all" | "unmatched" | "investor" | "asset" | "uncategorized">("all");
   const [cat, setCat] = useState<string>("all");
@@ -90,7 +90,7 @@ export function Transactions({ fundId, d }: { fundId: string; d: any }) {
     <Card>
       <CardHeader>
         <CardTitle className="text-base">Bank activity</CardTitle>
-        <CardDescription>Give each line a category (wire fee, Harmonious fees, insurance, legal and more) so it shows in the books. Assign incoming wires to the investor they came from and payments to the asset they were for. Harmonious still counts each investor wire toward funding with Match wire on the investor's page.</CardDescription>
+        <CardDescription>{readOnly ? "Recorded bank activity, categories and investor or asset matches. These records cannot be changed here." : "Give each line a category (wire fee, Harmonious fees, insurance, legal and more) so it shows in the books. Assign incoming wires to the investor they came from and payments to the asset they were for. Harmonious still counts each investor wire toward funding with Match wire on the investor's page."}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
         {d.transactions.length > 0 && (
@@ -106,7 +106,7 @@ export function Transactions({ fundId, d }: { fundId: string; d: any }) {
             )}
           </div>
         )}
-        {d.transactions.length === 0 ? <p className="py-6 text-center text-sm text-muted-foreground">No transactions yet. Apply a statement or add one below.</p> : rows.length === 0 ? <p className="py-4 text-sm text-muted-foreground">Nothing in this view.</p> : (
+        {d.transactions.length === 0 ? <p className="py-6 text-center text-sm text-muted-foreground">{readOnly ? "No bank transactions have been recorded." : "No transactions yet. Apply a statement or add one below."}</p> : rows.length === 0 ? <p className="py-4 text-sm text-muted-foreground">Nothing in this view.</p> : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[960px] text-sm">
               <thead className="text-left text-xs text-muted-foreground"><tr><th className="py-2">Date</th><th>Description</th><th className="text-right">Amount</th><th>Category</th><th>Investor</th><th>Asset</th></tr></thead>
@@ -117,23 +117,25 @@ export function Transactions({ fundId, d }: { fundId: string; d: any }) {
                     <td>{t.name || t.description || "-"}</td>
                     <td className="text-right">{t.direction === "out" ? "-" : ""}{usd(Math.abs(Number(t.amount_cents)))}</td>
                     <td className="w-52">
-                      <Select value={t.books?.category ?? NONE} disabled={cm.isPending} onValueChange={(v) => cm.mutate({ id: t.id, category: v === NONE ? null : v })}>
-                        <SelectTrigger className="h-8" aria-label="Category"><SelectValue placeholder="Pick a category" /></SelectTrigger>
-                        <SelectContent><SelectItem value={NONE}>No category</SelectItem>{STATEMENT_CATEGORIES.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent>
-                      </Select>
-                      {!t.books && (() => { const sug = ruleCategory(String(t.name || t.description || ""), t.direction === "out" ? "out" : "in"); return sug ? <button type="button" className="mt-1 text-xs text-primary underline" onClick={() => cm.mutate({ id: t.id, category: sug })}>Use suggested: {sug}</button> : null; })()}
+                      {readOnly ? (t.books?.category ?? <span className="text-muted-foreground">No category</span>) : <>
+                        <Select value={t.books?.category ?? NONE} disabled={cm.isPending} onValueChange={(v) => cm.mutate({ id: t.id, category: v === NONE ? null : v })}>
+                          <SelectTrigger className="h-8" aria-label="Category"><SelectValue placeholder="Pick a category" /></SelectTrigger>
+                          <SelectContent><SelectItem value={NONE}>No category</SelectItem>{STATEMENT_CATEGORIES.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent>
+                        </Select>
+                        {!t.books && (() => { const sug = ruleCategory(String(t.name || t.description || ""), t.direction === "out" ? "out" : "in"); return sug ? <button type="button" className="mt-1 text-xs text-primary underline" onClick={() => cm.mutate({ id: t.id, category: sug })}>Use suggested: {sug}</button> : null; })()}
+                      </>}
                     </td>
                     <td className="w-48">
-                      <Select value={t.tag?.onboarding_id ?? NONE} onValueChange={(v) => m.mutate({ id: t.id, onboardingId: v === NONE ? null : v, assetLabel: t.tag?.asset_label ?? null })}>
+                      {readOnly ? (d.investors.find((i: any) => i.id === t.tag?.onboarding_id)?.name ?? <span className="text-muted-foreground">Not matched</span>) : <Select value={t.tag?.onboarding_id ?? NONE} onValueChange={(v) => m.mutate({ id: t.id, onboardingId: v === NONE ? null : v, assetLabel: t.tag?.asset_label ?? null })}>
                         <SelectTrigger className="h-8"><SelectValue /></SelectTrigger>
                         <SelectContent><SelectItem value={NONE}>None</SelectItem>{d.investors.map((i: any) => <SelectItem key={i.id} value={i.id}>{i.name}</SelectItem>)}</SelectContent>
-                      </Select>
+                      </Select>}
                     </td>
                     <td className="w-48">
-                      <Select value={t.tag?.asset_label ?? NONE} onValueChange={(v) => m.mutate({ id: t.id, onboardingId: t.tag?.onboarding_id ?? null, assetLabel: v === NONE ? null : v })}>
+                      {readOnly ? (t.tag?.asset_label ?? <span className="text-muted-foreground">Not matched</span>) : <Select value={t.tag?.asset_label ?? NONE} onValueChange={(v) => m.mutate({ id: t.id, onboardingId: t.tag?.onboarding_id ?? null, assetLabel: v === NONE ? null : v })}>
                         <SelectTrigger className="h-8"><SelectValue /></SelectTrigger>
                         <SelectContent><SelectItem value={NONE}>None</SelectItem>{d.assets.map((a: string) => <SelectItem key={a} value={a}>{a}</SelectItem>)}</SelectContent>
-                      </Select>
+                      </Select>}
                     </td>
                   </tr>
                 ))}
@@ -182,7 +184,7 @@ function RepeatCosts({ d }: { d: any }) {
   );
 }
 
-export function Ledger({ fundId, d }: { fundId: string; d: any }) {
+export function Ledger({ fundId, d, readOnly = false }: { fundId: string; d: any; readOnly?: boolean }) {
   const qc = useQueryClient();
   const add = useServerFn(addLedgerEntryFn);
   const voidFn = useServerFn(voidLedgerEntryFn);
@@ -198,7 +200,7 @@ export function Ledger({ fundId, d }: { fundId: string; d: any }) {
     <Card>
       <CardHeader>
         <CardTitle className="text-base">Bookkeeping</CardTitle>
-        <CardDescription>Record income and expenses. Entries are never edited; void and re-enter to correct one.</CardDescription>
+        <CardDescription>{readOnly ? "Recorded income and expenses. Earlier entries and corrections remain visible." : "Record income and expenses. Entries are never edited; void and re-enter to correct one."}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-5">
         <div className="grid gap-3 sm:grid-cols-3">
@@ -212,7 +214,7 @@ export function Ledger({ fundId, d }: { fundId: string; d: any }) {
             <tbody>{r.byCategory.map((c: any) => <tr key={c.category} className="border-t"><td className="py-1">{c.category}</td><td className="text-right">{usd(c.inCents)}</td><td className="text-right">{usd(c.outCents)}</td></tr>)}</tbody>
           </table>
         )}
-        <div className="grid gap-2 rounded-md border p-3 sm:grid-cols-6">
+        {!readOnly && <div className="grid gap-2 rounded-md border p-3 sm:grid-cols-6">
           <div className="space-y-1"><Label>Date</Label><Input type="date" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} /></div>
           <div className="space-y-1 sm:col-span-2"><Label>Description</Label><Input value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} /></div>
           <div className="space-y-1"><Label>Category</Label>
@@ -223,7 +225,7 @@ export function Ledger({ fundId, d }: { fundId: string; d: any }) {
           </div>
           <div className="space-y-1"><Label>Amount ($)</Label><Input inputMode="decimal" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} /></div>
           <div className="sm:col-span-6"><Button size="sm" disabled={m.isPending || f.description.trim().length < 2} onClick={() => m.mutate()}>Add entry</Button></div>
-        </div>
+        </div>}
         {d.entries.length > 0 && (
           <div className="divide-y rounded-md border">
             {d.entries.map((e: any) => (
@@ -231,7 +233,7 @@ export function Ledger({ fundId, d }: { fundId: string; d: any }) {
                 <span>{fmtDate(e.entry_date)} · {e.description} <span className="text-xs text-muted-foreground">({e.category})</span></span>
                 <span className="flex items-center gap-2">
                   {e.direction === "out" ? "-" : "+"}{usd(Number(e.amount_cents))}
-                  {e.voided_at ? <Badge variant="outline">Voided</Badge> : <Button size="sm" variant="ghost" onClick={() => { const reason = prompt("Why are you voiding this entry?"); if (reason && reason.trim().length >= 3) vm.mutate({ id: e.id, reason }); }}>Void</Button>}
+                  {e.voided_at ? <Badge variant="outline">Voided</Badge> : !readOnly ? <Button size="sm" variant="ghost" onClick={() => { const reason = prompt("Why are you voiding this entry?"); if (reason && reason.trim().length >= 3) vm.mutate({ id: e.id, reason }); }}>Void</Button> : null}
                 </span>
               </div>
             ))}

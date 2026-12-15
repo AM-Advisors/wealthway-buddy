@@ -133,7 +133,12 @@ export const generateFundDocFn = createServerFn({ method: "POST" }).middleware([
   });
 
 export const fundBooksFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth]).validator(fund.parse)
-  .handler(async ({ data, context }) => { const s = await srv(); await s.assertFund(context.userId, data.fundId); return s.books(data.fundId); });
+  .handler(async ({ data, context }) => {
+    const s = await srv();
+    const { assertFundBankingRead } = await import("@/lib/fund-team-read.server");
+    await assertFundBankingRead(await s.db(), context.userId, data.fundId);
+    return s.books(data.fundId);
+  });
 
 export const tagTransactionFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
   .validator(fund.extend({ bankTransactionId: uuid, onboardingId: uuid.nullable(), assetLabel: z.string().max(200).nullable() }).parse)

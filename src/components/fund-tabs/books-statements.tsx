@@ -17,7 +17,7 @@ const KINDS: Record<string, string> = { accrued_expense: "Accrued expense", paya
 const today = () => new Date().toISOString().slice(0, 10);
 
 /** The fund's books: cash from applied bank activity, approved asset values, and recorded liabilities -> statements and charts. */
-export function BooksStatements({ fundId }: { fundId: string }) {
+export function BooksStatements({ fundId, readOnly = false }: { fundId: string; readOnly?: boolean }) {
   const qc = useQueryClient();
   const y = new Date().getUTCFullYear();
   const [start, setStart] = useState(`${y}-01-01`);
@@ -39,10 +39,10 @@ export function BooksStatements({ fundId }: { fundId: string }) {
         <div className="flex flex-wrap items-end gap-3">
           <div className="space-y-1"><Label className="text-xs">From</Label><Input type="date" value={start} onChange={(e) => setStart(e.target.value)} /></div>
           <div className="space-y-1"><Label className="text-xs">As of</Label><Input type="date" value={end} onChange={(e) => setEnd(e.target.value)} /></div>
-          {st && !empty && <Button variant="outline" disabled={sm.isPending} onClick={() => sm.mutate()}>Save as draft package (Harmonious)</Button>}
+          {!readOnly && st && !empty && <Button variant="outline" disabled={sm.isPending} onClick={() => sm.mutate()}>Save as draft package (Harmonious)</Button>}
         </div>
         {q.isLoading ? <p className="text-sm text-muted-foreground">Loading the books…</p> : q.error ? <p className="text-sm text-destructive">{(q.error as Error).message}</p> : empty ? (
-          <p className="rounded-md border border-dashed p-4 text-sm text-muted-foreground">The books are empty. Apply a bank statement or connect the bank on the Banking tab, add an asset on the Assets tab, or record a liability below, the statements and charts fill in from those.</p>
+          <p className="rounded-md border border-dashed p-4 text-sm text-muted-foreground">{readOnly ? "No bookkeeping entries, assets or liabilities have been recorded for this period." : "The books are empty. Apply a bank statement or connect the bank on the Banking tab, add an asset on the Assets tab, or record a liability below, the statements and charts fill in from those."}</p>
         ) : st && (
           <>
             <div className="grid gap-5 lg:grid-cols-2">
@@ -59,13 +59,13 @@ export function BooksStatements({ fundId }: { fundId: string }) {
             )}
           </>
         )}
-        <Liabilities fundId={fundId} onChange={() => qc.invalidateQueries({ queryKey: ["fund-books-figures", fundId] })} />
+        <Liabilities fundId={fundId} readOnly={readOnly} onChange={() => qc.invalidateQueries({ queryKey: ["fund-books-figures", fundId] })} />
       </CardContent>
     </Card>
   );
 }
 
-function Liabilities({ fundId, onChange }: { fundId: string; onChange: () => void }) {
+function Liabilities({ fundId, readOnly, onChange }: { fundId: string; readOnly: boolean; onChange: () => void }) {
   const qc = useQueryClient();
   const list = useServerFn(listLiabilitiesFn), add = useServerFn(addLiabilityFn), settle = useServerFn(settleLiabilityFn);
   const key = ["fund-liabilities", fundId];
@@ -77,18 +77,18 @@ function Liabilities({ fundId, onChange }: { fundId: string; onChange: () => voi
   const ok = v.description.trim() && (toCents(v.amount) ?? 0) > 0;
   return (
     <div className="space-y-3 rounded-md border p-3">
-      <div><p className="text-sm font-medium">Liabilities</p><p className="text-xs text-muted-foreground">What the fund owes — unpaid bills, accrued fees, loans. Mark one paid when it's settled; it stays on earlier balance sheets.</p></div>
-      <div className="grid gap-2 sm:grid-cols-[2fr_1fr_1fr_1fr_auto] sm:items-end">
+      <div><p className="text-sm font-medium">Liabilities</p><p className="text-xs text-muted-foreground">{readOnly ? "Recorded unpaid bills, accrued fees and loans. Settled items remain on earlier balance sheets." : "What the fund owes: unpaid bills, accrued fees, loans. Mark one paid when it's settled; it stays on earlier balance sheets."}</p></div>
+      {!readOnly && <div className="grid gap-2 sm:grid-cols-[2fr_1fr_1fr_1fr_auto] sm:items-end">
         <Input placeholder="Description (e.g. Audit fee accrued)" value={v.description} onChange={(e) => setV({ ...v, description: e.target.value })} />
         <Select value={v.kind} onValueChange={(k) => setV({ ...v, kind: k })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{Object.entries(KINDS).map(([k, l]) => <SelectItem key={k} value={k}>{l}</SelectItem>)}</SelectContent></Select>
         <Input inputMode="decimal" placeholder="Amount $" value={v.amount} onChange={(e) => setV({ ...v, amount: e.target.value })} />
         <Input type="date" value={v.incurredOn} onChange={(e) => setV({ ...v, incurredOn: e.target.value })} />
         <Button disabled={!ok || am.isPending} onClick={() => am.mutate()}>Add</Button>
-      </div>
+      </div>}
       {!!q.data?.length && (
         <table className="w-full text-sm"><thead className="text-left text-xs text-muted-foreground"><tr><th className="py-1">Description</th><th>Type</th><th>Since</th><th className="text-right">Amount</th><th /></tr></thead>
           <tbody>{q.data.map((l: any) => <tr key={l.id} className="border-t"><td className="py-1">{l.description}</td><td>{KINDS[l.kind] ?? l.kind}</td><td>{fmtDate(l.incurred_on)}</td><td className="text-right">{usd(Number(l.amount_cents))}</td>
-            <td className="text-right">{l.settled_on ? <Badge variant="outline">Paid {fmtDate(l.settled_on)}</Badge> : <Button size="sm" variant="ghost" disabled={sm.isPending} onClick={() => sm.mutate(l.id)}>Mark paid</Button>}</td></tr>)}</tbody></table>
+            <td className="text-right">{l.settled_on ? <Badge variant="outline">Paid {fmtDate(l.settled_on)}</Badge> : !readOnly ? <Button size="sm" variant="ghost" disabled={sm.isPending} onClick={() => sm.mutate(l.id)}>Mark paid</Button> : <span className="text-muted-foreground">Unpaid</span>}</td></tr>)}</tbody></table>
       )}
     </div>
   );

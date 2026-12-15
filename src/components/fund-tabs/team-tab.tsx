@@ -20,7 +20,7 @@ import { FundPersonPicker } from "@/components/fund-person-picker";
 import { inviteFundPersonFn, listFundPeopleFn } from "@/lib/fund-setup-canonical.functions";
 
 const roleLabel = (v: string) => TEAM_ROLES.find((r) => r.value === v)?.label ?? v;
-const permLabel = (v: string) => TEAM_PERMISSIONS.find((r) => r.value === v)?.label ?? v;
+const permLabel = (v: string, teamRole?: string) => teamRole === "auditor" && v === "documents" ? "View documents" : TEAM_PERMISSIONS.find((r) => r.value === v)?.label ?? v;
 const PROVIDERS = ["counsel", "auditor", "tax_preparer", "accountant"];
 
 export function TeamTab({ fundId }: { fundId: string }) {
@@ -55,7 +55,7 @@ export function TeamTab({ fundId }: { fundId: string }) {
               {pending ? <Badge variant="outline" className="px-1.5 py-0 text-[11px] font-normal">{teamInviteStatus({ userId: m.user_id, invitedAt: m.invited_at, email: m.email })}</Badge> : null}
             </p>
             <p className="truncate text-muted-foreground">{[m.email, m.phone].filter(Boolean).join(" · ") || "No contact details"}{m.company ? ` · ${m.company}` : ""}</p>
-            {(m.permissions as string[]).length ? <div className="mt-1 flex flex-wrap gap-1">{(m.permissions as string[]).map((p) => <Badge key={p} variant={p === "authorized_signatory" ? "default" : "secondary"} className="px-1.5 py-0 text-[11px] font-normal">{permLabel(p)}</Badge>)}</div> : null}
+            {(m.permissions as string[]).length ? <div className="mt-1 flex flex-wrap gap-1">{(m.permissions as string[]).map((p) => <Badge key={p} variant={p === "authorized_signatory" ? "default" : "secondary"} className="px-1.5 py-0 text-[11px] font-normal">{permLabel(p, m.team_role)}</Badge>)}</div> : null}
           </div>
           <div className="col-span-2 flex shrink-0 items-center justify-end gap-1">
             {!m.user_id && m.email && !["gp", "manager"].includes(m.team_role) && (
@@ -241,11 +241,11 @@ function MemberEditor({ fundId, member, onClose }: { fundId: string; member: any
             {TEAM_PERMISSIONS.map((p) => (
               <label key={p.value} className="flex items-center gap-2 text-sm">
                 <Checkbox checked={f.permissions.has(p.value)} onCheckedChange={() => { const n = new Set(f.permissions); n.has(p.value) ? n.delete(p.value) : n.add(p.value); setF({ ...f, permissions: n }); }} />
-                {p.label}
+                {permLabel(p.value, f.teamRole)}
               </label>
             ))}
           </div>
-          <p className="text-xs text-muted-foreground">These record who does what on the fund. Portal sign-in access is still granted separately.</p>
+          <p className="text-xs text-muted-foreground">{f.teamRole === "auditor" ? "Auditor banking, books and document access is read-only. It never permits uploads, edits, approvals or money actions." : "These record who does what on the fund. Portal sign-in access is still granted separately."}</p>
         </div>
         {f.email.trim() && pq.data?.people.find((p) => p.key === pick)?.kyc !== "verified" && (
           <label className="flex items-start gap-2 text-sm">

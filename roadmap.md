@@ -1,5 +1,12 @@
 # Roadmap
 
+## Auditor read-only fund access
+- [x] Enforce the linked auditor's exact-fund Banking & books and document permissions on the server, including the existing masked bank reader.
+- [x] Add read-only banking, statements, transactions, books, financial statements and fund-level documents to Shared funds; exclude identity, tax and personalized investor records.
+- [x] All 159 focused access, visibility, investor-record, sealed-document, bookkeeping and read-only screen checks pass; preview build OK.
+- [ ] Signed-in auditor verification and publishing remain pending. No live fund records were changed.
+
+
 ## Investor amount conflicts and locked edits
 - [x] Show investor conflict amounts as formatted dollars with readable field names, without changing stored values.
 - [x] Link locked-edit notices to the exact approval and let every authorized staff approver, including the preparer, complete the separate logged approval.

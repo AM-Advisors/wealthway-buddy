@@ -1,0 +1,75 @@
+// @vitest-environment jsdom
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const state = vi.hoisted(() => ({
+  documents: [
+    { key: "fund_file:1", source: "fund_file", id: "1", title: "Operating Agreement", detail: "oa.pdf", status: "signed", date: null, current: true },
+  ] as any[],
+}));
+
+vi.mock("@tanstack/react-start", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@tanstack/react-start")>();
+  return { ...actual, useServerFn: () => vi.fn() };
+});
+vi.mock("@tanstack/react-query", () => ({
+  useQueryClient: () => ({ invalidateQueries: vi.fn() }),
+  useMutation: () => ({ mutate: vi.fn(), isPending: false }),
+  useQuery: () => ({ data: { documents: state.documents }, isPending: false, error: null }),
+}));
+vi.mock("@/lib/fund-tabs.functions", () => ({
+  addLedgerEntryFn: {}, categorizeTransactionFn: {}, fundBooksFn: {}, tagTransactionFn: {}, voidLedgerEntryFn: {},
+}));
+vi.mock("@/lib/fund-books.functions", () => ({
+  addLiabilityFn: {}, booksFiguresFn: {}, listLiabilitiesFn: {}, listStatementsFn: {}, saveStatementDraftFn: {}, settleLiabilityFn: {},
+}));
+vi.mock("@/lib/shared-fund-records.functions", () => ({
+  listSharedFundDocumentsFn: {}, openSharedFundDocumentFn: {}, openSharedFundStatementFn: {}, sharedFundBankingFn: {},
+}));
+
+import { Ledger, Transactions } from "./fund-tabs/banking-tab";
+import { SharedFundDocuments } from "./shared-fund-records";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+let root: Root;
+let host: HTMLDivElement;
+
+beforeEach(() => {
+  host = document.createElement("div");
+  document.body.appendChild(host);
+  root = createRoot(host);
+});
+
+afterEach(async () => {
+  await act(async () => root.unmount());
+  host.remove();
+});
+
+const books = {
+  transactions: [{ id: "t1", posted_on: "2026-12-01", name: "Audit fee", amount_cents: 250000, direction: "out", books: { category: "Audit fees" }, tag: { onboarding_id: "i1", asset_label: "Example Asset" } }],
+  investors: [{ id: "i1", name: "Example Investor" }],
+  assets: ["Example Asset"],
+  entries: [{ id: "e1", entry_date: "2026-12-01", description: "Audit fee", category: "Audit fees", direction: "out", amount_cents: 250000, voided_at: null }],
+  report: { income: 0, expense: 250000, net: -250000, byCategory: [{ category: "Audit fees", inCents: 0, outCents: 250000 }] },
+};
+
+describe("auditor read-only presentation", () => {
+  it("shows transaction and ledger records without editing actions", async () => {
+    await act(async () => root.render(<><Transactions fundId="f1" d={books} readOnly /><Ledger fundId="f1" d={books} readOnly /></>));
+    expect(document.body.textContent).toContain("Audit fees");
+    expect(document.body.textContent).toContain("Example Investor");
+    expect(document.body.textContent).toContain("Example Asset");
+    expect(document.body.textContent).toContain("Recorded income and expenses");
+    expect(document.body.textContent).not.toContain("Use suggested:");
+    expect(document.body.textContent).not.toContain("Add entry");
+    expect(document.body.textContent).not.toContain("Void");
+  });
+
+  it("lists documents with Open only, never upload, delete or approval actions", async () => {
+    await act(async () => root.render(<SharedFundDocuments fundId="f1" />));
+    expect(document.body.textContent).toContain("Operating Agreement");
+    expect(document.body.textContent).toContain("Open");
+    expect(Array.from(document.querySelectorAll("button")).map((button) => button.textContent)).toEqual(["Open"]);
+  });
+});

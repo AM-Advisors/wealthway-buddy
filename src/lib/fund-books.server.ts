@@ -2,6 +2,7 @@ import { bankTxDirection } from "./fund-accounting-model";
 // Server-only: bank statement ingestion, asset marks, and books-derived figures for one fund.
 // Records history only - never moves money, never files anything.
 import { assertFund, db, isStaff } from "@/lib/fund-tabs.server";
+import { assertFundBankingRead } from "@/lib/fund-team-read.server";
 import { STATEMENT_CATEGORIES, statementLineBooksAction, balanceTie, dedupeKey, ruleCategory, type Entry } from "@/lib/fund-books-model";
 
 const BUCKET = "manager-uploads";
@@ -106,7 +107,7 @@ export async function uploadStatement(uid: string, fundId: string, f: { fileName
 }
 
 export async function listStatements(uid: string, fundId: string) {
-  await assertFund(uid, fundId);
+  await assertFundBankingRead(await db(), uid, fundId);
   const d = await db();
   const { data: ups } = await d.from("bank_statement_uploads").select("*").eq("offering_id", fundId).order("created_at", { ascending: false }).limit(20);
   const ids = ((ups ?? []) as any[]).map((u) => u.id);
@@ -293,7 +294,7 @@ export async function assetsWithMarks(fundId: string) {
 // ---------------------------------------------------------------- books-derived figures
 
 export async function booksFigures(uid: string, fundId: string, i: { start: string; end: string; taxYear: number }) {
-  await assertFund(uid, fundId);
+  await assertFundBankingRead(await db(), uid, fundId);
   const { deriveK1Totals, investorBasis, investorDistributions, cashThrough, buildStatements, liabilitiesAt, balanceSeries } = await import("@/lib/fund-books-model");
   const entries = await bookEntries(fundId);
   const liabs = await liabilityRows(fundId);
@@ -363,7 +364,7 @@ async function liabilityRows(fundId: string) {
 }
 
 export async function listLiabilities(uid: string, fundId: string) {
-  await assertFund(uid, fundId);
+  await assertFundBankingRead(await db(), uid, fundId);
   const d = await db();
   const { data } = await d.from("fund_liabilities").select("id, description, kind, amount_cents, incurred_on, settled_on, note").eq("offering_id", fundId).order("incurred_on", { ascending: false });
   return (data ?? []) as any[];
@@ -514,7 +515,7 @@ export async function openBillCopy(uid: string, fundId: string, expenseId: strin
 
 /** Read-only summary of the entered records. */
 export async function accountingSummary(uid: string, fundId: string) {
-  const { staff } = await assertFund(uid, fundId);
+  const { staff } = await assertFundBankingRead(await db(), uid, fundId);
   const d = await db();
   const [ups, txs, tags, exps, sets, invs] = await Promise.all([
     d.from("bank_statement_uploads").select("status, period_end, closing_balance_cents").eq("offering_id", fundId),

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { listedTeamViewerRole } from "./fund-team-access";
+import { listedAuditorReadAccess, listedTeamViewerRole } from "./fund-team-access";
 import { buildMyFunds } from "./client-portal-model";
 
 const me = "user-1";
@@ -20,6 +20,19 @@ describe("listed fund team members see their fund", () => {
     expect(row?.path).toBe("/shared-funds");
     expect(row?.search).toEqual({ fund: "f1" });
     expect(row?.outstandingActions).toBeNull();
+  });
+});
+
+describe("linked auditors receive only their explicit read-only areas", () => {
+  it("reads banking and documents independently on the exact linked auditor entry", () => {
+    expect(listedAuditorReadAccess({ user_id: me, removed_at: null, team_role: "auditor", permissions: ["view", "banking"] }, me)).toEqual({ banking: true, documents: false });
+    expect(listedAuditorReadAccess({ user_id: me, removed_at: null, team_role: "auditor", permissions: ["view", "documents"] }, me)).toEqual({ banking: false, documents: true });
+  });
+  it("removed, unlinked, non-auditor or no-view entries receive neither area", () => {
+    expect(listedAuditorReadAccess({ user_id: me, removed_at: "2026-12-01", team_role: "auditor", permissions: ["view", "banking", "documents"] }, me)).toEqual({ banking: false, documents: false });
+    expect(listedAuditorReadAccess({ user_id: "other", removed_at: null, team_role: "auditor", permissions: ["view", "banking", "documents"] }, me)).toEqual({ banking: false, documents: false });
+    expect(listedAuditorReadAccess({ user_id: me, removed_at: null, team_role: "member", permissions: ["view", "banking", "documents"] }, me)).toEqual({ banking: false, documents: false });
+    expect(listedAuditorReadAccess({ user_id: me, removed_at: null, team_role: "auditor", permissions: ["banking", "documents"] }, me)).toEqual({ banking: false, documents: false });
   });
 });
 

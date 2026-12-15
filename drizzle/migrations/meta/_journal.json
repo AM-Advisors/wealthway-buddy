@@ -3361,6 +3361,13 @@
       "when": 1797369665607,
       "tag": "0479_commitment_updates_and_subscription_signing_method",
       "breakpoints": true
+    },
+    {
+      "idx": 480,
+      "version": "7",
+      "when": 1797375541739,
+      "tag": "0480_auditor_masked_bank_read_access",
+      "breakpoints": true
     }
   ]
 }

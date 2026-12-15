@@ -129,6 +129,22 @@ export function listedTeamViewerRole(
   return (row.permissions ?? []).includes("view") ? "fund_viewer" : null;
 }
 
+export type AuditorReadAccess = { banking: boolean; documents: boolean };
+
+/** A linked auditor's explicit badges add read-only areas; they never add manager or money authority. */
+export function listedAuditorReadAccess(
+  row: { user_id?: string | null; removed_at?: string | null; team_role?: string | null; permissions?: readonly string[] | null },
+  userId: string,
+): AuditorReadAccess {
+  if (!userId || row.user_id !== userId || row.removed_at || row.team_role !== "auditor" || !(row.permissions ?? []).includes("view")) {
+    return { banking: false, documents: false };
+  }
+  return {
+    banking: (row.permissions ?? []).includes("banking"),
+    documents: (row.permissions ?? []).includes("documents"),
+  };
+}
+
 /**
  * View-only company members (client_readonly, not revoked) see each of that company's funds as a Viewer.
  * Pure: memberships of this login and the funds with their owning company.
