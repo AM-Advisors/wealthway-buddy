@@ -12,6 +12,7 @@ import { consumeOAuthReturnError, startGoogleOAuth } from "@/lib/google-oauth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { investorEntryPath } from "@/lib/investor-entry-path";
+import { recallFundLink } from "@/lib/remembered-fund-link";
 import { Label } from "@/components/ui/label";
 
 export const Route = createFileRoute("/auth/register")({
@@ -42,7 +43,12 @@ function RegisterPage() {
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
   const [next, setNext] = useState<string | null>(null);
-  useEffect(() => setNext(investorEntryPath(window.location.search)), []);
+  // The fund link they arrived from, or the one opened in this browser a moment ago.
+  useEffect(() => {
+    const fromUrl = investorEntryPath(window.location.search);
+    const remembered = recallFundLink();
+    setNext(fromUrl ?? (remembered ? `/join/${remembered}` : null));
+  }, []);
   const checkEligibility = useServerFn(checkInviteEligibility);
 
   useEffect(() => {
@@ -65,12 +71,12 @@ function RegisterPage() {
     e.preventDefault();
     setBusy(true);
     try {
-      const check = await checkEligibility({ data: { email: email.trim() } });
+      const check = await checkEligibility({ data: { email: email.trim(), next } });
       if (!check.eligible) {
         toast.error(
           "reason" in check && check.reason === "different_login"
             ? "This email is connected to an account that signs in with a different address. Ask Harmonious to update your email, then sign in."
-            : "We could not find a fund invitation for that email address. Check the spelling, use the address your invitation was sent to, or ask your fund contact to invite you.",
+            : "We could not find a fund invitation for that email address. Check the spelling, use the address your invitation was sent to, or open your fund's link and set up your account from there.",
         );
         return;
       }
@@ -113,8 +119,9 @@ function RegisterPage() {
     <div>
       <h1 className="text-3xl">Create your account</h1>
       <p className="mt-2 text-muted-foreground">
-        Use the email address your fund invitation was sent to, so we can match you to the right
-        fund.
+        {next?.startsWith("/join/")
+          ? "Set up your Harmonious account to continue with your fund. Use the email address you want to invest with."
+          : "Use the email address your fund invitation was sent to, so we can match you to the right fund."}
       </p>
 
       <Button

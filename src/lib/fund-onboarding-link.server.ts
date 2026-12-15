@@ -124,6 +124,18 @@ export async function resolvePublicLink(token: string, callerHash: string) {
   return publicLinkView({ fundName: (setup?.display_name ?? hit!.offering.name) as string, managedBy: ((client as any)?.name ?? null) as string | null });
 }
 
+/**
+ * Account setup from a fund's link: an active link on a launched fund lets a new
+ * investor create an account without being listed first. Boolean only; it grants
+ * no fund access, and startFromLink re-checks the link after sign-in.
+ */
+export async function fundLinkAllowsSignup(token: unknown, callerHash: string): Promise<boolean> {
+  try { await throttle(callerHash); } catch { return false; }
+  const hit = await resolveActive(token);
+  await note(callerHash, !!hit);
+  return !!hit;
+}
+
 /** Signed-in: continue into the existing onboarding flow. Retry-safe. */
 export async function startFromLink(userId: string, token: string, callerHash: string) {
   await throttle(callerHash);

@@ -3,7 +3,7 @@ import { z } from "zod";
 
 import { requireSupabaseAuth, requireSupabaseAuthUnverified } from "@/lib/require-auth";
 
-const emailSchema = z.object({ email: z.string().trim().email().max(255) });
+const emailSchema = z.object({ email: z.string().trim().email().max(255), next: z.string().max(200).nullish() });
 
 /**
  * Public check used before an account is created: is this email address one the
@@ -75,6 +75,19 @@ export const checkInviteEligibility = createServerFn({ method: "POST" })
           .limit(1),
       ]);
       if ((roles ?? []).length > 0 || (access ?? []).length > 0) return { eligible: true };
+    }
+
+    // Arrived from a fund's own onboarding link: that link is how the fund admits new
+    // investors, so no prior listing is needed. The link is re-checked here and again at start.
+    const { fundLinkTokenFromPath } = await import("@/lib/fund-onboarding-link");
+    const linkToken = fundLinkTokenFromPath(data.next);
+    if (linkToken) {
+      const { getRequestHeader } = await import("@tanstack/react-start/server");
+      const ip = getRequestHeader("cf-connecting-ip") ?? getRequestHeader("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
+      const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`fund-link:${ip}`));
+      const callerHash = Array.from(new Uint8Array(buf)).map((x) => x.toString(16).padStart(2, "0")).join("");
+      const { fundLinkAllowsSignup } = await import("@/lib/fund-onboarding-link.server");
+      if (await fundLinkAllowsSignup(linkToken, callerHash)) return { eligible: true };
     }
 
     return { eligible: false, reason: "no_invitation" as const };

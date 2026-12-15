@@ -16,6 +16,14 @@ export function generateLinkToken(random: (n: number) => Uint8Array = (n) => cry
 
 export const tokenLooksValid = (t: unknown): t is string => typeof t === "string" && TOKEN_PATTERN.test(t);
 
+/** The link token inside a "/join/<token>" return path, or null. Never trusted: the server re-checks the link. */
+export function fundLinkTokenFromPath(path: unknown): string | null {
+  if (typeof path !== "string") return null;
+  const m = /^\/join\/([A-Za-z0-9_-]+)$/.exec(path.trim());
+  const t = m?.[1];
+  return t && tokenLooksValid(t) ? t : null;
+}
+
 export type LinkRow = { id: string; offering_id: string; status: "active" | "disabled" | "superseded"; created_at: string; superseded_at?: string | null; disabled_at?: string | null; last_used_at?: string | null };
 
 export type LinkStatus = "active" | "disabled" | "not_configured";

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { generateLinkToken, linkCanStart, linkStatus, publicLinkView, rateLimited, tokenLooksValid, invitationMessage, RATE_MAX_FAILURES } from "@/lib/fund-onboarding-link";
+import { generateLinkToken, linkCanStart, linkStatus, publicLinkView, rateLimited, tokenLooksValid, invitationMessage, fundLinkTokenFromPath, RATE_MAX_FAILURES } from "@/lib/fund-onboarding-link";
 
 // ---------- tiny in-memory table fake
 type Row = Record<string, any>;
@@ -189,5 +189,15 @@ describe("public link", () => {
     const s = await srv();
     for (let i = 0; i < RATE_MAX_FAILURES; i++) await expect(s.resolvePublicLink(generateLinkToken(), "abuser")).rejects.toThrow();
     await expect(s.resolvePublicLink(generateLinkToken(), "abuser")).rejects.toThrow(/Too many attempts/);
+  });
+});
+
+describe("account setup from a fund link", () => {
+  it("recognizes only a well-formed fund link path", () => {
+    const t = generateLinkToken();
+    expect(fundLinkTokenFromPath(`/join/${t}`)).toBe(t);
+    for (const bad of [null, "", "/home", `/join/${t}/extra`, "/join/short", `https://evil.example/join/${t}`, `/onboard/${t}`]) {
+      expect(fundLinkTokenFromPath(bad)).toBeNull();
+    }
   });
 });
