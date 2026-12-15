@@ -3354,6 +3354,13 @@
       "when": 1797364291031,
       "tag": "0478_automatic_recorded_funding_status",
       "breakpoints": true
+    },
+    {
+      "idx": 479,
+      "version": "7",
+      "when": 1797369665607,
+      "tag": "0479_commitment_updates_and_subscription_signing_method",
+      "breakpoints": true
     }
   ]
 }

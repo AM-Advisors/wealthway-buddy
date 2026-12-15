@@ -23,6 +23,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { approveToFundFn } from "@/lib/investor-onboarding.functions";
+import { SubscriptionAgreementRecord } from "@/components/subscription-agreement-record";
 import { investorRecordDetailFn, resolveSuggestionFn, updateInvestorRecordFn } from "@/lib/investor-record.functions";
 import { CLAIM_STATE_LABELS, SOURCE_LABELS, entrySourceLabel, type EntrySource } from "@/lib/investor-record-model";
 import { prettyStatus, statusTone } from "@/lib/status";
@@ -139,6 +140,7 @@ export function InvestorRecordPage({ fundId, onboardingId, initial }: { fundId: 
     try {
       const r = await update({ data: payload });
       toast.success(r.suggested ? `${r.changed} saved; ${r.suggested} sent to Harmonious for review.` : r.changed ? "Saved" : "No changes");
+      if ((r as any).agreementRequestOut) toast.warning("A signing request with the earlier amount is already out. Send a new one from Documents so the investor signs the new amount.");
       if (r.invitationSent === true) toast.success("Their invitation was emailed to the new address.");
       else if (r.invitationSent === false) toast.warning("Their invitation could not be sent. Use Send invitation to try again.");
       clearEdits(); refresh();
@@ -204,11 +206,12 @@ export function InvestorRecordPage({ fundId, onboardingId, initial }: { fundId: 
         {field("referral", "Source / referral", inv.sourceReferral)}
         <div className="space-y-1 sm:col-span-2"><Label htmlFor="ir-mn">Notes visible to the Fund Manager</Label><Textarea id="ir-mn" defaultValue={inv.managerNotes ?? ""} onChange={set("managerNotes")} /></div>
         {staff ? <div className="space-y-1 sm:col-span-2"><Label htmlFor="ir-in">Internal Harmonious notes</Label><Textarea id="ir-in" defaultValue={inv.internalNotes ?? ""} onChange={set("internalNotes")} /></div> : null}
+        {staff && (data as any).amountReasonRequired ? <div className="space-y-1 sm:col-span-2"><Label htmlFor="ir-amount-reason">Reason for an amount change</Label><Input id="ir-amount-reason" defaultValue="" onChange={set("amountReason")} placeholder="For example: Capital call 2 raised the commitment" /><p className="text-xs text-muted-foreground">Needed when you change an amount, because this investor has already signed or sent money. Amounts save right away and the change is kept with their Subscription Agreement.</p></div> : null}
         <Button className="sm:w-fit" disabled={data.overview.removed} onClick={() => save({ onboardingId, investment: {
           amountCents: cents(edit['amount']), commitmentCents: cents(edit['commitment']), acceptedCents: staff ? cents(edit['accepted']) : undefined,
           investmentDate: edit['investmentDate'], unitCount: edit['units'] ? Number(edit['units']) : undefined, sourceReferral: edit['referral'],
           managerNotes: edit['managerNotes'], internalNotes: staff ? edit['internalNotes'] : undefined,
-        } })}>{data.detailsEditMode === "suggest" ? "Submit investment changes" : "Save investment"}</Button>
+        }, ...(staff && edit['amountReason']?.trim() ? { reason: edit['amountReason'].trim() } : {}) })}>{data.detailsEditMode === "suggest" ? "Submit investment changes" : "Save investment"}</Button>
       </CardContent></Card>
 
       <div className="flex flex-col gap-4">
@@ -287,7 +290,7 @@ export function InvestorRecordPage({ fundId, onboardingId, initial }: { fundId: 
 
       {tab === "documents" ? <>
       <h3 id="ir-sec-documents" className="scroll-mt-28 pt-2 text-lg font-semibold">Documents</h3>
-      <div className="space-y-4">{!data.overview.removed ? <UploadForInvestor onboardingId={onboardingId} identityStatus={(p as any)?.kycStatus} /> : null}{staff ? <InvestorDocumentAi onboardingId={onboardingId} fundId={fundId} /> : null}<InvestorRecordDocuments offeringId={fundId} onboardingId={onboardingId} /><Card><CardContent className="pt-6 text-sm text-muted-foreground">Values read from imported documents show up as suggested updates for Harmonious to review; they never overwrite this record automatically.
+      <div className="space-y-4">{!data.overview.removed ? <UploadForInvestor onboardingId={onboardingId} identityStatus={(p as any)?.kycStatus} /> : null}{staff ? <InvestorDocumentAi onboardingId={onboardingId} fundId={fundId} /> : null}<SubscriptionAgreementRecord onboardingId={onboardingId} audience="team" onChanged={refresh} /><InvestorRecordDocuments offeringId={fundId} onboardingId={onboardingId} /><Card><CardContent className="pt-6 text-sm text-muted-foreground">Values read from imported documents show up as suggested updates for Harmonious to review; they never overwrite this record automatically.
         <div className="mt-2"><Link to={onOps ? "/ops/fund/$fundId" : "/manager/fund/$fundId/documents"} params={{ fundId }} className="text-primary hover:underline">Open Fund documents</Link></div></CardContent></Card></div>
       </> : null}
 

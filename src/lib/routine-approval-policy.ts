@@ -17,3 +17,15 @@ export const ROUTINE_LOCKED_EDIT_ACTIONS = ["fund_fields", "legal_name", "econom
 export function routineLockedEditAllowed(action: string): boolean {
   return ROUTINE_LOCKED_EDIT_ACTIONS.some((candidate) => candidate === action);
 }
+
+/**
+ * Harmonious staff save the Investment details box (amounts, date, units, source, notes)
+ * without a second approval, because amounts change with capital calls. A payload that also
+ * touches the person, profile or tax ID keeps the lock.
+ */
+export function staffInvestmentOnlyEdit(payload: unknown): boolean {
+  if (!payload || typeof payload !== "object") return false;
+  const p = payload as Record<string, unknown>;
+  if (!p["investment"] || typeof p["investment"] !== "object") return false;
+  return Object.keys(p).every((k) => ["onboardingId", "investment", "reason"].includes(k) || p[k] === undefined);
+}

@@ -550,13 +550,18 @@ export async function decideChangeRequest(userId: string, input: { id: string; d
 
 /** Documents that apply to the caller's own Investment, with a plain action label. */
 export async function investorDocuments(userId: string, onboardingId: string) {
-  const { data: row, error: rowError } = await db().from("investor_onboardings").select("id, offering_id, investor_user_id, investment_profile_id, application_id, offering_class_key, stage").eq("id", onboardingId).maybeSingle();
+  const { data: row, error: rowError } = await db().from("investor_onboardings").select("id, offering_id, investor_user_id, investment_profile_id, application_id, offering_class_key, stage, executed_snapshot").eq("id", onboardingId).maybeSingle();
   if (rowError) throw new Error("Your investment could not be loaded. Please try again.");
   if (!row || row.investor_user_id !== userId) forbid("that investment isn't yours.");
   const { data: profile, error: profileError } = row.investment_profile_id ? await db().from("investment_profiles").select("profile_type").eq("id", row.investment_profile_id).maybeSingle() : { data: null, error: null };
   if (profileError) throw new Error("Your investing profile could not be loaded. Please try again.");
   const { data: docs, error: docsError } = await db().from("offering_documents").select("id, title, usage, applicability, active_version, requires_signature, document_category, doc_type").eq("offering_id", row.offering_id).is("removed_at", null);
   if (docsError) throw new Error("Your documents could not be loaded. Please try again.");
+  // Funds that sign the Subscription Agreement with the questionnaire and final step never ask for a signing window on it.
+  const { data: signingChoice } = await db().from("offerings").select("subscription_signing_method").eq("id", row.offering_id).maybeSingle();
+  const qsub = await import("./questionnaire-subscription");
+  const questionnaireSigning = qsub.subscriptionSignedByQuestionnaire(row.executed_snapshot, ((docs ?? []) as any[]).map((d) => ({ id: String(d.id), category: d.document_category ?? d.doc_type, requiresSignature: d.usage ? d.usage === "signature" : Boolean(d.requires_signature) })), signingChoice?.subscription_signing_method ?? null);
+  const signedInQuestionnaire = (d: any) => questionnaireSigning && String(d.document_category ?? d.doc_type ?? "").toLowerCase().includes("subscription");
   const { outsideSubscriptionStates } = await import("./prior-signed-documents.server");
   const { outsideSignedOn, outsideSignedLabel } = await import("./outside-subscription-document");
   const outside = (await outsideSubscriptionStates(db(), [row.id])).get(row.id) ?? null;
@@ -609,10 +614,10 @@ export async function investorDocuments(userId: string, onboardingId: string) {
       action: !publication.get(d.id)?.ready && (inv[i]?.execution ?? "not_sent") === "not_sent"
         ? "Not yet available"
         : closedInvestmentDocumentAction(
-            investorDocumentAction({ usage: d.usage, legacyRequiresSignature: d.requires_signature, acknowledged, execution: inv[i]?.execution ?? "not_sent" }),
+            investorDocumentAction(signedInQuestionnaire(d) && (inv[i]?.execution ?? "not_sent") === "not_sent" ? { usage: "reference", legacyRequiresSignature: false, acknowledged, execution: "not_sent" } : { usage: d.usage, legacyRequiresSignature: d.requires_signature, acknowledged, execution: inv[i]?.execution ?? "not_sent" }),
             { closed: row.stage === "closed", resignOpen: Boolean(rs), execution: inv[i]?.execution ?? "not_sent" },
           ),
-      versionLabel,
+      versionLabel: signedInQuestionnaire(d) && (inv[i]?.execution ?? "not_sent") === "not_sent" ? "Signed with your questionnaire and at the final step" : versionLabel,
       signedOutside: false,
     };
   });

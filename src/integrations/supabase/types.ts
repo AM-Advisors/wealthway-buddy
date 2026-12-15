@@ -30135,6 +30135,7 @@ export type Database = {
           signature_id: string | null
           source_referral: string | null
           stage: string
+          subscription_fund_confirmation: Json | null
           unit_count: number | null
           updated_at: string
         }
@@ -30190,6 +30191,7 @@ export type Database = {
           signature_id?: string | null
           source_referral?: string | null
           stage?: string
+          subscription_fund_confirmation?: Json | null
           unit_count?: number | null
           updated_at?: string
         }
@@ -30244,6 +30246,7 @@ export type Database = {
           signature_id?: string | null
           source_referral?: string | null
           stage?: string
+          subscription_fund_confirmation?: Json | null
           unit_count?: number | null
           updated_at?: string
         }
@@ -38120,6 +38123,42 @@ export type Database = {
           },
         ]
       }
+      offering_subscription_signing_events: {
+        Row: {
+          changed_at: string
+          changed_by: string | null
+          id: string
+          new_value: string
+          offering_id: string
+          previous_value: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          changed_at?: string
+          changed_by?: string | null
+          id?: string
+          new_value: string
+          offering_id: string
+          previous_value?: string | null
+        }
+        Update: {
+          changed_at?: string
+          changed_by?: string | null
+          id?: string
+          new_value?: string
+          offering_id?: string
+          previous_value?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "offering_subscription_signing_events_offering_id_fkey"
+            columns: ["offering_id"]
+            isOneToOne: false
+            referencedRelation: "offerings"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       offering_timeline_events: {
         Row: {
           created_at: string
@@ -38262,6 +38301,7 @@ export type Database = {
           ss4_responsible_person_id: string | null
           ss4_snapshot_hash: string | null
           state_formed: string | null
+          subscription_signing_method: string | null
           summary: string | null
           target_raise_cents: number | null
           tax_classification: string | null
@@ -38356,6 +38396,7 @@ export type Database = {
           ss4_responsible_person_id?: string | null
           ss4_snapshot_hash?: string | null
           state_formed?: string | null
+          subscription_signing_method?: string | null
           summary?: string | null
           target_raise_cents?: number | null
           tax_classification?: string | null
@@ -38449,6 +38490,7 @@ export type Database = {
           ss4_responsible_person_id?: string | null
           ss4_snapshot_hash?: string | null
           state_formed?: string | null
+          subscription_signing_method?: string | null
           summary?: string | null
           target_raise_cents?: number | null
           tax_classification?: string | null
@@ -50700,6 +50742,70 @@ export type Database = {
           verified_at?: string | null
         }
         Relationships: []
+      }
+      subscription_commitment_updates: {
+        Row: {
+          actor_user_id: string | null
+          agreement_document_id: string | null
+          agreement_signed: boolean
+          agreement_title: string | null
+          agreement_version: number | null
+          created_at: string
+          id: string
+          new_amount_cents: number
+          offering_id: string
+          onboarding_id: string
+          previous_amount_cents: number | null
+          reason: string | null
+          source: string
+        }
+        ComputedFields: never
+        Insert: {
+          actor_user_id?: string | null
+          agreement_document_id?: string | null
+          agreement_signed?: boolean
+          agreement_title?: string | null
+          agreement_version?: number | null
+          created_at?: string
+          id?: string
+          new_amount_cents: number
+          offering_id: string
+          onboarding_id: string
+          previous_amount_cents?: number | null
+          reason?: string | null
+          source?: string
+        }
+        Update: {
+          actor_user_id?: string | null
+          agreement_document_id?: string | null
+          agreement_signed?: boolean
+          agreement_title?: string | null
+          agreement_version?: number | null
+          created_at?: string
+          id?: string
+          new_amount_cents?: number
+          offering_id?: string
+          onboarding_id?: string
+          previous_amount_cents?: number | null
+          reason?: string | null
+          source?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "subscription_commitment_updates_offering_id_fkey"
+            columns: ["offering_id"]
+            isOneToOne: false
+            referencedRelation: "offerings"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "subscription_commitment_updates_onboarding_id_fkey"
+            columns: ["onboarding_id"]
+            isOneToOne: false
+            referencedRelation: "investor_onboardings"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       subscriptions: {
         Row: {

@@ -526,6 +526,15 @@ async function gatherFacts(row: any, inputs?: ReadinessInputs) {
   const obligations = documentObligations(
     applicableDocs.map((d) => ({ id: String(d.id), usage: d.usage ?? null, legacyRequiresSignature: Boolean(d.requires_signature), activeVersion: d.active_version ?? null })),
   );
+  // The fund chooses how the Subscription Agreement is signed. Through the questionnaire and final
+  // step, the agreement needs no signing window; every other signature document still does.
+  const qsub = await import("./questionnaire-subscription");
+  const questionnaireSigning = qsub.subscriptionSignedByQuestionnaire(
+    row.executed_snapshot,
+    applicableDocs.map((d) => ({ id: String(d.id), category: d.document_category ?? d.doc_type, requiresSignature: obligations.needsSignature.some((x) => x.id === String(d.id)) })),
+    off?.subscription_signing_method ?? null,
+  );
+  obligations.needsSignature = qsub.withoutQuestionnaireSignedAgreement(obligations.needsSignature, applicableDocs.map((d) => ({ id: String(d.id), category: d.document_category ?? d.doc_type })), questionnaireSigning);
   const ackList = (I.strip(I.acks.get(String(row.id)), "onboarding_id") as any[]).map((a) => ({ documentId: String(a.offering_document_id), version: Number(a.version) }));
 
   const profileAccreditations = row.investment_profile_id ? I.strip(I.profileAccreditations.get(String(row.investment_profile_id)), "profile_id") : [];
@@ -661,11 +670,12 @@ async function gatherFacts(row: any, inputs?: ReadinessInputs) {
   // Investor signed every required document and only the fund's countersignature is left:
   // say so and hand the step to the fund. The step itself stays open until the fund signs.
   const sigReqRow = requirements.find((r) => r.key === "signature");
-  const { questionnaireSubscriptionFlow, questionnaireAnswersHash, finalQuestionnaireSubscriptionConfirmed } = await import("./questionnaire-subscription");
-  const questionnaireSigning = questionnaireSubscriptionFlow(applicableDocs.map(d => ({ category: d.document_category ?? d.doc_type, requiresSignature: signIds.has(String(d.id)) })));
-  if (sigReqRow && questionnaireSigning && row.executed_snapshot && finalQuestionnaireSubscriptionConfirmed(row.executed_snapshot, row.investor_user_id, await questionnaireAnswersHash(row.questionnaire_responses ?? {}))) {
-    sigReqRow.state = "valid";
-    sigReqRow.reason = "Questionnaire and final subscription confirmation signed by the investor.";
+  const { questionnaireAnswersHash, finalQuestionnaireSubscriptionConfirmed } = qsub;
+  if (sigReqRow && questionnaireSigning) {
+    // Signing another document never stands in for the agreement: only the investor's final confirmation does.
+    const confirmed = retained.signaturesDone && Boolean(row.executed_snapshot) && finalQuestionnaireSubscriptionConfirmed(row.executed_snapshot, row.investor_user_id, await questionnaireAnswersHash(row.questionnaire_responses ?? {}));
+    sigReqRow.state = confirmed ? "valid" : "missing";
+    sigReqRow.reason = confirmed ? "Questionnaire and final subscription confirmation signed by the investor." : "The Subscription Agreement is signed with the questionnaire and at the final Submit subscription step.";
   }
   if (sigReqRow && sigReqRow.state === "missing" && row.application_id && obligations.needsSignature.length) {
     const investorSide = await investorSideSignedDocuments(row);
@@ -701,7 +711,7 @@ async function gatherFacts(row: any, inputs?: ReadinessInputs) {
     const signedAt = (signed as any[] | null)?.[0]?.created_at;
     if (changedAt && signedAt && signedAt < changedAt) countersignTiming = "pause";
   }
-  return { offering, person, profile, entity, related, accreditation, tax, requirements, isEntity, documents, completedSignatures, countersignTiming };
+  return { offering, person, profile, entity, related, accreditation, tax, requirements, isEntity, documents, completedSignatures, countersignTiming, questionnaireSigning, otherSignaturesDone: retained.signaturesDone };
 }
 
 async function openExceptions(onboardingId: string) {
@@ -1448,8 +1458,8 @@ export async function recordSubscriptionSignature(
   if (row.executed_snapshot) fail("This subscription has already been executed.");
 
   const facts = await gatherFacts(row);
-  const { questionnaireSubscriptionFlow, questionnaireAnswersHash, currentQuestionnaireSignature } = await import("./questionnaire-subscription");
-  const questionnaireSigning = questionnaireSubscriptionFlow(facts.documents);
+  const { questionnaireAnswersHash, currentQuestionnaireSignature } = await import("./questionnaire-subscription");
+  const questionnaireSigning = facts.questionnaireSigning;
   const qs = await import("./questionnaire-signature");
   let questionnaireRecord = row.questionnaire_signature;
   let finalConfirmation: { signedByUserId: string; answersHash: string; agreed: boolean; disclosureVersion: number; disclosures: string[] } | null = null;
@@ -1458,6 +1468,8 @@ export async function recordSubscriptionSignature(
     if (problem) fail(problem);
     const outstanding = facts.requirements.filter((r: RequirementResult) => !["signature", "funding"].includes(r.key) && r.state !== "valid" && r.state !== "not_applicable");
     if (outstanding.length) fail(`${outstanding[0]!.label} must be completed first.`);
+    // Documents other than the Subscription Agreement keep their own signing window.
+    if (!facts.otherSignaturesDone) fail("Sign the other documents in your list first. Your Subscription Agreement is signed here at the final step.");
     if ((await openExceptions(row.id)).some((e: any) => e.severity === "blocking")) fail("This investment is under review. Harmonious will follow up about next steps.");
     const hash = await questionnaireAnswersHash(row.questionnaire_responses ?? {});
     if (questionnaireRecord && !currentQuestionnaireSignature(questionnaireRecord, actor.userId, hash, row.questionnaire_version)) fail("Your questionnaire answers changed. Sign and save them again before submitting.");
@@ -1497,7 +1509,7 @@ export async function recordSubscriptionSignature(
     questionnaireVersion: row.questionnaire_version,
     // Links the investor's questionnaire signature to this executed subscription.
     questionnaireSignature: qs.questionnaireSignatureForSnapshot(questionnaireRecord),
-    ...(questionnaireSigning ? { signingMethod: "questionnaire_and_final_confirmation", finalConfirmation, questionnaireSignatureRecord: questionnaireRecord } : {}),
+    ...(questionnaireSigning ? { signingMethod: "questionnaire_and_final_confirmation", finalConfirmation, questionnaireSignatureRecord: questionnaireRecord, subscriptionAgreement: (() => { const a = facts.documents.find((d: any) => String(d.category ?? "").includes("subscription")); return a ? { documentId: a.id, title: a.title } : null; })() } : {}),
   };
 
   // Production preflight: never reach Harmonious review with an unresolved dependency.
@@ -1803,7 +1815,7 @@ export async function onboardingDetail(userId: string, onboardingId: string): Pr
     questionnaireLocked: locks?.locked ?? {},
     questionnairePreparedByTeam: row.questionnaire_source === "fund_team" && !row.questionnaire_submitted_at,
     questionnaireSignature: (await import("@/lib/questionnaire-signature")).questionnaireSignatureView(row.questionnaire_signature),
-    questionnaireSubscription: (await import("./questionnaire-subscription")).questionnaireSubscriptionFlow(facts.documents),
+    questionnaireSubscription: facts.questionnaireSigning,
     documentTemplateVersion: row.document_template_version as number | null,
     executedSnapshot: row.executed_snapshot,
     availableProfiles: (profiles ?? []) as any[],
@@ -2190,6 +2202,8 @@ async function advanceSubscriptionToReview(row: any, requirements: RequirementRe
  *  Same executed record as the investor's Submit click (written once, never rewritten), marked automatic. */
 async function autoSubmitSignedSubscription(row: any, facts: any, blocking: number, ctx: { actorUserId: string | null; trigger: string }) {
   const { shouldAutoSubmitSubscription, autoSubmitSigner, lastSignedAt } = await import("./subscription-auto-submit");
+  // Questionnaire signing needs the investor's own final confirmation; it is never submitted for them.
+  if (facts.questionnaireSigning) return false;
   // The investor's own confirmed signatures (from the signing service's per-signer record), also before the fund countersigns.
   const { data: mine } = row.application_id
     ? await db().from("document_signature_signers").select("signer_name, signed_at, role_key, status").eq("application_id", row.application_id).in("role_key", ["investor", "named_signer"]).eq("status", "signed")

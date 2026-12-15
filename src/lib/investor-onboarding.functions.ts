@@ -246,6 +246,15 @@ export const approveToFundFn = createServerFn({ method: "POST" })
     })),
   );
 
+/** The fund's typed confirmation of a questionnaire-signed Subscription Agreement: countersignature and approval together. */
+export const confirmQuestionnaireSubscriptionFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator(z.object({ onboardingId: z.string().uuid(), signerName: z.string().trim().min(2).max(120), agreed: z.boolean() }).parse)
+  .handler(async ({ data, context }) =>
+    reconciled(data.onboardingId, context.userId, "fundConfirmedSubscription",
+      (await import("@/lib/questionnaire-signed-copy.server")).confirmQuestionnaireSubscription((await import("@/integrations/supabase/client.server")).supabaseAdmin as any, context.userId, data)),
+  );
+
 export const setOnboardingStageFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator(z.object({ onboardingId: z.string().min(1), stage: z.string().min(1) }).parse)

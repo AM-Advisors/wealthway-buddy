@@ -842,7 +842,7 @@ export function Sign({ d, onboardingId, done }: { d: any; onboardingId: string; 
             ) : null}
             <ol className="space-y-2">
               {docs.map((doc) => {
-                const status = doc.signed ? "Signed" : doc.investorSigned ? "Signed by you · awaiting countersignature" : doc.requiresSignature ? "To sign" : doc.requiresAcknowledgment ? (doc.acknowledged ? "Acknowledged" : "To acknowledge") : "To review";
+                const status = doc.signed ? "Signed" : doc.investorSigned ? "Signed by you · awaiting countersignature" : doc.requiresSignature ? "To sign" : doc.requiresAcknowledgment ? (doc.acknowledged ? "Acknowledged" : "To acknowledge") : d.questionnaireSubscription && String(doc.category ?? "").includes("subscription") ? (signed ? "Signed" : "Read, then sign at the final step") : "To review";
                 const complete = doc.signed || doc.investorSigned || (doc.requiresAcknowledgment && doc.acknowledged);
                 return (
                   <li key={doc.id} className="flex items-center justify-between gap-3 rounded-md border p-3 text-sm">

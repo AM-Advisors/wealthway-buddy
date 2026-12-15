@@ -3,7 +3,7 @@
  * save. Protected investor, client, EIN and other sensitive changes still use
  * a locked_edit_request reviewed through the canonical save function.
  */
-import { routineLockedEditAllowed } from "@/lib/routine-approval-policy";
+import { routineLockedEditAllowed, staffInvestmentOnlyEdit } from "@/lib/routine-approval-policy";
 
 const admin = async () => (await import("@/integrations/supabase/client.server")).supabaseAdmin as any;
 
@@ -25,7 +25,7 @@ export const LOCKED_ACTIONS: Record<string, Action> = {
   economics: { label: "Fees & carried interest", key: (p) => `economics:${p.offeringId}`, offering: (p) => p.offeringId, apply: async (c, p) => (await fundEngine()).saveFundEconomics(c.userId, p) },
   ein: { label: "EIN", key: (p) => `ein:${p.offeringId}`, offering: (p) => p.offeringId, apply: async (c, p) => (await p3()).recordEin(c.supabase, c.userId, p) },
   administration: { label: "Administration & filings", key: (p) => `administration:${p.offeringId}`, offering: (p) => p.offeringId, apply: async (c, p) => (await p3()).saveAdministration(c.userId, p) },
-  investor: { label: "Investor information", alwaysLocked: true, key: (p) => `investor:${p.onboardingId}`, apply: async (c, p) => (await import("@/lib/investor-record.server")).updateInvestorRecord(c.userId, p) },
+  investor: { label: "Investor information", alwaysLocked: true, key: (p) => `investor:${p.onboardingId}`, apply: async (c, p) => (await import("@/lib/investor-record.server")).updateInvestorRecord(c.userId, { ...p, reason: p?.reason ?? "Approved locked edit" }) },
   client: { label: "Client information", alwaysLocked: true, key: (p) => `client:${p.clientId}`, apply: async (c, p) => (await import("@/lib/client-admin.server")).applyUpdateClient(c, p) },
 };
 
@@ -49,6 +49,9 @@ export async function lockedSave<T>(actionKey: keyof typeof LOCKED_ACTIONS, ctx:
   // Before any investor signature or capital, investor edits apply directly
   // (apply() still authorizes the caller and keeps shared-record review).
   if (actionKey === "investor" && await investorWindowOpen(db, payload?.onboardingId)) return apply();
+  // Amounts change with capital calls: Harmonious saves the investment details directly (apply() rechecks
+  // the caller and requires a reason after signing or funding). Every other investor field keeps the lock.
+  if (actionKey === "investor" && staffInvestmentOnlyEdit(payload) && await (await import("@/lib/fund-tabs.server")).isStaff(ctx.userId)) return apply();
   const { data: lock } = await db.from("record_locks").select("resource_key").eq("resource_key", key).maybeSingle();
   if (!lock && !a.alwaysLocked) {
     const r = await apply();

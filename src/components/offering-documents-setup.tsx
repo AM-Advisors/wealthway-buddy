@@ -1,5 +1,6 @@
 import { versionLabel } from "@/lib/version-label";
 import { CountersignTimingCard } from "@/components/countersign-timing-card";
+import { SubscriptionSigningCard } from "@/components/subscription-signing-card";
 import { invalidateFund } from "@/lib/fund-query-keys";
 import { useIsSuperAdmin } from "@/lib/use-is-super-admin";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -99,6 +100,7 @@ export function OfferingDocumentsSetup({ offeringId, onChanged }: { offeringId: 
 
   return (
     <>
+    {q.data.canRelease && <SubscriptionSigningCard offeringId={offeringId} />}
     {q.data.canRelease && <CountersignTimingCard offeringId={offeringId} />}
     <Card>
       <CardHeader>

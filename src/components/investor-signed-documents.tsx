@@ -7,6 +7,7 @@ import { investorSignedCopyFn, investorSignedDocumentsFn } from "@/lib/investor-
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { LoadError } from "@/components/load-error";
+import { SubscriptionAgreementRecord } from "@/components/subscription-agreement-record";
 
 export function InvestorSignedDocuments({ onboardingId }: { onboardingId: string }) {
   const load = useServerFn(investorSignedDocumentsFn);
@@ -15,7 +16,7 @@ export function InvestorSignedDocuments({ onboardingId }: { onboardingId: string
   const q = useQuery({ queryKey: ["investor-signed-documents", onboardingId], queryFn: () => load({ data: { onboardingId } }) });
   if (q.isPending) return <p className="text-sm text-muted-foreground">Loading signed documents…</p>;
   if (q.error) return <LoadError audience="account" error={q.error} what="Your signed documents" onRetry={() => void q.refetch()} />;
-  if (!q.data?.length) return null;
+  if (!q.data?.length) return <SubscriptionAgreementRecord onboardingId={onboardingId} audience="investor" />;
   const open = async (signatureId: string) => {
     setBusy(signatureId);
     try {
@@ -36,5 +37,6 @@ export function InvestorSignedDocuments({ onboardingId }: { onboardingId: string
       </div>
       {d.hasCopy ? <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => void open(d.id)}><Download className="mr-2 h-4 w-4" />{busy === d.id ? "Opening…" : d.fullyExecuted ? "Download fully executed copy" : "Download signed copy"}</Button> : <span className="text-sm text-muted-foreground">Signed copy pending</span>}
     </div>)}
+    <SubscriptionAgreementRecord onboardingId={onboardingId} audience="investor" />
   </section>;
 }

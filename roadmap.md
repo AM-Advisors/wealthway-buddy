@@ -1680,3 +1680,10 @@
 - [ ] Jenner's signed-in screen was not exercised: isolated synthetic sessions and reviewed QA evidence are unavailable.
 - [x] Preserve separate signature documents, identity/tax/fee checks, final fund approval and existing settled records; do not alter fund signing settings.
 - [x] All 116 focused signature, checklist, review, readiness and outstanding-task checks pass; preview compilation is clean after the clarification.
+
+## Amount updates and questionnaire signing option
+- [x] Harmonious staff save investment details directly after signing or funding, with a reason; other investor fields stay locked.
+- [x] Commitment changes recorded beside the Subscription Agreement with a downloadable notice; signed copies untouched.
+- [x] Per-fund choice of questionnaire signing or signing window; fund's typed confirmation doubles as approval; signed copy with signature record.
+- [ ] Signed-in check by Jenner on Bradford Ferguson after publishing; the two earlier locked edits still wait in Locked edits.
+- [ ] A signing request already sent with an old amount is flagged to staff, not replaced automatically.

@@ -14,6 +14,8 @@ vi.mock("@/integrations/supabase/client.server", () => ({
     from: (table: string) => {
       const chain: any = {
         select: () => chain,
+        insert: () => chain,
+        single: async () => ({ data: { id: REQUEST_ID }, error: null }),
         eq: () => chain,
         in: () => chain,
         not: () => chain,
@@ -46,7 +48,7 @@ vi.mock("@/integrations/supabase/client.server", () => ({
   },
 }));
 vi.mock("@/lib/fund-tabs.server", () => ({ isStaff: async (userId: string) => userId === STAFF }));
-vi.mock("@/lib/self-approval.server", () => ({ selfApprove: recordSelfApproval }));
+vi.mock("@/lib/self-approval.server", () => ({ selfApprove: recordSelfApproval, isSuperAdmin: async () => false }));
 vi.mock("@/lib/investor-record.server", () => ({ updateInvestorRecord: applyInvestor }));
 
 describe("locked edit approval", () => {
@@ -70,9 +72,26 @@ describe("locked edit approval", () => {
     expect(applyInvestor).toHaveBeenCalledExactlyOnceWith(STAFF, {
       onboardingId: ONBOARDING_ID,
       investment: { amountCents: 5_000_000 },
+      reason: "Approved locked edit",
     });
     expect(requestStatus).toBe("approved");
     expect(requestNote).toBe("Reviewed against the two recorded wires");
     expect(lockRows).toEqual([{ resource_key: `investor:${ONBOARDING_ID}`, locked_by: STAFF }]);
+  });
+
+  it("lets Harmonious staff save investment amounts directly after signing, without a locked request", async () => {
+    const { lockedSave } = await import("@/lib/record-locks.server");
+    const apply = vi.fn(async () => ({ changed: 1 }));
+    const payload = { onboardingId: ONBOARDING_ID, investment: { commitmentCents: 110_000_000 }, reason: "Capital call 2 raised commitment" };
+    await expect(lockedSave("investor", { userId: STAFF, supabase: {} }, payload, apply)).resolves.toEqual({ changed: 1 });
+    expect(apply).toHaveBeenCalledOnce();
+  });
+
+  it("still holds other investor changes, and amount changes from people outside Harmonious", async () => {
+    const { lockedSave, PendingApproval } = await import("@/lib/record-locks.server");
+    const apply = vi.fn(async () => ({ changed: 1 }));
+    await expect(lockedSave("investor", { userId: STAFF, supabase: {} }, { onboardingId: ONBOARDING_ID, investment: { commitmentCents: 1 }, person: { email: "new@example.com" } }, apply)).rejects.toBeInstanceOf(PendingApproval);
+    await expect(lockedSave("investor", { userId: "fund-manager", supabase: {} }, { onboardingId: ONBOARDING_ID, investment: { commitmentCents: 1 } }, apply)).rejects.toBeInstanceOf(PendingApproval);
+    expect(apply).not.toHaveBeenCalled();
   });
 });

@@ -523,6 +523,8 @@ const ADDRESS_FIELDS = new Set(["address_line1", "address_line2", "city", "regio
 export async function updateInvestorRecord(userId: string, input: {
   onboardingId: string; person?: PersonInput; profile?: { legalName?: string | null; details?: Record<string, unknown>; phone?: string | null; addressLine1?: string | null; addressLine2?: string | null; city?: string | null; region?: string | null; postalCode?: string | null; country?: string | null }; investment?: InvestmentInput; taxId?: string | null; taxIdType?: ProfileTaxIdType; changeTaxIdType?: boolean; taxIdTypeReason?: string | null;
   preparerId?: string | null;
+  /** Why an amount changed; required from Harmonious once the investor has signed or sent money. */
+  reason?: string | null;
 }) {
   const { actor, row, role, preparer, participant } = await recordAccess(userId, input.onboardingId, input.preparerId);
   if (role === "investor") forbid("use Confirm Your Information to update your own details.");
@@ -542,7 +544,7 @@ export async function updateInvestorRecord(userId: string, input: {
     }
   }
   const source: EntrySource = preparer ? "preparer" : sourceFor(actor);
-  const changes: Change[] = []; let suggested = 0; let firstEmailAdded = false;
+  const changes: Change[] = []; let suggested = 0; let firstEmailAdded = false; let agreementRequestOut = false;
   const direct = actor.isStaff || await investorEditWindow(row);
   const personDirect = actor.isStaff || (direct && await exclusiveRecord(row, "person_id"));
   const profileDirect = actor.isStaff || (direct && await exclusiveRecord(row, "investment_profile_id"));
@@ -693,9 +695,21 @@ export async function updateInvestorRecord(userId: string, input: {
       apply[f] = v;
       changes.push({ offeringId: row.offering_id, onboardingId: row.id, table: "investor_onboardings", id: row.id, field: f, from: row[f] ?? null, to: v, source, actor: actor.userId });
     }
+    const { amountFieldsChanged, amountReasonProblem } = await import("@/lib/subscription-commitment");
+    const amountChanged = amountFieldsChanged(apply);
+    if (amountChanged && actor.isStaff) {
+      const problem = amountReasonProblem({ isStaff: true, windowOpen: !row.executed_snapshot && await investorEditWindow(row), amountChanged, reason: input.reason });
+      if (problem) fail(problem);
+      if (String(input.reason ?? "").trim()) changes.push({ offeringId: row.offering_id, onboardingId: row.id, table: "investor_onboardings", id: row.id, field: "amount_change_reason", from: null, to: String(input.reason).trim().slice(0, 500), source, actor: actor.userId });
+    }
     if (Object.keys(apply).length) {
       const { error } = await db().from("investor_onboardings").update({ ...apply, last_activity_at: nowIso() }).eq("id", row.id);
       if (error) fail(error.message);
+    }
+    if (amountChanged) {
+      // The signed agreement is never rewritten: the change is kept beside it.
+      const { recordCommitmentUpdate } = await import("@/lib/subscription-commitment.server");
+      agreementRequestOut = (await recordCommitmentUpdate(db(), { before: row, after: { ...row, ...apply }, reason: input.reason, actorUserId: actor.userId, source: actor.isStaff ? "staff_edit" : "manager_edit" })).requestOut;
     }
   }
 
@@ -715,7 +729,7 @@ export async function updateInvestorRecord(userId: string, input: {
       invitationSent = false;
     }
   }
-  return { changed: changes.length, suggested, invitationSent };
+  return { changed: changes.length, suggested, invitationSent, agreementRequestOut };
 }
 
 /* ------------------------------------------------- owners and signers */
@@ -1045,6 +1059,7 @@ export async function investorRecordDetail(userId: string, onboardingId: string)
     pendingReviewCount: (sugg ?? []).length,
     contactEditMode: directContact ? "direct" as const : "suggest" as const,
     detailsEditMode: directEdits ? "direct" as const : "suggest" as const,
+    amountReasonRequired: staff && (Boolean(row.executed_snapshot) || !(await investorEditWindow(row))),
     profileEditMode: (staff || (directEdits && row.investment_profile_id && profileDirect)) ? "direct" as const : "locked" as const,
     investorHasAccount: Boolean(row.investor_user_id),
     claimState: claimState({ hasAccount: Boolean(row.investor_user_id), entrySource: row.entry_source }),
