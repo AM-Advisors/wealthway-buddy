@@ -2393,19 +2393,22 @@ export async function applyBankActivity(
   // line) is confirmed by this deposit instead of being counted a second time.
   const { data: priorMoney, error: priorMoneyError } = await db()
     .from("investor_onboarding_events")
-    .select("id, event, detail")
+    .select("id, event, detail, subject_id")
     .eq("onboarding_id", row.id)
-    .in("event", ["manual_receipt_recorded", "bank_transaction_matched"]);
+    .in("event", ["manual_receipt_recorded", "manual_receipt_removed", "bank_transaction_matched"]);
   if (priorMoneyError) fail("Couldn't check existing receipts. Try again before matching this deposit.");
+  // A receipt removed as a mistake no longer counts, so it never confirms a later deposit.
+  const { liveManualReceipts } = await import("@/lib/receipt-removal");
+  const liveMoney = [...liveManualReceipts((priorMoney ?? []) as any[]), ...((priorMoney ?? []) as any[]).filter((e) => e.event === "bank_transaction_matched")];
   const { manualReceiptToConfirm, unmatchedImportedReceipt } = await import("@/lib/manual-receipt-match");
   const confirmsManualReceiptId = manualReceiptToConfirm(
-    ((priorMoney ?? []) as any[]).filter((e) => e.event === "manual_receipt_recorded").map((e) => ({ id: String(e.id), amountCents: Number(e.detail?.amountCents ?? 0) })),
-    ((priorMoney ?? []) as any[]).filter((e) => e.event === "bank_transaction_matched").map((e) => ({ confirmsManualReceiptId: e.detail?.confirmsManualReceiptId ? String(e.detail.confirmsManualReceiptId) : null })),
+    liveMoney.filter((e) => e.event === "manual_receipt_recorded").map((e) => ({ id: String(e.id), amountCents: Number(e.detail?.amountCents ?? 0) })),
+    liveMoney.filter((e) => e.event === "bank_transaction_matched").map((e) => ({ confirmsManualReceiptId: e.detail?.confirmsManualReceiptId ? String(e.detail.confirmsManualReceiptId) : null })),
     Number(txn.amount_cents),
   );
   if (!confirmsManualReceiptId && unmatchedImportedReceipt(
-    ((priorMoney ?? []) as any[]).filter((e) => e.event === "manual_receipt_recorded").map((e) => ({ id: String(e.id), amountCents: Number(e.detail?.amountCents ?? 0), source: e.detail?.source ?? null })),
-    ((priorMoney ?? []) as any[]).filter((e) => e.event === "bank_transaction_matched").map((e) => ({ confirmsManualReceiptId: e.detail?.confirmsManualReceiptId ?? null })),
+    liveMoney.filter((e) => e.event === "manual_receipt_recorded").map((e) => ({ id: String(e.id), amountCents: Number(e.detail?.amountCents ?? 0), source: e.detail?.source ?? null })),
+    liveMoney.filter((e) => e.event === "bank_transaction_matched").map((e) => ({ confirmsManualReceiptId: e.detail?.confirmsManualReceiptId ?? null })),
   )) fail("This investment has imported historical receipts. Review how this deposit relates to those receipts before adding money again.");
   if (confirmsManualReceiptId) reasons = [...reasons, "Confirms money already recorded by hand; not counted again"];
   const funded = Number(row.funded_amount_cents ?? 0) + (confirmsManualReceiptId ? 0 : Number(txn.amount_cents));
@@ -2457,10 +2460,11 @@ export async function recordManualReceipt(
   const approvedStage = ["approved_to_fund", "awaiting_funds", "funded"].includes(String(row.stage));
   const { data: prior } = await db()
     .from("investor_onboarding_events")
-    .select("detail")
+    .select("id, event, detail, subject_id")
     .eq("onboarding_id", row.id)
-    .eq("event", "manual_receipt_recorded");
-  if (((prior ?? []) as any[]).some((p) => String(p.detail?.reference ?? "").toLowerCase() === reference.toLowerCase())) {
+    .in("event", ["manual_receipt_recorded", "manual_receipt_removed"]);
+  const { liveManualReceipts } = await import("@/lib/receipt-removal");
+  if (liveManualReceipts((prior ?? []) as any[]).some((p) => String(p.detail?.reference ?? "").toLowerCase() === reference.toLowerCase())) {
     fail("A receipt with this reference is already recorded for this investment.");
   }
   const expected = Number(row.accepted_amount_cents ?? row.commitment_amount_cents ?? row.requested_amount_cents ?? 0);
@@ -2485,6 +2489,86 @@ export async function recordManualReceipt(
   await syncInvitation(row);
   await admitIfCountersigned(row.id, status);
   return { fundingStatus: status, fundedAmountCents: funded, expectedAmountCents: expected };
+}
+
+/** Staff only: receipts recorded by hand for one investment, with whether each can still be removed. */
+export async function listRecordedReceipts(userId: string, onboardingId: string) {
+  await assertStaff(userId);
+  const row = await onboardingRow(onboardingId);
+  const { RECEIPT_EVENTS, recordedReceipts } = await import("@/lib/receipt-removal");
+  const { data, error } = await db()
+    .from("investor_onboarding_events")
+    .select("id, event, detail, subject_id, created_at")
+    .eq("onboarding_id", row.id)
+    .in("event", [...RECEIPT_EVENTS])
+    .order("created_at", { ascending: true });
+  if (error) fail("Recorded receipts couldn't load. Try again.");
+  const locked = Boolean(row.removed_at) || ["closed", "declined", "cancelled"].includes(String(row.stage));
+  return {
+    receivedCents: Number(row.funded_amount_cents ?? 0),
+    expectedCents: Number(row.accepted_amount_cents ?? row.commitment_amount_cents ?? row.requested_amount_cents ?? 0),
+    fundingStatus: String(row.funding_status ?? "not_funded"),
+    receipts: recordedReceipts((data ?? []) as any[]).map((r) => ({ ...r, blocked: r.blocked ?? (locked ? "This investment is closed, so its receipts stay as recorded." : null) })),
+  };
+}
+
+/**
+ * Harmonious removes a receipt that was recorded by hand by mistake (for example the same wire
+ * entered twice). Staff only. The original entry stays in the history; a separate removed entry
+ * with the reason is added and the received amount and funding status are updated in one step.
+ * Receipts confirmed by a bank deposit, imported totals and closed investments are never changed.
+ */
+export async function removeRecordedReceipt(userId: string, input: { onboardingId: string; receiptEventId: string; reason: string }) {
+  const actor = await assertStaff(userId);
+  const reason = input.reason.trim();
+  if (reason.length < 5) fail("Say why this receipt is being removed.");
+  const row = await onboardingRow(input.onboardingId);
+  if (row.removed_at) fail("This investment was removed from the fund.");
+  if (["closed", "declined", "cancelled"].includes(String(row.stage))) fail("This investment is closed, so its receipts stay as recorded.");
+  const { RECEIPT_EVENTS, recordedReceipts, receiptRemovalPlan } = await import("@/lib/receipt-removal");
+  const { data, error } = await db()
+    .from("investor_onboarding_events")
+    .select("id, event, detail, subject_id, created_at")
+    .eq("onboarding_id", row.id)
+    .in("event", [...RECEIPT_EVENTS]);
+  if (error) fail("Recorded receipts couldn't load. Try again.");
+  const receipt = recordedReceipts((data ?? []) as any[]).find((r) => r.id === input.receiptEventId);
+  if (!receipt) fail("That receipt was not found on this investment.");
+  if (receipt!.blocked) fail(receipt!.blocked);
+  const expected = Number(row.accepted_amount_cents ?? row.commitment_amount_cents ?? row.requested_amount_cents ?? 0);
+  const current = Number(row.funded_amount_cents ?? 0);
+  let plan: ReturnType<typeof receiptRemovalPlan>;
+  try {
+    plan = receiptRemovalPlan({ amountCents: receipt!.amountCents, currentCents: current, expectedCents: expected, stage: row.stage, investorReportsSent: Boolean(row.investor_reports_sent_at) });
+  } catch (e) { fail((e as Error).message); }
+  const { error: saveError } = await db().rpc("remove_manual_receipt", {
+    _actor: actor.userId, _onboarding: row.id, _receipt_event: receipt!.id, _reason: reason,
+    _before: current, _new_total: plan!.totalCents, _funding_status: plan!.fundingStatus, _stage: plan!.stage,
+  });
+  if (saveError) {
+    const m = String(saveError.message ?? "");
+    fail(/already removed/i.test(m) ? "This receipt was already removed."
+      : /confirmed by the bank/i.test(m) ? "A bank deposit confirmed this receipt, so it stays."
+      : /amount changed/i.test(m) ? "The received amount changed while you were working. Reload and try again."
+      : "The receipt could not be removed. Try again.");
+  }
+  const status = plan!.fundingStatus;
+  // An overpayment alert raised only because of the mistaken entry is closed with its reason.
+  if (status !== "overfunded") {
+    for (const e of (await openExceptions(row.id)).filter((x) => String(x.exception_type) === "overfunding")) {
+      const resolution = "Cleared: a receipt recorded by mistake was removed.";
+      const { data: closed } = await db()
+        .from("investor_onboarding_exceptions")
+        .update({ status: "resolved", resolution, resolved_by: actor.userId, resolved_at: nowIso() })
+        .eq("id", e.id).eq("status", "open").select("id");
+      if (!(closed ?? []).length) continue;
+      await recordEvent({ onboardingId: row.id, event: "exception_resolved", subjectTable: "investor_onboarding_exceptions", subjectId: String(e.id), detail: { resolution, automatic: true, trigger: "receipt_removed" }, actorUserId: actor.userId, actorRole: "harmonious" });
+    }
+  }
+  await settleFundingExceptions(userId, actor.userId, row.id, status, expected, plan!.totalCents);
+  await syncInvitation(await onboardingRow(row.id));
+  await admitIfCountersigned(row.id, status);
+  return { fundingStatus: status, fundedAmountCents: plan!.totalCents, expectedAmountCents: expected, removedCents: receipt!.amountCents };
 }
 
 /** Refresh canonical receipt side effects after an atomic historical receipt; retries heal stale projections. */

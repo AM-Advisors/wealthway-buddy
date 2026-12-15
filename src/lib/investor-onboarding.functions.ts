@@ -314,6 +314,16 @@ export const recordManualReceiptFn = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }) => reconciled(data.onboardingId, context.userId, "recordManualReceipt", (await engine()).recordManualReceipt(context.userId, data)));
 
+export const recordedReceiptsFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator(z.object({ onboardingId: z.string().uuid() }).parse)
+  .handler(async ({ data, context }) => (await engine()).listRecordedReceipts(context.userId, data.onboardingId));
+
+export const removeRecordedReceiptFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator(z.object({ onboardingId: z.string().uuid(), receiptEventId: z.string().uuid(), reason: z.string().trim().min(5).max(500) }).parse)
+  .handler(async ({ data, context }) => reconciled(data.onboardingId, context.userId, "removeRecordedReceipt", (await engine()).removeRecordedReceipt(context.userId, data)));
+
 export const taggedDepositsFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator(onboardingInput.parse)

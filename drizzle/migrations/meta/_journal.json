@@ -3333,6 +3333,13 @@
       "when": 1797277660901,
       "tag": "0475_distribution_bank_reconciliation",
       "breakpoints": true
+    },
+    {
+      "idx": 476,
+      "version": "7",
+      "when": 1797357364918,
+      "tag": "0476_remove_mistaken_manual_receipt",
+      "breakpoints": true
     }
   ]
 }
