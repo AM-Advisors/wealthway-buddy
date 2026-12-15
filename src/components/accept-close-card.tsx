@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ApprovalButton } from "@/components/approval-button";
+import { fundingGap } from "@/lib/funding-gap";
 
 const money = (c?: number | null) => (c == null ? "-" : `$${(c / 100).toLocaleString()}`);
 
@@ -39,6 +40,7 @@ export function AcceptCloseCard({ onboardingId }: { onboardingId: string }) {
   if (!o) return null;
   const funded = o.funding_status === "funded";
   const closed = o.stage === "closed";
+  const gap = fundingGap(o.funded_amount_cents, o.accepted_amount_cents ?? o.commitment_amount_cents ?? o.requested_amount_cents);
   const deposits = ((dq.data as any)?.deposits ?? []) as { bankTransactionId: string; postedOn: string; amountCents: number; description: string; source: string; matched: boolean; matchedHere: boolean; suggested?: boolean }[];
 
   return (
@@ -46,10 +48,17 @@ export function AcceptCloseCard({ onboardingId }: { onboardingId: string }) {
       <CardHeader><CardTitle className="text-base">Funding & admission</CardTitle></CardHeader>
       <CardContent className="space-y-3 text-sm">
         <div className="flex flex-wrap gap-2">
-          <Badge variant={funded ? "default" : "outline"}>{funded ? "Funds reconciled" : "Funds not reconciled"}</Badge>
+          <Badge variant={funded ? "default" : gap.kind === "over" ? "destructive" : "outline"}>{funded ? "Funds reconciled" : gap.label}</Badge>
           <Badge variant={closed ? "default" : "outline"}>{closed ? "Admitted" : "Not admitted"}</Badge>
           <span className="text-muted-foreground">Received {money(o.funded_amount_cents)} of {money(o.accepted_amount_cents ?? o.commitment_amount_cents ?? o.requested_amount_cents)}</span>
         </div>
+
+        {!funded && gap.kind === "over" ? (
+          <p role="status" className="rounded-md border border-destructive/40 bg-destructive/5 p-3">
+            More money is counted here than this investor's commitment. Check that each wire below belongs to this investment. If the investor did commit more, update the commitment amount under Details so the two agree.
+          </p>
+        ) : null}
+        <p className="text-muted-foreground">The received total is one number for this investment: bank wires counted below plus any money recorded by hand above. A wire that matches a hand-recorded amount confirms it and is not counted twice.</p>
 
         <div className="space-y-2">
           <p className="font-medium">Wires in the fund's books for this investor</p>
