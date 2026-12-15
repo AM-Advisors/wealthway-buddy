@@ -1,5 +1,10 @@
 # Roadmap
 
+## Investor amount conflicts and locked edits
+- [x] Show investor conflict amounts as formatted dollars with readable field names, without changing stored values.
+- [x] Link locked-edit notices to the exact approval and let every authorized staff approver, including the preparer, complete the separate logged approval.
+- [x] All 96 focused formatting, approval-link, self-approval and investor-record regressions pass; preview build OK. Signed-in visual verification was not run, no investor amount was changed, and nothing was published.
+
 ## Distribution PDF investor page
 - [x] Start the investor table on its own landscape page; keep readable columns and overflow pagination for larger rosters.
 - [x] Render fictional 11-investor and 45-investor PDFs; all 11 investors and totals are on one page and no larger-roster investors are missing.

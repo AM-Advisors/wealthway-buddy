@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { useIsSuperAdmin } from "@/lib/use-is-super-admin";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { z } from "zod";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
@@ -10,6 +10,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { decideLockedEditFn, listLockedEditsFn } from "@/lib/record-locks.functions";
 
 export const Route = createFileRoute("/_authenticated/ops/locked-edits")({
+  validateSearch: z.object({ request: z.string().optional() }),
   head: () => ({
     meta: [
       { title: "Locked edit approvals | Harmonious operations" },
@@ -25,13 +26,13 @@ export const Route = createFileRoute("/_authenticated/ops/locked-edits")({
 });
 
 function LockedEditsPage() {
-  const isSuper = useIsSuperAdmin();
+  const { request } = Route.useSearch();
   const qc = useQueryClient();
   const list = useServerFn(listLockedEditsFn);
   const decide = useServerFn(decideLockedEditFn);
   const { data = [], isLoading, error } = useQuery({ queryKey: ["locked-edits"], queryFn: () => list() });
   const [tab, setTab] = useState<"pending" | "all">("pending");
-  const rows = data.filter((r: any) => tab === "all" || r.status === "pending");
+  const rows = data.filter((r: any) => request ? r.id === request : tab === "all" || r.status === "pending");
   const act = async (id: string, decision: "approve" | "reject") => {
     const note = decision === "reject" ? window.prompt("Reason for rejecting (optional)") : null;
     try {
@@ -46,12 +47,15 @@ function LockedEditsPage() {
     <div className="mx-auto max-w-none space-y-4 p-6">
       <div>
         <h1 className="text-2xl font-semibold">Locked edit approvals</h1>
-        <p className="text-sm text-muted-foreground">Routine fund setup corrections save once with an authorized employee. Protected investor, client and EIN changes wait here for another reviewer.</p>
+        <p className="text-sm text-muted-foreground">Protected changes need one explicit approval from an authorized employee. You may approve your own request here as a separate, logged step.</p>
       </div>
-      <div className="flex gap-2">
+      {request ? <div className="flex flex-wrap items-center gap-3 rounded-lg border bg-muted/40 p-3">
+        <p className="text-sm">Showing the requested change.</p>
+        <Button size="sm" variant="outline" asChild><Link to="/ops/locked-edits" search={{}}>Show all waiting</Link></Button>
+      </div> : <div className="flex gap-2">
         <Button size="sm" variant={tab === "pending" ? "default" : "outline"} onClick={() => setTab("pending")}>Waiting</Button>
         <Button size="sm" variant={tab === "all" ? "default" : "outline"} onClick={() => setTab("all")}>All</Button>
-      </div>
+      </div>}
       {isLoading && <p className="text-sm text-muted-foreground">Loading…</p>}
       {error && <p className="text-sm text-destructive">{(error as Error).message}</p>}
       {!isLoading && !rows.length && <p className="text-sm text-muted-foreground">Nothing waiting for approval.</p>}
@@ -83,14 +87,13 @@ function LockedEditsPage() {
               <p className="text-sm text-muted-foreground">No change details recorded.</p>
             )}
             {r.note && <p className="text-xs text-muted-foreground">Note: {r.note}</p>}
-            {["pending", "failed"].includes(r.status) && (r.mine && !isSuper && !r.routine ? (
-              <p className="text-xs text-muted-foreground">You requested this protected change, so another person must approve it.</p>
-            ) : (
+            {["pending", "failed"].includes(r.status) && <div className="space-y-2">
+              {r.mine && <p className="text-xs text-muted-foreground">You prepared this change. Approving here is a separate step and will be logged as self-approved.</p>}
               <div className="flex gap-2">
                 <Button size="sm" onClick={() => act(r.id, "approve")}>Approve & save</Button>
                 <Button size="sm" variant="outline" onClick={() => act(r.id, "reject")}>Reject</Button>
               </div>
-            ))}
+            </div>}
           </CardContent>
         </Card>
       ))}

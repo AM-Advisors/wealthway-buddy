@@ -9,7 +9,7 @@ const admin = async () => (await import("@/integrations/supabase/client.server")
 
 export class PendingApproval extends Error {
   constructor(public requestId: string) {
-    super("This information is locked. Your change was sent to Harmonious for approval.");
+    super(`This information is locked. Your change was sent for approval. Request ID: ${requestId}`);
   }
 }
 
@@ -69,7 +69,7 @@ export async function lockedSave<T>(actionKey: keyof typeof LOCKED_ACTIONS, ctx:
   if (error) throw new Error("Could not send your change for approval.");
   await db.from("staff_tasks").insert({
     title: `Approve locked edit: ${a.label}`,
-    description: `A change to locked ${a.label.toLowerCase()} needs approval from a Harmonious staff member other than the requester. Review it in Operations → Locked edits. Request ${req.id}.`,
+    description: `A change to locked ${a.label.toLowerCase()} needs one explicit approval from an authorized Harmonious staff member. The preparer may approve it as a separate logged step. Review it in Operations → Locked edits. Request ${req.id}.`,
     priority: "high", team: "operations", responsibility_status: "HARMONIOUS_HANDLING", related_workflow_type: "locked_edit", related_workflow_id: req.id, source: "workflow", source_ref: `locked_edit:${req.id}`, created_by: ctx.userId, offering_id: a.offering?.(payload) ?? null, client_id: payload?.clientId ?? null,
   });
   const off = a.offering?.(payload);

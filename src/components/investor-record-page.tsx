@@ -26,6 +26,7 @@ import { approveToFundFn } from "@/lib/investor-onboarding.functions";
 import { investorRecordDetailFn, resolveSuggestionFn, updateInvestorRecordFn } from "@/lib/investor-record.functions";
 import { CLAIM_STATE_LABELS, SOURCE_LABELS, entrySourceLabel, type EntrySource } from "@/lib/investor-record-model";
 import { prettyStatus, statusTone } from "@/lib/status";
+import { formatSuggestionValue, humanizeKey, pendingApprovalRequestId } from "@/lib/locked-edit-format";
 import { onboardingSigningLabel } from "@/lib/investment-lifecycle";
 import { verificationLabel } from "@/lib/verification-status";
 import { Badge } from "@/components/ui/badge";
@@ -142,7 +143,16 @@ export function InvestorRecordPage({ fundId, onboardingId, initial }: { fundId: 
       else if (r.invitationSent === false) toast.warning("Their invitation could not be sent. Use Send invitation to try again.");
       clearEdits(); refresh();
       return true;
-    } catch (e) { toast.error((e as Error).message); return false; }
+    } catch (e) {
+      const requestId = pendingApprovalRequestId(e);
+      toast.error(requestId ? "This information is locked. Your change is ready for review." : (e as Error).message, staff && requestId ? {
+        action: {
+          label: "Review & approve",
+          onClick: () => void navigate({ to: "/ops/locked-edits", search: requestId ? { request: requestId } : {} }),
+        },
+      } : undefined);
+      return false;
+    }
   };
   const field = (k: string, label: string, cur: unknown, props: Record<string, unknown> = {}) => (
     <div className="space-y-1"><Label htmlFor={`ir-${k}`}>{label}</Label><Input id={`ir-${k}`} defaultValue={cur == null ? "" : String(cur)} onChange={set(k)} disabled={data.overview.removed} {...props} readOnly={k in CONTACT_KEYS && !editingContact} /></div>
@@ -177,7 +187,7 @@ export function InvestorRecordPage({ fundId, onboardingId, initial }: { fundId: 
         {(staff || data.viewer === "manager") && !data.overview.removed ? <AcceptCloseCard onboardingId={onboardingId} /> : null}
         {staff && data.suggestions.length ? <Card className="md:col-span-2"><CardHeader><CardTitle className="text-base">Information conflicts & suggested updates</CardTitle></CardHeader><CardContent className="divide-y">
           {data.suggestions.map((s) => <div key={s.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
-            <div><p className="font-medium">{prettyStatus(s.field)}</p><p className="text-muted-foreground">Harmonious record: {JSON.stringify(s.current)} · {SOURCE_LABELS[s.source as EntrySource] ?? entrySourceLabel(s.source)}: {JSON.stringify(s.proposed)}{s.status === "review_later" ? " · marked for later" : ""}</p></div>
+            <div><p className="font-medium">{humanizeKey(s.field)}</p><p className="text-muted-foreground">Harmonious record: {formatSuggestionValue(s.field, s.current)} · {SOURCE_LABELS[s.source as EntrySource] ?? entrySourceLabel(s.source)}: {formatSuggestionValue(s.field, s.proposed)}{s.status === "review_later" ? " · marked for later" : ""}</p></div>
             <div className="flex gap-1">{(["accept", "reject", "review_later"] as const).map((a) => <Button key={a} size="sm" variant={a === "accept" ? "default" : "outline"} onClick={async () => { try { await resolve({ data: { id: s.id, action: a } }); toast.success("Recorded"); refresh(); } catch (e) { toast.error((e as Error).message); } }}>{a === "review_later" ? "Review later" : prettyStatus(a)}</Button>)}</div>
           </div>)}</CardContent></Card> : null}
       </div>
