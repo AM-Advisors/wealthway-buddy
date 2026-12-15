@@ -3340,6 +3340,13 @@
       "when": 1797357364918,
       "tag": "0476_remove_mistaken_manual_receipt",
       "breakpoints": true
+    },
+    {
+      "idx": 477,
+      "version": "7",
+      "when": 1797362543433,
+      "tag": "0477_questionnaire_signature",
+      "breakpoints": true
     }
   ]
 }

@@ -129,6 +129,7 @@ export const saveQuestionnaireFn = createServerFn({ method: "POST" })
       onboardingId: z.string().min(1),
       answers: z.record(z.string(), z.any()),
       submit: z.boolean().optional(),
+      signature: z.object({ signerName: z.string().min(2).max(120), agreed: z.boolean(), disclosureVersion: z.number().int() }).optional(),
     }).parse,
   )
   .handler(async ({ data, context }) =>
@@ -136,6 +137,7 @@ export const saveQuestionnaireFn = createServerFn({ method: "POST" })
       onboardingId: data.onboardingId,
       answers: data.answers,
       ...(data.submit === undefined ? {} : { submit: data.submit }),
+      ...(data.signature === undefined ? {} : { signature: data.signature }),
     })),
   );
 

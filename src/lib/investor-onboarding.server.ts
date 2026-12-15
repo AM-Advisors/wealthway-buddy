@@ -1151,7 +1151,7 @@ export async function subscriptionLocks(row: any, questions: Question[]) {
 
 export async function saveQuestionnaire(
   userId: string,
-  input: { onboardingId: string; answers: Record<string, unknown>; submit?: boolean },
+  input: { onboardingId: string; answers: Record<string, unknown>; submit?: boolean; signature?: { signerName: string; agreed: boolean; disclosureVersion: number } },
 ) {
   const { actor, row } = await assertInvestorOwns(userId, input.onboardingId);
   const questionnaire = await publishedQuestionnaire(row.offering_id, row.created_at ?? null);
@@ -1168,11 +1168,33 @@ export async function saveQuestionnaire(
     const result = validateQuestionnaire(questions, answers, locks.profileType);
     if (!result.valid) fail(result.errors[0]!.message);
   }
+  // Every submission is signed: the investor agrees to the disclosures and types their name.
+  // The record names the fund's Subscription Agreement and is copied into the executed record.
+  let signature: Record<string, unknown> | null = null;
+  if (input.submit) {
+    const sig = await import("@/lib/questionnaire-signature");
+    const problem = sig.questionnaireSignatureProblem(input.signature);
+    if (problem) fail(problem);
+    let agreement: { documentId: string; title: string } | null = null;
+    try {
+      const doc = (await gatherFacts(row)).documents.find((d: any) => String(d.category ?? "").includes("subscription"));
+      if (doc) agreement = { documentId: String(doc.id), title: String(doc.title) };
+    } catch (e) { console.error("[questionnaire-signature]", (e as Error).message); }
+    const { sha256 } = await import("@/lib/account-security.server");
+    signature = sig.buildQuestionnaireSignature({
+      signerName: input.signature!.signerName,
+      signedAt: nowIso(),
+      userId: actor.userId,
+      questionnaireVersion: questionnaire?.version ?? 1,
+      answersHash: await sha256(sig.stableAnswersText(answers)),
+      subscriptionAgreement: agreement,
+    });
+  }
   await touch(row.id, {
     questionnaire_responses: answers,
     questionnaire_source: "harmonious",
     questionnaire_didit_session_id: await latestDiditSessionFor(row.person_id ?? null),
-    ...(input.submit ? { questionnaire_version: questionnaire?.version ?? 1, questionnaire_section_version: (questionnaire as any)?.sectionVersion ?? null, questionnaire_submitted_at: nowIso() } : {}),
+    ...(input.submit ? { questionnaire_version: questionnaire?.version ?? 1, questionnaire_section_version: (questionnaire as any)?.sectionVersion ?? null, questionnaire_submitted_at: nowIso(), questionnaire_signature: signature } : {}),
   });
   try {
     const { autoApplyDiditForOnboarding } = await import("@/lib/didit-auto-apply.server");
@@ -1191,6 +1213,7 @@ export async function saveQuestionnaire(
     onboardingId: row.id,
     offeringId: row.offering_id,
     event: input.submit ? "questionnaire_submitted" : "questionnaire_saved",
+    ...(signature ? { detail: { signed: true, signerName: signature["signerName"], disclosureVersion: signature["disclosureVersion"], answersHash: signature["answersHash"], subscriptionAgreement: signature["subscriptionAgreement"] } } : {}),
     actorUserId: actor.userId,
     actorRole: "investor",
   });
@@ -1441,6 +1464,8 @@ export async function recordSubscriptionSignature(
     requestedAmountCents: investmentAmountCents(row),
     documentTemplateVersion: row.document_template_version,
     questionnaireVersion: row.questionnaire_version,
+    // Links the investor's questionnaire signature to this executed subscription.
+    questionnaireSignature: (await import("@/lib/questionnaire-signature")).questionnaireSignatureForSnapshot(row.questionnaire_signature),
   };
 
   // Production preflight: never reach Harmonious review with an unresolved dependency.
@@ -1743,6 +1768,7 @@ export async function onboardingDetail(userId: string, onboardingId: string): Pr
     questionnaireResponses: { ...fillMissingInvestorAnswers((row.questionnaire_responses ?? {}) as Record<string, unknown>, locks?.supplied ?? {}, (questionnaire?.questions ?? []).map((q: Question) => q.key)), ...Object.fromEntries(Object.entries(locks?.locked ?? {}).filter(([, v]) => v != null)) },
     questionnaireLocked: locks?.locked ?? {},
     questionnairePreparedByTeam: row.questionnaire_source === "fund_team" && !row.questionnaire_submitted_at,
+    questionnaireSignature: (await import("@/lib/questionnaire-signature")).questionnaireSignatureView(row.questionnaire_signature),
     documentTemplateVersion: row.document_template_version as number | null,
     executedSnapshot: row.executed_snapshot,
     availableProfiles: (profiles ?? []) as any[],
@@ -3161,6 +3187,7 @@ export async function onboardPortalDetail(userId: string, onboardingId: string) 
     // Same fields the portal questionnaire uses, so both links render one form.
     questionnaireLocked: detail.questionnaireLocked ?? {},
     questionnairePreparedByTeam: Boolean(detail.questionnairePreparedByTeam),
+    questionnaireSignature: detail.questionnaireSignature ?? null,
     profileType: detail.profileType ?? null,
     offering: { id: detail.offering?.id ?? row.offering_id },
     executed: Boolean(detail.executedSnapshot),

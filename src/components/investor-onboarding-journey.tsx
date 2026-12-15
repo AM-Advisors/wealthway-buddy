@@ -43,6 +43,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Checkbox } from "@/components/ui/checkbox";
+import { QUESTIONNAIRE_DISCLOSURE_VERSION, questionnaireDisclosures, type QuestionnaireSignatureInput } from "@/lib/questionnaire-signature";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
@@ -506,8 +508,14 @@ function QuestionUpload({ fundId, value, onUploaded }: { fundId: string | null; 
 }
 
 /** The one investor questionnaire form, shared by the portal and the direct onboarding link. */
-export function QuestionnaireForm({ d, done, locked, onSave, saving, financialBackground }: { d: any; onboardingId: string; done: boolean; locked: boolean; onSave: (answers: Record<string, string>, submit: boolean) => void; saving: boolean; financialBackground?: React.ReactNode }) {
+export function QuestionnaireForm({ d, done, locked, onSave, saving, financialBackground }: { d: any; onboardingId: string; done: boolean; locked: boolean; onSave: (answers: Record<string, string>, submit: boolean, signature?: QuestionnaireSignatureInput) => void; saving: boolean; financialBackground?: React.ReactNode }) {
   const questions: any[] = d.questionnaire?.questions ?? [];
+  const [agreed, setAgreed] = useState(false);
+  const [signerName, setSignerName] = useState("");
+  const agreementTitle = ((d.documents ?? []) as any[]).find((x) => String(x.category ?? "").includes("subscription"))?.title ?? null;
+  const disclosures = questionnaireDisclosures(agreementTitle);
+  const signedRecord = (d.questionnaireSignature ?? null) as { signerName: string; signedAt: string } | null;
+  const canSign = agreed && signerName.trim().length >= 2;
   const saved = (d.questionnaireResponses ?? {}) as Record<string, unknown>;
   const [open, setOpen] = useState(!done);
   const [answers, setAnswers] = useState<Record<string, string>>(() => Object.fromEntries(questions.map((q) => [q.key, saved[q.key] == null ? "" : String(saved[q.key])])));
@@ -570,7 +578,7 @@ export function QuestionnaireForm({ d, done, locked, onSave, saving, financialBa
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="text-sm font-medium">Investor questionnaire</p>
-          <p className="text-xs text-muted-foreground">{done ? "Your answers are saved." : missing.length ? `${missing.length} required answer${missing.length === 1 ? "" : "s"} remaining · page ${pg + 1} of ${pages}` : "Everything required is filled in. Check it and submit."}</p>
+          <p className="text-xs text-muted-foreground">{done ? (signedRecord ? `Signed by ${signedRecord.signerName} on ${new Date(signedRecord.signedAt).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" })}. Your answers are part of your Subscription Agreement.` : "Your answers are saved.") : missing.length ? `${missing.length} required answer${missing.length === 1 ? "" : "s"} remaining · page ${pg + 1} of ${pages}` : "Everything required is filled in. Check it and submit."}</p>
         </div>
         {done && !locked ? <Button variant="outline" size="sm" onClick={() => setOpen((o) => !o)}>{open ? "Close" : "Review answers"}</Button> : done ? <Badge>Complete</Badge> : null}
       </div>
@@ -593,12 +601,31 @@ export function QuestionnaireForm({ d, done, locked, onSave, saving, financialBa
             <div role="status" className="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm">{HIGH_RISK_REVIEW_MESSAGE}</div>
           ) : null}
           <p className="text-xs text-muted-foreground">Don't enter your tax ID or bank account numbers here. Harmonious asks for them in separate, protected steps.</p>
+          {!locked && last ? (
+            <section aria-label="Sign your questionnaire" className="space-y-3 rounded-md border bg-muted/30 p-4">
+              <div>
+                <p className="font-medium">Sign your questionnaire</p>
+                <p className="text-sm text-muted-foreground">Read these statements. Your signature here is part of your Subscription Agreement.</p>
+              </div>
+              <ol className="list-decimal space-y-2 pl-5 text-sm">{disclosures.map((line) => <li key={line}>{line}</li>)}</ol>
+              <div className="flex items-start gap-3">
+                <Checkbox id="questionnaire-agree" className="mt-0.5 h-5 w-5" checked={agreed} onCheckedChange={(v) => setAgreed(v === true)} />
+                <Label htmlFor="questionnaire-agree" className="text-sm leading-snug">I have read and agree to the statements above.</Label>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="questionnaire-signer">Type your full legal name to sign</Label>
+                <Input id="questionnaire-signer" autoComplete="name" maxLength={120} value={signerName} onChange={(e) => setSignerName(e.target.value)} />
+                <p className="text-xs text-muted-foreground">Signed today, {new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" })}.</p>
+              </div>
+            </section>
+          ) : null}
           {!locked ? (
             <div className="flex flex-wrap gap-2">
               {pg > 0 && <Button variant="outline" onClick={() => setPage(pg - 1)}>Back</Button>}
               {last
-                ? <Button disabled={saving || missing.length > 0} onClick={() => onSave(answers, true)}>{done ? "Save changes" : "Submit answers"}</Button>
+                ? <Button disabled={saving || missing.length > 0 || !canSign} onClick={() => onSave(answers, true, { signerName: signerName.trim(), agreed: true, disclosureVersion: QUESTIONNAIRE_DISCLOSURE_VERSION })}>{done ? "Sign and save changes" : "Sign and submit answers"}</Button>
                 : <Button disabled={saving || pageMissing.length > 0} onClick={() => { onSave(answers, false); setPage(pg + 1); }}>Next</Button>}
+              {last && missing.length === 0 && !canSign && <p className="w-full text-xs text-muted-foreground">Tick the box and type your name above to sign.</p>}
               {last && missing.length > 0 && <p className="w-full text-xs text-muted-foreground">Still needed: {missing.length} answer{missing.length === 1 ? "" : "s"}{missing.some((q) => prefilled.has(q.key)) ? " in the filled-in list above" : ""}.</p>}
             </div>
           ) : null}
@@ -790,7 +817,7 @@ export function Sign({ d, onboardingId, done }: { d: any; onboardingId: string; 
   const body = (k: SignTaskKey) => {
     switch (k) {
       case "subscription_questionnaire":
-        return <QuestionnaireForm d={d} onboardingId={onboardingId} done={questionnaireDone} locked={signed} onSave={(answers, submit) => saveQ.mutate({ data: { onboardingId, answers, submit } } as any)} saving={saveQ.isPending} financialBackground={<FinancialBackgroundPanel onboardingId={onboardingId} done={done} />} />;
+        return <QuestionnaireForm d={d} onboardingId={onboardingId} done={questionnaireDone} locked={signed} onSave={(answers, submit, signature) => saveQ.mutate({ data: { onboardingId, answers, submit, ...(signature ? { signature } : {}) } } as any)} saving={saveQ.isPending} financialBackground={<FinancialBackgroundPanel onboardingId={onboardingId} done={done} />} />;
       case "accreditation":
         return <AccreditationStep d={d} onboardingId={onboardingId} questionnaireDone={questionnaireDone} done={done} />;
       case "bsa_aml":

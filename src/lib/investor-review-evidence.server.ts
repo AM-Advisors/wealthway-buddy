@@ -10,7 +10,7 @@ export async function investorReviewEvidence(db: any, userId: string, fundId: st
   const allowed = await fundAccessAllows(db, userId, fundId, "manager").catch(() => { throw new Error("Investor review access could not be checked."); });
   if (!allowed) return null;
   const { data: row, error } = await db.from("investor_onboardings")
-    .select("id, offering_id, application_id, investment_profile_id, executed_snapshot, questionnaire_version, questionnaire_submitted_at, questionnaire_responses, removed_at")
+    .select("id, offering_id, application_id, investment_profile_id, executed_snapshot, questionnaire_version, questionnaire_submitted_at, questionnaire_responses, questionnaire_signature, removed_at")
     .eq("id", onboardingId).eq("offering_id", fundId).maybeSingle();
   if (error) throw new Error("Investor review evidence could not be loaded.");
   if (!row || row.removed_at) throw new Error("That investor is not available in this fund.");
@@ -46,6 +46,7 @@ export async function investorReviewEvidence(db: any, userId: string, fundId: st
     questionnaire,
     questionnaireSubmittedAt: complete ? (row.questionnaire_submitted_at as string | null) : null,
     questionnaireStatus,
+    questionnaireSignature: complete ? (await import("./questionnaire-signature")).questionnaireSignatureView((row as any).questionnaire_signature) : null,
     questionnaireTotal: visible.length,
     taxForms: currentTaxForms(taxResult.data ?? []),
     accreditation,

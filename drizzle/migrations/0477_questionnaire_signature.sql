@@ -1,0 +1,2 @@
+ALTER TABLE public.investor_onboardings ADD COLUMN IF NOT EXISTS questionnaire_signature jsonb;
+COMMENT ON COLUMN public.investor_onboardings.questionnaire_signature IS 'Investor signature on the questionnaire: typed name, time, statements agreed to, answers fingerprint and the linked Subscription Agreement.';

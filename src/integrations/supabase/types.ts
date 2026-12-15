@@ -30124,6 +30124,7 @@ export type Database = {
           questionnaire_didit_session_id: string | null
           questionnaire_responses: NonNullable<Json>
           questionnaire_section_version: number | null
+          questionnaire_signature: Json | null
           questionnaire_source: string | null
           questionnaire_submitted_at: string | null
           questionnaire_version: number | null
@@ -30178,6 +30179,7 @@ export type Database = {
           questionnaire_didit_session_id?: string | null
           questionnaire_responses?: NonNullable<Json>
           questionnaire_section_version?: number | null
+          questionnaire_signature?: Json | null
           questionnaire_source?: string | null
           questionnaire_submitted_at?: string | null
           questionnaire_version?: number | null
@@ -30231,6 +30233,7 @@ export type Database = {
           questionnaire_didit_session_id?: string | null
           questionnaire_responses?: NonNullable<Json>
           questionnaire_section_version?: number | null
+          questionnaire_signature?: Json | null
           questionnaire_source?: string | null
           questionnaire_submitted_at?: string | null
           questionnaire_version?: number | null
