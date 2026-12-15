@@ -200,6 +200,20 @@ export type InvestmentDocument = {
   activeVersion: number | null;
 };
 
+/**
+ * Investors only see documents in use. A removed document, or one with uploaded versions but none
+ * put in use, stays hidden unless this investor already acknowledged or signed it, or it was
+ * prepared for them alone. Documents saved before versions existed (no version history) still show.
+ */
+export function investorVisibleDocument(
+  d: { active_version?: number | null; current_version?: number | null; removed_at?: string | null },
+  kept = false,
+): boolean {
+  if (kept) return true;
+  if (d.removed_at) return false;
+  return d.active_version != null || !d.current_version;
+}
+
 /** Which applicable documents need a signature or an acknowledgment for one Investment. */
 export function documentObligations(docs: InvestmentDocument[]) {
   const needsSignature = docs.filter((d) => (d.usage ? d.usage === "signature" : d.legacyRequiresSignature));

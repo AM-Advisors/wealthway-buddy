@@ -158,3 +158,15 @@ export function personCreationLockKey(s: PersonSignals): string | null {
   if (!email && !name) return null;
   return `person:${email}|${name}`;
 }
+
+/**
+ * Read-only fallback for an investment not yet connected to a person: the login's single own
+ * person, never a guess between several. Returns user id -> person row; reads never create or link.
+ */
+export function singleOwnPersonByUser<T extends { user_id?: string | null }>(people: T[]): Map<string, T> {
+  const counts = new Map<string, number>();
+  for (const p of people) if (p.user_id) counts.set(p.user_id, (counts.get(p.user_id) ?? 0) + 1);
+  const out = new Map<string, T>();
+  for (const p of people) if (p.user_id && counts.get(p.user_id) === 1) out.set(p.user_id, p);
+  return out;
+}

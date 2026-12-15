@@ -12,6 +12,7 @@ export const investorSessionActivityFn = createServerFn({ method: "POST" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const db = supabaseAdmin as any;
     const { data: ob } = await db.from("investor_onboardings").select("investor_user_id, person_id, persons(email, secondary_email)").eq("id", data.onboardingId).maybeSingle();
+    await (await import("@/lib/unlinked-person.server")).fillOwnPerson(db, ob, "email, secondary_email");
     const { loadOutsideAccountEvents } = await import("@/lib/person-activity-timeline.server");
     const { attachClicksToSessions } = await import("@/lib/person-activity-timeline");
     const emails = [ob?.persons?.email, ob?.persons?.secondary_email].filter(Boolean) as string[];

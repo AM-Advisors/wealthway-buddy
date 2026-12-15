@@ -225,3 +225,17 @@ describe("offering documents - signature placement readiness", () => {
     expect(server).toMatch(/signingConfigComplete\(/);
   });
 });
+
+describe("what investors see", () => {
+  it("hides a document with uploads but none in use, and a removed one", async () => {
+    const { investorVisibleDocument } = await import("./offering-document-model");
+    expect(investorVisibleDocument({ active_version: null, current_version: 1, removed_at: null })).toBe(false);
+    expect(investorVisibleDocument({ active_version: 2, current_version: 2, removed_at: "2026-12-01" })).toBe(false);
+  });
+  it("shows a document in use, one saved before versions existed, and what the investor already completed", async () => {
+    const { investorVisibleDocument } = await import("./offering-document-model");
+    expect(investorVisibleDocument({ active_version: 1, current_version: 2, removed_at: null })).toBe(true);
+    expect(investorVisibleDocument({ active_version: null, current_version: 0, removed_at: null })).toBe(true);
+    expect(investorVisibleDocument({ active_version: null, current_version: 1, removed_at: "2026-12-01" }, true)).toBe(true);
+  });
+});

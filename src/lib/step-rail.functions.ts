@@ -91,7 +91,10 @@ export const getStepRail = createServerFn({ method: "GET" })
       .from("offering_documents")
       .select("id")
       .eq("offering_id", application.offering_id)
-      .eq("requires_signature", true);
+      .eq("requires_signature", true)
+      .is("removed_at", null)
+      // In use, or saved before versions existed.
+      .or("active_version.not.is.null,current_version.eq.0");
 
     const steps = blank();
 

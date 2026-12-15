@@ -89,7 +89,7 @@ export function InvestorRecordPage({ fundId, onboardingId, initial }: { fundId: 
   const [profileDirty, setProfileDirty] = useState(false);
   const set = (k: string) => (e: { target: { value: string } }) => { editRef.current[k] = e.target.value; if (PROFILE_KEYS.includes(k)) setProfileDirty((d) => d || true); };
   const clearEdits = () => { for (const k of Object.keys(editRef.current)) delete editRef.current[k]; setProfileDirty(false); };
-  const refresh = () => { qc.invalidateQueries({ queryKey: ["investor-record", onboardingId] }); qc.invalidateQueries({ queryKey: ["fund-investor-records", fundId] }); for (const queryKey of [["onboarding"], ["onboarding-profiles"], ["profile-detail"], ["investment-profiles"], ["investment-readiness"], ["investor-prefill", onboardingId]]) qc.invalidateQueries({ queryKey }); };
+  const refresh = () => { qc.invalidateQueries({ queryKey: ["investor-record", onboardingId] }); qc.invalidateQueries({ queryKey: ["fund-investor-records", fundId] }); for (const queryKey of [["onboarding"], ["onboarding-profiles"], ["profile-detail"], ["investment-profiles"], ["investment-readiness"], ["investor-prefill", onboardingId], ["personal-investment-link", onboardingId], ["investor-quick-edit", onboardingId], ["fund-investor"], ["fund-investor-grid"]]) qc.invalidateQueries({ queryKey }); };
 
   if (isLoading) return <p className="text-sm text-muted-foreground">Loading investor…</p>;
   if (error || !data) return <p className="text-sm text-destructive">{(error as Error)?.message ?? "Investor not found."}</p>;

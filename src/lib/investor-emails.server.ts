@@ -22,8 +22,9 @@ export async function logInvestorEmail(input: {
 
 async function authorize(userId: string, onboardingId: string) {
   const actor = await onboardingActor(userId);
-  const { data: row } = await db().from("investor_onboardings").select("id, offering_id, persons(email)").eq("id", onboardingId).maybeSingle();
+  const { data: row } = await db().from("investor_onboardings").select("id, offering_id, investor_user_id, persons(email)").eq("id", onboardingId).maybeSingle();
   if (!row) throw new Error("That investor record was not found.");
+  await (await import("@/lib/unlinked-person.server")).fillOwnPerson(db(), row as any, "email");
   if (!actor.isStaff && !actor.managedOfferingIds.includes(row.offering_id)) forbid("you do not manage that fund.");
   return { actor, row: row as any };
 }

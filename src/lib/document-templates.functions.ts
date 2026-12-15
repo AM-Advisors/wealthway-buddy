@@ -297,11 +297,11 @@ export const getFundLegalDocuments = createServerFn({ method: "GET" })
 
     const application = rows.find((r) => r.offering_id === selectedId) ?? null;
 
-    const [{ data: documents }, subscription] = await Promise.all([
+    const [{ data: allDocuments }, subscription] = await Promise.all([
       supabase
         .from("offering_documents")
         .select(
-          "id, title, doc_type, body, requires_signature, sort_order, file_name, file_size_bytes, file_path, current_version, file_updated_at, template_pack",
+          "id, title, doc_type, body, requires_signature, sort_order, file_name, file_size_bytes, file_path, current_version, file_updated_at, template_pack, active_version, removed_at",
         )
         .eq("offering_id", selectedId)
         .order("sort_order", { ascending: true }),
@@ -334,6 +334,9 @@ export const getFundLegalDocuments = createServerFn({ method: "GET" })
     const signedAtByDoc = new Map(
       ((signatures ?? []) as any[]).map((s) => [s.offering_document_id, s.signed_at as string | null]),
     );
+    // Only documents in use reach an investor; anything they already signed keeps showing.
+    const { investorVisibleDocument } = await import("./offering-document-model");
+    const documents = ((allDocuments ?? []) as any[]).filter((d) => investorVisibleDocument(d, signedAtByDoc.has(d.id)));
 
     return {
       funds,

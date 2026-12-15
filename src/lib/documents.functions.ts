@@ -63,7 +63,7 @@ export const getDocumentsStep = createServerFn({ method: "GET" })
       return { application: null, offering: null, investment: null, documents: [], signatures: [], subscription: null, profile: null };
     }
 
-    const [{ data: offering }, { data: documents }, { data: signatures }, { data: loadedSubscription }, { data: profile }] =
+    const [{ data: offering }, { data: allDocuments }, { data: signatures }, { data: loadedSubscription }, { data: profile }] =
       await Promise.all([
         supabase
           .from("offerings")
@@ -72,7 +72,7 @@ export const getDocumentsStep = createServerFn({ method: "GET" })
           .maybeSingle(),
         supabase
           .from("offering_documents")
-          .select("id, title, doc_type, body, requires_signature, sort_order, active_version, usage")
+          .select("id, title, doc_type, body, requires_signature, sort_order, active_version, usage, current_version, removed_at")
           .eq("offering_id", application.offering_id)
           .order("sort_order", { ascending: true }),
         supabase
@@ -87,6 +87,10 @@ export const getDocumentsStep = createServerFn({ method: "GET" })
         supabase.from("profiles").select("legal_name, email").eq("user_id", userId).maybeSingle(),
       ]);
     let subscription = loadedSubscription;
+    // Only documents in use reach an investor; anything they already signed keeps showing.
+    const { investorVisibleDocument } = await import("@/lib/offering-document-model");
+    const touched = new Set(((signatures ?? []) as any[]).filter((x) => !x.cancelled_at).map((x) => x.offering_document_id));
+    const documents = (allDocuments ?? []).filter((d) => investorVisibleDocument(d, touched.has(d.id)));
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     if (!subscription?.commitment_cents) {

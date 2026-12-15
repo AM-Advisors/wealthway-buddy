@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
@@ -123,7 +123,9 @@ export function InvestorQuickEdit({ onboardingId, onSaved }: { onboardingId: str
   const loadFn = useServerFn(investorRecordDetailFn);
   const current = useQuery({ queryKey: ["investor-quick-edit", onboardingId], queryFn: () => loadFn({ data: { onboardingId } }), enabled: open, staleTime: 0 });
   const [loadedAt, setLoadedAt] = useState(0);
-  if (open && current.data && current.dataUpdatedAt !== loadedAt) {
+  const qc = useQueryClient();
+  useEffect(() => {
+    if (!open || !current.data || current.dataUpdatedAt === loadedAt) return;
     const d: any = current.data; const p = d.person ?? {}; const pr = d.profile ?? {};
     const cents = d.investment?.commitmentCents ?? d.investment?.amountCents;
     const s = (x: unknown) => (x == null ? "" : String(x));
@@ -135,7 +137,7 @@ export function InvestorQuickEdit({ onboardingId, onSaved }: { onboardingId: str
       amount: cents == null ? "" : String(cents / 100),
     };
     setLoadedAt(current.dataUpdatedAt); setInit(vals); setF(vals);
-  }
+  }, [open, current.data, current.dataUpdatedAt, loadedAt]);
   const m = useMutation({
     mutationFn: () => {
       // Only fields the user actually changed are sent; untouched saved values stay as they are.
@@ -151,7 +153,7 @@ export function InvestorQuickEdit({ onboardingId, onSaved }: { onboardingId: str
         ...(amount !== null ? { investment: { amountCents: amount, commitmentCents: amount } } : {}),
       } });
     },
-    onSuccess: (r: any) => { toast.success(r?.suggested ? `Saved ${r.changed} change(s); ${r.suggested} sent to Harmonious to review.` : `Saved ${r?.changed ?? 0} change(s).`); if (r?.invitationSent === true) toast.success("Their invitation was emailed to the new address."); else if (r?.invitationSent === false) toast.warning("Their invitation could not be sent. Open their record to resend it."); setF({}); setInit({}); setLoadedAt(0); setOpen(false); onSaved?.(); },
+    onSuccess: (r: any) => { toast.success(r?.suggested ? `Saved ${r.changed} change(s); ${r.suggested} sent to Harmonious to review.` : `Saved ${r?.changed ?? 0} change(s).`); if (r?.invitationSent === true) toast.success("Their invitation was emailed to the new address."); else if (r?.invitationSent === false) toast.warning("Their invitation could not be sent. Open their record to resend it."); setF({}); setInit({}); setLoadedAt(0); setOpen(false); for (const queryKey of [["investor-record", onboardingId], ["personal-investment-link", onboardingId], ["investor-quick-edit", onboardingId], ["fund-investor"], ["fund-investor-grid"], ["fund-investor-records"]]) qc.invalidateQueries({ queryKey }); onSaved?.(); },
     onError: (e) => toast.error((e as Error).message),
   });
   if (!open) return <Button size="sm" variant="outline" onClick={() => setOpen(true)}>Edit details</Button>;

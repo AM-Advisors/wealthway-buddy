@@ -68,6 +68,12 @@ export async function investorGrid(fundId: string, onlyOnboardingId?: string) {
     ? await (await db()).from("persons").select("id, legal_first_name, legal_last_name, preferred_name, email, phone, kyc_status, aml_status, date_of_birth, citizenship_country, address_line1, city, postal_code, tax_id_last4").in("id", ids)
     : { data: [] as any[] };
   const byId = new Map(((people ?? []) as any[]).map((p) => [p.id, p]));
+  // An investment not yet connected to a person still shows the login's single own record (read-only).
+  const looseUsers = [...new Set(((data ?? []) as any[]).filter((o) => !o.person_id && o.investor_user_id).map((o) => o.investor_user_id))] as string[];
+  const { data: ownPeople } = looseUsers.length
+    ? await (await db()).from("persons").select("id, user_id, legal_first_name, legal_last_name, preferred_name, email, phone, kyc_status, aml_status, date_of_birth, citizenship_country, address_line1, city, postal_code, tax_id_last4").in("user_id", looseUsers).is("merged_into_person_id", null)
+    : { data: [] as any[] };
+  const byUser = (await import("@/lib/person-resolution")).singleOwnPersonByUser((ownPeople ?? []) as any[]);
   const completions = await (await import("@/lib/questionnaire-completion.server")).questionnaireCompletionForRows(await db(), data ?? []);
   const appIds = [...new Set(((data ?? []) as any[]).map((o) => o.application_id).filter(Boolean))] as string[];
   const { data: appRows } = appIds.length
@@ -95,7 +101,7 @@ export async function investorGrid(fundId: string, onlyOnboardingId?: string) {
   const { toStepStatuses } = await import("@/lib/onboarding-checklist");
   const human = (s: string | null | undefined) => s ? s.replace(/[_-]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()) : null;
   return ((data ?? []) as any[]).map((o) => {
-    const p = byId.get(o.person_id) ?? {};
+    const p = byId.get(o.person_id) ?? (!o.person_id && o.investor_user_id ? byUser.get(o.investor_user_id) : null) ?? {};
     const entity = isEntityProfile(o.investment_profiles?.profile_type);
     const verified = verifiedByPerson.get(o.person_id);
     const identity = verified?.decision?.id_verification ?? verified?.decision?.id_verifications?.[0];
@@ -166,6 +172,9 @@ export async function investorDetail(fundId: string, onboardingId: string) {
   if (o.person_id) {
     const { data: person } = await d.from("persons").select("*").eq("id", o.person_id).maybeSingle();
     (o as any).persons = person ?? null;
+  } else if (o.investor_user_id) {
+    const { data: own } = await d.from("persons").select("*").eq("user_id", o.investor_user_id).is("merged_into_person_id", null).limit(2);
+    (o as any).persons = (await import("@/lib/person-resolution")).singleOwnPersonByUser((own ?? []) as any[]).get(o.investor_user_id) ?? null;
   }
   const [{ data: letters }, { data: tasks }, { data: docs }] = await Promise.all([
     d.from("side_letters").select("id, status, effective_date, terms").eq("onboarding_id", onboardingId),

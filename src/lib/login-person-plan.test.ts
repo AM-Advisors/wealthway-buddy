@@ -27,3 +27,18 @@ describe("record for an investor who set up their own account from a fund link",
     expect(loginPersonPlan({ hasOwnPerson: false, email, resolution: null })).toBe("leave");
   });
 });
+
+describe("singleOwnPersonByUser", () => {
+  it("shows a login's single own person and never guesses between several", async () => {
+    const { singleOwnPersonByUser } = await import("./person-resolution");
+    const out = singleOwnPersonByUser([
+      { id: "a", user_id: "u1", email: "one@example.com" },
+      { id: "b", user_id: "u2", email: "two@example.com" },
+      { id: "c", user_id: "u2", email: "two-b@example.com" },
+      { id: "d", user_id: null, email: "none@example.com" },
+    ]);
+    expect(out.get("u1")?.id).toBe("a");
+    expect(out.has("u2")).toBe(false);
+    expect(out.size).toBe(1);
+  });
+});

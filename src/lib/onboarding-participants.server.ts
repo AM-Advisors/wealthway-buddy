@@ -13,6 +13,7 @@ const nowIso = () => new Date().toISOString();
 async function onboarding(onboardingId: string) {
   const { data } = await db().from("investor_onboardings").select("id, offering_id, investor_user_id, investment_profile_id, removed_at, persons(email, legal_first_name, legal_last_name), offerings(name)").eq("id", onboardingId).maybeSingle();
   if (!data || data.removed_at) fail("That investor record was not found.");
+  await (await import("@/lib/unlinked-person.server")).fillOwnPerson(db(), data as any, "email, legal_first_name, legal_last_name");
   return data as any;
 }
 
@@ -169,7 +170,8 @@ export async function preparerWorkspace(userId: string, token: string) {
   const { data: p } = await db().from("onboarding_participants").select("id, onboarding_id").eq("token", token).maybeSingle();
   if (!p) fail("This link isn't valid.");
   const { participant } = await activePreparer(userId, p.id);
-  const { data: row } = await db().from("investor_onboardings").select("id, offering_id, investment_profile_id, persons(legal_first_name, legal_middle_name, legal_last_name, email, user_id, phone, address_line1, address_line2, city, region, postal_code, country, citizenship_country), offerings(name)").eq("id", participant.onboarding_id).maybeSingle();
+  const { data: row } = await db().from("investor_onboardings").select("id, offering_id, investor_user_id, investment_profile_id, persons(legal_first_name, legal_middle_name, legal_last_name, email, user_id, phone, address_line1, address_line2, city, region, postal_code, country, citizenship_country), offerings(name)").eq("id", participant.onboarding_id).maybeSingle();
+  await (await import("@/lib/unlinked-person.server")).fillOwnPerson(db(), row as any, "legal_first_name, legal_middle_name, legal_last_name, email, phone, address_line1, address_line2, city, region, postal_code, country, citizenship_country");
   const { data: profile } = row?.investment_profile_id ? await db().from("investment_profiles").select("profile_type, legal_name, details, tax_id_last4").eq("id", row.investment_profile_id).maybeSingle() : { data: null };
   const { data: rel } = row?.investment_profile_id ? await db().from("investment_profile_relationships").select("id, role, ownership_percent, is_authorized_signer, status, persons(legal_first_name, legal_last_name)").eq("profile_id", row.investment_profile_id).neq("status", "removed") : { data: [] };
   const { investorEditWindow } = await import("@/lib/manager-edit-window.server");
@@ -209,8 +211,9 @@ export async function contactWorkspace(userId: string, token: string) {
   if (!visibleParticipantAssignment(p, email) || !eligibleParticipantInvitation({ ...p, investor_onboardings: investment }, email)) forbid("this access has ended.");
   if (p.role !== "contact") forbid("this access has ended.");
   if (p.status === "invited" || !p.user_id) await db().from("onboarding_participants").update({ status: "active", user_id: userId }).eq("id", p.id);
-  const { data: row } = await db().from("investor_onboardings").select("id, stage, funding_status, commitment_amount_cents, requested_amount_cents, funded_amount_cents, investment_profile_id, removed_at, persons(legal_first_name, legal_last_name, kyc_status, aml_status), offerings(name)").eq("id", p.onboarding_id).maybeSingle();
+  const { data: row } = await db().from("investor_onboardings").select("id, stage, funding_status, commitment_amount_cents, requested_amount_cents, funded_amount_cents, investor_user_id, investment_profile_id, removed_at, persons(legal_first_name, legal_last_name, kyc_status, aml_status), offerings(name)").eq("id", p.onboarding_id).maybeSingle();
   if (!row || row.removed_at) fail("That investment is no longer available.");
+  await (await import("@/lib/unlinked-person.server")).fillOwnPerson(db(), row as any, "legal_first_name, legal_last_name, kyc_status, aml_status");
   const { data: profile } = row.investment_profile_id ? await db().from("investment_profiles").select("profile_type, legal_name, display_label").eq("id", row.investment_profile_id).maybeSingle() : { data: null };
   const { data: rel } = row.investment_profile_id ? await db().from("investment_profile_relationships").select("role, is_authorized_signer, status, persons(legal_first_name, legal_last_name, kyc_status)").eq("profile_id", row.investment_profile_id).neq("status", "removed") : { data: [] };
   const { data: contacts } = await db().from("onboarding_participants").select("full_name, role, status").eq("onboarding_id", row.id).neq("status", "removed");

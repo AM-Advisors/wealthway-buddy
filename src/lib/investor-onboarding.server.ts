@@ -370,7 +370,7 @@ export async function loadReadinessInputs(rows: any[]) {
   const profIds = rows.map((r) => r.investment_profile_id);
   const appIds = rows.map((r) => r.application_id);
   const obIds = rows.map((r) => r.id);
-  const [offs, reqs, setups, pById, pByUser, profiles, evs, rels, accs, taxes, sigsA, sigsP, docs, acks, snaps, excs, prov, priors, stage2, resignOpen] = await Promise.all([
+  const [offs, reqs, setups, pById, pByUser, profiles, evs, rels, accs, taxes, sigsA, sigsP, docs, acks, snaps, excs, prov, priors, stage2, resignOpen, ownVersions] = await Promise.all([
     readIn(offIds, (c) => d.from("offerings").select("*").in("id", c)),
     readIn(offIds, (c) => d.from("offering_requirements").select("*").in("offering_id", c)),
     readIn(offIds, (c) => d.from("fund_setups").select("*").in("offering_id", c)),
@@ -383,7 +383,7 @@ export async function loadReadinessInputs(rows: any[]) {
     readIn(profIds, (c) => d.from("investor_tax_profiles").select("*").in("investment_profile_id", c)),
     readIn(appIds, (c) => d.from("document_signatures").select("*").in("application_id", c)),
     readIn(profIds, (c) => d.from("document_signatures").select("*").in("investment_profile_id", c)),
-    readIn(offIds, (c) => d.from("offering_documents").select("id, offering_id, title, doc_type, document_category, sort_order, requires_signature, applies_to, usage, applicability, active_version").in("offering_id", c)),
+    readIn(offIds, (c) => d.from("offering_documents").select("id, offering_id, title, doc_type, document_category, sort_order, requires_signature, applies_to, usage, applicability, active_version, current_version, removed_at").in("offering_id", c)),
     readIn(obIds, (c) => d.from("investment_document_acknowledgments").select("onboarding_id, offering_document_id, version").in("onboarding_id", c)),
     readIn(obIds, (c) => d.from("investor_document_snapshots").select("id, onboarding_id, status").in("onboarding_id", c)),
     readIn(obIds, (c) => d.from("investor_onboarding_exceptions").select("*").in("onboarding_id", c).eq("status", "open")),
@@ -391,6 +391,7 @@ export async function loadReadinessInputs(rows: any[]) {
     latestPriors([...new Set(obIds)]),
     loadStage2Inputs(rows.filter((r) => r.investment_profile_id)),
     readIn(obIds, (c) => d.from("offering_document_resign_items").select("onboarding_id, offering_document_id").in("onboarding_id", c).eq("status", "open")),
+    readIn(obIds, (c) => d.from("offering_document_versions").select("offering_document_id, target_onboarding_id").eq("rollout_scope", "single").in("target_onboarding_id", c)),
   ]);
   // Profile accreditations and uploaded profile documents, read once for every row.
   const DOC_COLS = "id, file_name, doc_kind, uploaded_at, review_status, review_note, investment_profile_id, onboarding_id, user_id, prepared_for_person_id";
@@ -424,6 +425,7 @@ export async function loadReadinessInputs(rows: any[]) {
     acks: groupBy(acks, "onboarding_id"),
     snaps: groupBy(snaps, "onboarding_id"),
     resignOpen: groupBy(resignOpen, "onboarding_id"),
+    ownVersions: groupBy(ownVersions, "target_onboarding_id"),
     exceptions: groupBy(excs, "onboarding_id"),
     provenance: prov,
     priors,
@@ -506,10 +508,17 @@ async function gatherFacts(row: any, inputs?: ReadinessInputs) {
     { profileType: profile?.profile_type ?? null, requestedAmountCents: investmentAmountCents(row), country: person?.residence_country ?? null },
     confirmed,
   );
-  const { documentApplies, documentObligations, retainedDocumentCompletion } = await import("@/lib/offering-document-model");
+  const { documentApplies, documentObligations, retainedDocumentCompletion, investorVisibleDocument } = await import("@/lib/offering-document-model");
   // Legacy profile rule plus Fund Setup applicability (profile type and class).
+  // Only documents in use reach an investor; what they already acknowledged, signed or were sent keeps showing.
+  const keptDocIds = new Set<string>([
+    ...((I.acks.get(String(row.id)) ?? []) as any[]).map((a) => String(a.offering_document_id)),
+    ...((signatures ?? []) as any[]).filter((s) => s.offering_document_id && !s.cancelled_at).map((s) => String(s.offering_document_id)),
+    ...(((I as any).ownVersions?.get(String(row.id)) ?? []) as any[]).map((v) => String(v.offering_document_id)),
+  ]);
   const applicableDocs = ((offeringDocs ?? []) as any[]).filter(
     (d) =>
+      investorVisibleDocument(d, keptDocIds.has(String(d.id))) &&
       docApplies(d.applies_to, eff.profileType) &&
       documentApplies(d.applicability, { profileType: eff.profileType ?? null, classKey: row.offering_class_key ?? null }),
   );
@@ -2594,7 +2603,8 @@ export async function taggedDepositsFor(userId: string, onboardingId: string) {
   // suggested by name from the same fund only; matching still needs a click and the normal checks.
   const suggestedIds = new Set<string>();
   {
-    const { data: ob } = await db().from("investor_onboardings").select("offering_id, persons(legal_first_name, legal_last_name, preferred_name), investment_profiles(legal_name)").eq("id", onboardingId).maybeSingle();
+    const { data: ob } = await db().from("investor_onboardings").select("offering_id, investor_user_id, persons(legal_first_name, legal_last_name, preferred_name), investment_profiles(legal_name)").eq("id", onboardingId).maybeSingle();
+    await (await import("@/lib/unlinked-person.server")).fillOwnPerson(db(), ob as any, "legal_first_name, legal_last_name, preferred_name");
     if (ob?.offering_id) {
       const p: any = (ob as any).persons ?? {};
       const names = [(ob as any).investment_profiles?.legal_name, p.preferred_name, [p.legal_first_name, p.legal_last_name].filter(Boolean).join(" ")];
@@ -3708,6 +3718,8 @@ export async function readinessQueue(userId: string) {
 async function personalLinkRow(onboardingId: string) {
   const { data: row } = await db().from("investor_onboardings").select("id, offering_id, invitation_id, investor_user_id, person_id, requested_amount_cents, commitment_amount_cents, removed_at, persons(email, legal_first_name, legal_last_name)").eq("id", onboardingId).maybeSingle();
   if (!row || row.removed_at) fail("That investor record was not found.");
+  // Not yet connected to a person: use the login's single own record so a saved email is found.
+  await (await import("@/lib/unlinked-person.server")).fillOwnPerson(db(), row as any, "email, legal_first_name, legal_last_name");
   return row as any;
 }
 async function linkView(row: any) {
