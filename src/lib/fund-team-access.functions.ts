@@ -335,7 +335,7 @@ export const getFundOpenMode = createServerFn({ method: "GET" })
     };
   });
 
-/** Overview + roster for a granted Fund. No banking, tax IDs, KYC or contact details. */
+/** Overview and team capabilities for a granted Fund. The canonical roster is read separately by ManagerFundInvestors. */
 export const getSharedFund = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .validator((d: unknown) => z.object({ fundId: z.string().uuid() }).parse(d))
@@ -344,16 +344,6 @@ export const getSharedFund = createServerFn({ method: "GET" })
     const grant = (await liveGrants(db, context.userId)).find((g) => g.offering_id === data.fundId);
     if (!grant) throw new Error("Forbidden: you don't have access to that fund.");
     const { data: off } = await db.from("offerings").select("id, name").eq("id", data.fundId).maybeSingle();
-    const { data: apps } = await db
-      .from("investor_applications")
-      .select("id, user_id, status, commitment_cents")
-      .eq("offering_id", data.fundId)
-      .limit(500);
-    const uids = [...new Set(((apps ?? []) as any[]).map((a) => a.user_id).filter(Boolean))];
-    const { data: ppl } = uids.length
-      ? await db.from("persons").select("user_id, legal_first_name, legal_last_name").in("user_id", uids)
-      : { data: [] };
-    const nm = new Map(((ppl ?? []) as any[]).map((p) => [p.user_id, [p.legal_first_name, p.legal_last_name].filter(Boolean).join(" ")]));
     const { data: listedTeam } = await db
       .from("fund_team_members")
       .select("user_id, removed_at, permissions")
@@ -365,11 +355,5 @@ export const getSharedFund = createServerFn({ method: "GET" })
       fund: { id: off?.id ?? data.fundId, name: off?.name ?? "Fund" },
       role: grant.role as FundTeamRole,
       canAddInvestors,
-      roster: ((apps ?? []) as any[]).map((a) => ({
-        id: a.id as string,
-        name: (nm.get(a.user_id) as string) || "Investor",
-        stage: String(a.status ?? "-"),
-        committedCents: (a.commitment_cents as number | null) ?? null,
-      })),
     };
   });

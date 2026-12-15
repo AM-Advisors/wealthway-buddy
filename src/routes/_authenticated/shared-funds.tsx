@@ -68,26 +68,7 @@ function Page() {
                   ? "You can add and invite investors. The fund manager changes investor records, approvals, banking and fund settings."
                   : `Your access: ${fundTeamRoleLabel(fund.data.role)}. Bank, tax ID and identity details are not shown.`}
               </p>
-              {fund.data.canAddInvestors && fundId ? <ManagerFundInvestors fundId={fundId} /> : fund.data.roster.length === 0 ? (
-                <p className="text-sm text-muted-foreground">No investors yet.</p>
-              ) : (
-                <table className="w-full text-sm">
-                  <thead className="text-left text-muted-foreground">
-                    <tr><th className="py-2">Investor</th><th>Stage</th><th className="text-right">Committed</th></tr>
-                  </thead>
-                  <tbody>
-                    {fund.data.roster.map((r) => (
-                      <tr key={r.id} className="border-t border-border">
-                        <td className="py-2 text-foreground">{r.name}</td>
-                        <td className="text-muted-foreground">{r.stage.replace(/_/g, " ")}</td>
-                        <td className="text-right text-foreground">
-                          {r.committedCents != null ? `$${(r.committedCents / 100).toLocaleString()}` : "-"}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
+              {fundId ? <ManagerFundInvestors fundId={fundId} /> : null}
             </section>
           )}
           {fund.data?.role === "fund_assistant" && fundId && <AssistantDrafts fundId={fundId} />}
