@@ -1047,6 +1047,32 @@ export const QUEUE_BUCKET_LABELS: Record<QueueBucket, string> = {
   closed: "Closed",
 };
 
+export type QueueView = "harmonious" | "investor" | "all";
+export type QueueResponsibility = Exclude<QueueView, "all"> | "closed";
+
+const INVESTOR_NEXT_STEP_BUCKETS: ReadonlySet<QueueBucket> = new Set([
+  "new",
+  "waiting_on_investor",
+  "signature_required",
+  "tax_issue",
+  "approved_to_fund",
+  "awaiting_funds",
+]);
+
+export function normalizeQueueView(value: string | undefined): QueueView {
+  return value === "investor" || value === "all" ? value : "harmonious";
+}
+
+/** Keep the review queue's heading consistent with the live next-action bucket. */
+export function queueResponsibility(input: {
+  bucket: QueueBucket;
+  materialCorrections?: number;
+}): QueueResponsibility {
+  if ((input.materialCorrections ?? 0) > 0) return "harmonious";
+  if (input.bucket === "closed") return "closed";
+  return INVESTOR_NEXT_STEP_BUCKETS.has(input.bucket) ? "investor" : "harmonious";
+}
+
 export function queueBucket(input: {
   stage: OnboardingStage;
   fundingStatus: FundingStatus;

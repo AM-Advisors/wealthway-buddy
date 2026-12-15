@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 
 import { InvestorOnboardingOps } from "@/components/investor-onboarding-ops";
+import { normalizeQueueView } from "@/lib/investor-onboarding-model";
 
 export const Route = createFileRoute("/_authenticated/admin/investor-onboarding")({
   head: () => ({
@@ -21,21 +22,36 @@ export const Route = createFileRoute("/_authenticated/admin/investor-onboarding"
       { name: "robots", content: "noindex" },
     ],
   }),
-  validateSearch: (s: Record<string, unknown>): { onboarding?: string } =>
-    typeof s["onboarding"] === "string" && s["onboarding"] ? { onboarding: s["onboarding"] } : {},
+  validateSearch: (
+    s: Record<string, unknown>,
+  ): { onboarding?: string; view?: string; q?: string } => ({
+    ...(typeof s["onboarding"] === "string" && s["onboarding"] ? { onboarding: s["onboarding"] } : {}),
+    ...(typeof s["view"] === "string" && s["view"] ? { view: s["view"] } : {}),
+    ...(typeof s["q"] === "string" && s["q"] ? { q: s["q"] } : {}),
+  }),
   component: InvestorOnboardingPage,
 });
 
 function InvestorOnboardingPage() {
-  const { onboarding } = Route.useSearch();
+  const { onboarding, view, q } = Route.useSearch();
+  const navigate = Route.useNavigate();
   return (
     <main className="mx-auto max-w-none px-4 py-10">
       <h1 className="text-3xl">Investor onboarding</h1>
       <p className="mb-6 mt-2 text-sm text-muted-foreground">
-        Everything waiting on Harmonious: checks to review, subscriptions to approve, money to
-        confirm and investors to admit.
+        See what needs Harmonious review and what each investor still needs to complete.
       </p>
-      <InvestorOnboardingOps initialOnboardingId={onboarding ?? null} />
+      <InvestorOnboardingOps
+        initialOnboardingId={onboarding ?? null}
+        view={normalizeQueueView(view)}
+        onViewChange={(nextView) => {
+          void navigate({ to: ".", replace: true, search: (prev) => ({ ...prev, view: nextView }) });
+        }}
+        search={q ?? ""}
+        onSearchChange={(nextSearch) => {
+          void navigate({ to: ".", replace: true, search: (prev) => ({ ...prev, q: nextSearch }) });
+        }}
+      />
     </main>
   );
 }

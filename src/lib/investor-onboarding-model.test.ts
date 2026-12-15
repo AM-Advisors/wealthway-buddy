@@ -12,7 +12,9 @@ import {
   managerSafeView,
   matchBankActivity,
   progressChecklist,
+  normalizeQueueView,
   queueBucket,
+  queueResponsibility,
   questionVisible,
   reuseState,
   signatureAttribution,
@@ -372,6 +374,44 @@ describe("operations queue", () => {
         exceptionTypes: [],
       }),
     ).toBe("funding_exception");
+  });
+
+  it("keeps investor-owned steps out of the Harmonious review view", () => {
+    for (const bucket of [
+      "new",
+      "waiting_on_investor",
+      "signature_required",
+      "tax_issue",
+      "approved_to_fund",
+      "awaiting_funds",
+    ] as const) {
+      expect(queueResponsibility({ bucket })).toBe("investor");
+    }
+    expect(queueResponsibility({ bucket: "closed" })).toBe("closed");
+  });
+
+  it("keeps submitted checks and funding exceptions in the Harmonious review view", () => {
+    for (const bucket of [
+      "compliance_review",
+      "accreditation_review",
+      "document_review",
+      "ready_for_approval",
+      "funding_exception",
+      "ready_to_accept",
+    ] as const) {
+      expect(queueResponsibility({ bucket })).toBe("harmonious");
+    }
+  });
+
+  it("surfaces material corrections even when the investor also has a next step", () => {
+    expect(queueResponsibility({ bucket: "waiting_on_investor", materialCorrections: 1 })).toBe("harmonious");
+  });
+
+  it("uses the Harmonious review view for a missing or invalid URL value", () => {
+    expect(normalizeQueueView(undefined)).toBe("harmonious");
+    expect(normalizeQueueView("unexpected")).toBe("harmonious");
+    expect(normalizeQueueView("investor")).toBe("investor");
+    expect(normalizeQueueView("all")).toBe("all");
   });
 });
 
