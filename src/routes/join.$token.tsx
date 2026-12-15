@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Logo } from "@/components/Logo";
 import { PENDING_MATCH_MESSAGE } from "@/lib/investor-record-model";
 import { InvestorOnboardingGuide } from "@/components/investor-onboarding-guide";
+import { forgetFundLink, recallFundLink, rememberFundLink } from "@/lib/remembered-fund-link";
 
 /** Public Fund onboarding entry. Shows only the fund's display name and manager before sign-in. */
 export const Route = createFileRoute("/join/$token")({
@@ -36,6 +37,12 @@ function JoinPage() {
   const [err, setErr] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const q = useQuery({ queryKey: ["fund-link-public", token], queryFn: () => resolve({ data: { token } }), retry: false });
+
+  // Keep this link for the next sign-in in this browser (e.g. after switching accounts).
+  useEffect(() => {
+    if (q.isSuccess) rememberFundLink(token);
+    else if (q.isError && recallFundLink() === token) forgetFundLink();
+  }, [q.isSuccess, q.isError, token]);
 
   const begin = async () => {
     if (!user) { navigate({ to: "/auth", search: { next: `/join/${token}` } as never }); return; }

@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Logo } from "@/components/Logo";
 import { PageLoading } from "@/components/page-loading";
 import { ProfileStep } from "@/components/profile-step";
+import { recallFundLink } from "@/lib/remembered-fund-link";
 
 /**
  * Authentication says "who you are"; this says "you were invited".
@@ -40,7 +41,21 @@ export function PortalGate({
     void navigate({ to: "/onboard/i/$onboardingId", params: { onboardingId: id }, replace: true });
   }, [data?.openOnboardingId, navigate, queryClient]);
 
-  if (isPending) {
+  // No access yet, but this person opened a fund's onboarding link in this browser:
+  // return them to that link (it re-checks everything) instead of the hold screen.
+  const [fundLinkChecked, setFundLinkChecked] = useState(false);
+  const blocked = !!data && !data.allowed;
+  useEffect(() => {
+    if (!blocked) return;
+    const linkToken = recallFundLink();
+    if (linkToken) {
+      void navigate({ to: "/join/$token", params: { token: linkToken }, replace: true });
+      return;
+    }
+    setFundLinkChecked(true);
+  }, [blocked, navigate]);
+
+  if (isPending || (blocked && !fundLinkChecked)) {
     return <PageLoading />;
   }
 
@@ -76,6 +91,7 @@ export function PortalGate({
           </p>
           <p className="mt-3 text-sm text-muted-foreground">
             If you were invited under a different email address, sign in with that address instead.
+            If your fund sent you a link, open that link again while signed in to this account.
             Otherwise, reply to your fund contact and ask them to add you. If you've just received an invitation, press Check again.
           </p>
           <Button className="mt-8 w-full" disabled={isFetching} onClick={() => void refetch()}>
