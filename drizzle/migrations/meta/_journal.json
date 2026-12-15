@@ -3347,6 +3347,13 @@
       "when": 1797362543433,
       "tag": "0477_questionnaire_signature",
       "breakpoints": true
+    },
+    {
+      "idx": 478,
+      "version": "7",
+      "when": 1797364291031,
+      "tag": "0478_automatic_recorded_funding_status",
+      "breakpoints": true
     }
   ]
 }

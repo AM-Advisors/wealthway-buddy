@@ -1660,3 +1660,9 @@
 - [x] Eight navigation/redirect regressions pass; preview compilation is clean.
 - Signed-in visual verification remains blocked by the draft account’s required identity check; no identity checks, records or approval authority changed. Nothing published.
 - [ ] Publish, then have Jenner (jenner+investor2) tap Start Verification on Ontolo to confirm his approved check is reused (waits on Alyssa publishing)
+
+## Automatic recorded funding status
+- [x] Install automatic audited status correction and one-time catch-up; no money or admission writes.
+- [x] Remove the staff recheck button.
+- [x] All 46 database and funding-rule regression checks pass; compilation verified.
+- Real LumaSenseye investor verification waits on draft acceptance; no publishing performed.
