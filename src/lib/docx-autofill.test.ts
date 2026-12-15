@@ -64,6 +64,31 @@ describe("recorded fund terms", () => {
   it("does not flag matching arbitration or a recorded zero management fee", () => {
     expect(templateTermConflicts('"Arbitration Location" means Dallas, Texas. The Manager will not receive a management fee.', { "Arbitration City": "Dallas", "Arbitration State": "Texas", "Management Fee": "0%" })).toEqual([]);
   });
+  it("does not flag a dynamic Arbitration Location placeholder as a fixed-location conflict", async () => {
+    const r = await fill('<w:r><w:t>"Arbitration Location" means {{Arbitration City}}, {{Arbitration State}}.</w:t></w:r>', { "Arbitration City": "Dallas", "Arbitration State": "Texas" });
+    expect(r.xml).toContain('"Arbitration Location" means Dallas, Texas.');
+    expect(r.open).toEqual([]);
+  });
+  it("fills aligned SPV placeholders for Administrative Manager, Fiscal Year End, Minimum Subscription Amount, and zero or non-zero Management Fee", async () => {
+    const doc = '<w:r><w:t>"Administrative Manager" means {{Administrative Manager}}, a Delaware limited liability company. Fiscal year ends {{Fiscal Year End}}. Minimum {{Minimum Subscription Amount}}. Fee {{Management Fee}} percent. Tel: {{Manager Phone}} e-mail: {{Manager Email}}</w:t></w:r>';
+    const r6 = await fill(doc, {
+      "Administrative Manager": "Harmonious Capital Administration LLC",
+      "Fiscal Year End": "December 31",
+      "Minimum Subscription Amount": "$100,000.00",
+      "Management Fee": "6%",
+      "Manager Phone": "+1 214-555-0100",
+      "Manager Email": "gp@example.com",
+    });
+    expect(r6.open).toEqual([]);
+    expect(r6.xml).toContain("Harmonious Capital Administration LLC, a Delaware limited liability company.");
+    expect(r6.xml).toContain("Fiscal year ends December 31.");
+    expect(r6.xml).toContain("Minimum $100,000.00.");
+    expect(r6.xml).toContain("Fee 6 percent.");
+    expect(r6.xml).toContain("Tel: +1 214-555-0100 e-mail: gp@example.com");
+    const r0 = await fill('<w:r><w:t>The Manager will receive a management fee of {{Management Fee}} percent.</w:t></w:r>', { "Management Fee": "0%" });
+    expect(r0.open).toEqual([]);
+    expect(r0.xml).toContain("management fee of 0 percent.");
+  });
 });
 import { fillXml as fillXmlBlank, unlabeledField } from "./docx-autofill";
 describe("empty {{}} blanks", () => {

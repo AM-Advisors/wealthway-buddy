@@ -39,7 +39,8 @@ export function templateTermConflicts(text: string, raw: Record<string, string |
   const city = values["arbitrationcity"];
   const state = values["arbitrationstate"];
   const fixedLocation = text.match(/[“"]Arbitration Location[”"]\s+means\s+([^.,\n]+),\s*([^\.\n]+)\./i);
-  if (fixedLocation && city && state && (normKey(fixedLocation[1] ?? "") !== normKey(city) || normKey(fixedLocation[2] ?? "") !== normKey(state))) {
+  const isPlaceholder = fixedLocation && (/\{\{/.test(fixedLocation[1] ?? "") || /\{\{/.test(fixedLocation[2] ?? ""));
+  if (fixedLocation && !isPlaceholder && city && state && (normKey(fixedLocation[1] ?? "") !== normKey(city) || normKey(fixedLocation[2] ?? "") !== normKey(state))) {
     conflicts.push("Review: fixed arbitration location conflicts with the recorded arbitration city and state");
   }
   return conflicts;

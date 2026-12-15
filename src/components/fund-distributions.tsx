@@ -422,7 +422,7 @@ function DeductionsEditor({ batchId, cashCents, deductions, feeCents, feePaidOn,
             <div><Label>Amount (USD)</Label><Input inputMode="decimal" value={x.amount} onChange={(e) => upd(x.key, { amount: e.target.value })} /></div>
             <FeePaidFields paid={x.paid} paidOn={x.paidOn} onChange={(paid, paidOn) => upd(x.key, { paid, paidOn })} />
           </div>}
-          {x.include && x.paid && <div><Label>Paid to</Label><Input value={x.payee ?? ""} onChange={(e) => upd(x.key, { payee: e.target.value })} placeholder="e.g. AM Advisors" /></div>}
+          {x.include && x.paid && <div><Label>Paid to</Label><Input value={x.payee ?? ""} onChange={(e) => upd(x.key, { payee: e.target.value })} placeholder="e.g. Harmonious" /></div>}
           {x.include && x.kind === "harmonious_fee" && (toCents(x.amount) ?? 0) < CASH_DISTRIBUTION_FEE_CENTS && <p className="text-xs text-muted-foreground">Below the standard {usd(CASH_DISTRIBUTION_FEE_CENTS)}. Record the agreed fee; no separate fee approval is required.</p>}
         </li>))}
       </ul>
