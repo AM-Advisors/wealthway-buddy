@@ -1181,7 +1181,11 @@ export async function saveQuestionnaire(
       const doc = (await gatherFacts(row)).documents.find((d: any) => String(d.category ?? "").includes("subscription"));
       if (doc) agreement = { documentId: String(doc.id), title: String(doc.title) };
     } catch (e) { console.error("[questionnaire-signature]", (e as Error).message); }
-    const { sha256 } = await import("@/lib/account-security.server");
+    // Hashed here rather than through account-security.server: that module reads the request, which the client build refuses.
+    const sha256 = async (text: string) =>
+      Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text))))
+        .map((b) => b.toString(16).padStart(2, "0"))
+        .join("");
     signature = sig.buildQuestionnaireSignature({
       signerName: input.signature!.signerName,
       signedAt: nowIso(),
