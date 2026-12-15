@@ -1659,3 +1659,4 @@
 - [x] Redirect old view links and point the pending-approval tile to the existing inbox.
 - [x] Eight navigation/redirect regressions pass; preview compilation is clean.
 - Signed-in visual verification remains blocked by the draft account’s required identity check; no identity checks, records or approval authority changed. Nothing published.
+- [ ] Publish, then have Jenner (jenner+investor2) tap Start Verification on Ontolo to confirm his approved check is reused (waits on Alyssa publishing)
