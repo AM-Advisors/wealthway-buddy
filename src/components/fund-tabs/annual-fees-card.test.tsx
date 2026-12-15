@@ -11,8 +11,10 @@ vi.mock("@tanstack/react-query", () => ({
   useMutation: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 vi.mock("@/lib/fund-regulatory.functions", () => ({
+  openAnnualFeePaymentFn: {},
   removeFranchiseFeeFn: {},
   saveAnnualFeesFn: {},
+  uploadAnnualFeePaymentFn: {},
 }));
 
 import { AnnualFeesCard } from "./annual-fees-card";
@@ -36,6 +38,7 @@ const fees = [
   {
     id: "1",
     state: "DE",
+    state_entity_id: "DE-123456",
     description: "2025 franchise tax",
     amount_cents: 30000,
     due_date: "2026-06-01",
@@ -45,10 +48,12 @@ const fees = [
     link_url: null,
     fee_year: 2025,
     fee_type: "franchise_tax",
+    has_payment_pdf: false,
   },
   {
     id: "2",
     state: "CA",
+    state_entity_id: null,
     description: "Agent renewal",
     amount_cents: 15000,
     due_date: "2026-01-01",
@@ -58,10 +63,12 @@ const fees = [
     link_url: null,
     fee_year: 2025,
     fee_type: "registered_agent",
+    has_payment_pdf: true,
   },
   {
     id: "3",
     state: "WY",
+    state_entity_id: null,
     description: "Earlier entry",
     amount_cents: 6000,
     due_date: null,
@@ -71,6 +78,7 @@ const fees = [
     link_url: null,
     fee_year: null,
     fee_type: "other",
+    has_payment_pdf: false,
   },
 ];
 
@@ -91,6 +99,9 @@ describe("annual fee multi-year editor", () => {
     expect(document.body.textContent).toContain("Registered agent");
     expect(document.body.textContent).toContain("Payment date: Dec 15, 2025");
     expect(document.body.textContent).toContain("Year not recorded");
+    expect(document.body.textContent).toContain("DE-123456");
+    expect(button("Open PDF")).toBeTruthy();
+    expect(document.querySelectorAll("input[type='file']")).toHaveLength(2);
   });
 
   it("opens one entry and adds another independent year row", async () => {

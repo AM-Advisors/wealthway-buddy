@@ -3382,6 +3382,13 @@
       "when": 1797377247640,
       "tag": "0482_validate_annual_fee_batch_years",
       "breakpoints": true
+    },
+    {
+      "idx": 483,
+      "version": "7",
+      "when": 1797378843838,
+      "tag": "0483_annual_fee_state_entity_ids",
+      "breakpoints": true
     }
   ]
 }

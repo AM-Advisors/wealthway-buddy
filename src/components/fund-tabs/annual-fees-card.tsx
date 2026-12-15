@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
-import { Copy, Plus, Trash2 } from "lucide-react";
+import { Copy, Plus, Trash2, Upload } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -22,7 +22,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { removeFranchiseFeeFn, saveAnnualFeesFn } from "@/lib/fund-regulatory.functions";
+import {
+  openAnnualFeePaymentFn,
+  removeFranchiseFeeFn,
+  saveAnnualFeesFn,
+  uploadAnnualFeePaymentFn,
+} from "@/lib/fund-regulatory.functions";
 import {
   ANNUAL_FEE_TYPE_LABELS,
   ANNUAL_FEE_TYPES,
@@ -37,7 +42,7 @@ import {
   type AnnualFeeRecord,
   type AnnualFeeType,
 } from "@/lib/annual-fees";
-import { fmtDate, toCents, usd } from "./shared";
+import { fileToBase64, fmtDate, toCents, usd } from "./shared";
 
 type FeeDraft = {
   key: string;
@@ -46,6 +51,7 @@ type FeeDraft = {
   feeYear: number | null;
   yearTouched: boolean;
   state: string;
+  stateEntityId: string;
   description: string;
   amount: string;
   dueDate: string | null;
@@ -63,6 +69,7 @@ const blankDraft = (): FeeDraft => ({
   feeYear: defaultAnnualFeeYear("franchise_tax", null),
   yearTouched: false,
   state: "",
+  stateEntityId: "",
   description: "",
   amount: "",
   dueDate: null,
@@ -81,6 +88,7 @@ function draftFromFee(fee: AnnualFeeRecord): FeeDraft {
     feeYear: fee.fee_year,
     yearTouched: true,
     state: fee.state,
+    stateEntityId: fee.state_entity_id ?? "",
     description: fee.description ?? "",
     amount: (fee.amount_cents / 100).toFixed(2),
     dueDate: fee.due_date,
@@ -103,6 +111,8 @@ export function AnnualFeesCard({
   const [drafts, setDrafts] = useState<FeeDraft[] | null>(null);
   const save = useServerFn(saveAnnualFeesFn);
   const remove = useServerFn(removeFranchiseFeeFn);
+  const uploadPayment = useServerFn(uploadAnnualFeePaymentFn);
+  const openPayment = useServerFn(openAnnualFeePaymentFn);
   const saveMutation = useMutation({
     mutationFn: (entries: AnnualFeeEntry[]) => save({ data: { fundId, entries } }),
     onSuccess: (result) => {
@@ -119,6 +129,20 @@ export function AnnualFeesCard({
       onChanged();
     },
     onError: (error) => toast.error(error.message),
+  });
+  const uploadPaymentMutation = useMutation({
+    mutationFn: async ({ id, file }: { id: string; file: File }) =>
+      uploadPayment({
+        data: { fundId, id, fileName: file.name, base64: await fileToBase64(file) },
+      }),
+    onSuccess: () => {
+      toast.success("Payment PDF attached.");
+      onChanged();
+    },
+    onError: (error) => toast.error(error.message),
+  });
+  const openPaymentMutation = useMutation({
+    mutationFn: (id: string) => openPayment({ data: { fundId, id } }),
   });
 
   const patch = (key: string, change: Partial<FeeDraft>) =>
@@ -146,6 +170,24 @@ export function AnnualFeesCard({
     setDrafts((current) => [...(current ?? []), { ...copied, key: newKey(), yearTouched: true }]);
   };
 
+  const openPdf = (id: string) => {
+    const tab = window.open("", "_blank");
+    if (!tab) {
+      toast.error("Allow pop-ups to open the payment PDF.");
+      return;
+    }
+    tab.opener = null;
+    openPaymentMutation.mutate(id, {
+      onSuccess: ({ url }) => {
+        tab.location.href = url;
+      },
+      onError: (error) => {
+        tab.close();
+        toast.error(error.message);
+      },
+    });
+  };
+
   const submit = () => {
     if (!drafts) return;
     const entries = drafts.map((draft): AnnualFeeEntry => ({
@@ -153,6 +195,7 @@ export function AnnualFeesCard({
       feeType: draft.feeType,
       feeYear: draft.feeYear ?? 0,
       state: draft.state,
+      stateEntityId: draft.stateEntityId,
       description: draft.description,
       amountCents: toCents(draft.amount) ?? -1,
       dueDate: draft.dueDate,
@@ -194,11 +237,13 @@ export function AnnualFeesCard({
                 <th className="py-2">Year</th>
                 <th>Type</th>
                 <th>State</th>
+                <th>Entity ID</th>
                 <th>Description</th>
                 <th>Cost</th>
                 <th>Due</th>
                 <th>Completed</th>
                 <th>Confirmation</th>
+                <th>Payment PDF</th>
                 <th />
               </tr>
             </thead>
@@ -211,6 +256,7 @@ export function AnnualFeesCard({
                     <td className="py-2 font-medium">{annualFeeYearLabel(fee.fee_year)}</td>
                     <td>{ANNUAL_FEE_TYPE_LABELS[type]}</td>
                     <td>{fee.state}</td>
+                    <td>{fee.state_entity_id || "Not recorded"}</td>
                     <td>{fee.description || "-"}</td>
                     <td>{usd(fee.amount_cents)}</td>
                     <td>{fee.due_date ? fmtDate(fee.due_date) : "-"}</td>
@@ -238,6 +284,42 @@ export function AnnualFeesCard({
                             Receipt
                           </a>
                         </>
+                      )}
+                    </td>
+                    <td>
+                      {fee.has_payment_pdf ? (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={openPaymentMutation.isPending}
+                          onClick={() => openPdf(fee.id)}
+                        >
+                          Open PDF
+                        </Button>
+                      ) : (
+                        <label className="inline-flex h-8 cursor-pointer items-center justify-center gap-2 rounded-md border bg-background px-3 text-xs font-medium hover:bg-accent hover:text-accent-foreground">
+                          <Upload className="h-3.5 w-3.5" />
+                          {uploadPaymentMutation.isPending &&
+                          uploadPaymentMutation.variables?.id === fee.id
+                            ? "Uploading…"
+                            : "Attach PDF"}
+                          <input
+                            type="file"
+                            className="sr-only"
+                            accept="application/pdf,.pdf"
+                            disabled={uploadPaymentMutation.isPending}
+                            onChange={(event) => {
+                              const file = event.target.files?.[0];
+                              event.target.value = "";
+                              if (!file) return;
+                              if (file.size > 10 * 1024 * 1024) {
+                                toast.error("Payment PDFs must be 10 MB or smaller.");
+                                return;
+                              }
+                              uploadPaymentMutation.mutate({ id: fee.id, file });
+                            }}
+                          />
+                        </label>
                       )}
                     </td>
                     <td className="space-x-2 text-right whitespace-nowrap">
@@ -276,7 +358,7 @@ export function AnnualFeesCard({
           </DialogHeader>
           <p className="text-sm text-muted-foreground">
             Franchise tax normally covers the year before its due date. You can change any year
-            before saving.
+            before saving. Attach a payment PDF from the saved fee row.
           </p>
           <div className="space-y-4">
             {drafts?.map((draft, index) => (
@@ -356,6 +438,15 @@ export function AnnualFeesCard({
                       value={draft.state}
                       placeholder="DE"
                       onChange={(event) => patch(draft.key, { state: event.target.value })}
+                    />
+                  </div>
+                  <div>
+                    <Label>State entity ID (if applicable)</Label>
+                    <Input
+                      value={draft.stateEntityId}
+                      maxLength={120}
+                      placeholder="ID assigned by this state"
+                      onChange={(event) => patch(draft.key, { stateEntityId: event.target.value })}
                     />
                   </div>
                   <div>

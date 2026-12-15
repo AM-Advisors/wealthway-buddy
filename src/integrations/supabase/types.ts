@@ -23075,6 +23075,7 @@ export type Database = {
           removed_at: string | null
           removed_by: string | null
           state: string
+          state_entity_id: string | null
         }
         ComputedFields: never
         Insert: {
@@ -23095,6 +23096,7 @@ export type Database = {
           removed_at?: string | null
           removed_by?: string | null
           state: string
+          state_entity_id?: string | null
         }
         Update: {
           amount_cents?: number
@@ -23114,6 +23116,7 @@ export type Database = {
           removed_at?: string | null
           removed_by?: string | null
           state?: string
+          state_entity_id?: string | null
         }
         Relationships: []
       }

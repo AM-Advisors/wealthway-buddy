@@ -1,5 +1,11 @@
 # Roadmap
 
+## Annual fee state IDs and payment PDFs
+- [x] Add an optional state entity ID to every annual fee and preserve it when copying reusable details to another year.
+- [x] Attach one validated payment PDF to a saved fee in private storage, open it with exact-fund authorization, and never copy or overwrite receipt evidence.
+- [x] All 27 focused model, PDF, editor and filing regressions pass; changed files pass lint and the preview build is clean.
+- [ ] Signed-in upload/readback and publishing remain pending; no live fee records or payment files were changed and nothing was published.
+
 ## Multi-year annual fees
 - [x] Add year, category and payment-date details to the existing annual fee records without changing or guessing legacy values.
 - [x] Add atomic multi-year entry, copy-to-next-year safeguards, prior-year franchise defaults and separate filing/payment completion wording.

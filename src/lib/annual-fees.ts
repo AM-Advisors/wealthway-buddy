@@ -18,6 +18,7 @@ export const ANNUAL_FEE_TYPE_LABELS: Record<AnnualFeeType, string> = {
 export type AnnualFeeRecord = {
   id: string;
   state: string;
+  state_entity_id: string | null;
   description: string | null;
   amount_cents: number;
   due_date: string | null;
@@ -27,6 +28,7 @@ export type AnnualFeeRecord = {
   link_url: string | null;
   fee_year: number | null;
   fee_type: string;
+  has_payment_pdf: boolean;
 };
 
 const day = z
@@ -43,6 +45,7 @@ export const annualFeeEntrySchema = z
       .min(2000, "Enter a year from 2000 onward.")
       .max(2100, "Enter a year up to 2100."),
     state: z.string().trim().min(2, "Enter the state.").max(40),
+    stateEntityId: z.string().trim().max(120, "State entity IDs must be 120 characters or fewer."),
     description: z.string().trim().max(200),
     amountCents: z.number().int().min(0, "Enter a valid amount.").max(1e10),
     dueDate: day,
@@ -73,6 +76,14 @@ export const annualFeeBatchSchema = z.object({
     .max(50, "Save up to 50 annual fees at a time."),
 });
 export type AnnualFeeBatch = z.infer<typeof annualFeeBatchSchema>;
+
+export const annualFeePaymentUploadSchema = z.object({
+  fundId: z.string().uuid(),
+  id: z.string().uuid(),
+  fileName: z.string().trim().min(1, "Choose a payment PDF.").max(200),
+  base64: z.string().min(1).max(14_000_000, "Payment PDFs must be 10 MB or smaller."),
+});
+export type AnnualFeePaymentUpload = z.infer<typeof annualFeePaymentUploadSchema>;
 
 export function annualFeeTypeOf(value: string | null | undefined): AnnualFeeType {
   return (ANNUAL_FEE_TYPES as readonly string[]).includes(value ?? "")
