@@ -7,7 +7,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import { InvestorRecordsSync } from "@/components/investor-records-sync";
 import { funnelStageOf, managerBucketOf, FUNNEL_LABELS, MANAGER_BUCKET_LABELS } from "@/lib/dashboard-metrics";
 import { Link, useRouterState } from "@tanstack/react-router";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { Download, Link as LinkIcon, Plus, X } from "lucide-react";
@@ -28,7 +28,7 @@ import { PrepareInvestor } from "@/components/prepare-investor";
 import { copyText, FundOnboardingLinkCard } from "@/components/fund-onboarding-link";
 import { FundVerificationLinkCard } from "@/components/fund-verification-link-card";
 import { getFundInvestorActions, removeFundAccess, removeLegacyApplicationFromFund } from "@/lib/invitations.functions";
-import { fundReadinessFn, managerOnboardingBoardFn } from "@/lib/investor-onboarding.functions";
+import { fundReadinessFn, managerOnboardingBoardFn, staffRecheckFundFundingFn } from "@/lib/investor-onboarding.functions";
 import { ResendInviteButton, ResendInviteMenuItem } from "@/components/invite-resend";
 import { fundInvestorRecordsFn, removeFromFundFn } from "@/lib/investor-record.functions";
 import { getFundLinkFn } from "@/lib/fund-onboarding-link.functions";
@@ -280,6 +280,7 @@ export function ManagerFundInvestors({ fundId, moreSections }: { fundId: string;
                   </div>
                 </li>))}
             </ul>}
+          {isStaff ? <RecheckFunding fundId={fundId} onDone={refresh} /> : null}
           {isStaff ? <InvestorRecordsSync fundId={fundId} /> : null}
         </div>
 
@@ -292,6 +293,32 @@ export function ManagerFundInvestors({ fundId, moreSections }: { fundId: string;
         </CollapsibleContent>
       </Collapsible>}
     </section>
+  );
+}
+
+/** Staff: recount money already recorded for this fund's investors against their current commitments. Records no money. */
+function RecheckFunding({ fundId, onDone }: { fundId: string; onDone: () => void }) {
+  const run = useServerFn(staffRecheckFundFundingFn);
+  const m = useMutation({
+    mutationFn: async () => {
+      let total = 0;
+      let r = await run({ data: { offeringId: fundId } });
+      total += r.updated;
+      while (r.remaining > 0 && r.updated > 0) { r = await run({ data: { offeringId: fundId } }); total += r.updated; }
+      return { updated: total, remaining: r.remaining };
+    },
+    onSuccess: (r) => {
+      if (r.remaining > 0) toast.warning(`Updated ${r.updated}. ${r.remaining} still need a look on the investor's page.`);
+      else toast.success(r.updated ? `Funding status updated for ${r.updated} investor${r.updated === 1 ? "" : "s"}.` : "Every investor's funding status is already up to date.");
+      onDone();
+    },
+    onError: (e: Error) => toast.error(e.message || "The funding recheck couldn't run."),
+  });
+  return (
+    <div className="flex flex-wrap items-center gap-3 rounded-xl border p-3">
+      <Button variant="outline" disabled={m.isPending} onClick={() => m.mutate()}>{m.isPending ? "Checking..." : "Update funding status"}</Button>
+      <span className="text-sm text-muted-foreground">Harmonious only. Recounts money already recorded against each investor&apos;s current commitment. No money is added.</span>
+    </div>
   );
 }
 

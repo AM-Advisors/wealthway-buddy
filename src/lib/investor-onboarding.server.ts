@@ -3668,6 +3668,25 @@ export async function staffReconcileReadiness(userId: string, onboardingId: stri
   return { transitions: r.transitions, created: r.created, resolved: r.resolved };
 }
 
+/** Staff: recheck one fund's investments whose recorded money no longer matches their funding status.
+ *  Runs the canonical reconciliation only; a few per call so a large fund never exceeds request limits. */
+const FUND_FUNDING_RECHECK_BATCH = 8;
+export async function staffRecheckFundFunding(userId: string, offeringId: string) {
+  await assertStaff(userId);
+  const stale = async () => {
+    const { data, error } = await db().from("investor_onboardings")
+      .select("id, funding_status, funded_amount_cents, accepted_amount_cents, commitment_amount_cents, requested_amount_cents, removed_at, merged_into_onboarding_id")
+      .eq("offering_id", offeringId).is("removed_at", null).is("merged_into_onboarding_id", null).gt("funded_amount_cents", 0).order("id");
+    if (error) throw new Error("This fund's investors couldn't be checked. Try again.");
+    return ((data ?? []) as any[]).filter((r) => fundingCatchUp(r)).map((r) => String(r.id));
+  };
+  const before = await stale();
+  const picked = before.slice(0, FUND_FUNDING_RECHECK_BATCH);
+  await reconcileAfter(picked, { actorUserId: userId, trigger: "staff_fund_funding_recheck" });
+  const after = new Set(await stale());
+  return { updated: picked.filter((id) => !after.has(id)).length, remaining: after.size };
+}
+
 /** Investors follow their four steps; readiness is a staff/manager view. */
 export function readinessViewerAllowed(role: Access["role"]) {
   return role !== "investor";

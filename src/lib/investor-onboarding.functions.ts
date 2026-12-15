@@ -453,6 +453,12 @@ export const readinessQueueFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => (await engine()).readinessQueue(context.userId));
 
+/** Harmonious staff (checked on the server): recount one fund's already-recorded money against current commitments. */
+export const staffRecheckFundFundingFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((x: unknown) => z.object({ offeringId: z.string().uuid() }).parse(x))
+  .handler(async ({ data, context }) => (await engine()).staffRecheckFundFunding(context.userId, data.offeringId));
+
 /** Explicitly authorized Harmonious-staff reconciliation for one investment (audited via readiness history). */
 export const staffReconcileReadinessFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])

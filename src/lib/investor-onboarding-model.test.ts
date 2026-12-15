@@ -432,6 +432,11 @@ describe("recorded money catches up when the commitment is entered later", () =>
     expect(fundingCatchUp({ ...base, funded_amount_cents: 4_000_000 })).toBe("partially_funded");
     expect(fundingCatchUp({ ...base, funded_amount_cents: 12_000_000 })).toBe("overfunded");
   });
+  it("overfunded against an earlier smaller amount is re-measured once the commitment is raised", () => {
+    // Wire of $55,000 first measured against a $50,000 request; commitment later corrected to $55,000.
+    expect(fundingCatchUp({ funding_status: "overfunded", funded_amount_cents: 5_500_000, requested_amount_cents: 5_000_000, commitment_amount_cents: 5_500_000 })).toBe("funded");
+    expect(fundingCatchUp({ funding_status: "overfunded", funded_amount_cents: 5_500_000, commitment_amount_cents: 6_000_000 })).toBe("partially_funded");
+  });
   it("the admitted amount comes before the commitment", () => {
     expect(fundingCatchUp({ ...base, accepted_amount_cents: 20_000_000 })).toBe("partially_funded");
   });
@@ -440,7 +445,8 @@ describe("recorded money catches up when the commitment is entered later", () =>
     expect(fundingCatchUp({ funding_status: "not_funded", funded_amount_cents: 10_000_000 })).toBeNull();
   });
   it("settled, review and removed records are left alone", () => {
-    for (const s of ["funded", "overfunded", "funding_exception", "returned", "reconciliation_pending"]) expect(fundingCatchUp({ ...base, funding_status: s })).toBeNull();
+    for (const s of ["funded", "funding_exception", "returned", "reconciliation_pending"]) expect(fundingCatchUp({ ...base, funding_status: s })).toBeNull();
+    expect(fundingCatchUp({ ...base, funding_status: "overfunded", funded_amount_cents: 12_000_000 })).toBeNull();
     expect(fundingCatchUp({ ...base, removed_at: "2026-01-01" })).toBeNull();
     expect(fundingCatchUp({ ...base, merged_into_onboarding_id: "x" })).toBeNull();
   });

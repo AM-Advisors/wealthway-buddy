@@ -655,10 +655,11 @@ export function deriveFundingStatus(input: {
 /**
  * Catch-up for money recorded before the amount it is measured against existed
  * (wire tagged first, commitment entered later). Uses only money already recorded
- * by a bank match or an authorized receipt; it only moves a stale status forward and
- * never touches exceptions, returns, pending bank review or an already settled status.
+ * by a bank match or an authorized receipt; it re-measures a stale status and never
+ * touches exceptions, returns, pending bank review or an already Funded status.
+ * "Overfunded" is stale too when it was measured against an earlier, smaller amount.
  */
-const STALE_FUNDING = new Set(["", "not_funded", "not_started", "investor_reports_sent", "partially_funded"]);
+const STALE_FUNDING = new Set(["", "not_funded", "not_started", "investor_reports_sent", "partially_funded", "overfunded"]);
 export function fundingCatchUp(row: {
   funding_status?: string | null;
   funded_amount_cents?: number | string | null;
