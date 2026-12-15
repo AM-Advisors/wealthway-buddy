@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { ruleFor, dueDateFor, nextDue, stateFromAddress, entityKindOf, urgency, reminderStage } from "./state-filing-rules";
+import { ruleFor, dueDateFor, filingYearForDueYear, nextDue, stateFromAddress, entityKindOf, urgency, reminderStage } from "./state-filing-rules";
 
 describe("state filing rules", () => {
   it("Delaware LLC is due June 1 with $300", () => {
@@ -18,10 +18,20 @@ describe("state filing rules", () => {
     expect(dueDateFor(r, 2026, "2024-03-05")).toBe("2026-03-31");
     expect(dueDateFor(r, 2027, "2024-03-05")).toBeNull();
   });
-  it("rolls forward after a year is filed", () => {
+  it("uses the prior filing year for franchise tax and rolls forward after that year is filed", () => {
     const r = ruleFor("DE", "LLC")!;
-    expect(nextDue(r, "2024-02-01", [], "2026-11-18")?.year).toBe(2025);
-    expect(nextDue(r, "2024-02-01", [2025, 2026], "2026-11-18")).toEqual({ year: 2027, due: "2027-06-01" });
+    expect(filingYearForDueYear(r, 2026)).toBe(2025);
+    expect(nextDue(r, "2024-02-01", [], "2026-11-18")).toEqual({ year: 2024, due: "2025-06-02" });
+    expect(nextDue(r, "2024-02-01", [2024, 2025], "2026-11-18")).toEqual({ year: 2026, due: "2027-06-01" });
+  });
+  it("recognizes a 2025 California tax filing filed in 2026 and advances to the 2026 filing", () => {
+    const r = ruleFor("CA", "LP")!;
+    expect(nextDue(r, null, [2025], "2026-12-15")).toEqual({ year: 2026, due: "2027-04-15" });
+  });
+  it("keeps annual reports in their due year", () => {
+    const r = ruleFor("WY", "LLC")!;
+    expect(filingYearForDueYear(r, 2026)).toBe(2026);
+    expect(nextDue(r, "2025-09-12", [2026], "2026-11-18")).toEqual({ year: 2027, due: "2027-09-01" });
   });
   it("reads state from address and entity kind", () => {
     expect(stateFromAddress("100 Main St, Austin, TX 78701")).toBe("TX");

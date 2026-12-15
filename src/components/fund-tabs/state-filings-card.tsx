@@ -52,7 +52,7 @@ export function StateFilingsCard({ fundId }: { fundId: string }) {
         <DialogContent>
           <DialogHeader><DialogTitle>Record {rec?.state} filing as filed</DialogTitle></DialogHeader>
           {rec && <div className="grid gap-3 sm:grid-cols-2">
-            <div><Label>Filing year</Label><Input type="number" value={rec.year} onChange={(e) => setRec({ ...rec, year: Number(e.target.value) })} /></div>
+            <div><Label>Filing year</Label><Input type="number" value={rec.year} onChange={(e) => setRec({ ...rec, year: Number(e.target.value) })} /><p className="mt-1 text-xs text-muted-foreground">The year the filing covers. Franchise tax normally uses the year before its due date.</p></div>
             <div><Label>Date filed</Label><Input type="date" value={rec.filedOn} onChange={(e) => setRec({ ...rec, filedOn: e.target.value })} /></div>
             <div className="sm:col-span-2"><Label>Confirmation number</Label><Input value={rec.confirmation} onChange={(e) => setRec({ ...rec, confirmation: e.target.value })} /></div>
             <p className="sm:col-span-2 text-sm text-muted-foreground">A different team member confirms it afterwards. Recorded filings can't be edited or deleted.</p>
@@ -97,7 +97,8 @@ function Row({ r, staff, onRecord, onEdit, onConfirm }: { r: StateFilingRow; sta
         {r.needsCounsel && <p className="mt-2 text-muted-foreground">The fund may need to register in this state because the manager is located here. Confirm with counsel.</p>}
         {!r.rule && <p className="mt-2 text-muted-foreground">We don't have this state's rules yet. Check the state's website and record the filing here.</p>}
         {r.rule && <dl className="mt-3 grid gap-x-4 gap-y-1 sm:grid-cols-2">
-          <div><dt className="text-muted-foreground">Next due</dt><dd className="font-medium">{r.nextDue ? `${fmtDate(r.nextDue)} (${r.nextYear})` : r.needsFormationDate ? "Add the formation date in fund setup" : "-"}</dd></div>
+          <div><dt className="text-muted-foreground">Next due</dt><dd className="font-medium">{r.nextDue ? fmtDate(r.nextDue) : r.needsFormationDate ? "Add the formation date in fund setup" : "-"}</dd></div>
+          <div><dt className="text-muted-foreground">Filing year</dt><dd>{r.nextYear ?? "Not available"}</dd></div>
           <div><dt className="text-muted-foreground">State fee</dt><dd>{r.rule.feeCents != null ? usd(r.rule.feeCents) : "Varies, needs review"}</dd></div>
           <div><dt className="text-muted-foreground">If late</dt><dd>{r.rule.penalty}</dd></div>
           <div><dt className="text-muted-foreground">Where to file</dt><dd><a className="underline" href={r.rule.fileAt} target="_blank" rel="noreferrer">State filing site</a></dd></div>

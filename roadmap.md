@@ -1,5 +1,10 @@
 # Roadmap
 
+## Franchise fee filing year
+- [x] Separate the franchise tax filing year from its due year, defaulting to the prior year while annual reports retain their existing year behavior.
+- [x] Show the filing year separately on the fund screen and regulatory calendar; staff can still adjust it before recording, and existing recorded years stay unchanged.
+- [x] All 18 focused filing-year, due-date and regulatory tests pass; preview build OK. No live records changed and nothing published.
+
 ## Auditor read-only fund access
 - [x] Enforce the linked auditor's exact-fund Banking & books and document permissions on the server, including the existing masked bank reader.
 - [x] Add read-only banking, statements, transactions, books, financial statements and fund-level documents to Shared funds; exclude identity, tax and personalized investor records.

@@ -68,7 +68,12 @@ export function nextBusinessDay(d: string): string {
   return x.toISOString().slice(0, 10);
 }
 
-/** Due date for a filing year, or null when the rule needs a formation date we don't have. */
+/** Franchise tax covers the prior year; annual reports and lists keep the due year. */
+export function filingYearForDueYear(rule: StateFilingRule, dueYear: number): number {
+  return /franchise tax|annual (?:LLC|LP) tax/i.test(rule.filing) ? dueYear - 1 : dueYear;
+}
+
+/** Due date for a calendar year, or null when the rule needs a formation date we don't have. */
 export function dueDateFor(rule: StateFilingRule, year: number, formedOn: string | null): string | null {
   const due = rule.due;
   if (due.kind === "fixed") return nextBusinessDay(iso(year, due.month, due.day));
@@ -79,13 +84,14 @@ export function dueDateFor(rule: StateFilingRule, year: number, formedOn: string
   return nextBusinessDay(iso(year, fm, lastDay(year, fm)));
 }
 
-/** Next unfiled due date on/after the year after formation, skipping years already filed. */
+/** Next unfiled due date. The returned year is the filing period, not necessarily the due year. */
 export function nextDue(rule: StateFilingRule, formedOn: string | null, filedYears: number[], today: string): { year: number; due: string } | null {
   const startYear = formedOn ? Number(formedOn.slice(0, 4)) + 1 : Number(today.slice(0, 4));
   const filed = new Set(filedYears);
-  for (let y = startYear; y <= Number(today.slice(0, 4)) + 3; y++) {
-    const due = dueDateFor(rule, y, formedOn);
-    if (due && !filed.has(y)) return { year: y, due };
+  for (let dueYear = startYear; dueYear <= Number(today.slice(0, 4)) + 3; dueYear++) {
+    const due = dueDateFor(rule, dueYear, formedOn);
+    const year = filingYearForDueYear(rule, dueYear);
+    if (due && !filed.has(year)) return { year, due };
   }
   return null;
 }

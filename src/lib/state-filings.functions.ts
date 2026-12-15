@@ -15,6 +15,7 @@ const st = z.string().trim().min(2).max(40).transform((s, c) => { const n = norm
 
 export type StateFilingRow = {
   state: string; basis: "formation" | "manager" | "added"; applies: boolean; notApplicableReason: string | null; filer: string | null;
+  // nextYear is the year the filing covers, which precedes nextDue for franchise tax.
   rule: StateFilingRule | null; needsCounsel: boolean; nextYear: number | null; nextDue: string | null; urgency: FilingUrgency; reminder: ReturnType<typeof reminderStage>;
   needsFormationDate: boolean; awaitingConfirmation: { id: string; year: number; filedOn: string; confirmation: string | null; byMe: boolean } | null;
   history: { year: number; filedOn: string; confirmation: string | null; confirmed: boolean }[];
