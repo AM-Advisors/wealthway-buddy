@@ -54,3 +54,4 @@
 - Distribution sheet itemized fees appear only in Fees, never in summary cards; cash and bank sections use combined totals — why: explain the math without repeating each charge.
 
 - Operations Command Center omits the retired Approvals view; legacy view links and its pending-approval tile go to /ops/approvals. Why: one live approval inbox without changing approval authority.
+- Fund manager guided tour: steps live in src/lib/manager-tour.ts and point at data-tour markers; ManagerTour is mounted once in the signed-in frame, started by the hm:manager-tour event (account menu, manager home), only navigates within /manager and blocks clicks underneath — why: one restartable walkthrough of the real screens that never changes records or access; keep markers when renaming those elements.

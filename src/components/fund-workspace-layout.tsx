@@ -156,8 +156,8 @@ export function FundWorkspaceLayout({ fundId }: { fundId: string }) {
                 {[fund.legalEntityName, fund.fundType, fund.stateFormed].filter(Boolean).join(" · ") || "Fund workspace"}
               </p>
             </div>
-            {clientView ? null : <FundAddMenu fundId={fundId} />}
-            <div className="grid min-w-64 grid-cols-2 gap-3 rounded-lg border bg-background p-3">
+            {clientView ? null : <span data-tour="fund-add"><FundAddMenu fundId={fundId} /></span>}
+            <div data-tour="fund-progress" className="grid min-w-64 grid-cols-2 gap-3 rounded-lg border bg-background p-3">
               <div className="col-span-2">
                 <div className="flex items-center justify-between text-xs">
                   <span className="text-muted-foreground">Fund setup</span>
@@ -186,6 +186,7 @@ export function FundWorkspaceLayout({ fundId }: { fundId: string }) {
                       key={section.label}
                       to={to as never}
                       params={{ fundId } as never}
+                      data-tour={`fund-section:${section.slug || "overview"}`}
                       className={cn(
                         "flex h-10 shrink-0 items-center gap-2 border-b-2 px-3 text-sm transition-colors",
                         active ? "border-primary font-medium text-foreground" : "border-transparent text-muted-foreground hover:text-foreground",

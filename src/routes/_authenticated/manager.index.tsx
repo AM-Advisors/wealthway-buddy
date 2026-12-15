@@ -14,6 +14,7 @@ import { money, prettyStatus } from "@/lib/status";
 import { AlertPreferenceToggle } from "@/components/alert-preference-toggle";
 import { ManagerApprovalsBanner } from "@/components/approvals-inbox-banner";
 import { AttentionCenter } from "@/components/attention-center";
+import { ManagerTourButton, ManagerTourInvite } from "@/components/manager-tour";
 
 import { FundInvitations } from "@/components/fund-invitations";
 import { Badge } from "@/components/ui/badge";
@@ -78,10 +79,11 @@ function ManagerPortfolio() {
 
   return (
     <main className="mx-auto max-w-none px-4 py-8 sm:px-6">
+      <ManagerTourInvite />
       <div className="mb-6"><FundUpdatesFeed limit={5} /></div>
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div><h1 className="text-3xl">Your Funds</h1><p className="mt-2 text-sm text-muted-foreground">{all.length} {all.length === 1 ? "fund" : "funds"} · {money(totals.committed)} committed · {money(totals.received)} received</p></div>
-        <div className="flex flex-col gap-2 sm:flex-row">
+        <div><h1 className="text-3xl">Your Funds</h1><p className="mt-2 text-sm text-muted-foreground">{all.length} {all.length === 1 ? "fund" : "funds"} · {money(totals.committed)} committed · {money(totals.received)} received</p><ManagerTourButton /></div>
+        <div data-tour="home-add" className="flex flex-col gap-2 sm:flex-row">
           <Button asChild size="lg"><Link to="/manager/request-fund">+ Add Fund or SPV</Link></Button>
           {addInvestorTarget
             ? <Button asChild size="lg" variant="outline"><Link to="/manager/fund/$fundId/investors" params={{ fundId: addInvestorTarget.id }}>+ Add Investor</Link></Button>
@@ -109,12 +111,12 @@ function ManagerPortfolio() {
       </div>
 
       <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-        {funds.map((fund: any) => {
+        {funds.map((fund: any, fundIndex: number) => {
           const setup = progressOf(fund.id);
           const actionCount = needsYouCountForFund(attention.data?.groups ? attention.data as any : null, fund.id);
           const investorOnboarding = Math.max(0, Number(fund.total ?? 0) - Number(fund.complete ?? 0));
           return (
-            <Card key={fund.id} className="flex min-w-0 flex-col">
+            <Card key={fund.id} data-tour={fundIndex === 0 ? "home-fund-card" : undefined} className="flex min-w-0 flex-col">
               <CardHeader className="pb-3">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0"><CardTitle className="truncate text-lg">{fund.name}</CardTitle><CardDescription>{fund.fundType ? prettyStatus(fund.fundType) : "Fund"}</CardDescription></div>
@@ -142,7 +144,7 @@ function ManagerPortfolio() {
         {funds.length === 0 ? <p className="text-sm text-muted-foreground">{all.length ? "No funds match these filters." : "No funds yet: request your first fund or SPV above."}</p> : null}
       </div>
 
-      <div className="mt-8"><ManagerApprovalsBanner /><AttentionCenter workspace="fund_manager" /></div>
+      <div className="mt-8" data-tour="home-attention"><ManagerApprovalsBanner /><AttentionCenter workspace="fund_manager" /></div>
 
       <div className="mt-6 grid min-w-0 grid-cols-1 gap-6 lg:grid-cols-2"><FundInvitations title="Invite people to a fund" /><Card><CardHeader><CardTitle className="text-base">Email alerts</CardTitle><CardDescription>Choose which fund activity reaches your inbox.</CardDescription></CardHeader><CardContent><AlertPreferenceToggle /></CardContent></Card></div>
     </main>

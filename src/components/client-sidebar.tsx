@@ -169,7 +169,7 @@ export function ClientSidebar({ onSignOut }: { onSignOut: () => void }) {
                       tooltip={item.title}
                       className="data-[active=true]:border-l-2 data-[active=true]:border-sidebar-primary data-[active=true]:bg-sidebar-accent data-[active=true]:font-medium"
                     >
-                      <Link {...(inClientView && previewMenu.data ? clientPerspectiveDestination(previewMenu.data, item.url) : { to: item.url as never })} className="flex items-center gap-2">
+                      <Link {...(inClientView && previewMenu.data ? clientPerspectiveDestination(previewMenu.data, item.url) : { to: item.url as never })} data-tour={`nav:${item.url}`} className="flex items-center gap-2">
                         <Icon className="h-4 w-4 shrink-0" />
                         {!collapsed && <span className="truncate">{item.title}</span>}
                       </Link>

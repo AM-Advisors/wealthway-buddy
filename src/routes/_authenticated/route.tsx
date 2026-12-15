@@ -21,6 +21,7 @@ import { safeInternalPath } from "@/lib/app-origins";
 import { clearStoredClientContext } from "@/lib/client-context-storage";
 import { getNavigation } from "@/lib/navigation";
 import { ClientSidebar } from "@/components/client-sidebar";
+import { ManagerTour } from "@/components/manager-tour";
 import { ClientWorkspaceProvider, useClientWorkspace } from "@/components/client-workspace";
 import { PolicyGate } from "@/components/policy-gate";
 import { AccountKycGate } from "@/components/account-kyc-gate";
@@ -127,6 +128,9 @@ function AuthenticatedLayout() {
               <PortalFooter />
             </RecoveryBoundary>
           </div>
+          <RecoveryBoundary label="guided tour" variant="quiet" resetKey={pathname}>
+            <ManagerTour />
+          </RecoveryBoundary>
       </WorkspaceShell>
     </ClientWorkspaceProvider>
   );

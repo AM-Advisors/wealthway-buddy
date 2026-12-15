@@ -1,7 +1,8 @@
 import { Link, useRouterState } from "@tanstack/react-router";
-import { ChevronsUpDown, FileSignature, LogOut, Monitor, Moon, Repeat, ShieldCheck, Sun, UserRound, ExternalLink, Video, MessageSquareWarning } from "lucide-react";
+import { Compass, ChevronsUpDown, FileSignature, LogOut, Monitor, Moon, Repeat, ShieldCheck, Sun, UserRound, ExternalLink, Video, MessageSquareWarning } from "lucide-react";
 import { getNavigation } from "@/lib/navigation";
 import { useThemeMode, type ThemeMode } from "@/lib/theme-mode";
+import { MANAGER_TOUR_EVENT } from "@/lib/manager-tour";
 
 import { useClientWorkspace } from "@/components/client-workspace";
 import {
@@ -33,7 +34,7 @@ export function SidebarAccountFooter({
 }) {
   const { state } = useSidebar();
   const collapsed = state === "collapsed";
-  const { session, options, activeId, switchTo, applicationSurface } = useClientWorkspace();
+  const { session, options, activeId, activeKind, switchTo, applicationSurface } = useClientWorkspace();
   const pathname = useRouterState({ select: (r) => r.location.pathname });
   const { shell } = getNavigation(session as never, activeId, pathname, applicationSurface);
   const name = session?.person?.name;
@@ -56,6 +57,7 @@ export function SidebarAccountFooter({
           <DropdownMenu>
             <DropdownMenuTrigger
               aria-label="Account menu"
+              data-tour="account-menu"
               title={collapsed ? `${label} · ${workspaceLabel}` : undefined}
               className="flex w-full min-w-0 items-center gap-2 rounded-md p-1.5 text-left text-sidebar-foreground hover:bg-sidebar-accent"
             >
@@ -135,6 +137,11 @@ export function SidebarAccountFooter({
               <DropdownMenuItem asChild>
                 <Link to="/feedback" search={{ from: typeof window !== "undefined" ? window.location.pathname : undefined }} className="flex items-center gap-2"><MessageSquareWarning className="size-4" /> Report a problem or idea</Link>
               </DropdownMenuItem>
+              {shell === "client" && activeKind === "fund_manager" ? (
+                <DropdownMenuItem onSelect={() => window.dispatchEvent(new Event(MANAGER_TOUR_EVENT))} className="flex items-center gap-2">
+                  <Compass className="size-4" /> Take the tour
+                </DropdownMenuItem>
+              ) : null}
               <DropdownMenuItem onSelect={() => window.dispatchEvent(new Event("hm:record-screen"))} className="flex items-center gap-2">
                 <Video className="size-4" /> Record my screen or camera
               </DropdownMenuItem>
