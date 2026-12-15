@@ -773,7 +773,10 @@ export async function startOnboarding(
     .order("created_at", { ascending: false })
     .limit(1);
   const open = ((existing ?? []) as any[])[0];
-  if (open) return { onboardingId: open.id as string, resumed: true, pendingReview: false };
+  if (open) {
+    if (!open.person_id) { try { await linkPersonIfMissing(open); } catch (e) { console.error("[onboard] person link skipped", (e as Error).message); } }
+    return { onboardingId: open.id as string, resumed: true, pendingReview: false };
+  }
   // A prepared investment in this Fund may be theirs but can't be linked safely:
   // wait for Harmonious instead of creating a duplicate.
   if (claim.review && claim.reviewOfferingIds?.includes(offering.id)) {
@@ -785,13 +788,19 @@ export async function startOnboarding(
     .select("id")
     .eq("user_id", actor.userId)
     .maybeSingle();
+  // Someone who set up their own account from the fund's link has no record yet: create it
+  // now so the investment, identity check and screening all attach to the same person.
+  let personId = (person?.id ?? null) as string | null;
+  if (!personId && !claim.review) {
+    try { personId = await ensureInvestorLoginPerson(actor.userId); } catch (e) { console.error("[onboard] person create skipped", (e as Error).message); }
+  }
 
   const { data: created, error } = await db()
     .from("investor_onboardings")
     .insert({
       offering_id: offering.id,
       investor_user_id: actor.userId,
-      person_id: person?.id ?? null,
+      person_id: personId,
       invitation_id: invitation?.id ?? null,
       requested_amount_cents: invitation?.intended_amount_cents ?? null,
       stage: "started",
@@ -873,7 +882,7 @@ export async function chooseProfile(
       .from("investment_profiles")
       .insert({
         owner_user_id: actor.userId,
-        person_id: person?.id ?? null,
+        person_id: person?.id ?? (await ensureInvestorLoginPerson(actor.userId).catch(() => null)),
         profile_type: input.create.profileType,
         display_label: input.create.displayLabel,
         legal_name: input.create.legalName ?? null,
@@ -907,6 +916,9 @@ export async function chooseProfile(
     investment_profile_id: profileId,
     ...(problem ? {} : { stage: "profile_selected" }),
   });
+  if (!row.person_id && row.investor_user_id === actor.userId) {
+    try { await linkPersonIfMissing(row); } catch (e) { console.error("[onboard] person link skipped", (e as Error).message); }
+  }
   await recordEvent({
     onboardingId: row.id,
     offeringId: row.offering_id,
@@ -3009,12 +3021,17 @@ export async function ensureVerificationApplication(row: { id: string; investor_
  */
 export async function linkPersonIfMissing(row: { id: string; investor_user_id: string | null; offering_id: string; person_id?: string | null }) {
   if (row.person_id || !row.investor_user_id) return;
-  const { data: fresh } = await db().from("investor_onboardings").select("person_id").eq("id", row.id).maybeSingle();
+  const { data: fresh } = await db().from("investor_onboardings").select("person_id, investment_profile_id").eq("id", row.id).maybeSingle();
   if ((fresh as any)?.person_id) { row.person_id = (fresh as any).person_id; return; }
   const { data: people } = await db().from("persons").select("id").eq("user_id", row.investor_user_id).is("merged_into_person_id", null).limit(2);
   const list = (people ?? []) as any[];
-  if (list.length !== 1) return;
-  const personId = String(list[0].id);
+  if (list.length > 1) return;
+  // No record at all (account set up from a fund link): create the login's own one.
+  let personId: string | null = list.length === 1 ? String(list[0].id) : null;
+  if (!personId) {
+    try { personId = await ensureInvestorLoginPerson(row.investor_user_id); } catch (e) { console.error("[person-link]", (e as Error).message); }
+  }
+  if (!personId) return;
   const { error } = await db().from("investor_onboardings").update({ person_id: personId, updated_at: nowIso() }).eq("id", row.id).is("person_id", null);
   if (error) return;
   row.person_id = personId;
@@ -3022,6 +3039,51 @@ export async function linkPersonIfMissing(row: { id: string; investor_user_id: s
     offering_id: row.offering_id, onboarding_id: row.id, subject_table: "investor_onboardings", subject_id: row.id,
     field: "person_id", old_value: null, new_value: personId, source: "verification_person_link", actor_user_id: row.investor_user_id, manager_visible: true,
   } as any).then(() => null, () => null);
+  // The investor's own investing profile follows the same person.
+  const profileId = (fresh as any)?.investment_profile_id as string | null | undefined;
+  if (profileId) {
+    await db().from("investment_profiles").update({ person_id: personId }).eq("id", profileId).eq("owner_user_id", row.investor_user_id).is("person_id", null).then(() => null, () => null);
+  }
+}
+
+/**
+ * A self-registered investor (fund link, never listed) has a login but no Person. Create the
+ * login's one Person so the investment, identity check and screening have a record to attach to.
+ * Never creates when a prepared Person with this email could be theirs (the prepared-record
+ * claim or a Harmonious review owns that) and never merges. Approves nothing.
+ */
+export async function ensureInvestorLoginPerson(userId: string): Promise<string | null> {
+  const own = async () => {
+    const { data } = await db().from("persons").select("id, merged_into_person_id").eq("user_id", userId).limit(1);
+    return (((data ?? []) as any[])[0] ?? null) as null | { id: string; merged_into_person_id: string | null };
+  };
+  const usable = (p: { id: string; merged_into_person_id: string | null } | null) => (p && !p.merged_into_person_id ? String(p.id) : null);
+  const existing = await own();
+  if (existing) return usable(existing);
+  const { loginPersonPlan, normEmail } = await import("@/lib/person-resolution");
+  const { resolvePersonServer, withPersonCreationLock } = await import("@/lib/person-resolution.server");
+  const { data: me } = await db().auth.admin.getUserById(userId);
+  const email = normEmail(me?.user?.email) || null;
+  const signals = { email, emailVerified: Boolean(me?.user?.email_confirmed_at) };
+  const plan = async () => loginPersonPlan({ hasOwnPerson: false, email, resolution: email ? await resolvePersonServer(signals, { unclaimedOnly: true }) : null });
+  if ((await plan()) !== "create") return null;
+  const personId = await withPersonCreationLock(signals, async () => {
+    const again = await own();
+    if (again) return usable(again);
+    if ((await plan()) !== "create") return null;
+    const { data, error } = await db().from("persons")
+      .insert({ user_id: userId, email, onboarding_state: "account_created", entry_source: "investor" })
+      .select("id").single();
+    if (error || !data) return usable(await own()); // a concurrent request created it
+    await db().from("person_onboarding_events").insert({
+      person_id: data.id, from_state: null, to_state: "account_created", actor_kind: "system", actor_user_id: userId,
+      reason: "Record created when the investor started their own investment",
+    }).then(() => null, () => null);
+    return String(data.id);
+  });
+  // The login's own identity check belongs to this person, so its result can be applied.
+  if (personId) await db().from("account_identity_checks").update({ person_id: personId }).eq("user_id", userId).is("person_id", null).then(() => null, () => null);
+  return personId;
 }
 
 /**
@@ -3063,6 +3125,11 @@ export async function reusePriorVerification(row: any, actorUserId: string | nul
 
 export async function startInvestmentVerification(userId: string, onboardingId: string, origin: string, returnPath?: string | null, authenticatedDb?: any) {
   const { row } = await assertInvestorOwns(userId, onboardingId);
+  // Link the investor's own record first: without it an already approved identity check
+  // has nowhere to be applied and the step would wait forever.
+  if (!row.person_id && row.investor_user_id === userId) {
+    try { await linkPersonIfMissing(row); } catch (e) { console.error("[verify-person-link]", (e as Error).message); }
+  }
   // A reused or login-level identity check skips session creation, which is where the
   // investment's own record used to get linked. Link it here so later steps
   // (accreditation, uploads, signing) have somewhere to save. Nothing is approved.

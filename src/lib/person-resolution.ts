@@ -123,6 +123,17 @@ export function mayCreateWithoutConfirmation(r: PersonResolution): boolean {
   return r.outcome === "no_match";
 }
 
+/**
+ * A signed-in investor with no Person of their own (self-registered from a fund link):
+ * create one only when no prepared Person could be theirs. Anything else is left to the
+ * prepared-record claim or a Harmonious review, never guessed or merged.
+ */
+export function loginPersonPlan(i: { hasOwnPerson: boolean; email: string | null | undefined; resolution: PersonResolution | null }): "keep" | "create" | "leave" {
+  if (i.hasOwnPerson) return "keep";
+  if (!normEmail(i.email) || !i.resolution) return "leave";
+  return mayCreateWithoutConfirmation(i.resolution) ? "create" : "leave";
+}
+
 /** Outcomes that must become a Harmonious review rather than a guess. */
 export function requiresReview(r: PersonResolution): boolean {
   return r.outcome === "possible_match" || r.outcome === "ambiguous" || r.outcome === "conflict";
