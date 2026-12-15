@@ -50,6 +50,7 @@ import {
   signingRequirementSatisfied,
   verificationAllowsSigning,
   deriveFundingStatus,
+  fundingCatchUp,
   manualReceiptStageUpdate,
   determineOnboardingRequirements,
   invitationStatusForStage,
@@ -3559,6 +3560,22 @@ export async function reconcileInvestmentReadiness(onboardingId: string, ctx: { 
     if (advanced) {
       row.stage = "signature";
       await recordEvent({ onboardingId: row.id, offeringId: row.offering_id, event: "verification_auto_advanced", fromStatus: "verification", toStatus: "signature", actorUserId: ctx.actorUserId, actorRole: "system", detail: { trigger: ctx.trigger } });
+    }
+  }
+  // Catch-up: money recorded before the commitment existed now counts against it (recorded money only).
+  const caughtUp = fundingCatchUp(row);
+  if (caughtUp) {
+    const before = row.funding_status ?? null;
+    let q = db().from("investor_onboardings")
+      .update({ funding_status: caughtUp, ...manualReceiptStageUpdate(row.stage, caughtUp), updated_at: nowIso() })
+      .eq("id", row.id).eq("funded_amount_cents", Number(row.funded_amount_cents)).is("removed_at", null);
+    q = before === null ? q.is("funding_status", null) : q.eq("funding_status", before);
+    const { data: moved, error } = await q.select("id").maybeSingle();
+    if (error) throw new Error("Recorded funds could not be counted toward this investment.");
+    if (moved) {
+      await recordEvent({ onboardingId: row.id, offeringId: row.offering_id, event: "funding_status_caught_up", fromStatus: before, toStatus: caughtUp, actorUserId: ctx.actorUserId, actorRole: "system", detail: { automatic: true, trigger: ctx.trigger, receivedCents: Number(row.funded_amount_cents), expectedCents: investmentAmountCents(row) } });
+      row = await onboardingRow(onboardingId);
+      ({ result, facts } = await computeReadinessFor(row));
     }
   }
   // Catch-up: countersigned and funded in either order still admits (same gates; idempotent).

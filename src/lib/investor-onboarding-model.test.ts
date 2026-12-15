@@ -6,6 +6,7 @@ import {
   canCloseInvestment,
   canInvestorFund,
   deriveFundingStatus,
+  fundingCatchUp,
   determineOnboardingRequirements,
   invitationUsableError,
   managerSafeView,
@@ -417,5 +418,30 @@ describe("party-type applicability", () => {
   it("strips saved answers to questions that no longer apply", () => {
     const out = stripHiddenAnswers(qs, { name: "Kim", formation_state: "DE", date_of_birth: "1980-01-01" }, "individual");
     expect(out).toEqual({ name: "Kim", date_of_birth: "1980-01-01" });
+  });
+});
+
+describe("recorded money catches up when the commitment is entered later", () => {
+  const base = { funding_status: "not_funded", funded_amount_cents: 10_000_000, commitment_amount_cents: 10_000_000 };
+  it("received equal to the commitment becomes funded", () => {
+    expect(fundingCatchUp(base)).toBe("funded");
+    expect(fundingCatchUp({ ...base, funding_status: "investor_reports_sent" })).toBe("funded");
+    expect(fundingCatchUp({ ...base, funding_status: "partially_funded" })).toBe("funded");
+  });
+  it("less or more than the commitment is partly funded or overfunded", () => {
+    expect(fundingCatchUp({ ...base, funded_amount_cents: 4_000_000 })).toBe("partially_funded");
+    expect(fundingCatchUp({ ...base, funded_amount_cents: 12_000_000 })).toBe("overfunded");
+  });
+  it("the admitted amount comes before the commitment", () => {
+    expect(fundingCatchUp({ ...base, accepted_amount_cents: 20_000_000 })).toBe("partially_funded");
+  });
+  it("nothing changes without recorded money or without an amount to measure against", () => {
+    expect(fundingCatchUp({ ...base, funded_amount_cents: 0 })).toBeNull();
+    expect(fundingCatchUp({ funding_status: "not_funded", funded_amount_cents: 10_000_000 })).toBeNull();
+  });
+  it("settled, review and removed records are left alone", () => {
+    for (const s of ["funded", "overfunded", "funding_exception", "returned", "reconciliation_pending"]) expect(fundingCatchUp({ ...base, funding_status: s })).toBeNull();
+    expect(fundingCatchUp({ ...base, removed_at: "2026-01-01" })).toBeNull();
+    expect(fundingCatchUp({ ...base, merged_into_onboarding_id: "x" })).toBeNull();
   });
 });

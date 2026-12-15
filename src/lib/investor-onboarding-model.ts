@@ -652,6 +652,32 @@ export function deriveFundingStatus(input: {
   return "not_funded";
 }
 
+/**
+ * Catch-up for money recorded before the amount it is measured against existed
+ * (wire tagged first, commitment entered later). Uses only money already recorded
+ * by a bank match or an authorized receipt; it only moves a stale status forward and
+ * never touches exceptions, returns, pending bank review or an already settled status.
+ */
+const STALE_FUNDING = new Set(["", "not_funded", "not_started", "investor_reports_sent", "partially_funded"]);
+export function fundingCatchUp(row: {
+  funding_status?: string | null;
+  funded_amount_cents?: number | string | null;
+  accepted_amount_cents?: number | string | null;
+  commitment_amount_cents?: number | string | null;
+  requested_amount_cents?: number | string | null;
+  removed_at?: string | null;
+  merged_into_onboarding_id?: string | null;
+}): FundingStatus | null {
+  if (row.removed_at || row.merged_into_onboarding_id) return null;
+  const current = String(row.funding_status ?? "");
+  if (!STALE_FUNDING.has(current)) return null;
+  const received = Number(row.funded_amount_cents ?? 0);
+  const expected = Number(row.accepted_amount_cents ?? row.commitment_amount_cents ?? row.requested_amount_cents ?? 0);
+  if (!(received > 0) || !(expected > 0)) return null;
+  const next = deriveFundingStatus({ acceptedAmountCents: expected, reconciledCents: received });
+  return next === current ? null : next;
+}
+
 // ------------------------------------------------------------- gates
 
 export interface FundingGateInput {
