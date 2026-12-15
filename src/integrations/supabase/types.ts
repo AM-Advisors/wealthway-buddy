@@ -23063,11 +23063,14 @@ export type Database = {
           created_at: string
           description: string | null
           due_date: string | null
+          fee_type: string
+          fee_year: number | null
           file_path: string | null
           filed_on: string | null
           id: string
           link_url: string | null
           offering_id: string
+          paid_on: string | null
           recorded_by: string
           removed_at: string | null
           removed_by: string | null
@@ -23080,11 +23083,14 @@ export type Database = {
           created_at?: string
           description?: string | null
           due_date?: string | null
+          fee_type?: string
+          fee_year?: number | null
           file_path?: string | null
           filed_on?: string | null
           id?: string
           link_url?: string | null
           offering_id: string
+          paid_on?: string | null
           recorded_by: string
           removed_at?: string | null
           removed_by?: string | null
@@ -23096,11 +23102,14 @@ export type Database = {
           created_at?: string
           description?: string | null
           due_date?: string | null
+          fee_type?: string
+          fee_year?: number | null
           file_path?: string | null
           filed_on?: string | null
           id?: string
           link_url?: string | null
           offering_id?: string
+          paid_on?: string | null
           recorded_by?: string
           removed_at?: string | null
           removed_by?: string | null
@@ -55330,6 +55339,10 @@ export type Database = {
           p_offering_id: string
         }
         Returns: undefined
+      }
+      save_fund_annual_fees: {
+        Args: { _actor: string; _entries: Json; _offering: string }
+        Returns: Json
       }
       save_linked_quote_draft: {
         Args: {

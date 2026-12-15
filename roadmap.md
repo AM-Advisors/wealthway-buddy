@@ -1,5 +1,12 @@
 # Roadmap
 
+## Multi-year annual fees
+- [x] Add year, category and payment-date details to the existing annual fee records without changing or guessing legacy values.
+- [x] Add atomic multi-year entry, copy-to-next-year safeguards, prior-year franchise defaults and separate filing/payment completion wording.
+- [x] Carry category/year labels through the fund calendar, fund work and Operations deadlines; preserve exact-fund authorization and manual-only filing/payment.
+- [x] All 22 focused model, batch-save, legacy, editor and filing regressions pass; new files pass lint and the preview build is clean.
+- [ ] Signed-in durable save/readback and publishing remain pending; no live fee rows were changed.
+
 ## Franchise fee filing year
 - [x] Separate the franchise tax filing year from its due year, defaulting to the prior year while annual reports retain their existing year behavior.
 - [x] Show the filing year separately on the fund screen and regulatory calendar; staff can still adjust it before recording, and existing recorded years stay unchanged.

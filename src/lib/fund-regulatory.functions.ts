@@ -7,6 +7,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/lib/require-auth";
 import type { FundFilingOverview } from "@/lib/regulatory-filings-model";
+import { annualFeeBatchSchema, annualFeeCompletedOn, annualFeeTitle, type AnnualFeeRecord } from "@/lib/annual-fees";
 
 const srv = () => import("@/lib/fund-tabs.server");
 const fund = z.object({ fundId: z.string().uuid() });
@@ -17,14 +18,14 @@ export type CalendarItem = { date: string; title: string; detail: string; kind: 
 const addDays = (d: string, n: number) => { const x = new Date(d + "T00:00:00Z"); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
 const addYears = (d: string, n: number) => { const x = new Date(d + "T00:00:00Z"); x.setUTCFullYear(x.getUTCFullYear() + n); return x.toISOString().slice(0, 10); };
 
-export type RegulatoryData = { staff: boolean; filings: any[]; fees: any[]; calendar: CalendarItem[]; filingStatus: FundFilingOverview | null };
+export type RegulatoryData = { staff: boolean; filings: any[]; fees: AnnualFeeRecord[]; calendar: CalendarItem[]; filingStatus: FundFilingOverview | null };
 export const fundRegulatoryFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth]).validator((v: unknown) => fund.parse(v))
   .handler(async ({ data, context }): Promise<RegulatoryData> => {
     const s = await srv(); const a = await s.assertFund(context.userId, data.fundId); const d = await s.db();
     const [{ data: closeF }, { data: setupF }, { data: fees }, { data: reqs }] = await Promise.all([
       d.from("fund_close_filings").select("id, close_request_id, filing_type, jurisdiction, status, investor_count, amount_cents, fee_cents, fee_needs_review, is_amendment, confirmation_number, filed_on, prepared_at").eq("offering_id", data.fundId).order("prepared_at", { ascending: false }),
       d.from("fund_regulatory_filings").select("id, filing_type, filing_kind, state, filing_date, accession_number, notes").eq("offering_id", data.fundId).is("removed_at", null),
-      d.from("fund_franchise_fees").select("*").eq("offering_id", data.fundId).is("removed_at", null).order("due_date", { ascending: true, nullsFirst: false }),
+      d.from("fund_franchise_fees").select("*").eq("offering_id", data.fundId).is("removed_at", null).order("fee_year", { ascending: false, nullsFirst: false }).order("due_date", { ascending: true, nullsFirst: false }).order("id", { ascending: true }),
       d.from("fund_close_requests").select("id, target_date, created_at").eq("offering_id", data.fundId),
     ]);
     const filings = [
@@ -60,11 +61,20 @@ export const fundRegulatoryFn = createServerFn({ method: "POST" }).middleware([r
     }
     const lastFiledD = [...formDs.filter((f) => f.filed_on).map((f) => f.filed_on), ...((setupF ?? []) as any[]).filter((f) => /form.?d/i.test(f.filing_type) && f.filing_date).map((f) => f.filing_date)].sort().pop();
     if (lastFiledD) cal.push({ date: addYears(lastFiledD, 1), title: "Annual Form D amendment", detail: "Due yearly while the offering is ongoing", kind: "form_d", done: false });
-    for (const f of (fees ?? []) as any[]) if (f.due_date) cal.push({ date: f.due_date, title: `${f.state} franchise fee`, detail: f.description || "State franchise tax / annual fee", kind: "franchise", done: !!f.filed_on });
+    for (const f of (fees ?? []) as AnnualFeeRecord[]) if (f.due_date) cal.push({ date: f.due_date, title: annualFeeTitle(f), detail: f.description || "Recorded annual state or service fee", kind: "franchise", done: !!annualFeeCompletedOn(f) });
     const sf = await (await import("@/lib/state-filings.functions")).loadStateFilings(d, data.fundId, context.userId, a.staff);
     for (const r of sf.rows) if (r.applies && r.nextDue) cal.push({ date: r.nextDue, title: `${r.state} ${r.rule?.filing ?? "yearly state filing"}`, detail: `${r.nextYear} filing year${r.rule?.feeCents != null ? `, about $${(r.rule.feeCents / 100).toLocaleString()}` : ", fee varies"}`, kind: "franchise", done: false });
     cal.sort((x, y) => x.date.localeCompare(y.date));
-    return { staff: a.staff, filings, fees: (fees ?? []) as any[], calendar: cal, filingStatus };
+    return { staff: a.staff, filings, fees: (fees ?? []) as AnnualFeeRecord[], calendar: cal, filingStatus };
+  });
+
+export const saveAnnualFeesFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
+  .validator((value: unknown) => annualFeeBatchSchema.parse(value))
+  .handler(async ({ data, context }) => {
+    const s = await srv();
+    await s.assertFund(context.userId, data.fundId);
+    const { saveAnnualFeeBatch } = await import("@/lib/annual-fees.server");
+    return saveAnnualFeeBatch(await s.db(), context.userId, data);
   });
 
 export const saveFranchiseFeeFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
@@ -82,7 +92,7 @@ export const saveFranchiseFeeFn = createServerFn({ method: "POST" }).middleware(
 export const removeFranchiseFeeFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth]).validator(fund.extend({ id: z.string().uuid() }).parse)
   .handler(async ({ data, context }) => {
     const s = await srv(); await s.assertFund(context.userId, data.fundId);
-    await (await s.db()).from("fund_franchise_fees").update({ removed_at: new Date().toISOString(), removed_by: context.userId }).eq("id", data.id).eq("offering_id", data.fundId).is("filed_on", null);
+    await (await s.db()).from("fund_franchise_fees").update({ removed_at: new Date().toISOString(), removed_by: context.userId }).eq("id", data.id).eq("offering_id", data.fundId).is("filed_on", null).is("paid_on", null);
     return { ok: true };
   });
 

@@ -3368,6 +3368,20 @@
       "when": 1797375541739,
       "tag": "0480_auditor_masked_bank_read_access",
       "breakpoints": true
+    },
+    {
+      "idx": 481,
+      "version": "7",
+      "when": 1797377087438,
+      "tag": "0481_multi_year_annual_fund_fees",
+      "breakpoints": true
+    },
+    {
+      "idx": 482,
+      "version": "7",
+      "when": 1797377247640,
+      "tag": "0482_validate_annual_fee_batch_years",
+      "breakpoints": true
     }
   ]
 }

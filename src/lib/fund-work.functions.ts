@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/lib/require-auth";
 import { FUND_WORK_SOURCES, normalizeFundWork, sortFundWork, type FundWorkItem, type FundWorkSourceKey, type RawFundWork } from "@/lib/fund-work-model";
+import { annualFeeTitle } from "@/lib/annual-fees";
 
 type Reader = (d: any, id: string, staff: boolean) => Promise<RawFundWork[]>;
 const rows = async (q: any): Promise<any[]> => { const r = await q; if (r.error) throw new Error(r.error.message); return r.data ?? []; };
@@ -55,8 +56,8 @@ const READERS: Record<FundWorkSourceKey, Reader> = {
     const done = new Set(filed.map((f: any) => f.state));
     return apply.filter((r: any) => !done.has(r.state)).map((r: any) => ({ id: r.id, title: `${r.state} state filing`, status: "Not filed yet", side: r.filer === "client" ? "manager" : "harmonious", at: r.created_at }));
   },
-  franchise_fees: async (d, id) => (await rows(d.from("fund_franchise_fees").select("id,state,description,due_date,created_at").eq("offering_id", id).is("filed_on", null).is("removed_at", null).limit(100)))
-    .map((r) => ({ id: r.id, title: `${r.state ?? ""} franchise fee${r.description ? `: ${r.description}` : ""}`.trim(), status: "Not paid yet", side: "harmonious", due: r.due_date, at: r.created_at })),
+  franchise_fees: async (d, id) => (await rows(d.from("fund_franchise_fees").select("id,state,description,due_date,created_at,fee_type,fee_year").eq("offering_id", id).is("filed_on", null).is("paid_on", null).is("removed_at", null).limit(100)))
+    .map((r) => ({ id: r.id, title: `${annualFeeTitle(r)}${r.description ? `: ${r.description}` : ""}`, status: "Not completed yet", side: "harmonious", due: r.due_date, at: r.created_at })),
   bank_setup: async (d, id) => (await rows(d.from("offering_bank_setup_requests").select("id,bank,status,created_at").eq("offering_id", id).not("status", "in", "(completed,opened,cancelled,declined)").limit(20)))
     .map((r) => ({ id: r.id, title: `Bank account setup${r.bank ? ` · ${r.bank}` : ""}`, status: r.status, side: "harmonious", at: r.created_at })),
   wire_requests: async (d, id) => (await rows(d.from("wire_requests").select("id,purpose,status,expected_date,created_at").eq("offering_id", id).not("status", "in", "(settled,approved,cancelled,rejected)").limit(100)))

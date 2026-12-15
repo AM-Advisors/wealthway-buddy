@@ -1,16 +1,12 @@
 import { invalidateFund } from "@/lib/fund-query-keys";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { useState } from "react";
-import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { fundRegulatoryFn, saveFranchiseFeeFn, removeFranchiseFeeFn } from "@/lib/fund-regulatory.functions";
-import { usd, fmtDate, toCents } from "./shared";
+import { fundRegulatoryFn } from "@/lib/fund-regulatory.functions";
+import { usd, fmtDate } from "./shared";
+import { AnnualFeesCard } from "./annual-fees-card";
 import { FundFilingStatusCard } from "@/components/fund-filing-status";
 import { StateFilingsCard } from "./state-filings-card";
 import { BlueSkyFilingsCard } from "./blue-sky-filings-card";
@@ -23,10 +19,7 @@ const statusLabel = (s: string) => ({ prepared: "Prepared", filed: "Filed", not_
 export function RegulatoryTab({ fundId }: { fundId: string }) {
   const qc = useQueryClient();
   const load = useServerFn(fundRegulatoryFn);
-  const save = useServerFn(saveFranchiseFeeFn);
-  const remove = useServerFn(removeFranchiseFeeFn);
   const q = useQuery({ queryKey: ["fund-regulatory", fundId], queryFn: () => load({ data: { fundId } }) });
-  const [edit, setEdit] = useState<any | null>(null);
   const today = new Date().toISOString().slice(0, 10);
   const refresh = () => { void invalidateFund(qc, fundId); };
 
@@ -34,13 +27,6 @@ export function RegulatoryTab({ fundId }: { fundId: string }) {
   if (q.error) return <p className="text-sm text-destructive">{(q.error as Error).message}</p>;
   if (!q.data) return null;
   const { filings, fees, calendar, filingStatus, staff } = q.data;
-
-  const submit = async () => {
-    try {
-      await save({ data: { fundId, id: edit.id ?? null, state: edit.state ?? "", description: edit.description ?? "", amountCents: toCents(String(edit.amount ?? "0")) ?? 0, dueDate: edit.due_date || null, filedOn: edit.filed_on || null, confirmation: edit.confirmation_number ?? "", linkUrl: edit.link_url ?? "" } });
-      toast.success("Saved"); setEdit(null); refresh();
-    } catch (e) { toast.error((e as Error).message); }
-  };
 
   return (
     <div className="space-y-5">
@@ -60,7 +46,7 @@ export function RegulatoryTab({ fundId }: { fundId: string }) {
       <Card>
         <CardHeader><CardTitle>Regulatory calendar</CardTitle><CardDescription>Upcoming and past deadlines for this fund. Dates are estimates; Harmonious confirms each one.</CardDescription></CardHeader>
         <CardContent>
-          {calendar.length === 0 ? <p className="text-sm text-muted-foreground">No deadlines yet. They appear after a close or when a franchise fee is added.</p> : (
+          {calendar.length === 0 ? <p className="text-sm text-muted-foreground">No deadlines yet. They appear after a close or when an annual fee is added.</p> : (
             <ul className="divide-y">
               {calendar.map((c, i) => (
                 <li key={i} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
@@ -98,49 +84,7 @@ export function RegulatoryTab({ fundId }: { fundId: string }) {
         </CardContent>
       </Card>
 
-      <Card>
-        <CardHeader className="flex flex-row items-start justify-between gap-2">
-          <div><CardTitle>Other state fees</CardTitle><CardDescription>Track each state's franchise tax or annual fee, its cost and filing date. Recording here doesn't pay anything.</CardDescription></div>
-          <Button size="sm" onClick={() => setEdit({})}>Add fee</Button>
-        </CardHeader>
-        <CardContent className="overflow-x-auto">
-          {fees.length === 0 ? <p className="text-sm text-muted-foreground">No franchise fees recorded.</p> : (
-            <table className="w-full text-sm">
-              <thead className="text-left text-xs text-muted-foreground"><tr><th className="py-2">State</th><th>Description</th><th>Cost</th><th>Due</th><th>Filed on</th><th>Confirmation</th><th /></tr></thead>
-              <tbody className="divide-y">
-                {fees.map((f: any) => (
-                  <tr key={f.id}>
-                    <td className="py-2 font-medium">{f.state}</td><td>{f.description || "-"}</td><td>{usd(f.amount_cents)}</td>
-                    <td>{f.due_date ? fmtDate(f.due_date) : "-"}</td><td>{f.filed_on ? fmtDate(f.filed_on) : <Badge variant="outline">Not filed</Badge>}</td><td>{f.confirmation_number || "-"}{f.link_url && <> · <a className="text-primary underline" href={f.link_url} target="_blank" rel="noreferrer">Link</a></>}</td>
-                    <td className="space-x-2 text-right whitespace-nowrap">
-                      <Button size="sm" variant="ghost" onClick={() => setEdit({ ...f, amount: (f.amount_cents / 100).toFixed(2) })}>Edit</Button>
-                      {!f.filed_on && <Button size="sm" variant="ghost" onClick={async () => { await remove({ data: { fundId, id: f.id } }); refresh(); }}>Remove</Button>}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </CardContent>
-      </Card>
-
-      <Dialog open={!!edit} onOpenChange={(o) => !o && setEdit(null)}>
-        <DialogContent>
-          <DialogHeader><DialogTitle>{edit?.id ? "Edit franchise fee" : "Add franchise fee"}</DialogTitle></DialogHeader>
-          {edit && (
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div><Label>State</Label><Input value={edit.state ?? ""} placeholder="DE" onChange={(e) => setEdit({ ...edit, state: e.target.value })} /></div>
-              <div><Label>Cost ($)</Label><Input inputMode="decimal" value={edit.amount ?? ""} onChange={(e) => setEdit({ ...edit, amount: e.target.value })} /></div>
-              <div className="sm:col-span-2"><Label>Description</Label><Input value={edit.description ?? ""} placeholder="Annual LLC franchise tax" onChange={(e) => setEdit({ ...edit, description: e.target.value })} /></div>
-              <div><Label>Due date</Label><Input type="date" value={edit.due_date ?? ""} onChange={(e) => setEdit({ ...edit, due_date: e.target.value })} /></div>
-              <div><Label>Filing date</Label><Input type="date" value={edit.filed_on ?? ""} onChange={(e) => setEdit({ ...edit, filed_on: e.target.value })} /></div>
-              <div className="sm:col-span-2"><Label>Confirmation number</Label><Input value={edit.confirmation_number ?? ""} onChange={(e) => setEdit({ ...edit, confirmation_number: e.target.value })} /></div>
-              <div className="sm:col-span-2"><Label>Payment or receipt link</Label><Input placeholder="https://" value={edit.link_url ?? ""} onChange={(e) => setEdit({ ...edit, link_url: e.target.value })} /><p className="mt-1 text-xs text-muted-foreground">Attach receipts or notices under Links and files above.</p></div>
-            </div>
-          )}
-          <DialogFooter><Button variant="outline" onClick={() => setEdit(null)}>Cancel</Button><Button onClick={submit}>Save</Button></DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <AnnualFeesCard fundId={fundId} fees={fees} onChanged={refresh} />
     </div>
   );
 }

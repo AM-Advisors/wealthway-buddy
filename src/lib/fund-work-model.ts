@@ -30,7 +30,7 @@ export const FUND_WORK_SOURCES: readonly FundWorkSource[] = [
   { key: "investor_todos", table: "investment_readiness_tasks", label: "Investor to-do", tab: "investors" },
   { key: "close_filings", table: "fund_close_filings", label: "Close filing", tab: "closes" },
   { key: "state_filings", table: "fund_state_filings", label: "State filing", tab: "regulatory" },
-  { key: "franchise_fees", table: "fund_franchise_fees", label: "Franchise fee", tab: "regulatory" },
+  { key: "franchise_fees", table: "fund_franchise_fees", label: "Annual fee", tab: "regulatory" },
   { key: "bank_setup", table: "offering_bank_setup_requests", label: "Bank setup", tab: "banking" },
   { key: "wire_requests", table: "wire_requests", label: "Wire request", tab: "banking" },
   { key: "reopen_requests", table: "fund_reopen_requests", label: "Reopen request", tab: "setup" },

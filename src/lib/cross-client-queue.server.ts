@@ -4,6 +4,7 @@
  * handles it. Nothing here approves, files, charges or moves money.
  */
 import { nextDeadline, stuckFlags } from "@/lib/fund-health";
+import { annualFeeTitle } from "@/lib/annual-fees";
 
 async function db() {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -32,7 +33,7 @@ export async function workQueue(): Promise<{ items: QueueItem[]; staff: { id: st
     d.from("pricing_approval_requests").select("id, offering_id, client_id, status, created_at, reason").eq("status", "pending").limit(500),
     d.from("inbox_threads").select("id, client_id, subject, last_message_at, channel").order("last_message_at", { ascending: false }).limit(300),
     d.from("fund_setups").select("id, offering_id, client_id, display_name, launch_state, updated_at").neq("launch_state", "launched").limit(500),
-    d.from("fund_franchise_fees").select("offering_id, state, due_date, filed_on").is("removed_at", null).is("filed_on", null).limit(2000),
+    d.from("fund_franchise_fees").select("offering_id, state, due_date, filed_on, paid_on, fee_type, fee_year").is("removed_at", null).is("filed_on", null).is("paid_on", null).limit(2000),
     import("@/lib/harmonious-team.server").then(async (m) => ({ data: (await m.clientStaffRows()).map((a) => ({ client_id: a.client_id, staff_user_id: a.user_id })) })),
     d.from("offerings").select("id, name, client_id, legal_entity_name").limit(5000),
   ]);
@@ -66,7 +67,7 @@ export async function workQueue(): Promise<{ items: QueueItem[]; staff: { id: st
 
   // Stuck funds: no progress for 7+ days or a deadline within 14 days.
   const feesBy = new Map<string, { date: string; title: string }[]>();
-  for (const f of (fees.data ?? []) as any[]) if (f.due_date) feesBy.set(f.offering_id, [...(feesBy.get(f.offering_id) ?? []), { date: f.due_date, title: `${f.state} franchise fee` }]);
+  for (const f of (fees.data ?? []) as any[]) if (f.due_date) feesBy.set(f.offering_id, [...(feesBy.get(f.offering_id) ?? []), { date: f.due_date, title: annualFeeTitle(f) }]);
   for (const s of (setups.data ?? []) as any[]) {
     const n = s.offering_id ? nextDeadline(feesBy.get(s.offering_id) ?? []) : null;
     const flags = stuckFlags({ lastActivityAt: s.updated_at, nextDeadlineDate: n?.date ?? null });
