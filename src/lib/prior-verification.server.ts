@@ -90,6 +90,13 @@ async function isVerificationDecider(d: any, userId: string) {
   return ((data ?? []) as any[]).some((r) => ACCOUNT_KYC_DECIDERS.includes(String(r.role)));
 }
 
+/** Why a sync cannot run without a person, and what to do next. */
+export function noPersonMessage(hasAccount: boolean) {
+  return hasAccount
+    ? "This investor's account has more than one record, so it could not be connected automatically. Ask Harmonious to choose the right one."
+    : "This investor has no details yet. Add their legal name and email under Details, save, then sync again.";
+}
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
@@ -101,10 +108,25 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export async function syncProviderSession(userId: string, onboardingId: string, sessionRef?: string | null) {
   const { row } = await access(userId, onboardingId);
   const d = await db();
-  const { data: ob } = await d.from("investor_onboardings").select("id, person_id, questionnaire_didit_session_id").eq("id", row.id).maybeSingle();
-  if (!ob?.person_id) throw new Error("This investment has no person linked yet.");
+  const { data: ob } = await d.from("investor_onboardings").select("id, offering_id, person_id, investor_user_id, questionnaire_didit_session_id").eq("id", row.id).maybeSingle();
+  if (!ob) throw new Error("That investment was not found.");
+  // A signed-in investor's own record connects by itself; staff never retype what the account already holds.
+  if (!ob.person_id && ob.investor_user_id) {
+    const { linkPersonIfMissing } = await import("@/lib/investor-onboarding.server");
+    await linkPersonIfMissing(ob);
+  }
+  if (!ob.person_id) throw new Error(noPersonMessage(Boolean(ob.investor_user_id)));
   const ref = sessionRef?.trim() || null;
   let sessionId: string | null = ob.questionnaire_didit_session_id ?? null;
+  // Same rule as the investor's own Verification step: the account's approved check is this person's check.
+  if (!sessionId && !ref && ob.investor_user_id) {
+    const { data: acct } = await d.from("account_identity_checks").select("session_id").eq("user_id", ob.investor_user_id).eq("status", "approved").not("session_id", "is", null).order("updated_at", { ascending: false }).limit(1);
+    const found = ((acct ?? []) as any[])[0]?.session_id ?? null;
+    if (found) {
+      await d.from("investor_onboardings").update({ questionnaire_didit_session_id: found }).eq("id", ob.id).is("questionnaire_didit_session_id", null);
+      sessionId = String(found);
+    }
+  }
   if (ref && UUID.test(ref) && ref !== sessionId) {
     const { fetchDiditSessionDecision } = await import("@/lib/didit.server");
     const dec: any = await fetchDiditSessionDecision(ref);

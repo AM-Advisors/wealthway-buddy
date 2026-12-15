@@ -10,7 +10,7 @@ import { profileTaxIdType, type ProfileTaxIdType } from "./trust-tax-id";
  */
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import {
-  onboardingActor, assertOnboardingAccess, forbid, fundRosterViewer, investorDeskActor, launchedOffering, reconcileAfter, computeReadinessFor,
+  onboardingActor, assertOnboardingAccess, forbid, fundRosterViewer, investorDeskActor, launchedOffering, reconcileAfter, computeReadinessFor, linkPersonIfMissing,
   type OnboardingActor,
 } from "@/lib/investor-onboarding.server";
 import {
@@ -509,6 +509,10 @@ export async function ensureInvitedInvestment(input: {
 }
 
 const PERSON_FIELDS = ["legal_first_name", "legal_middle_name", "legal_last_name", "preferred_name", "email", "phone", "date_of_birth", "citizenship_country", "address_line1", "address_line2", "city", "region", "postal_code", "country", "mailing_address"];
+/** The filled-in, allowed fields for a brand-new person; blanks are left out. */
+export function newPersonFields(patch: Record<string, unknown>) {
+  return Object.fromEntries(Object.entries(patch).filter(([f, v]) => PERSON_FIELDS.includes(f) && v !== undefined && v !== null && String(v).trim() !== ""));
+}
 const ADDRESS_FIELDS = new Set(["address_line1", "address_line2", "city", "region", "postal_code", "country"]);
 
 /**
@@ -547,6 +551,31 @@ export async function updateInvestorRecord(userId: string, input: {
     if (error) fail(error.message);
     suggested++;
   };
+
+  // An investment with no person yet: never drop what was entered. Connect the signed-in
+  // investor's own record, or create the canonical record from the saved details.
+  if (input.person && !row.person_id) {
+    if (row.investor_user_id) await linkPersonIfMissing(row);
+    if (!row.person_id) {
+      if (!direct) forbid("this investor has signed or funded; ask Harmonious to add their details.");
+      const fields = newPersonFields(personRow(input.person, actor));
+      if (!fields["legal_first_name"] || !fields["legal_last_name"]) fail("Add the investor's legal first and last name to save their details.");
+      const signals = { email: (fields["email"] as string | undefined) ?? null, firstName: String(fields["legal_first_name"]), lastName: String(fields["legal_last_name"]) };
+      const made = await withPersonCreationLock(signals, async () => {
+        const blocker = personCreationBlocker(await resolvePersonServer(signals), false);
+        if (blocker) fail(blocker);
+        const { data, error } = await db().from("persons").insert({ ...fields, user_id: null, entry_source: source, created_by: actor.userId, onboarding_state: "account_created" }).select("id").single();
+        if (error) fail(error.message);
+        return data;
+      });
+      const { data: linked, error: linkError } = await db().from("investor_onboardings").update({ person_id: made.id, updated_at: nowIso() }).eq("id", row.id).is("person_id", null).select("id");
+      if (linkError || !(linked ?? []).length) fail("The investor's details were saved but could not be connected to this investment. Please try again.");
+      row.person_id = made.id;
+      changes.push(...Object.entries(fields).map(([f, v]) => ({ offeringId: row.offering_id, onboardingId: row.id, table: "persons", id: made.id as string, field: f, from: null, to: v, source, actor: actor.userId })));
+      changes.push({ offeringId: row.offering_id, onboardingId: row.id, table: "investor_onboardings", id: row.id, field: "person_id", from: null, to: made.id, source, actor: actor.userId });
+      if (fields["email"]) await (await import("@/lib/account-connect.server")).connectEmail(String(fields["email"]));
+    }
+  }
 
   if (input.person && row.person_id) {
     const { data: cur } = await db().from("persons").select("*").eq("id", row.person_id).maybeSingle();

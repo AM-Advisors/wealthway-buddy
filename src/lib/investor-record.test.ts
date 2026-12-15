@@ -108,6 +108,12 @@ vi.mock("@/lib/investor-onboarding.server", () => {
     },
     launchedOffering: async (id: string) => ({ offering: { id }, setup: {} }),
     reconcileAfter: async (ids: string[]) => { reconciled.push(...ids.filter(Boolean)); },
+    // Mirrors the real rule: connect the login's single own person, never guess between several.
+    linkPersonIfMissing: async (row: any) => {
+      const own = (tables["persons"] ?? []).filter((p) => p.user_id === row.investor_user_id && !p.merged_into_person_id);
+      if (row.person_id || !row.investor_user_id || own.length !== 1) return;
+      row.person_id = own[0]!.id;
+    },
     computeReadinessFor: async () => ({ result: { closeReady: false, nextAction: null, stages: [] } }),
     publishedQuestionnaire: async () => null,
     assertOnboardingAccess: async (u: string, id: string) => {
@@ -348,6 +354,34 @@ describe("sync, provenance and scope", () => {
     await s.updateInvestorRecord(STAFF, { onboardingId: r.onboardingId, profile: { legalName: "J GIRARDI K GIRARDI REV TRUST" } });
     expect(tables.investment_profiles[0]).toMatchObject({ legal_name: "J GIRARDI K GIRARDI REV TRUST", display_label: "J GIRARDI K GIRARDI REV TRUST" });
     expect(tables.persons[0].legal_first_name).toBe("Jane");
+  });
+  it("details saved on an investment with no person create and connect that person instead of being dropped", async () => {
+    const s = await srv();
+    tables["investor_onboardings"] = [{ id: "orphan", offering_id: FUND_A, person_id: null, investor_user_id: null, stage: "started" }];
+    tables["persons"] = [];
+    const out = await s.updateInvestorRecord(STAFF, { onboardingId: "orphan", person: { firstName: "Jenner", lastName: "Smith", email: "Jenner@Example.com" } });
+    const person = tables["persons"]![0]!;
+    expect(person).toMatchObject({ legal_first_name: "Jenner", legal_last_name: "Smith", email: "jenner@example.com", user_id: null });
+    expect(tables["investor_onboardings"]![0]!.person_id).toBe(person.id);
+    expect(out.changed).toBeGreaterThan(0);
+    expect(tables["investor_record_changes"]!.some((c) => c.field === "person_id" && c.new_value === person.id)).toBe(true);
+    expect(reconciled).toContain("orphan");
+  });
+  it("a signed-in investor's own record is connected rather than duplicated when staff save details", async () => {
+    const s = await srv();
+    tables["persons"] = [{ id: "own-person", user_id: JANE, email: "jane@example.com", legal_first_name: null, legal_last_name: null }];
+    tables["investor_onboardings"] = [{ id: "orphan", offering_id: FUND_A, person_id: null, investor_user_id: JANE, stage: "started" }];
+    await s.updateInvestorRecord(STAFF, { onboardingId: "orphan", person: { firstName: "Jane", lastName: "Smith" } });
+    expect(tables["persons"]).toHaveLength(1);
+    expect(tables["investor_onboardings"]![0]!.person_id).toBe("own-person");
+    expect(tables["persons"]![0]).toMatchObject({ legal_first_name: "Jane", legal_last_name: "Smith" });
+  });
+  it("a name is required before a missing person is created", async () => {
+    const s = await srv();
+    tables["investor_onboardings"] = [{ id: "orphan", offering_id: FUND_A, person_id: null, investor_user_id: null, stage: "started" }];
+    tables["persons"] = [];
+    await expect(s.updateInvestorRecord(STAFF, { onboardingId: "orphan", person: { phone: "+12145550100" } })).rejects.toThrow(/legal first and last name/);
+    expect(tables["persons"]).toHaveLength(0);
   });
   it("updates change canonical records once, log old/new, and reconcile readiness", async () => {
     const s = await srv();
