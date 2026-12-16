@@ -194,6 +194,7 @@ function DocumentsPage() {
             ? "Your investment in this fund is closed. These are the documents on file for it. Nothing here needs your signature."
             : "Everything required for your subscription, and where each one stands."}
         </p>
+        <p className="mt-2 text-base"><Link to="/signatures" className="underline">Everything waiting for a signature</Link></p>
         {required.length > 0 && !closed ? (
           <div className="mt-6">
             <div className="flex items-center justify-between text-sm">

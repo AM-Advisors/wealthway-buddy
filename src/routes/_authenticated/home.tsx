@@ -317,17 +317,23 @@ function RoleHome() {
     operationsCard ? { id: "operations", label: "Operations", node: operationsCard } : null,
     adminCard ? { id: "admin", label: "Admin", node: adminCard } : null,
   ].filter(Boolean) as { id: string; label: string; node: React.ReactNode }[];
+  // In the investor workspace the list above already shows every investment once.
+  const shownSections = activeKind === "investor" ? sections.filter((x) => x.id !== "investor") : sections;
 
   return (
     <div className="mx-auto w-full max-w-none space-y-6 p-4 md:p-6">
       <header className="space-y-2">
         <h1 className="text-2xl font-semibold tracking-tight">Welcome back, {data.name}</h1>
-        <p className="text-sm text-muted-foreground">
-          Everything waiting on you today. Harmonious provides administrative, technology,
-          onboarding, reporting, payment facilitation and recordkeeping support within each
-          client's active scope.
-        </p>
-        <div className="flex flex-wrap gap-2 pt-1">
+        {activeKind === "investor" ? (
+          <p className="text-base text-muted-foreground">Here is what needs you, and where each investment stands.</p>
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            Everything waiting on you today. Harmonious provides administrative, technology,
+            onboarding, reporting, payment facilitation and recordkeeping support within each
+            client's active scope.
+          </p>
+        )}
+        <div className={activeKind === "investor" && sections.length <= 1 ? "hidden" : "flex flex-wrap gap-2 pt-1"}>
           {sections.map((section) => (
             <Badge key={section.id} variant="secondary">
               {section.label}
@@ -349,18 +355,18 @@ function RoleHome() {
       />
 
 
-      {sections.length <= 1 ? (
-        sections.map((section) => <div key={section.id}>{section.node}</div>)
+      {shownSections.length <= 1 ? (
+        shownSections.map((section) => <div key={section.id}>{section.node}</div>)
       ) : (
-        <Tabs defaultValue={sections[0]!.id}>
+        <Tabs defaultValue={shownSections[0]!.id}>
           <TabsList>
-            {sections.map((section) => (
+            {shownSections.map((section) => (
               <TabsTrigger key={section.id} value={section.id}>
                 {section.label}
               </TabsTrigger>
             ))}
           </TabsList>
-          {sections.map((section) => (
+          {shownSections.map((section) => (
             <TabsContent key={section.id} value={section.id} className="mt-4">
               {section.node}
             </TabsContent>

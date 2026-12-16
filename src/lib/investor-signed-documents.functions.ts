@@ -37,3 +37,13 @@ export const investorLoadedCopyFn = createServerFn({ method: "POST" })
     const { investorLoadedCopy } = await import("./investor-signed-documents.server");
     return investorLoadedCopy(supabaseAdmin, context.userId, data);
   });
+
+
+export const investorClassesFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator(z.object({ onboardingId: z.string().uuid() }).parse)
+  .handler(async ({ context, data }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { investorClasses } = await import("./investor-class-view.server");
+    return investorClasses(supabaseAdmin, context.userId, data.onboardingId);
+  });

@@ -29,7 +29,7 @@ function Steps({ step, stepsDone }: { step: number; stepsDone?: boolean[] }) {
         return (
           <li key={s} className="text-center" aria-current={current ? "step" : undefined}>
             <div className={`h-1.5 rounded ${done ? "bg-primary" : current ? "bg-primary/30" : "bg-muted"}`} />
-            <p className={`mt-1 text-xs ${current ? "font-semibold" : "text-muted-foreground"}`}>{done ? <Check className="mr-0.5 inline h-3 w-3" aria-hidden /> : null}{s}{done ? <span className="sr-only"> (done)</span> : current ? <span className="sr-only"> (current)</span> : null}</p>
+            <p className={`mt-1 text-sm ${current ? "font-semibold" : "text-muted-foreground"}`}>{done ? <Check className="mr-0.5 inline h-3 w-3" aria-hidden /> : null}{s}{done ? <span className="sr-only"> (done)</span> : current ? <span className="sr-only"> (current)</span> : null}</p>
           </li>
         );
       })}
@@ -79,41 +79,40 @@ export function InvestorDashboard({ viewAs = false }: { viewAs?: boolean } = {})
       {viewAs ? null : <><InvitedFunds hideOnboardingIds={d.investments.map((i: any) => String(i.id))} /><InvestorUpdatesCard /></>}
 
       <Card>
-        <CardHeader className="pb-2"><CardTitle className="text-base">Your Investment</CardTitle></CardHeader>
-        <CardContent className="space-y-3 text-sm">
-          <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-            <div><dt className="text-xs text-muted-foreground">Fund</dt><dd className="font-medium">{p.fundName}</dd></div>
-            <div><dt className="text-xs text-muted-foreground">Investing profile</dt><dd className="font-medium">{p.profileLabel ?? "Not chosen yet"}</dd></div>
-            <div><dt className="text-xs text-muted-foreground">Amount</dt><dd className="font-medium">{p.amountCents ? money(p.amountCents) : "Not set yet"}</dd></div>
-            <div><dt className="text-xs text-muted-foreground">Funding</dt><dd><Badge variant={p.fundingState === "funded" ? "default" : "outline"}>{FUNDING_STATE_LABELS[p.fundingState as FundingState]}</Badge></dd></div>
-          </dl>
-          <Steps step={p.step} stepsDone={p.stepsDone} />
+        <CardHeader className="pb-2"><CardTitle className="text-lg">Your investments</CardTitle></CardHeader>
+        <CardContent className="space-y-4">
+          {d.investments.length > 1 ? (
+            <>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                <Kpi label="Investments" value={d.summary.investments} /><Kpi label="In Progress" value={d.summary.inProgress} />
+                <Kpi label="Funded" value={d.summary.funded} /><Kpi label="Needs Your Attention" value={d.summary.needsAttention} />
+              </div>
+              <CapitalByFundChart data={Object.values(d.investments.reduce((acc: Record<string, { name: string; committedCents: number; fundedCents: number }>, i: any) => {
+                const a = (acc[i.fundName] ??= { name: i.fundName, committedCents: 0, fundedCents: 0 });
+                a.committedCents += Number(i.amountCents ?? 0); if (i.funded) a.fundedCents += Number(i.amountCents ?? 0);
+                return acc;
+              }, {}))} empty="Amounts will appear once you set them." />
+            </>
+          ) : null}
+          <ul className="space-y-3">{d.investments.map((i: any) => (
+            <li key={i.id} className="space-y-3 rounded-lg border p-4">
+              <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
+                <div className="min-w-0">
+                  <p className="break-words text-base font-semibold">{i.fundName}</p>
+                  <p className="text-sm text-muted-foreground">{i.profileLabel ?? "Investing profile not chosen yet"} · {i.amountCents ? money(i.amountCents) : "Amount not set yet"}</p>
+                </div>
+                <Button asChild size="sm" variant="outline" className="shrink-0"><Link to="/investment/$onboardingId" params={{ onboardingId: i.id }}>Open<span className="sr-only"> {i.fundName}</span></Link></Button>
+              </div>
+              <Steps step={i.step} stepsDone={i.stepsDone} />
+              <div className="flex flex-wrap items-center gap-2 text-sm">
+                <Badge variant={i.fundingState === "funded" ? "default" : "outline"}>{FUNDING_STATE_LABELS[i.fundingState as FundingState]}</Badge>
+                {i.nextAction ? <span className="font-medium text-primary">Next: {i.nextAction}</span> : i.complete ? <span className="text-muted-foreground">Complete</span> : null}
+              </div>
+              {i.id !== p.id && i.outstandingTasks?.length ? <div><h3 className="text-base font-semibold">Outstanding tasks</h3><InvestmentTaskList tasks={i.outstandingTasks} /></div> : null}
+            </li>
+          ))}</ul>
         </CardContent>
       </Card>
-
-      {d.investments.length > 1 ? (
-        <Card>
-          <CardHeader className="pb-2"><CardTitle className="text-base">Your portfolio</CardTitle></CardHeader>
-          <CardContent className="space-y-3">
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-              <Kpi label="Investments" value={d.summary.investments} /><Kpi label="In Progress" value={d.summary.inProgress} />
-              <Kpi label="Funded" value={d.summary.funded} /><Kpi label="Needs Your Attention" value={d.summary.needsAttention} />
-            </div>
-            <CapitalByFundChart data={Object.values(d.investments.reduce((acc: Record<string, { name: string; committedCents: number; fundedCents: number }>, i: any) => {
-              const a = (acc[i.fundName] ??= { name: i.fundName, committedCents: 0, fundedCents: 0 });
-              a.committedCents += Number(i.amountCents ?? 0); if (i.funded) a.fundedCents += Number(i.amountCents ?? 0);
-              return acc;
-            }, {}))} empty="Amounts will appear once you set them." />
-            <ul className="space-y-2">{d.investments.map((i: any) => (
-              <li key={i.id}><Link to="/investment/$onboardingId" params={{ onboardingId: i.id }} className="flex flex-col gap-1 rounded-md border p-3 hover:bg-accent/40 sm:flex-row sm:items-center sm:justify-between">
-                <span><strong>{i.fundName}</strong><span className="block text-xs text-muted-foreground">{i.profileLabel ?? "Profile not chosen"} · {i.amountCents ? money(i.amountCents) : "Amount not set"}</span></span>
-                <span className="text-sm">{i.complete ? "Complete" : CLIENT_STEPS[Math.min(i.step, 3)]} · {FUNDING_STATE_LABELS[i.fundingState as FundingState]}{i.nextAction ? <span className="block text-xs font-medium text-primary">{i.nextAction}</span> : null}</span>
-              </Link></li>
-            ))}</ul>
-            {d.investments.filter((i: any) => i.id !== p.id && i.outstandingTasks?.length).map((i: any) => <div key={i.id}><h3 className="text-base font-semibold">{i.fundName}: outstanding tasks</h3><InvestmentTaskList tasks={i.outstandingTasks} /></div>)}
-          </CardContent>
-        </Card>
-      ) : null}
       {showStartFundPromo(d.investments) ? <StartFundCard /> : null}
     </section>
   );

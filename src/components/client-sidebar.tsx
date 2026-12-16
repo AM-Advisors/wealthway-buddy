@@ -1,4 +1,5 @@
 import { SidebarFavorites, FavoriteStar } from "@/components/sidebar-favorites";
+import { Fragment } from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
 import {
   Bell,
@@ -27,7 +28,7 @@ import { getMyCapTables } from "@/lib/cap-table-billing.functions";
 import { myEntitlementsFn } from "@/lib/saas-orders.functions";
 import { filterByEntitlements } from "@/lib/saas-order-model";
 import { filterByHiddenTabs } from "@/lib/client-tab-access";
-import { filterByServiceMenu } from "@/lib/service-menu";
+import { filterByServiceMenu, serviceAreaForPath } from "@/lib/service-menu";
 import { useServiceMenu } from "@/components/use-service-menu";
 import { myHiddenTabsFn } from "@/lib/client-tab-access.functions";
 import { getStripeEnvironment } from "@/lib/stripe";
@@ -46,6 +47,7 @@ import {
   SidebarFooter,
   SidebarGroup,
   SidebarGroupContent,
+  SidebarGroupLabel,
   SidebarHeader,
   SidebarMenu,
   SidebarMenuButton,
@@ -56,7 +58,7 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import { getNavigation } from "@/lib/navigation";
-import { investmentMenuLinks } from "@/lib/client-navigation";
+import { INVESTOR_MENU_COVERS, investmentMenuLinks } from "@/lib/client-navigation";
 import { useInvestorDashboard } from "@/components/investor-dashboard";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -132,6 +134,10 @@ export function ClientSidebar({ onSignOut }: { onSignOut: () => void }) {
   const inbox = useInboxUnread();
   // Investors get each of their investments one click away, from the same list their home shows.
   const investorHome = useInvestorDashboard(false, activeKind === "investor" && !inClientView);
+  const investor = activeKind === "investor" || (inClientView && previewMenu.data?.perspective === "investor");
+  // Investors see optional services under their own heading; other workspaces keep one list.
+  const serviceItems = investor ? items.filter((i) => serviceAreaForPath(i.url) !== null) : [];
+  const mainItems = investor ? items.filter((i) => serviceAreaForPath(i.url) === null) : items;
   const myInvestments = activeKind === "investor" && !inClientView ? investmentMenuLinks((investorHome.data?.investments ?? []) as never) : [];
 
   const isActive = (url: string) => {
@@ -144,6 +150,7 @@ export function ClientSidebar({ onSignOut }: { onSignOut: () => void }) {
     if (base === "/home" || base === "/manager" || base === "/professional") {
       return pathname === base;
     }
+    if (investor && (INVESTOR_MENU_COVERS[base] ?? []).some((c) => pathname === c || pathname.startsWith(`${c}/`))) return true;
     return pathname === base || pathname.startsWith(`${base}/`);
   };
 
@@ -167,10 +174,11 @@ export function ClientSidebar({ onSignOut }: { onSignOut: () => void }) {
         <SidebarGroup>
           <SidebarGroupContent>
             <SidebarMenu>
-              {items.map((item) => {
+              {mainItems.map((item) => {
                 const Icon = ICONS[item.icon ?? "home"] ?? Home;
                 return (
-                  <SidebarMenuItem key={item.url} className="group/item">
+                  <Fragment key={item.url}>
+                  <SidebarMenuItem className="group/item">
                     <SidebarMenuButton
                       asChild
                       isActive={isActive(item.url)}
@@ -179,14 +187,13 @@ export function ClientSidebar({ onSignOut }: { onSignOut: () => void }) {
                     >
                       <Link {...(inClientView && previewMenu.data ? clientPerspectiveDestination(previewMenu.data, item.url) : { to: item.url as never })} data-tour={`nav:${item.url}`} className="flex items-center gap-2">
                         <Icon className="h-4 w-4 shrink-0" />
-                        {!collapsed && <span className="truncate">{item.title}</span>}
+                        {!collapsed && <span className="flex-1 truncate">{item.title}</span>}
+                        {!collapsed && item.url === "/inbox" && !!inbox.data?.unread && <span className="rounded-full bg-sidebar-primary px-1.5 text-xs text-sidebar-primary-foreground">{inbox.data.unread}</span>}
                       </Link>
                     </SidebarMenuButton>
                     {!collapsed && !inClientView && <FavoriteStar url={item.url} label={item.title} className="absolute right-1 top-1/2 hidden -translate-y-1/2 group-hover/item:block" />}
                   </SidebarMenuItem>
-                );
-              })}
-              {myInvestments.length > 0 && (
+                    {investor && item.url === "/home" && myInvestments.length > 0 && (
                 <SidebarMenuItem>
                   <SidebarMenuButton asChild isActive={pathname.startsWith("/investment/")} tooltip="My Investments">
                     <Link to="/investment/$onboardingId" params={{ onboardingId: myInvestments[0]?.id ?? "" }} className="flex items-center gap-2">
@@ -208,9 +215,34 @@ export function ClientSidebar({ onSignOut }: { onSignOut: () => void }) {
                   </SidebarMenuSub>
                 </SidebarMenuItem>
               )}
+                  </Fragment>
+                );
+              })}
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
+        {serviceItems.length > 0 && (
+          <SidebarGroup>
+            {!collapsed && <SidebarGroupLabel>Services</SidebarGroupLabel>}
+            <SidebarGroupContent>
+              <SidebarMenu>
+                {serviceItems.map((item) => {
+                  const Icon = ICONS[item.icon ?? "home"] ?? Home;
+                  return (
+                    <SidebarMenuItem key={item.url}>
+                      <SidebarMenuButton asChild isActive={isActive(item.url)} tooltip={item.title}>
+                        <Link {...(inClientView && previewMenu.data ? clientPerspectiveDestination(previewMenu.data, item.url) : { to: item.url as never })} className="flex items-center gap-2">
+                          <Icon className="h-4 w-4 shrink-0" />
+                          {!collapsed && <span className="truncate">{item.title}</span>}
+                        </Link>
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                  );
+                })}
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+        )}
         {inClientView && previewMenu.isError && <p role="alert" className="px-4 text-sm text-muted-foreground">The client’s menu could not be loaded.</p>}
         {!inClientView && <SidebarFavorites collapsed={collapsed} allowed={(u) => !/^\/(ops|admin|sales|marketing|account-manager)(\/|$)/.test(u)} />}
 
@@ -227,7 +259,7 @@ export function ClientSidebar({ onSignOut }: { onSignOut: () => void }) {
                   </SidebarMenuButton>
                 </SidebarMenuItem>
               )}
-              <SidebarMenuItem>
+              {!investor && <SidebarMenuItem>
                 <SidebarMenuButton asChild isActive={isActive("/inbox")} tooltip="Inbox">
                   <Link to="/inbox" className="flex items-center gap-2">
                     <MessageSquare className="h-4 w-4 shrink-0" />
@@ -235,7 +267,7 @@ export function ClientSidebar({ onSignOut }: { onSignOut: () => void }) {
                     {!collapsed && !!inbox.data?.unread && <span className="rounded-full bg-sidebar-primary px-1.5 text-xs text-sidebar-primary-foreground">{inbox.data.unread}</span>}
                   </Link>
                 </SidebarMenuButton>
-              </SidebarMenuItem>
+              </SidebarMenuItem>}
               <SidebarMenuItem>
                 <SidebarMenuButton asChild isActive={isActive("/prepared")} tooltip="Notifications and tasks">
                   <Link to="/prepared" className="flex items-center gap-2">

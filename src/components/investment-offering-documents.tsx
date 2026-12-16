@@ -42,7 +42,7 @@ export function InvestmentOfferingDocuments({ onboardingId, acknowledgeOnly = fa
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-base">{acknowledgeOnly ? "Also needed: acknowledge these documents" : "Documents"}</CardTitle>
+        <CardTitle className="text-base">{acknowledgeOnly ? "Also needed: acknowledge these documents" : "Fund documents"}</CardTitle>
         {acknowledgeOnly ? <CardDescription>These don't need a signature. Open each one, read it to the end, then select I acknowledge and agree.</CardDescription> : null}
       </CardHeader>
       <CardContent className="space-y-2">

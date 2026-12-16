@@ -133,11 +133,12 @@ export function InvestorReportingCenter({ section }: { section?: string | undefi
   return (
     <div className="space-y-4 p-4 sm:p-6">
       <div>
-        <h1 className="text-xl font-semibold">Reports</h1>
+        <h1 className="text-xl font-semibold">Reports &amp; tax</h1>
         <p className="text-sm text-muted-foreground">
           Your reporting, kept separate for each of your investment profiles. Figures under “Your
           investment” come from your own capital account, not from fund-level totals.
         </p>
+        <p className="mt-2 text-base"><Link to="/tax" className="underline">K-1s and tax forms</Link></p>
       </div>
 
       <SharedForecasts /><Tabs value={activeSection} onValueChange={setActiveSection}>

@@ -33,21 +33,27 @@ export type ContextualTab = { id: string; title: string; url: string };
  */
 export const INTERNAL_PATH_PREFIXES = ["/admin", "/ops", "/staff"];
 
+/**
+ * Investor menu. "My Investments" (one entry per investment) is rendered by the sidebar right
+ * after Home from investmentMenuLinks. Activity, Signatures, Tax, My Funds and Profile keep their
+ * addresses but are reached from inside these pages or the account menu, not the main menu.
+ */
 const INVESTOR_NAV: ClientNavLink[] = [
   { title: "Home", url: "/home", icon: "home" },
-  { title: "My Funds", url: "/my-funds", icon: "building" },
-  { title: "Activity", url: "/activity", icon: "history" },
-  { title: "Portfolio", url: "/my-portfolio", icon: "pie" },
-  { title: "Wealth & services", url: "/wealth", icon: "pie" },
-  { title: "Reports", url: "/investor-reporting", icon: "report" },
-  { title: "Report Cards", url: "/investor-report-cards", icon: "report" },
   { title: "Documents", url: "/documents", icon: "document" },
-  { title: "Signatures", url: "/signatures", icon: "document" },
-  { title: "Tax", url: "/tax", icon: "tax" },
-  { title: "Messages", url: "/messages", icon: "message" },
+  { title: "Reports & tax", url: "/investor-reporting", icon: "report" },
+  { title: "Portfolio", url: "/my-portfolio", icon: "pie" },
+  { title: "Messages", url: "/inbox", icon: "message" },
   { title: "Help", url: "/help", icon: "document" },
-  { title: "Profile", url: "/profile", icon: "person" },
+  { title: "Wealth & services", url: "/wealth", icon: "pie" },
+  { title: "Report Cards", url: "/investor-report-cards", icon: "report" },
 ];
+
+/** Pages reached from inside a menu item still highlight that item. */
+export const INVESTOR_MENU_COVERS: Record<string, string[]> = {
+  "/documents": ["/signatures"],
+  "/investor-reporting": ["/tax", "/investor-performance", "/investor-financials", "/investor-distributions"],
+};
 
 const FUND_MANAGER_NAV: ClientNavLink[] = [
   { title: "Home", url: "/manager", icon: "home" },

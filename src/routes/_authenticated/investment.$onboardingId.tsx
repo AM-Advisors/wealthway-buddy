@@ -14,7 +14,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { onboardingDetailFn } from "@/lib/investor-onboarding.functions";
-import { INVESTMENT_TABS, normalizeInvestmentTab } from "@/lib/investment-workspace";
+import { investmentTabsFor, normalizeInvestmentTab } from "@/lib/investment-workspace";
+import { investorClassesFn } from "@/lib/investor-signed-documents.functions";
 import { LoadError } from "@/components/load-error";
 import { PageLoading } from "@/components/page-loading";
 
@@ -55,7 +56,7 @@ const usd = (cents: number) => (cents / 100).toLocaleString("en-US", { style: "c
 function InvestmentPage() {
   const { onboardingId } = Route.useParams();
   const search = Route.useSearch();
-  const tab = normalizeInvestmentTab(search.tab, search.step);
+  const requested = normalizeInvestmentTab(search.tab, search.step);
   const load = useServerFn(onboardingDetailFn);
   // Reuse the canonical authorized read used by the journey, not a separate
   // fund join whose visibility depends on legacy application/access records.
@@ -63,12 +64,18 @@ function InvestmentPage() {
     queryKey: ["onboarding", onboardingId],
     queryFn: () => load({ data: { onboardingId } }),
   });
+  const loadClasses = useServerFn(investorClassesFn);
+  // Display only; a failed read simply leaves the class lines out.
+  const classesQ = useQuery({ queryKey: ["investor-classes", onboardingId], queryFn: () => loadClasses({ data: { onboardingId } }), retry: false, enabled: ctx.data?.actorRole === "investor" });
   const offeringId = ctx.data?.offering?.id ?? null;
   if (ctx.isPending) return <PageLoading label="Loading your investment" />;
   if (ctx.error) return <main className="mx-auto max-w-3xl px-4 py-10"><LoadError audience="account" error={ctx.error} what="Your investment details" onRetry={() => void ctx.refetch()} /></main>;
 
   // Until the investment closes, show only the guided steps and documents; reports come later.
   const onboarding = !["closed", "declined", "cancelled"].includes(String(ctx.data?.stage ?? ""));
+  // Before close only the steps and documents exist; any other requested tab opens the steps.
+  const tab = onboarding && requested !== "documents" ? "overview" : requested;
+  const classes = classesQ.data ?? [];
   // Summary figures come from the same authorized read as the steps below; nothing is recalculated here.
   const amountCents = Number(ctx.data?.acceptedAmountCents ?? ctx.data?.requestedAmountCents ?? 0);
   const receivedCents = Number(ctx.data?.fundedAmountCents ?? 0);
@@ -98,10 +105,18 @@ function InvestmentPage() {
               </div>
             </dl>
           ) : null}
+          {classes.length ? (
+            <div className="mt-4">
+              <h2 className="text-sm text-muted-foreground">{classes.length > 1 ? "Your classes" : "Your class"}</h2>
+              <ul className="mt-1 divide-y rounded-lg border">
+                {classes.map((c) => <li key={c.name} className="flex items-center justify-between gap-3 px-3 py-2 text-base"><span className="font-medium">{c.name}</span><span className="tabular-nums">{usd(c.amountCents)}</span></li>)}
+              </ul>
+            </div>
+          ) : null}
         </div>
       </header>
       <nav className="flex flex-wrap gap-1 border-b pb-2" aria-label="Investment sections">
-        {INVESTMENT_TABS.filter((t) => !onboarding || t.id === "overview" || t.id === "documents").map((t) => (
+        {investmentTabsFor(!onboarding).map((t) => (
           <Button key={t.id} asChild size="sm" variant={t.id === tab ? "default" : "ghost"}>
             <Link to="/investment/$onboardingId" params={{ onboardingId }} search={t.id === "overview" ? {} : { tab: t.id }}>
               {t.title}
@@ -110,25 +125,34 @@ function InvestmentPage() {
         ))}
       </nav>
 
-      {tab === "overview" || tab === "onboarding" ? (
+      {tab === "overview" ? (
         <>
           <InvestorOnboardingJourney onboardingId={onboardingId} requestedStep={search.step} />
           {ctx.data?.executedSnapshot ? <InvestorSignedDocuments onboardingId={onboardingId} /> : null}
           <InvestmentPartiesCard onboardingId={onboardingId} />
-          {tab === "onboarding" ? <ConfirmYourInformation onboardingId={onboardingId} /> : null}
+          {search.tab === "onboarding" ? <ConfirmYourInformation onboardingId={onboardingId} /> : null}
         </>
       ) : null}
-      {tab === "capital" ? <InvestorCapitalSummary offeringId={offeringId} /> : null}
-      {tab === "performance" ? <InvestorPerformancePanel offeringId={offeringId} embedded /> : null}
+      {tab === "money" ? (
+        <>
+          <InvestorCapitalSummary offeringId={offeringId} />
+          <Card><CardContent className="p-4 text-base">See every step and payment in <Link to="/activity" className="underline">Activity</Link>.</CardContent></Card>
+        </>
+      ) : null}
       {tab === "reports" ? (
         <>
+          <InvestorPerformancePanel offeringId={offeringId} embedded />
           <InvestorFinancialsPanel offeringId={offeringId} embedded />
           <Jump to="statements" label="Capital account statements and distributions" />
         </>
       ) : null}
-      {tab === "documents" ? <><InvestorSignedDocuments onboardingId={onboardingId} /><InvestmentOfferingDocuments onboardingId={onboardingId} /></> : null}
-      {tab === "activity" ? <Card><CardContent className="p-4 text-sm">See every step and payment in <Link to="/activity" className="underline">Activity</Link>.</CardContent></Card> : null}
-      {tab === "tax" ? <Card><CardContent className="p-4 text-sm">Your K-1s and tax forms are in <Link to="/tax" className="underline">Tax</Link>.</CardContent></Card> : null}
+      {tab === "documents" ? (
+        <>
+          <InvestorSignedDocuments onboardingId={onboardingId} />
+          <InvestmentOfferingDocuments onboardingId={onboardingId} />
+          {onboarding ? null : <Card><CardContent className="p-4 text-base">Your K-1s and tax forms are in <Link to="/tax" className="underline">Tax</Link>.</CardContent></Card>}
+        </>
+      ) : null}
     </main>
   );
 }

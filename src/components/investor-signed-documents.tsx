@@ -31,7 +31,7 @@ export function InvestorSignedDocuments({ onboardingId }: { onboardingId: string
     finally { setBusy(null); }
   };
   return <section className="space-y-3" aria-label="Your signed documents">
-    <h2 className="text-lg font-semibold">Your signed documents</h2>
+    <h2 className="text-lg font-semibold">Signed by you</h2>
     {q.data.map((d) => <div key={d.id} className="flex flex-wrap items-center justify-between gap-3 rounded-md border p-4">
       <div className="min-w-0 space-y-1">
         <p className="break-words font-medium">{d.title}</p>

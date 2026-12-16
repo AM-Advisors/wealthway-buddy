@@ -1732,4 +1732,4 @@
 ## Investor view refresh (2026-12-16)
 - [x] Investor signed documents include loaded signed copies (one per class)
 - [x] My Investments in the investor menu, summary box on the investment page
-- [ ] Full refresh of menu, home and investment page: plan shown, waiting on approval
+- [x] Full refresh of menu, home and investment page (approved; Portfolio always shown, class names shown). Tests pass; not viewed signed in, fictional walkthrough could not load in this environment

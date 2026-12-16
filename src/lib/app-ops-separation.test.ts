@@ -44,7 +44,7 @@ describe("app and staff separation", () => {
   it("keeps mixed staff/client accounts in the correct menu on shared pages", () => {
     const client = getNavigation(mixed, "operations", "/profile", "client");
     expect(client.shell).toBe("client");
-    expect(client.primary.map((item) => item.title)).toContain("My Funds");
+    expect(client.primary.map((item) => item.title)).toContain("Reports & tax");
     const staff = getNavigation(mixed, "investor", "/inbox", "ops");
     expect(staff.shell).toBe("ops");
     expect(staff.primary).toEqual([]);

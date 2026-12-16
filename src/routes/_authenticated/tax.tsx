@@ -82,6 +82,10 @@ function TaxPage() {
         <Link to="/documents" className="underline">
           All of your documents
         </Link>
+        {" · "}
+        <Link to="/investor-reporting" className="underline">
+          Reports
+        </Link>
       </p>
     </div>
   );

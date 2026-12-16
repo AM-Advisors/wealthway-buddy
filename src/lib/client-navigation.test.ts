@@ -24,18 +24,13 @@ describe("client navigation by workspace", () => {
   it("gives an investor exactly the investor menu", () => {
     expect(titles("investor")).toEqual([
       "Home",
-      "My Funds",
-      "Activity",
-      "Portfolio",
-      "Wealth & services",
-      "Reports",
-      "Report Cards",
       "Documents",
-      "Signatures",
-      "Tax",
+      "Reports & tax",
+      "Portfolio",
       "Messages",
       "Help",
-      "Profile",
+      "Wealth & services",
+      "Report Cards",
     ]);
   });
 
@@ -123,13 +118,9 @@ describe("contextual workspaces", () => {
   it("puts investment detail behind tabs, not extra menu items", () => {
     expect(investmentWorkspaceTabs("inv-1").map((t) => t.title)).toEqual([
       "Overview",
-      "Onboarding steps",
-      "Capital",
-      "Activity",
-      "Performance",
+      "Money",
       "Reports",
-      "Documents",
-      "Tax",
+      "Documents & tax",
     ]);
     const investorUrls = clientNavigation("investor").map((l) => l.url);
     expect(investorUrls).not.toContain("/investment/inv-1?tab=capital");

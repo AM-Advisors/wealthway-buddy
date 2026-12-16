@@ -1,12 +1,20 @@
 import { describe, expect, it } from "vitest";
 
-import { normalizeInvestmentTab } from "@/lib/investment-workspace";
+import { investmentTabsFor, normalizeInvestmentTab } from "@/lib/investment-workspace";
 import { currentFund, currentOnlyOnboardings } from "@/lib/investor-capital.functions";
 import { investmentWorkspaceTabs } from "@/lib/client-navigation";
 
 describe("investment workspace", () => {
-  it("opens Onboarding steps when a step is requested", () => {
-    expect(normalizeInvestmentTab(undefined, "sign")).toBe("onboarding");
+  it("opens the steps when a step is requested", () => {
+    expect(normalizeInvestmentTab(undefined, "sign")).toBe("overview");
+  });
+  it("opens the new group for every earlier tab link", () => {
+    expect(["onboarding", "capital", "activity", "performance", "reports", "documents", "tax"].map((t) => normalizeInvestmentTab(t)))
+      .toEqual(["overview", "money", "money", "reports", "reports", "documents", "documents"]);
+  });
+  it("shows only Steps and Documents before close, four groups after", () => {
+    expect(investmentTabsFor(false).map((t) => t.title)).toEqual(["Steps", "Documents"]);
+    expect(investmentTabsFor(true).map((t) => t.title)).toEqual(["Overview", "Money", "Reports", "Documents & tax"]);
   });
   it("falls back to Overview for unknown tabs", () => {
     expect(normalizeInvestmentTab("bogus")).toBe("overview");
