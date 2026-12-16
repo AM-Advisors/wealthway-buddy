@@ -512,6 +512,7 @@ import { Route as AuthenticatedMarketingStudioResearchMonitoringRouteImport } fr
 import { Route as AuthenticatedOpsPeopleInvitationsInvitationIdRouteImport } from './routes/_authenticated/ops.people_.invitations.$invitationId'
 import { Route as AuthenticatedOpsTaxKindIdRouteImport } from './routes/_authenticated/ops.tax_.$kind.$id'
 import { Route as AuthenticatedProfessionalTaxKindIdRouteImport } from './routes/_authenticated/professional.tax_.$kind.$id'
+import { Route as AuthenticatedManagerFundFundIdAssetsAssetIdRouteImport } from './routes/_authenticated/manager.fund.$fundId.assets_.$assetId'
 import { Route as AuthenticatedManagerFundFundIdInvestorOnboardingIdRouteImport } from './routes/_authenticated/manager.fund.$fundId.investor.$onboardingId'
 import { Route as AuthenticatedOpsFundFundIdInvestorOnboardingIdRouteImport } from './routes/_authenticated/ops.fund_.$fundId.investor.$onboardingId'
 
@@ -3385,6 +3386,12 @@ const AuthenticatedProfessionalTaxKindIdRoute =
     path: '/tax/$kind/$id',
     getParentRoute: () => AuthenticatedProfessionalRoute,
   } as any)
+const AuthenticatedManagerFundFundIdAssetsAssetIdRoute =
+  AuthenticatedManagerFundFundIdAssetsAssetIdRouteImport.update({
+    id: '/assets_/$assetId',
+    path: '/assets/$assetId',
+    getParentRoute: () => AuthenticatedManagerFundFundIdRoute,
+  } as any)
 const AuthenticatedManagerFundFundIdInvestorOnboardingIdRoute =
   AuthenticatedManagerFundFundIdInvestorOnboardingIdRouteImport.update({
     id: '/investor/$onboardingId',
@@ -3901,6 +3908,7 @@ export interface FileRoutesByFullPath {
   '/ops/tax/$kind/$id': typeof AuthenticatedOpsTaxKindIdRoute
   '/professional/tax/$kind/$id': typeof AuthenticatedProfessionalTaxKindIdRoute
   '/manager/fund/$fundId/': typeof AuthenticatedManagerFundFundIdIndexRoute
+  '/manager/fund/$fundId/assets/$assetId': typeof AuthenticatedManagerFundFundIdAssetsAssetIdRoute
   '/manager/fund/$fundId/investor/$onboardingId': typeof AuthenticatedManagerFundFundIdInvestorOnboardingIdRoute
   '/ops/fund/$fundId/investor/$onboardingId': typeof AuthenticatedOpsFundFundIdInvestorOnboardingIdRoute
 }
@@ -4399,6 +4407,7 @@ export interface FileRoutesByTo {
   '/ops/tax/$kind/$id': typeof AuthenticatedOpsTaxKindIdRoute
   '/professional/tax/$kind/$id': typeof AuthenticatedProfessionalTaxKindIdRoute
   '/manager/fund/$fundId': typeof AuthenticatedManagerFundFundIdIndexRoute
+  '/manager/fund/$fundId/assets/$assetId': typeof AuthenticatedManagerFundFundIdAssetsAssetIdRoute
   '/manager/fund/$fundId/investor/$onboardingId': typeof AuthenticatedManagerFundFundIdInvestorOnboardingIdRoute
   '/ops/fund/$fundId/investor/$onboardingId': typeof AuthenticatedOpsFundFundIdInvestorOnboardingIdRoute
 }
@@ -4907,6 +4916,7 @@ export interface FileRoutesById {
   '/_authenticated/ops/tax_/$kind/$id': typeof AuthenticatedOpsTaxKindIdRoute
   '/_authenticated/professional/tax_/$kind/$id': typeof AuthenticatedProfessionalTaxKindIdRoute
   '/_authenticated/manager/fund/$fundId/': typeof AuthenticatedManagerFundFundIdIndexRoute
+  '/_authenticated/manager/fund/$fundId/assets_/$assetId': typeof AuthenticatedManagerFundFundIdAssetsAssetIdRoute
   '/_authenticated/manager/fund/$fundId/investor/$onboardingId': typeof AuthenticatedManagerFundFundIdInvestorOnboardingIdRoute
   '/_authenticated/ops/fund_/$fundId/investor/$onboardingId': typeof AuthenticatedOpsFundFundIdInvestorOnboardingIdRoute
 }
@@ -5415,6 +5425,7 @@ export interface FileRouteTypes {
     | '/ops/tax/$kind/$id'
     | '/professional/tax/$kind/$id'
     | '/manager/fund/$fundId/'
+    | '/manager/fund/$fundId/assets/$assetId'
     | '/manager/fund/$fundId/investor/$onboardingId'
     | '/ops/fund/$fundId/investor/$onboardingId'
   fileRoutesByTo: FileRoutesByTo
@@ -5913,6 +5924,7 @@ export interface FileRouteTypes {
     | '/ops/tax/$kind/$id'
     | '/professional/tax/$kind/$id'
     | '/manager/fund/$fundId'
+    | '/manager/fund/$fundId/assets/$assetId'
     | '/manager/fund/$fundId/investor/$onboardingId'
     | '/ops/fund/$fundId/investor/$onboardingId'
   id:
@@ -6420,6 +6432,7 @@ export interface FileRouteTypes {
     | '/_authenticated/ops/tax_/$kind/$id'
     | '/_authenticated/professional/tax_/$kind/$id'
     | '/_authenticated/manager/fund/$fundId/'
+    | '/_authenticated/manager/fund/$fundId/assets_/$assetId'
     | '/_authenticated/manager/fund/$fundId/investor/$onboardingId'
     | '/_authenticated/ops/fund_/$fundId/investor/$onboardingId'
   fileRoutesById: FileRoutesById
@@ -10041,6 +10054,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedProfessionalTaxKindIdRouteImport
       parentRoute: typeof AuthenticatedProfessionalRoute
     }
+    '/_authenticated/manager/fund/$fundId/assets_/$assetId': {
+      id: '/_authenticated/manager/fund/$fundId/assets_/$assetId'
+      path: '/assets/$assetId'
+      fullPath: '/manager/fund/$fundId/assets/$assetId'
+      preLoaderRoute: typeof AuthenticatedManagerFundFundIdAssetsAssetIdRouteImport
+      parentRoute: typeof AuthenticatedManagerFundFundIdRoute
+    }
     '/_authenticated/manager/fund/$fundId/investor/$onboardingId': {
       id: '/_authenticated/manager/fund/$fundId/investor/$onboardingId'
       path: '/investor/$onboardingId'
@@ -10298,6 +10318,7 @@ interface AuthenticatedManagerFundFundIdRouteChildren {
   AuthenticatedManagerFundFundIdTeamRoute: typeof AuthenticatedManagerFundFundIdTeamRoute
   AuthenticatedManagerFundFundIdTransactionsRoute: typeof AuthenticatedManagerFundFundIdTransactionsRoute
   AuthenticatedManagerFundFundIdIndexRoute: typeof AuthenticatedManagerFundFundIdIndexRoute
+  AuthenticatedManagerFundFundIdAssetsAssetIdRoute: typeof AuthenticatedManagerFundFundIdAssetsAssetIdRoute
   AuthenticatedManagerFundFundIdInvestorOnboardingIdRoute: typeof AuthenticatedManagerFundFundIdInvestorOnboardingIdRoute
 }
 
@@ -10335,6 +10356,8 @@ const AuthenticatedManagerFundFundIdRouteChildren: AuthenticatedManagerFundFundI
       AuthenticatedManagerFundFundIdTransactionsRoute,
     AuthenticatedManagerFundFundIdIndexRoute:
       AuthenticatedManagerFundFundIdIndexRoute,
+    AuthenticatedManagerFundFundIdAssetsAssetIdRoute:
+      AuthenticatedManagerFundFundIdAssetsAssetIdRoute,
     AuthenticatedManagerFundFundIdInvestorOnboardingIdRoute:
       AuthenticatedManagerFundFundIdInvestorOnboardingIdRoute,
   }

@@ -236,7 +236,7 @@ export async function addAsset(uid: string, fundId: string, a: { issuerName: str
 }
 
 /** Staff marks are effective at once; a manager's mark waits for a Harmonious person (not the preparer) to approve. */
-export async function recordMark(uid: string, fundId: string, m: { assetId: string; valueCents: number; date: string; method: string; note: string | null }) {
+export async function recordMark(uid: string, fundId: string, m: { assetId: string; valueCents: number; date: string; method: string; note: string | null; documentIds?: string[] | undefined }) {
   const a = await assertFund(uid, fundId);
   const d = await db();
   const { data: asset } = await d.from("portfolio_assets").select("id, book_id, cost_basis_cents, quantity").eq("id", m.assetId).eq("offering_id", fundId).maybeSingle();
@@ -246,15 +246,32 @@ export async function recordMark(uid: string, fundId: string, m: { assetId: stri
   const prior = eff ? Number((eff as any).value_cents) : null;
   const now = new Date().toISOString();
   const status = a.staff ? "effective" : "review";
+  // Chosen supporting documents are checked first and linked while the value is still open; a completed value's documents are fixed.
+  const docs = await (await import("@/lib/asset-documents.server")).supportingDocuments(d, fundId, m.assetId, m.documentIds ?? []);
+  const direct = a.staff && docs.length === 0;
   const { data: v, error } = await d.from("portfolio_valuations").insert({
-    asset_id: m.assetId, book_id: (asset as any).book_id, offering_id: fundId, version: Number((cur as any)?.version ?? 0) + 1, status,
+    asset_id: m.assetId, book_id: (asset as any).book_id, offering_id: fundId, version: Number((cur as any)?.version ?? 0) + 1, status: direct ? "effective" : "review",
     valuation_date: m.date, effective_date: m.date, value_cents: m.valueCents, quantity: (asset as any).quantity, cost_basis_cents: (asset as any).cost_basis_cents,
     methodology: m.method, source_type: a.staff ? "internal_model" : "manager_mark", prior_valuation_id: (eff as any)?.id ?? null,
     change_cents: prior == null ? 0 : m.valueCents - prior, change_pct: prior ? Math.round(((m.valueCents - prior) / prior) * 10000) / 100 : null,
     prepared_by: uid, prepared_by_role: a.staff ? "harmonious" : "fund_manager", note: m.note,
-    ...(a.staff ? { approved_by: uid, approved_at: now, effective_at: now } : {}),
+    ...(direct ? { approved_by: uid, approved_at: now, effective_at: now } : {}),
   }).select("id").single();
   if (error) throw new Error("Couldn't save the value.");
+  if (docs.length > 0) {
+    const { error: linkError } = await d.from("valuation_evidence").insert(docs.map((doc: any) => ({
+      valuation_id: v.id, asset_id: m.assetId, offering_id: fundId, kind: doc.kind, title: doc.title, storage_bucket: doc.storage_bucket, storage_path: doc.storage_path,
+      content_hash: doc.content_hash, asset_document_id: doc.id, uploaded_by: uid,
+    })));
+    if (linkError) {
+      await d.from("portfolio_valuations").delete().eq("id", v.id);
+      throw new Error("The supporting documents couldn't be linked, so the value was not saved. Please try again.");
+    }
+    if (a.staff) {
+      const { error: effectiveError } = await d.from("portfolio_valuations").update({ status: "effective", approved_by: uid, approved_at: now, effective_at: now }).eq("id", v.id).eq("status", "review");
+      if (effectiveError) throw new Error("The value was saved for review but couldn't be made current. Approve it from the asset's page.");
+    }
+  }
   if (a.staff && eff) await d.from("portfolio_valuations").update({ status: "superseded", superseded_by_id: v.id }).eq("id", (eff as any).id);
   return { ok: true, status };
 }

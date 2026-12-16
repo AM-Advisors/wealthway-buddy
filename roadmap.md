@@ -1736,3 +1736,7 @@
 - [x] Investor signed documents include loaded signed copies (one per class)
 - [x] My Investments in the investor menu, summary box on the investment page
 - [x] Full refresh of menu, home and investment page (approved; Portfolio always shown, class names shown). Tests pass; not viewed signed in, fictional walkthrough could not load in this environment
+
+## Asset records (2026-12-16)
+- [x] Asset page per fund asset: summary, documents by type with checklist, values with supporting documents, history
+- [x] Add, replace and withdraw asset documents; auditors read-only; Open links on the Valuations screen (rule checks pass; screens not viewed signed in, no real file uploaded)

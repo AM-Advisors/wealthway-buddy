@@ -1084,7 +1084,7 @@ export async function valuationQueue(
   const [{ data: assets }, { data: offerings }, { data: evidence }] = await Promise.all([
     db().from("portfolio_assets").select("*").in("id", assetIds),
     db().from("offerings").select("id, name"),
-    db().from("valuation_evidence").select("id, valuation_id, kind, title"),
+    db().from("valuation_evidence").select("id, valuation_id, kind, title, storage_path").in("valuation_id", rows.map((r) => r.id as string)),
   ]);
   const assetById = new Map(((assets ?? []) as any[]).map((a) => [a.id as string, a]));
   const fundName = new Map(((offerings ?? []) as any[]).map((o) => [o.id as string, o.name as string]));
@@ -1126,6 +1126,7 @@ export async function valuationQueue(
         id: e.id as string,
         kind: e.kind as string,
         title: e.title as string,
+        hasFile: Boolean(e.storage_path),
       })),
       managerAcknowledged: Boolean(r.manager_acknowledged_at),
       managerChallenge: (r.manager_challenge_note as string | null) ?? null,

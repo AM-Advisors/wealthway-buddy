@@ -31,7 +31,7 @@ export const addFundAssetFn = createServerFn({ method: "POST" }).middleware([req
   .handler(async ({ data, context }) => (await srv()).addAsset(context.userId, data.fundId, data));
 
 export const recordAssetMarkFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
-  .validator(fund.extend({ assetId: uuid, valueCents: z.number().int().min(0).max(1e13), date, method: z.enum(["recent_financing", "transaction_price", "secondary_transaction", "market_comparable", "public_market", "cost", "appraisal", "manager_mark", "third_party", "other"]), note: z.string().max(2000).nullable() }).parse)
+  .validator(fund.extend({ assetId: uuid, valueCents: z.number().int().min(0).max(1e13), date, method: z.enum(["recent_financing", "transaction_price", "secondary_transaction", "market_comparable", "public_market", "cost", "appraisal", "manager_mark", "third_party", "other"]), note: z.string().max(2000).nullable(), documentIds: z.array(uuid).max(20).optional() }).parse)
   .handler(async ({ data, context }) => (await srv()).recordMark(context.userId, data.fundId, data));
 
 export const decideAssetMarkFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])

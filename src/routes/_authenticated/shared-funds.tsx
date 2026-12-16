@@ -11,7 +11,7 @@ import { getSharedFund, listMySharedFunds } from "@/lib/fund-team-access.functio
 import { fundTeamRoleLabel } from "@/lib/fund-team-access";
 import { AssistantDrafts } from "@/components/fund-team-drafts";
 import { ManagerFundInvestors } from "@/components/manager-fund-investors";
-import { SharedFundBankingAndBooks, SharedFundDocuments } from "@/components/shared-fund-records";
+import { SharedFundAssetDocuments, SharedFundBankingAndBooks, SharedFundDocuments } from "@/components/shared-fund-records";
 
 export const Route = createFileRoute("/_authenticated/shared-funds")({
   validateSearch: z.object({ fund: z.string().optional(), view: z.string().optional(), review: z.enum(["terms", "questions", "document", "side_letter"]).optional(), item: z.string().optional() }),
@@ -85,7 +85,7 @@ function Page() {
               </Tabs>}
               {fundId && view === "investors" ? <ManagerFundInvestors fundId={fundId} /> : null}
               {fundId && view === "banking" ? <SharedFundBankingAndBooks fundId={fundId} /> : null}
-              {fundId && view === "documents" ? <SharedFundDocuments fundId={fundId} /> : null}
+              {fundId && view === "documents" ? <div className="space-y-5"><SharedFundDocuments fundId={fundId} /><SharedFundAssetDocuments fundId={fundId} /></div> : null}
             </section>
           )}
           {fund.data?.role === "fund_assistant" && fundId && <AssistantDrafts fundId={fundId} />}

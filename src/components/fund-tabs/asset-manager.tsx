@@ -1,5 +1,6 @@
 import { invalidateFund } from "@/lib/fund-query-keys";
 import { useState } from "react";
+import { Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
@@ -65,7 +66,7 @@ export function AssetManager({ fundId, assets }: { fundId: string; assets: any[]
           <div className="space-y-1"><Label className="text-xs">Ownership % (optional)</Label><Input inputMode="decimal" value={f.ownership} onChange={(e) => setF({ ...f, ownership: e.target.value })} placeholder="2.5" /></div>
           <div className="space-y-1 sm:col-span-2"><Label className="text-xs">Deal notes (optional)</Label><Input value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} placeholder="Round, lead investor, key terms" /></div>
         </div>
-        <p className="text-xs text-muted-foreground">Add the deal's documents in the Documents tab.</p>
+        <p className="text-xs text-muted-foreground">After adding an asset, open Documents and history to keep its purchase agreement, reports and other files with it.</p>
         <Button disabled={!f.assetName.trim() || addM.isPending} onClick={() => addM.mutate()}>Add asset</Button>
 
         {assets.length > 0 && (
@@ -74,7 +75,7 @@ export function AssetManager({ fundId, assets }: { fundId: string; assets: any[]
               <div key={a.id} className="space-y-2 p-3 text-sm">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div><p className="font-medium">{a.asset_name}</p><p className="text-xs text-muted-foreground">{a.ownership_pct != null ? `${Number(a.ownership_pct)}% owned · ` : ""}Cost {usd(Number(a.cost_basis_cents ?? 0))} · Latest value {a.latestValueCents == null ? "not set" : `${usd(Number(a.latestValueCents))} (${fmtDate(a.latestValueDate)})`}</p></div>
-                  <Button size="sm" variant="outline" onClick={() => setMk({ assetId: a.id, value: "", date: today(), method: staff ? "third_party" : "manager_mark", note: "" })}>Record value</Button>
+                  <div className="flex flex-wrap gap-2"><Button size="sm" variant="outline" asChild><Link to="/manager/fund/$fundId/assets/$assetId" params={{ fundId, assetId: a.id }}>Documents and history</Link></Button><Button size="sm" variant="outline" onClick={() => setMk({ assetId: a.id, value: "", date: today(), method: staff ? "third_party" : "manager_mark", note: "" })}>Record value</Button></div>
                 </div>
                 {a.pendingMark && (
                   <div className="flex flex-wrap items-center gap-2">

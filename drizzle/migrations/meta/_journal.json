@@ -3410,6 +3410,13 @@
       "when": 1797456658787,
       "tag": "0486_class_signing_mode_and_class_agreements",
       "breakpoints": true
+    },
+    {
+      "idx": 487,
+      "version": "7",
+      "when": 1797457349052,
+      "tag": "0487_asset_documents",
+      "breakpoints": true
     }
   ]
 }

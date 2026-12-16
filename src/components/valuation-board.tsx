@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 
@@ -20,6 +21,7 @@ import {
 } from "@/lib/valuation-model";
 import {
   decideAssetValuation,
+  getEvidenceLink,
   getPortfolioAssets,
   getStalePositions,
   getValuationQueue,
@@ -68,6 +70,12 @@ export function ValuationBoard({ role }: { role: "harmonious" | "manager" }) {
   const decide = useServerFn(decideAssetValuation);
   const respond = useServerFn(respondToAssetValuation);
   const prepareGl = useServerFn(prepareValuationGl);
+  const evidenceLink = useServerFn(getEvidenceLink);
+  const openEvidence = useMutation({
+    mutationFn: async (input: { id: string; tab: Window | null }) => ({ url: (await evidenceLink({ data: { id: input.id } })).url, tab: input.tab }),
+    onSuccess: (result) => { if (!result.url) { result.tab?.close(); return; } if (result.tab) result.tab.location.href = result.url; else window.location.assign(result.url); },
+    onError: (error: Error, input) => { input.tab?.close(); toast.error(error.message); },
+  });
 
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [form, setForm] = useState<{
@@ -225,12 +233,15 @@ export function ValuationBoard({ role }: { role: "harmonious" | "manager" }) {
                   </ul>
                 ) : null}
 
+                <div className="flex flex-wrap items-center gap-2 text-sm">
+                  <span className="text-muted-foreground">Supporting documents:</span>
+                  {row.evidence.length === 0 ? <span className="text-muted-foreground">none attached</span> : row.evidence.map((e) => e.hasFile
+                    ? <Button key={e.id} size="sm" variant="outline" disabled={openEvidence.isPending} onClick={() => { const tab = window.open("", "_blank"); if (tab) tab.opener = null; openEvidence.mutate({ id: e.id, tab }); }}>Open {e.title}</Button>
+                    : <Badge key={e.id} variant="outline">{e.title} (no file)</Badge>)}
+                  {row.offeringId ? <Button size="sm" variant="ghost" asChild><Link to="/manager/fund/$fundId/assets/$assetId" params={{ fundId: row.offeringId, assetId: row.assetId }}>Open asset record</Link></Button> : null}
+                </div>
                 <p className="text-muted-foreground text-xs">
-                  Evidence:{" "}
-                  {row.evidence.length === 0
-                    ? "none attached"
-                    : row.evidence.map((e) => e.title).join(", ")}
-                  {row.preparedByRole ? ` · prepared by ${row.preparedByRole}` : ""}
+                  {row.preparedByRole ? `Prepared by ${row.preparedByRole}` : ""}
                   {row.managerAcknowledged ? " · manager acknowledged" : ""}
                   {row.journalEntryId ? " · sent to the books" : ""}
                 </p>

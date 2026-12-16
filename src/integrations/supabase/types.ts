@@ -42189,6 +42189,101 @@ export type Database = {
           },
         ]
       }
+      portfolio_asset_documents: {
+        Row: {
+          asset_id: string
+          content_hash: string
+          content_type: string
+          created_at: string
+          document_date: string | null
+          file_name: string
+          id: string
+          kind: Database["public"]["Enums"]["valuation_evidence_kind"]
+          offering_id: string
+          period_label: string | null
+          size_bytes: number
+          storage_bucket: string
+          storage_path: string
+          superseded_at: string | null
+          supersedes_id: string | null
+          title: string
+          uploaded_by: string
+          version: number
+          withdrawn_at: string | null
+          withdrawn_by: string | null
+          withdrawn_reason: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          asset_id: string
+          content_hash: string
+          content_type: string
+          created_at?: string
+          document_date?: string | null
+          file_name: string
+          id?: string
+          kind: Database["public"]["Enums"]["valuation_evidence_kind"]
+          offering_id: string
+          period_label?: string | null
+          size_bytes: number
+          storage_bucket?: string
+          storage_path: string
+          superseded_at?: string | null
+          supersedes_id?: string | null
+          title: string
+          uploaded_by: string
+          version?: number
+          withdrawn_at?: string | null
+          withdrawn_by?: string | null
+          withdrawn_reason?: string | null
+        }
+        Update: {
+          asset_id?: string
+          content_hash?: string
+          content_type?: string
+          created_at?: string
+          document_date?: string | null
+          file_name?: string
+          id?: string
+          kind?: Database["public"]["Enums"]["valuation_evidence_kind"]
+          offering_id?: string
+          period_label?: string | null
+          size_bytes?: number
+          storage_bucket?: string
+          storage_path?: string
+          superseded_at?: string | null
+          supersedes_id?: string | null
+          title?: string
+          uploaded_by?: string
+          version?: number
+          withdrawn_at?: string | null
+          withdrawn_by?: string | null
+          withdrawn_reason?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "portfolio_asset_documents_asset_id_fkey"
+            columns: ["asset_id"]
+            isOneToOne: false
+            referencedRelation: "portfolio_assets"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "portfolio_asset_documents_offering_id_fkey"
+            columns: ["offering_id"]
+            isOneToOne: false
+            referencedRelation: "offerings"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "portfolio_asset_documents_supersedes_id_fkey"
+            columns: ["supersedes_id"]
+            isOneToOne: false
+            referencedRelation: "portfolio_asset_documents"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       portfolio_assets: {
         Row: {
           acquisition_date: string | null
@@ -53768,6 +53863,7 @@ export type Database = {
       }
       valuation_evidence: {
         Row: {
+          asset_document_id: string | null
           asset_id: string
           content_hash: string | null
           created_at: string
@@ -53786,6 +53882,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          asset_document_id?: string | null
           asset_id: string
           content_hash?: string | null
           created_at?: string
@@ -53803,6 +53900,7 @@ export type Database = {
           version?: number
         }
         Update: {
+          asset_document_id?: string | null
           asset_id?: string
           content_hash?: string | null
           created_at?: string
@@ -53820,6 +53918,13 @@ export type Database = {
           version?: number
         }
         Relationships: [
+          {
+            foreignKeyName: "valuation_evidence_asset_document_id_fkey"
+            columns: ["asset_document_id"]
+            isOneToOne: false
+            referencedRelation: "portfolio_asset_documents"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "valuation_evidence_asset_id_fkey"
             columns: ["asset_id"]
@@ -56094,6 +56199,15 @@ export type Database = {
         | "waterfall_capitalization"
         | "portfolio_company_financials"
         | "other"
+        | "pitch_deck"
+        | "tax_document"
+        | "due_diligence"
+        | "investor_update"
+        | "ownership_confirmation"
+        | "certificate"
+        | "ppm"
+        | "valuation_report"
+        | "performance_report"
       valuation_method:
         | "recent_financing"
         | "transaction_price"
@@ -56623,6 +56737,15 @@ export const Constants = {
         "waterfall_capitalization",
         "portfolio_company_financials",
         "other",
+        "pitch_deck",
+        "tax_document",
+        "due_diligence",
+        "investor_update",
+        "ownership_confirmation",
+        "certificate",
+        "ppm",
+        "valuation_report",
+        "performance_report",
       ],
       valuation_method: [
         "recent_financing",
