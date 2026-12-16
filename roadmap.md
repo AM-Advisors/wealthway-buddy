@@ -1728,3 +1728,8 @@
 - [x] Division of one investment between classes: rules, saving, class screen, investor list, cap table, fee view (focused tests pass; screen not viewed signed in)
 - [x] Record Mark Sorrell (ROAS) at $100,000: $50,000 Series A-1 and $50,000 Series B; file both signed packets (read back: funded, alert closed)
 - [ ] On-platform signing for two-class investors: one subscription agreement per class (Alyssa's choice); automatic preparation stays off for divided investments until built
+
+## Investor view refresh (2026-12-16)
+- [x] Investor signed documents include loaded signed copies (one per class)
+- [x] My Investments in the investor menu, summary box on the investment page
+- [ ] Full refresh of menu, home and investment page: plan shown, waiting on approval

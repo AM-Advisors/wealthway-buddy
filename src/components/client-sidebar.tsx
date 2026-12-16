@@ -50,9 +50,14 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
+  SidebarMenuSub,
+  SidebarMenuSubButton,
+  SidebarMenuSubItem,
   useSidebar,
 } from "@/components/ui/sidebar";
 import { getNavigation } from "@/lib/navigation";
+import { investmentMenuLinks } from "@/lib/client-navigation";
+import { useInvestorDashboard } from "@/components/investor-dashboard";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { listMySharedFunds } from "@/lib/fund-team-access.functions";
@@ -125,6 +130,9 @@ export function ClientSidebar({ onSignOut }: { onSignOut: () => void }) {
   const shared = useQuery({ queryKey: ["my-shared-funds"], queryFn: () => sharedFn(), staleTime: 60_000 });
   const hasShared = (shared.data?.funds?.length ?? 0) > 0;
   const inbox = useInboxUnread();
+  // Investors get each of their investments one click away, from the same list their home shows.
+  const investorHome = useInvestorDashboard(false, activeKind === "investor" && !inClientView);
+  const myInvestments = activeKind === "investor" && !inClientView ? investmentMenuLinks((investorHome.data?.investments ?? []) as never) : [];
 
   const isActive = (url: string) => {
     if (inClientView) return pathname === "/view-as" ? url === (previewPage.page ?? "/home") : url === "/manager";
@@ -178,6 +186,28 @@ export function ClientSidebar({ onSignOut }: { onSignOut: () => void }) {
                   </SidebarMenuItem>
                 );
               })}
+              {myInvestments.length > 0 && (
+                <SidebarMenuItem>
+                  <SidebarMenuButton asChild isActive={pathname.startsWith("/investment/")} tooltip="My Investments">
+                    <Link to="/investment/$onboardingId" params={{ onboardingId: myInvestments[0]?.id ?? "" }} className="flex items-center gap-2">
+                      <Briefcase className="h-4 w-4 shrink-0" />
+                      {!collapsed && <span className="truncate">My Investments</span>}
+                    </Link>
+                  </SidebarMenuButton>
+                  <SidebarMenuSub aria-label="My Investments">
+                    {myInvestments.map((inv) => (
+                      <SidebarMenuSubItem key={inv.id}>
+                        <SidebarMenuSubButton asChild isActive={pathname === `/investment/${inv.id}`} className="h-auto min-h-8 py-1.5">
+                          <Link to="/investment/$onboardingId" params={{ onboardingId: inv.id }}>
+                            <span className="min-w-0 flex-1 whitespace-normal break-words leading-snug">{inv.title}</span>
+                            {inv.needsAction && <span className="shrink-0 rounded-full bg-sidebar-primary px-1.5 text-xs text-sidebar-primary-foreground">To do</span>}
+                          </Link>
+                        </SidebarMenuSubButton>
+                      </SidebarMenuSubItem>
+                    ))}
+                  </SidebarMenuSub>
+                </SidebarMenuItem>
+              )}
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>

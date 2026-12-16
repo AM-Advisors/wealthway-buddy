@@ -14,8 +14,7 @@ import {
   navigationTelemetry,
   searchScope,
   workspaceOptions,
-  workspaceOptionsFromFacts,
-} from "@/lib/client-navigation";
+  workspaceOptionsFromFacts, investmentMenuLinks } from "@/lib/client-navigation";
 import { availableWorkspaces, emptyFacts } from "@/lib/session-resolution";
 
 const titles = (kind: Parameters<typeof clientNavigation>[0]) =>
@@ -276,5 +275,23 @@ describe("account menu and telemetry", () => {
     });
     expect(event).toEqual({ event: "client_navigation", workspace: "investor", section: "investment" });
     expect(JSON.stringify(event)).not.toContain("abc-123");
+  });
+});
+
+describe("My Investments sidebar entries", () => {
+  it("lists each investment by fund name and flags the ones waiting on the investor", () => {
+    expect(investmentMenuLinks([
+      { id: "1", fundName: "ROAS Hedge LP", profileLabel: "Mark Sorrell", nextAction: { label: "Sign" } },
+      { id: "2", fundName: "Erebor", profileLabel: "Mark Sorrell", nextAction: null },
+    ])).toEqual([
+      { id: "1", title: "ROAS Hedge LP", needsAction: true },
+      { id: "2", title: "Erebor", needsAction: false },
+    ]);
+  });
+  it("tells two investments in the same fund apart by the investing party", () => {
+    expect(investmentMenuLinks([
+      { id: "1", fundName: "Erebor", profileLabel: "Sorrell Family Trust" },
+      { id: "2", fundName: "Erebor", profileLabel: "Mark Sorrell" },
+    ]).map((l) => l.title)).toEqual(["Erebor · Sorrell Family Trust", "Erebor · Mark Sorrell"]);
   });
 });

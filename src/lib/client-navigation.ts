@@ -113,6 +113,24 @@ export function clientNavigation(kind: WorkspaceKind | null): ClientNavLink[] {
   }
 }
 
+export type InvestmentMenuLink = { id: string; title: string; needsAction: boolean };
+
+/**
+ * "My Investments" in the investor sidebar: one entry per live investment the investor's own
+ * home already lists. Two investments in the same fund are told apart by the investing party.
+ */
+export function investmentMenuLinks(
+  investments: readonly { id: string; fundName: string; profileLabel?: string | null; nextAction?: unknown }[],
+): InvestmentMenuLink[] {
+  const perFund = new Map<string, number>();
+  for (const i of investments) perFund.set(i.fundName, (perFund.get(i.fundName) ?? 0) + 1);
+  return investments.map((i) => ({
+    id: i.id,
+    title: (perFund.get(i.fundName) ?? 0) > 1 && i.profileLabel ? `${i.fundName} · ${i.profileLabel}` : i.fundName,
+    needsAction: Boolean(i.nextAction),
+  }));
+}
+
 /** True when a menu contains anything that belongs to Harmonious Operations. */
 export function containsInternalLinks(links: ClientNavLink[]): boolean {
   return links.some((link) =>

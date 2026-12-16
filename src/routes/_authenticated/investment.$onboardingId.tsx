@@ -10,6 +10,7 @@ import { InvestorCapitalSummary } from "@/components/investor-capital-summary";
 import { InvestorFinancialsPanel } from "@/components/investor-financials-panel";
 import { InvestorOnboardingJourney } from "@/components/investor-onboarding-journey";
 import { InvestorPerformancePanel } from "@/components/investor-performance-panel";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { onboardingDetailFn } from "@/lib/investor-onboarding.functions";
@@ -49,6 +50,8 @@ export const Route = createFileRoute("/_authenticated/investment/$onboardingId")
   component: InvestmentPage,
 });
 
+const usd = (cents: number) => (cents / 100).toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
+
 function InvestmentPage() {
   const { onboardingId } = Route.useParams();
   const search = Route.useSearch();
@@ -66,11 +69,36 @@ function InvestmentPage() {
 
   // Until the investment closes, show only the guided steps and documents; reports come later.
   const onboarding = !["closed", "declined", "cancelled"].includes(String(ctx.data?.stage ?? ""));
+  // Summary figures come from the same authorized read as the steps below; nothing is recalculated here.
+  const amountCents = Number(ctx.data?.acceptedAmountCents ?? ctx.data?.requestedAmountCents ?? 0);
+  const receivedCents = Number(ctx.data?.fundedAmountCents ?? 0);
+  const stage = String(ctx.data?.stage ?? "");
+  const statusLabel = stage === "closed" ? "Completed" : stage === "declined" || stage === "cancelled" ? "Not active" : "In progress";
   return (
     <main className="mx-auto max-w-3xl space-y-6 px-4 py-10">
-      <header className="space-y-1">
+      <header className="space-y-4">
         <Link to="/home" className="text-sm text-muted-foreground underline">My investments</Link>
-        <h1 className="text-2xl font-semibold">{ctx.data?.offering?.name ?? "Your investment"}</h1>
+        <div className="rounded-xl border bg-card p-5 shadow-xs">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0 space-y-1">
+              <h1 className="break-words text-2xl font-semibold tracking-tight">{ctx.data?.offering?.name ?? "Your investment"}</h1>
+              {ctx.data?.profileLabel ? <p className="text-base text-muted-foreground">Investing as {ctx.data.profileLabel}</p> : null}
+            </div>
+            <Badge variant={statusLabel === "In progress" ? "outline" : "default"} className="text-sm">{statusLabel}</Badge>
+          </div>
+          {amountCents ? (
+            <dl className="mt-4 grid gap-3 sm:grid-cols-2">
+              <div className="rounded-lg bg-muted/50 p-3">
+                <dt className="text-sm text-muted-foreground">Investment amount</dt>
+                <dd className="text-xl font-semibold tabular-nums">{usd(amountCents)}</dd>
+              </div>
+              <div className="rounded-lg bg-muted/50 p-3">
+                <dt className="text-sm text-muted-foreground">Received by the fund</dt>
+                <dd className="text-xl font-semibold tabular-nums">{usd(receivedCents)}</dd>
+              </div>
+            </dl>
+          ) : null}
+        </div>
       </header>
       <nav className="flex flex-wrap gap-1 border-b pb-2" aria-label="Investment sections">
         {INVESTMENT_TABS.filter((t) => !onboarding || t.id === "overview" || t.id === "documents").map((t) => (
