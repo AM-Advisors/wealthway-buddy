@@ -1718,3 +1718,8 @@
 - [x] Per-fund choice of questionnaire signing or signing window; fund's typed confirmation doubles as approval; signed copy with signature record.
 - [ ] Signed-in check by Jenner on Bradford Ferguson after publishing; the two earlier locked edits still wait in Locked edits.
 - [ ] A signing request already sent with an old amount is flagged to staff, not replaced automatically.
+
+## Website demo Sales Slack alerts
+- [x] Save-first private-detail-safe alerts to #team-sales with durable deduplication and protected failed-send retry.
+- [x] All 34 focused tests pass; fictional practice screen confirms failed-alert retry, retained inquiry and no second retry; preview compilation clean.
+- [ ] Live Slack test and published form delivery: pending explicit test/publish approval; no production inquiry created.

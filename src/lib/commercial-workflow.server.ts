@@ -29,6 +29,12 @@ export async function loadCommercialWorkflow(context: any) {
       inquiries = (leads.data ?? []).filter(r => !linked.has(r.id));
     }
   }
+  if (canQualify && inquiries.length) {
+    const delivery = await db.from("website_demo_slack_deliveries").select("lead_id,status").in("lead_id", inquiries.map(i => i.id));
+    if (delivery.error) throw new Error("Couldn't load Slack alert status.");
+    const statuses = new Map((delivery.data ?? []).map(r => [r.lead_id, r.status]));
+    inquiries = inquiries.map(i => ({ ...i, slackStatus: statuses.get(i.id) ?? null }));
+  }
   const finance = areas.finance ? await (await import("./staff-directory.server")).financeOverview(context.userId) : null;
   const accountManagement = areas.accountManagement ? await (await import("./account-management.server")).amDashboard(context.userId) : null;
   let commissions: any = null;
@@ -73,4 +79,16 @@ export async function qualifyInquiry(context: any, input: { leadId: string; cont
   const result = await db.rpc("qualify_commercial_inquiry", { _actor: context.userId, _lead: input.leadId, _owner: input.ownerId, ...(input.contactId ? { _contact: input.contactId } : {}) });
   if (result.error) throw new Error("Couldn't qualify this inquiry. Review matching contacts and the selected Sales owner, then retry.");
   return result.data;
+}
+export async function retryWebsiteDemoSlack(context: any, leadId: string) {
+  await access(context);
+  const { salesActor } = await import("./sales-hub.server");
+  const actor = await salesActor(context.userId);
+  if (actor.scope !== "all" && actor.scope !== "team") throw new Error("Sales leadership is required.");
+  const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
+  const r = await db.from("marketing_leads").select("id,intent").eq("id", leadId).single();
+  if (r.error) throw new Error("This request is not available.");
+  const result = await (await import("./website-demo-slack.server")).notifyWebsiteDemo(r.data, true);
+  if (result.status !== "sent") throw new Error(result.status === "uncertain" ? "Check #team-sales before any further action; delivery could not be confirmed." : "The alert was not resent. Refresh to check its status.");
+  return { ok: true };
 }

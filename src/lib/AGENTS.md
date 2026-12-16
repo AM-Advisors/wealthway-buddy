@@ -544,3 +544,5 @@
 - There is one Marketing calendar (/marketing/calendar): marketing-calendar-model.ts merges planned content with its linked post/email into one entry from the existing readers; campaigns are bands plus a side panel, and old calendar/campaign-list addresses redirect there. Never add a second calendar or "studio" page; approval and publishing engines are unchanged — why: the same item showed in several calendars.
 
 - Public website navigation and disclosure/pricing configuration remain in marketing/site-config.ts; public guides stay in marketing/sitemap.ts, and marketingHead provides a branded default share image plus self-referencing canonical links. Why: one public configuration without changing platform authority or recorded pricing.
+
+- Website demo alerts use website-demo-slack.ts/.server.ts with service-only delivery records keyed to the saved lead; Sales leadership retries only definite failures, never ambiguous sends. Channel messages omit identities/free text; tests never send Slack. Why: one request, no duplicate alerts or wider inquiry access.

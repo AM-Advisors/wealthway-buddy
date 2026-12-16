@@ -54191,6 +54191,39 @@ export type Database = {
           },
         ]
       }
+      website_demo_slack_deliveries: {
+        Row: {
+          created_at: string
+          lead_id: string
+          slack_ts: string | null
+          status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          lead_id: string
+          slack_ts?: string | null
+          status: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          lead_id?: string
+          slack_ts?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "website_demo_slack_deliveries_lead_id_fkey"
+            columns: ["lead_id"]
+            isOneToOne: true
+            referencedRelation: "marketing_leads"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       wire_confirmations: {
         Row: {
           amount_cents: number

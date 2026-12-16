@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { CommercialWorkflowView } from "./commercial-workflow";
 import { fictionalCommercialWorkflow } from "@/lib/qa-sandbox/commercial-fixture";
 import { FundSalesHandoffView } from "./fund-sales-handoff";
@@ -11,10 +11,17 @@ import { validateOperationsTransfer, type RequestTaskProgress } from "@/lib/fund
 import { ArrowRight } from "lucide-react";
 import { groupVisibleContacts } from "@/lib/crm-contact-matching";
 import { CrmCompanyPanel } from "./crm-company-panel";
+import { deliverDemoAlert, type DemoDeliveryStatus } from "@/lib/website-demo-slack";
 export function QaCommercialWorkflow() {
   const [data, setData] = useState(fictionalCommercialWorkflow);
+  const deliveries = useRef(new Map<string, DemoDeliveryStatus>([["qa-inquiry", "failed"]]));
   const [handoff, setHandoff] = useState<HandoffData>({ owners: [{ id: "qa-ops", name: "Morgan Reed" }], rows: [{ quoteId: "qa-quote-1", quoteNumber: "FABLE-Q001", title: "Fablewood Ventures fund setup", taskId: null, ownerId: null, ownerName: null, dueDate: null, status: "open", canAssign: true, canReceive: false }] });
-  return <div className="space-y-6"><CommercialWorkflowView data={data} onQualify={async input => {
+  return <div className="space-y-6"><CommercialWorkflowView data={data} onRetryAlert={async leadId => {
+    await deliverDemoAlert({ id: leadId, intent: "fund_administration" }, {
+      async claim(id, retry) { if (!retry || deliveries.current.get(id) !== "failed") return false; deliveries.current.set(id, "sending"); return true; },
+      async finish(id, status) { deliveries.current.set(id, status); setData(current => ({ ...current, inquiries: current.inquiries.map(i => i.id === id ? { ...i, slackStatus: status } : i) })); },
+    }, async () => ({ ok: true, ts: "fictional-only" }), true);
+  }} onQualify={async input => {
     if (input.ownerId !== "qa-rep") throw new Error("Choose the fictional Sales owner.");
     setData(current => ({ ...current, inquiries: current.inquiries.filter(i => i.id !== input.leadId) }));
   }} /><FundSalesHandoffView data={handoff} onSave={async input => {

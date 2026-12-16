@@ -58,7 +58,7 @@ export const submitLead = createServerFn({ method: "POST" })
     if (data.website) return { ok: true as const }; // silently drop bots
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const a = data.attribution;
-    const { error } = await supabaseAdmin.from("marketing_leads").insert({
+    const { data: saved, error } = await supabaseAdmin.from("marketing_leads").insert({
       name: data.name,
       work_email: data.workEmail.toLowerCase(),
       company: data.company,
@@ -72,10 +72,14 @@ export const submitLead = createServerFn({ method: "POST" })
       utm_content: a.utmContent ?? null,
       utm_term: a.utmTerm ?? null,
       referrer: a.referrer ?? null,
-    });
+    }).select("id,intent").single();
     if (error) {
       console.error("marketing lead insert failed", error.message);
       throw new Error("We couldn't send your request. Please email support@harmonious.co.");
+    }
+    if (saved) {
+      try { await (await import("../website-demo-slack.server")).notifyWebsiteDemo(saved); }
+      catch { console.error("Website request saved; Slack notification could not be confirmed."); }
     }
     return { ok: true as const };
   });
