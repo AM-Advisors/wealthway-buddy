@@ -3,7 +3,7 @@ import { expiryStatus } from './side-letter-model';
 export type Rate = number | null;
 export type EconClass = { key: string; name: string; fee: Rate; carry: Rate };
 export type EconLetter = { id: string; onboardingId: string | null; status: string; fee: Rate; carry: Rate };
-export type EconInvestor = { id: string; investor: string; classKey: string | null; stage: string };
+export type EconInvestor = { id: string; investor: string; classKey: string | null; /** Set when one investment is divided between classes. */ classKeys?: string[] | null; stage: string };
 export type EconRow = {
   id: string; investor: string; className: string | null; fee: Rate; carry: Rate;
   source: string; proposed: { fee: Rate; carry: Rate } | null; letterId: string | null; locked: boolean;
@@ -65,10 +65,16 @@ export function resolveEconomics(
 ): EconRow[] {
   const cls = new Map(classes.map((c) => [c.key, c]));
   return investors.map((i) => {
-    const c = i.classKey ? cls.get(i.classKey) ?? null : null;
-    let fee = c?.fee ?? defaults.fee;
-    let carry = c?.carry ?? defaults.carry;
-    let source = c ? c.name : "Fund default";
+    const split = (i.classKeys ?? []).map((k) => cls.get(k)).filter((x): x is EconClass => !!x);
+    const c = split.length >= 2 ? null : i.classKey ? cls.get(i.classKey) ?? null : null;
+    // Divided between classes: one rate is shown only when every class charges the same; never an average.
+    const same = (pick: (x: EconClass) => Rate): Rate => {
+      const values = split.map((x) => pick(x) ?? null);
+      return values.every((v) => v === values[0]) ? values[0] ?? null : null;
+    };
+    let fee = split.length >= 2 ? same((x) => x.fee ?? defaults.fee) : c?.fee ?? defaults.fee;
+    let carry = split.length >= 2 ? same((x) => x.carry ?? defaults.carry) : c?.carry ?? defaults.carry;
+    let source = split.length >= 2 ? "Each class's terms" : c ? c.name : "Fund default";
     const mine = letters.filter((l) => l.onboardingId === i.id);
     const active = mine.find((l) => l.status === "active");
     if (active) {
@@ -78,7 +84,7 @@ export function resolveEconomics(
     }
     const pending = mine.find((l) => l.status === "proposed");
     return {
-      id: i.id, investor: i.investor, className: c?.name ?? null, fee, carry, source,
+      id: i.id, investor: i.investor, className: split.length >= 2 ? split.map((x) => x.name).join(" + ") : c?.name ?? null, fee, carry, source,
       proposed: pending ? { fee: pending.fee ?? fee, carry: pending.carry ?? carry } : null,
       letterId: (active ?? pending)?.id ?? null,
       locked: LOCKED_STAGES.has(i.stage),

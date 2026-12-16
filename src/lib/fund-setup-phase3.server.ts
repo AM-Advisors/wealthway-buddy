@@ -482,6 +482,35 @@ export async function changeInvestmentClass(userId: string, input: { onboardingI
   return { ok: true };
 }
 
+/**
+ * Harmonious records that one investment is divided between classes (or ends the division with no parts).
+ * The parts must add up to the investment's own amount; earlier divisions stay as history.
+ */
+export async function saveInvestmentClassSplit(userId: string, input: { onboardingId: string; parts: { classKey: string; amountCents: number }[]; reason: string }) {
+  const { data: row } = await db().from("investor_onboardings")
+    .select("id, offering_id, accepted_amount_cents, commitment_amount_cents, requested_amount_cents, removed_at, merged_into_onboarding_id").eq("id", input.onboardingId).maybeSingle();
+  if (!row || row.removed_at || row.merged_into_onboarding_id) throw new Error("Investment not found.");
+  await assertStaff(userId, row.offering_id);
+  if (!input.reason.trim()) throw new Error("Write the reason for this class change.");
+  if (input.parts.length) {
+    const { data: o } = await db().from("offerings").select("has_multiple_classes").eq("id", row.offering_id).maybeSingle();
+    const sid = await setupId(row.offering_id);
+    const { data: approved } = sid ? await db().from("fund_economics_versions").select("classes").eq("setup_id", sid).eq("status", "approved").maybeSingle() : { data: null };
+    const { checkClassSplit } = await import("@/lib/class-split");
+    const { investmentAmountCents } = await import("@/lib/investment-amounts");
+    const check = checkClassSplit({ hasMultipleClasses: !!o?.has_multiple_classes, classes: (approved?.classes ?? []) as any[], investmentCents: investmentAmountCents(row), parts: input.parts });
+    if (!check.ok) throw new Error(check.error);
+  }
+  const { liveClassSplit } = await import("@/lib/class-split.server");
+  const before = await liveClassSplit(row.id);
+  if (!input.parts.length && !before.length) return { ok: true };
+  const { error } = await db().rpc("set_investment_class_split", { _onboarding: row.id, _parts: input.parts, _actor: userId, _reason: input.reason.trim() });
+  if (error) throw new Error("The class amounts couldn't be saved. Please try again.");
+  await activity(row.offering_id, userId, "investment_class_split", input.parts.length ? "An investment was divided between classes" : "An investment's class division was ended",
+    before.map((p) => p.classKey).join(", ") || null, input.parts.map((p) => p.classKey).join(", ") || null);
+  return { ok: true };
+}
+
 export async function classAssignments(userId: string, offeringId: string) {
   await assertStaff(userId, offeringId);
   const { data: setup } = await db().from("fund_setups").select("id").eq("offering_id", offeringId).maybeSingle();
@@ -493,7 +522,10 @@ export async function classAssignments(userId: string, offeringId: string) {
     ? await db().from("fund_economics_versions").select("classes, terms, version").eq("setup_id", setup.id).neq("status", "approved").order("version", { ascending: false }).limit(1).maybeSingle()
     : { data: null };
   const source = (approved ?? draft) as any;
-  const { data: rows } = await db().from("investor_onboardings").select("id, person_id, offering_class_key, stage, requested_amount_cents, commitment_amount_cents, questionnaire_responses").eq("offering_id", offeringId).is("removed_at", null).is("merged_into_onboarding_id", null);
+  const { data: rows } = await db().from("investor_onboardings").select("id, person_id, offering_class_key, stage, requested_amount_cents, commitment_amount_cents, accepted_amount_cents, questionnaire_responses").eq("offering_id", offeringId).is("removed_at", null).is("merged_into_onboarding_id", null);
+  const splits = await (await import("@/lib/class-split.server")).liveClassSplits(offeringId);
+  const { splitInSync } = await import("@/lib/class-split");
+  const { investmentAmountCents } = await import("@/lib/investment-amounts");
   const personIds = ((rows ?? []) as any[]).map((r) => r.person_id).filter(Boolean);
   const { data: people } = personIds.length ? await db().from("persons").select("id, legal_first_name, legal_last_name").in("id", personIds) : { data: [] };
   const name = new Map(((people ?? []) as any[]).map((p) => [p.id, [p.legal_first_name, p.legal_last_name].filter(Boolean).join(" ")]));
@@ -510,7 +542,13 @@ export async function classAssignments(userId: string, offeringId: string) {
     investments: ((rows ?? []) as any[]).map((r) => {
       const amountCents = (r.commitment_amount_cents ?? r.requested_amount_cents ?? null) as number | null;
       const qName = typeof r.questionnaire_responses?.name_of_subscriber === "string" ? r.questionnaire_responses.name_of_subscriber : "";
-      return { id: r.id, investor: name.get(r.person_id) || qName || "Investor", classKey: r.offering_class_key as string | null, stage: r.stage as string, amountCents, suggestion: classForAmount(classes as any, amountCents) };
+      const parts = splits.get(r.id) ?? [];
+      // A division is measured against the same amount every screen shows for the investment.
+      const wholeCents = investmentAmountCents(r);
+      return {
+        id: r.id, investor: name.get(r.person_id) || qName || "Investor", classKey: r.offering_class_key as string | null, stage: r.stage as string, amountCents, suggestion: classForAmount(classes as any, amountCents),
+        split: parts.length >= 2 ? parts : null, classKeys: parts.length >= 2 ? parts.map((p) => p.classKey) : null, wholeCents, splitInSync: parts.length >= 2 ? splitInSync(parts, wholeCents) : true,
+      };
     }),
   };
 }

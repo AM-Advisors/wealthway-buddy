@@ -28428,6 +28428,61 @@ export type Database = {
           },
         ]
       }
+      investment_class_allocations: {
+        Row: {
+          amount_cents: number
+          class_key: string
+          created_at: string
+          ended_at: string | null
+          ended_by: string | null
+          id: string
+          offering_id: string
+          onboarding_id: string
+          reason: string
+          recorded_by: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount_cents: number
+          class_key: string
+          created_at?: string
+          ended_at?: string | null
+          ended_by?: string | null
+          id?: string
+          offering_id: string
+          onboarding_id: string
+          reason: string
+          recorded_by: string
+        }
+        Update: {
+          amount_cents?: number
+          class_key?: string
+          created_at?: string
+          ended_at?: string | null
+          ended_by?: string | null
+          id?: string
+          offering_id?: string
+          onboarding_id?: string
+          reason?: string
+          recorded_by?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "investment_class_allocations_offering_id_fkey"
+            columns: ["offering_id"]
+            isOneToOne: false
+            referencedRelation: "offerings"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "investment_class_allocations_onboarding_id_fkey"
+            columns: ["onboarding_id"]
+            isOneToOne: false
+            referencedRelation: "investor_onboardings"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       investment_document_acknowledgments: {
         Row: {
           acknowledged_at: string
@@ -55424,6 +55479,15 @@ export type Database = {
       }
       series_master_key: { Args: { _name: string }; Returns: string }
       series_master_label: { Args: { _name: string }; Returns: string }
+      set_investment_class_split: {
+        Args: {
+          _actor: string
+          _onboarding: string
+          _parts: Json
+          _reason: string
+        }
+        Returns: number
+      }
       set_staff_role: {
         Args: {
           _grant: boolean

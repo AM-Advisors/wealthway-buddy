@@ -1723,3 +1723,8 @@
 - [x] Save-first private-detail-safe alerts to #team-sales with durable deduplication and protected failed-send retry.
 - [x] All 34 focused tests pass; fictional practice screen confirms failed-alert retry, retained inquiry and no second retry; preview compilation clean.
 - [ ] Live Slack test and published form delivery: pending explicit test/publish approval; no production inquiry created.
+
+## Two-class investors
+- [x] Division of one investment between classes: rules, saving, class screen, investor list, cap table, fee view (focused tests pass; screen not viewed signed in)
+- [x] Record Mark Sorrell (ROAS) at $100,000: $50,000 Series A-1 and $50,000 Series B; file both signed packets (read back: funded, alert closed)
+- [ ] On-platform signing for two-class investors: one subscription agreement per class (Alyssa's choice); automatic preparation stays off for divided investments until built

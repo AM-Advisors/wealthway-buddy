@@ -3396,6 +3396,13 @@
       "when": 1797441587000,
       "tag": "0484_website_demo_slack_delivery",
       "breakpoints": true
+    },
+    {
+      "idx": 485,
+      "version": "7",
+      "when": 1797448471471,
+      "tag": "0485_investment_class_allocations",
+      "breakpoints": true
     }
   ]
 }

@@ -571,6 +571,10 @@ async function signingSeries(admin: any, offeringId: string, applicationId: stri
   if (!o?.has_multiple_classes || !setup) return null;
   const { data: approved } = await admin.from("fund_economics_versions").select("classes").eq("setup_id", setup.id).eq("status", "approved").maybeSingle();
   const classes = (approved?.classes ?? []) as any[];
+  // An investment divided between series keeps its recorded parts; one total never re-picks a single series.
+  if (ob && (await (await import("@/lib/class-split.server")).liveClassSplit(ob.id)).length >= 2) {
+    refuse("This investment is divided between series, so its agreement is not prepared automatically. Harmonious files the signed paper for each series.");
+  }
   const pick = resolveSigningClass(classes, cents, ob?.offering_class_key ?? null);
   if (pick.status === "no_ranges") return classes.find((c) => c.key === ob?.offering_class_key)?.name ?? null;
   if (pick.status === "no_amount") refuse("Enter the investment amount before this agreement is prepared.");

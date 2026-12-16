@@ -367,6 +367,15 @@ export const changeInvestmentClassFn = createServerFn({ method: "POST" })
   .validator(z.object({ onboardingId: uuid, classKey: z.string().max(60).nullable(), acknowledged: z.boolean() }).parse)
   .handler(async ({ data, context }) => (await p3()).changeInvestmentClass(context.userId, data));
 
+export const saveClassSplitFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator(z.object({
+    onboardingId: uuid,
+    parts: z.array(z.object({ classKey: z.string().min(1).max(60), amountCents: z.number().int().positive().max(100_000_000_000_00) })).max(12),
+    reason: z.string().trim().min(3).max(500),
+  }).parse)
+  .handler(async ({ data, context }) => (await p3()).saveInvestmentClassSplit(context.userId, data));
+
 export const pendingWireVerificationsFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => (await p3()).pendingWireVerifications(context.supabase, context.userId));

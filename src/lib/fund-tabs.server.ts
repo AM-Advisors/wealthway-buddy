@@ -100,6 +100,8 @@ export async function investorGrid(fundId: string, onlyOnboardingId?: string) {
   const checklistBy = new Map(((sums ?? []) as any[]).filter((r) => Array.isArray(r.checklist)).map((r) => [r.onboarding_id as string, r.checklist as any[]]));
   const { toStepStatuses } = await import("@/lib/onboarding-checklist");
   const human = (s: string | null | undefined) => s ? s.replace(/[_-]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()) : null;
+  const classSplits = classApplicable ? await (await import("@/lib/class-split.server")).liveClassSplits(fundId) : new Map<string, { classKey: string; amountCents: number }[]>();
+  const { splitLabel } = await import("@/lib/class-split");
   return ((data ?? []) as any[]).map((o) => {
     const p = byId.get(o.person_id) ?? (!o.person_id && o.investor_user_id ? byUser.get(o.investor_user_id) : null) ?? {};
     const entity = isEntityProfile(o.investment_profiles?.profile_type);
@@ -142,7 +144,7 @@ export async function investorGrid(fundId: string, onlyOnboardingId?: string) {
       citizenship,
       taxIdLast4,
       classApplicable,
-      classLabel: human(o.offering_class_key) ?? "Fund default terms",
+      classLabel: (classSplits.get(o.id)?.length ?? 0) >= 2 ? splitLabel(classSplits.get(o.id) ?? [], (k) => human(k) ?? k) : human(o.offering_class_key) ?? "Fund default terms",
       assetLabel: human(o.investment_profiles?.profile_type),
       missing,
       committedCents,

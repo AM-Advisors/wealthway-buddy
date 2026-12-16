@@ -38,6 +38,8 @@ import {
   type ServiceChoice,
 } from "@/lib/fund-setup-phase3";
 import { Search } from "lucide-react";
+import { ClassSplitEditor } from "@/components/class-split-editor";
+import { splitLabel } from "@/lib/class-split";
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -484,6 +486,7 @@ export function ClassAssignmentCard({ offeringId, onboardingId }: { offeringId: 
   const [pending, setPending] = useState<{ id: string; key: string | null; warnings: string[]; blocked: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [search, setSearch] = useState("");
+  const [splitting, setSplitting] = useState<string | null>(null);
   if (q.isError) return <p role="alert" className="text-sm text-destructive">Investor classes couldn’t be loaded.</p>;
   if (!q.data || q.data.classes.length === 0) return null;
   const d = q.data;
@@ -504,7 +507,7 @@ export function ClassAssignmentCard({ offeringId, onboardingId }: { offeringId: 
   };
   const rows = d.investments.filter((i) => !onboardingId || i.id === onboardingId);
   const visibleRows = rows.filter((i) => i.investor.toLowerCase().includes(search.toLowerCase()));
-  const suggestable = rows.filter((i) => !i.classKey && i.suggestion.status === "assigned");
+  const suggestable = rows.filter((i) => !i.classKey && !i.split && i.suggestion.status === "assigned");
   const applyAll = async () => {
     setBusy(true);
     let ok = 0;
@@ -521,8 +524,8 @@ export function ClassAssignmentCard({ offeringId, onboardingId }: { offeringId: 
       </div>
       <div className="grid grid-cols-2 gap-4 border-y py-3 text-sm sm:grid-cols-3">
         <div><p className="text-muted-foreground">Investors</p><p className="text-lg font-semibold">{rows.length}</p></div>
-        <div><p className="text-muted-foreground">Assigned to a class</p><p className="text-lg font-semibold">{rows.filter((i) => i.classKey).length}</p></div>
-        <div><p className="text-muted-foreground">Overlapping ranges</p><p className="text-lg font-semibold">{rows.filter((i) => !i.classKey && i.suggestion.status === "choose").length}</p></div>
+        <div><p className="text-muted-foreground">Assigned to a class</p><p className="text-lg font-semibold">{rows.filter((i) => i.classKey || i.split).length}</p></div>
+        <div><p className="text-muted-foreground">Overlapping ranges</p><p className="text-lg font-semibold">{rows.filter((i) => !i.classKey && !i.split && i.suggestion.status === "choose").length}</p></div>
       </div>
       {!onboardingId && <div className="relative max-w-sm"><Search className="absolute left-3 top-2.5 size-4 text-muted-foreground" /><Input aria-label="Search investors" placeholder="Search investors" className="pl-9" value={search} onChange={(e) => setSearch(e.target.value)} /></div>}
         <div className="space-y-2">
@@ -538,13 +541,29 @@ export function ClassAssignmentCard({ offeringId, onboardingId }: { offeringId: 
               : s.status === "choose" ? `Fits ${s.keys.map(nameOf).join(" or ")}, please choose`
               : s.status === "below_minimum" ? `Below the ${money(s.minimumCents)} minimum`
               : s.status === "no_amount" ? "No amount yet" : null;
-            const mismatch = i.classKey && s.status === "assigned" && s.key !== i.classKey;
+            const mismatch = !i.split && i.classKey && s.status === "assigned" && s.key !== i.classKey;
+            if (splitting === i.id) {
+              return <div key={i.id} className="border-b py-4"><ClassSplitEditor onboardingId={i.id} investor={i.investor} classes={d.classes} wholeCents={i.wholeCents} current={i.split} onCancel={() => setSplitting(null)} onDone={() => { setSplitting(null); refresh(); }} /></div>;
+            }
+            if (i.split) {
+              return (
+                <div key={i.id} className="flex flex-col gap-3 border-b py-4 text-sm sm:flex-row sm:items-center sm:justify-between">
+                  <div className="min-w-0">
+                    <p className="font-medium break-words">{i.investor}</p>
+                    <p className="text-xs text-muted-foreground">{money(i.wholeCents) ?? "No amount"} · In {i.split.length} classes: {splitLabel(i.split, nameOf)}</p>
+                    {!i.splitInSync && <p className="text-xs text-destructive">The class amounts no longer add up to the investment amount. Update them.</p>}
+                  </div>
+                  <Button size="sm" variant="outline" disabled={!canAssign || busy} onClick={() => setSplitting(i.id)}>Change class amounts</Button>
+                </div>
+              );
+            }
             return (
               <div key={i.id} className="flex flex-col gap-3 border-b py-4 text-sm sm:flex-row sm:items-center sm:justify-between">
                 <div className="min-w-0">
                   <p className="font-medium break-words">{i.investor}</p>
                   <p className="text-xs text-muted-foreground">{money(i.amountCents) ?? "No amount"}{hint ? ` · ${hint}` : ""}</p>
                   {mismatch && <p className="text-xs text-destructive">The assigned class doesn't match the amount.</p>}
+                  {canAssign && <Button size="sm" variant="link" className="h-auto p-0 text-xs" disabled={busy} onClick={() => setSplitting(i.id)}>Divide between two classes</Button>}
                 </div>
                 <div className="w-full sm:w-56 sm:shrink-0">
                   <Select value={i.classKey ?? "fund-default"} disabled={!canAssign || busy} onValueChange={(value) => { void start(i.id, value === "fund-default" ? null : value); }}>

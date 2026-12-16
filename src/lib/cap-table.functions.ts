@@ -179,6 +179,7 @@ async function buildCapTable(
   const invProfileById = new Map(((invProfiles ?? []) as any[]).map((x) => [x.id, x]));
   const { investmentAmountCents, reconciledFundedCents } = await import("@/lib/investment-amounts");
   const human = (v: string | null | undefined) => (v ? v.replace(/[_-]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()) : null);
+  const classSplits = await (await import("@/lib/class-split.server")).liveClassSplits(offeringId);
 
   const base = [
     ...apps
@@ -216,7 +217,7 @@ async function buildCapTable(
         commitment: investmentAmountCents(o) ?? 0,
         funded: reconciledFundedCents(o),
         shares: o.unit_count != null ? Number(o.unit_count) : null,
-        share_class: human(o.offering_class_key) ?? "LP interest",
+        share_class: (classSplits.get(o.id)?.length ?? 0) >= 2 ? (classSplits.get(o.id) ?? []).map((p) => human(p.classKey)).join(" + ") : human(o.offering_class_key) ?? "LP interest",
         override: null as number | null,
         display: { name: entity || prof?.legal_name || personName || "Investor", investor_type: prof?.profile_type ?? null, entity_name: entity },
         onboarding_id: o.id as string,

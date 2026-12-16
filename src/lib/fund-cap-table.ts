@@ -1,5 +1,6 @@
 import { csvSafeCell } from "@/lib/csv-safe";
 import { isReconciledFunding } from "@/lib/funding-status";
+import { shareAcrossParts, splitInSync, type ClassPart } from "@/lib/class-split";
 
 /**
  * Fund Cap Table: a pure, read-only projection of a Fund's investor records
@@ -18,6 +19,10 @@ export type CapInvestment = {
   fundedCents: number | null;
   units: number | null;
   removed: boolean;
+  /** Recorded division of this one investment between classes; shown as one line per class. */
+  classParts?: ClassPart[] | null;
+  /** The investment a per-class line belongs to (same as id when not divided). */
+  investmentId?: string;
 };
 
 export type ClassTerms = {
@@ -67,16 +72,25 @@ export function buildFundCapTable(
   today: Date = new Date(),
 ) {
   const included = investments.filter((i) => !i.removed && !EXCLUDED_STAGES.has(String(i.stage ?? "")));
-  const counted = included.map((i) => ({
-    i,
-    commit: Math.max(0, i.commitmentCents ?? i.acceptedCents ?? 0),
-    funded: isReconciledFunding(i.fundingStatus) ? Math.max(0, i.fundedCents ?? 0) : 0,
-  }));
+  const counted = included.flatMap((i) => {
+    const commit = Math.max(0, i.commitmentCents ?? i.acceptedCents ?? 0);
+    const funded = isReconciledFunding(i.fundingStatus) ? Math.max(0, i.fundedCents ?? 0) : 0;
+    const parts = i.classParts ?? [];
+    if (parts.length < 2) return [{ i, commit, funded }];
+    // Parts that no longer add up are never guessed at: one line, clearly marked.
+    if (!splitInSync(parts, commit)) return [{ i: { ...i, classKey: "Split needs review" }, commit, funded }];
+    const fundedShares = shareAcrossParts(funded, parts);
+    return parts.map((p, n) => ({
+      i: { ...i, id: `${i.id}:${p.classKey}`, investmentId: i.id, classKey: p.classKey, commitmentCents: p.amountCents, fundedCents: fundedShares[n] ?? 0, units: i.units == null ? null : (i.units * p.amountCents) / commit },
+      commit: p.amountCents,
+      funded: fundedShares[n] ?? 0,
+    }));
+  });
   const totalCommit = counted.reduce((s, c) => s + c.commit, 0);
   const totalFunded = counted.reduce((s, c) => s + c.funded, 0);
 
   const rows: CapRow[] = counted.map(({ i, commit, funded }) => {
-    const letters = sideLetters.filter((l) => l.onboardingId === i.id && l.status !== "terminated" && l.status !== "declined");
+    const letters = sideLetters.filter((l) => l.onboardingId === (i.investmentId ?? i.id) && l.status !== "terminated" && l.status !== "declined");
     const live = letters.find((l) => letterLive(l, today)) ?? null;
     const anyLetter = live ?? letters[0] ?? null;
     const ct = (i.classKey && classTerms[i.classKey]) || baseTerms;
@@ -125,7 +139,7 @@ export function buildFundCapTable(
   return {
     rows: rows.sort((a, b) => b.commitmentCountedCents - a.commitmentCountedCents),
     classes,
-    totals: { investors: rows.length, commitCents: totalCommit, fundedCents: totalFunded },
+    totals: { investors: new Set(rows.map((r) => r.investmentId ?? r.id)).size, commitCents: totalCommit, fundedCents: totalFunded },
   };
 }
 

@@ -50,6 +50,7 @@ export const getFundCapTable = createServerFn({ method: "GET" })
     const pMap = new Map(((ppl ?? []) as any[]).map((x) => [x.id, x]));
     const prMap = new Map(((profs ?? []) as any[]).map((x) => [x.id, x]));
     for (const o of (obs ?? []) as any[]) { o.persons = pMap.get(o.person_id) ?? null; o.investment_profiles = prMap.get(o.investment_profile_id) ?? null; }
+    const classSplits = await (await import("@/lib/class-split.server")).liveClassSplits(data.fundId);
     const baseTerms = readTerms(econ?.terms);
     const classTerms: Record<string, ClassTerms> = {};
     for (const c of (Array.isArray(econ?.classes) ? econ.classes : []) as any[]) {
@@ -66,6 +67,7 @@ export const getFundCapTable = createServerFn({ method: "GET" })
           investorName: name || "Unnamed investor",
           profileName: o.investment_profiles?.legal_name || null,
           classKey: o.offering_class_key,
+          classParts: classSplits.get(o.id) ?? null,
           stage: o.stage,
           fundingStatus: o.funding_status,
           commitmentCents: investmentAmountCents(o),
