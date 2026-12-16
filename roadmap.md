@@ -1745,3 +1745,10 @@
 - [x] Overview & books sections: Summary, Bookkeeping, General ledger, Reports, Taxes, Fund bills, Harmonious fees
 - [x] General ledger from bookkeeping with running balances, corrections, download; read-only for auditors
 - [x] NAV report and financial review filled from the books, adjustments need a note, books status warnings (rule checks pass; screens not viewed signed in, no report built)
+
+## Emailed demo (2026-12-16)
+- [x] Public demo page (/demo) and clickable fictional demo fund (/demo/fund), same stops as the guided tour; clicked through at desktop and phone width
+- [x] Sales: Send demo and Copy demo link on a contact in Outreach; "See how it works" link in fund welcome emails (no demo email sent yet)
+- [ ] Short video: storyboard waiting for approval, then render and place on the demo page
+- [ ] One test email to a Harmonious address after publishing (the link opens the live site)
+

@@ -12,8 +12,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
-  getOutreachContacts, logSalesOutreach, moveSalesStage, parseLinkedInText, recordSalesOptOut, saveLinkedInMessages, sendSalesOutreach,
+  getOutreachContacts, logSalesOutreach, moveSalesStage, parseLinkedInText, recordSalesOptOut, saveLinkedInMessages, sendSalesDemo, sendSalesOutreach,
 } from "@/lib/sales-hub.functions";
+import { DEMO_URL } from "@/lib/demo/demo-link";
 import { CHANNEL_LABEL, CONNECT_CHANNELS, OUTREACH_CHANNELS, SALES_STAGES, STAGE_LABEL, type SalesStage } from "@/lib/sales-model";
 import { OutreachFeed } from "@/components/sales/outreach-feed";
 import { Panel } from "@/components/sales/sales-ui";
@@ -127,9 +128,21 @@ function SendForm({ contact, onDone }: { contact: any; onDone: () => void }) {
   const m = useMutation({ mutationFn: () => send({ data: { contactId: contact.id, channel, subject: channel === "email" ? subject : null, body, visibility: priv ? "private" : "team" } }),
     onSuccess: () => { toast.success("Sent"); setBody(""); setSubject(""); onDone(); }, onError: (e: Error) => toast.error(e.message) });
   const o = useMutation({ mutationFn: () => optOut({ data: { contactId: contact.id, channel } }), onSuccess: () => { toast.success("Opt-out recorded"); onDone(); }, onError: (e: Error) => toast.error(e.message) });
+  const demo = useServerFn(sendSalesDemo);
+  const dm = useMutation({ mutationFn: () => demo({ data: { contactId: contact.id } }), onSuccess: () => { toast.success("Demo sent"); onDone(); }, onError: (e: Error) => toast.error(e.message) });
+  const copyDemo = () => { navigator.clipboard.writeText(DEMO_URL).then(() => toast.success("Demo link copied"), () => toast.error("Couldn't copy. The link is " + DEMO_URL)); };
   return (
     <Panel title="Send a message">
       <div className="space-y-3">
+        <div className="rounded-md border bg-muted/40 p-3">
+          <p className="text-sm font-medium">Platform demo</p>
+          <p className="mt-1 text-sm text-muted-foreground">Emails this contact a link to the short video and the clickable demo fund. It is saved in their history like any other email.</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <Button size="sm" onClick={() => { if (window.confirm(`Send the platform demo to ${contact.email}?`)) dm.mutate(); }} disabled={!contact.email || dm.isPending}>Send demo</Button>
+            <Button size="sm" variant="outline" onClick={copyDemo}>Copy demo link</Button>
+          </div>
+          {!contact.email && <p className="mt-2 text-xs text-muted-foreground">This contact has no email address. Copy the link instead.</p>}
+        </div>
         <Select value={channel} onValueChange={(v) => setChannel(v as any)}><SelectTrigger className="w-40"><SelectValue /></SelectTrigger>
           <SelectContent><SelectItem value="email">Email</SelectItem><SelectItem value="text">Text</SelectItem><SelectItem value="whatsapp">WhatsApp</SelectItem></SelectContent></Select>
         {channel === "email" && <Input placeholder="Subject" value={subject} onChange={(e) => setSubject(e.target.value)} />}

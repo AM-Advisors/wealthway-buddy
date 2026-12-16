@@ -32,6 +32,10 @@ export const sendSalesOutreach = createServerFn({ method: "POST" }).middleware([
   .validator((d) => z.object({ contactId: z.string().uuid(), channel: z.enum(["email", "text", "whatsapp"]), subject: opt, body: z.string().min(1).max(5000), serviceKey: opt, visibility: z.enum(["team", "private"]) }).parse(d))
   .handler(async ({ data, context }) => (await S()).sendOutreach(context.userId, data));
 
+export const sendSalesDemo = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
+  .validator((d) => z.object({ contactId: z.string().uuid() }).parse(d))
+  .handler(async ({ data, context }) => (await S()).sendDemo(context.userId, data));
+
 export const recordSalesOptOut = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
   .validator((d) => z.object({ contactId: z.string().uuid(), channel: z.enum(["email", "text", "whatsapp"]), note: opt }).parse(d))
   .handler(async ({ data, context }) => (await S()).recordOptOut(context.userId, data));

@@ -1,4 +1,4 @@
-import { Body, Button, Container, Head, Heading, Html, Preview, Text } from '@react-email/components'
+import { Body, Button, Container, Head, Heading, Html, Link, Preview, Text } from '@react-email/components'
 import type { TemplateEntry } from './registry'
 
 interface Props { contactName?: string; fundName?: string; setupUrl?: string }
@@ -13,6 +13,7 @@ const SelfServeWelcome = ({ contactName, fundName = 'your fund', setupUrl = 'htt
         <Text style={text}>{contactName ? `Hi ${contactName},` : 'Hi there,'}</Text>
         <Text style={text}>{fundName} is set up on Self Serve. Sign in to work through the fund setup steps at your own pace, then invite investors when you're ready.</Text>
         <Button href={setupUrl} style={button}>Open your fund</Button>
+        <Text style={{ ...text, margin: '18px 0 0' }}>New to the platform? <Link href="https://www.harmonious.co/demo" style={{ color: '#142647' }}>See how it works</Link> in a two-minute demo.</Text>
         <Text style={muted}>Need help? Send a message to Harmonious Operations from your Inbox in the portal. You can move to a paid service level any time for a dedicated account manager.</Text>
       </Container>
     </Body>

@@ -90,6 +90,8 @@ import { Route as AuthForgotRouteImport } from './routes/auth.forgot'
 import { Route as AuthRegisterRouteImport } from './routes/auth.register'
 import { Route as CapClaimTokenRouteImport } from './routes/cap-claim.$token'
 import { Route as ClassroomImgSplatRouteImport } from './routes/classroom-img.$'
+import { Route as DemoIndexRouteImport } from './routes/demo.index'
+import { Route as DemoFundRouteImport } from './routes/demo.fund'
 import { Route as FundSlugRouteImport } from './routes/fund.$slug'
 import { Route as GuidesFundManagerFirstLoginRouteImport } from './routes/guides.fund-manager-first-login'
 import { Route as GuidesSignInRouteImport } from './routes/guides.sign-in'
@@ -931,6 +933,16 @@ const CapClaimTokenRoute = CapClaimTokenRouteImport.update({
 const ClassroomImgSplatRoute = ClassroomImgSplatRouteImport.update({
   id: '/classroom-img/$',
   path: '/classroom-img/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DemoIndexRoute = DemoIndexRouteImport.update({
+  id: '/demo/',
+  path: '/demo/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DemoFundRoute = DemoFundRouteImport.update({
+  id: '/demo/fund',
+  path: '/demo/fund',
   getParentRoute: () => rootRouteImport,
 } as any)
 const FundSlugRoute = FundSlugRouteImport.update({
@@ -3485,6 +3497,7 @@ export interface FileRoutesByFullPath {
   '/auth/register': typeof AuthRegisterRoute
   '/cap-claim/$token': typeof CapClaimTokenRoute
   '/classroom-img/$': typeof ClassroomImgSplatRoute
+  '/demo/fund': typeof DemoFundRoute
   '/fund/$slug': typeof FundSlugRoute
   '/guides/fund-manager-first-login': typeof GuidesFundManagerFirstLoginRoute
   '/guides/sign-in': typeof GuidesSignInRoute
@@ -3506,6 +3519,7 @@ export interface FileRoutesByFullPath {
   '/unsubscribe/$token': typeof UnsubscribeTokenRoute
   '/verify-accreditation/$token': typeof VerifyAccreditationTokenRoute
   '/auth/': typeof AuthIndexRoute
+  '/demo/': typeof DemoIndexRoute
   '/investor/': typeof InvestorIndexRoute
   '/resources/': typeof ResourcesIndexRoute
   '/solutions/': typeof SolutionsIndexRoute
@@ -3988,6 +4002,7 @@ export interface FileRoutesByTo {
   '/auth/register': typeof AuthRegisterRoute
   '/cap-claim/$token': typeof CapClaimTokenRoute
   '/classroom-img/$': typeof ClassroomImgSplatRoute
+  '/demo/fund': typeof DemoFundRoute
   '/fund/$slug': typeof FundSlugRoute
   '/guides/fund-manager-first-login': typeof GuidesFundManagerFirstLoginRoute
   '/guides/sign-in': typeof GuidesSignInRoute
@@ -4009,6 +4024,7 @@ export interface FileRoutesByTo {
   '/unsubscribe/$token': typeof UnsubscribeTokenRoute
   '/verify-accreditation/$token': typeof VerifyAccreditationTokenRoute
   '/auth': typeof AuthIndexRoute
+  '/demo': typeof DemoIndexRoute
   '/investor': typeof InvestorIndexRoute
   '/resources': typeof ResourcesIndexRoute
   '/solutions': typeof SolutionsIndexRoute
@@ -4493,6 +4509,7 @@ export interface FileRoutesById {
   '/auth/register': typeof AuthRegisterRoute
   '/cap-claim/$token': typeof CapClaimTokenRoute
   '/classroom-img/$': typeof ClassroomImgSplatRoute
+  '/demo/fund': typeof DemoFundRoute
   '/fund/$slug': typeof FundSlugRoute
   '/guides/fund-manager-first-login': typeof GuidesFundManagerFirstLoginRoute
   '/guides/sign-in': typeof GuidesSignInRoute
@@ -4514,6 +4531,7 @@ export interface FileRoutesById {
   '/unsubscribe/$token': typeof UnsubscribeTokenRoute
   '/verify-accreditation/$token': typeof VerifyAccreditationTokenRoute
   '/auth/': typeof AuthIndexRoute
+  '/demo/': typeof DemoIndexRoute
   '/investor/': typeof InvestorIndexRoute
   '/resources/': typeof ResourcesIndexRoute
   '/solutions/': typeof SolutionsIndexRoute
@@ -5002,6 +5020,7 @@ export interface FileRouteTypes {
     | '/auth/register'
     | '/cap-claim/$token'
     | '/classroom-img/$'
+    | '/demo/fund'
     | '/fund/$slug'
     | '/guides/fund-manager-first-login'
     | '/guides/sign-in'
@@ -5023,6 +5042,7 @@ export interface FileRouteTypes {
     | '/unsubscribe/$token'
     | '/verify-accreditation/$token'
     | '/auth/'
+    | '/demo/'
     | '/investor/'
     | '/resources/'
     | '/solutions/'
@@ -5505,6 +5525,7 @@ export interface FileRouteTypes {
     | '/auth/register'
     | '/cap-claim/$token'
     | '/classroom-img/$'
+    | '/demo/fund'
     | '/fund/$slug'
     | '/guides/fund-manager-first-login'
     | '/guides/sign-in'
@@ -5526,6 +5547,7 @@ export interface FileRouteTypes {
     | '/unsubscribe/$token'
     | '/verify-accreditation/$token'
     | '/auth'
+    | '/demo'
     | '/investor'
     | '/resources'
     | '/solutions'
@@ -6009,6 +6031,7 @@ export interface FileRouteTypes {
     | '/auth/register'
     | '/cap-claim/$token'
     | '/classroom-img/$'
+    | '/demo/fund'
     | '/fund/$slug'
     | '/guides/fund-manager-first-login'
     | '/guides/sign-in'
@@ -6030,6 +6053,7 @@ export interface FileRouteTypes {
     | '/unsubscribe/$token'
     | '/verify-accreditation/$token'
     | '/auth/'
+    | '/demo/'
     | '/investor/'
     | '/resources/'
     | '/solutions/'
@@ -6469,6 +6493,7 @@ export interface RootRouteChildren {
   AcceptTokenRoute: typeof AcceptTokenRoute
   CapClaimTokenRoute: typeof CapClaimTokenRoute
   ClassroomImgSplatRoute: typeof ClassroomImgSplatRoute
+  DemoFundRoute: typeof DemoFundRoute
   FundSlugRoute: typeof FundSlugRoute
   GuidesFundManagerFirstLoginRoute: typeof GuidesFundManagerFirstLoginRoute
   GuidesSignInRoute: typeof GuidesSignInRoute
@@ -6488,6 +6513,7 @@ export interface RootRouteChildren {
   SolutionsSpvRoute: typeof SolutionsSpvRoute
   UnsubscribeTokenRoute: typeof UnsubscribeTokenRoute
   VerifyAccreditationTokenRoute: typeof VerifyAccreditationTokenRoute
+  DemoIndexRoute: typeof DemoIndexRoute
   ResourcesIndexRoute: typeof ResourcesIndexRoute
   SolutionsIndexRoute: typeof SolutionsIndexRoute
   ApiPublicAccreditationUploadRoute: typeof ApiPublicAccreditationUploadRoute
@@ -7098,6 +7124,20 @@ declare module '@tanstack/react-router' {
       path: '/classroom-img/$'
       fullPath: '/classroom-img/$'
       preLoaderRoute: typeof ClassroomImgSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/demo/': {
+      id: '/demo/'
+      path: '/demo'
+      fullPath: '/demo/'
+      preLoaderRoute: typeof DemoIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/demo/fund': {
+      id: '/demo/fund'
+      path: '/demo/fund'
+      fullPath: '/demo/fund'
+      preLoaderRoute: typeof DemoFundRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/fund/$slug': {
@@ -11173,6 +11213,7 @@ const rootRouteChildren: RootRouteChildren = {
   AcceptTokenRoute: AcceptTokenRoute,
   CapClaimTokenRoute: CapClaimTokenRoute,
   ClassroomImgSplatRoute: ClassroomImgSplatRoute,
+  DemoFundRoute: DemoFundRoute,
   FundSlugRoute: FundSlugRoute,
   GuidesFundManagerFirstLoginRoute: GuidesFundManagerFirstLoginRoute,
   GuidesSignInRoute: GuidesSignInRoute,
@@ -11192,6 +11233,7 @@ const rootRouteChildren: RootRouteChildren = {
   SolutionsSpvRoute: SolutionsSpvRoute,
   UnsubscribeTokenRoute: UnsubscribeTokenRoute,
   VerifyAccreditationTokenRoute: VerifyAccreditationTokenRoute,
+  DemoIndexRoute: DemoIndexRoute,
   ResourcesIndexRoute: ResourcesIndexRoute,
   SolutionsIndexRoute: SolutionsIndexRoute,
   ApiPublicAccreditationUploadRoute: ApiPublicAccreditationUploadRoute,

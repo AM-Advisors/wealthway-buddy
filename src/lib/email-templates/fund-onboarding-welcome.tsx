@@ -1,4 +1,4 @@
-import { Body, Button, Container, Head, Heading, Html, Preview, Text } from '@react-email/components'
+import { Body, Button, Container, Head, Heading, Html, Link, Preview, Text } from '@react-email/components'
 import type { TemplateEntry } from './registry'
 
 interface Props {
@@ -19,6 +19,7 @@ const FundOnboardingWelcome = ({ contactName, fundName = 'your fund', levelName 
         <Text style={text}>{fundName} is on the {levelName} service level. Here is what happens next:</Text>
         <Text style={text}>1. Sign in and finish the fund setup steps.<br />2. Our team reviews your setup and banking.<br />3. Invite investors. They complete About You, Verification, Sign and Fund.</Text>
         <Button href={setupUrl} style={button}>Open your fund</Button>
+        <Text style={{ ...text, margin: '18px 0 0' }}>New to the platform? <Link href="https://www.harmonious.co/demo" style={{ color: '#142647' }}>See how it works</Link> in a two-minute demo.</Text>
         <Text style={muted}>Questions? Reply from your Inbox in the portal and the Harmonious team will help.</Text>
       </Container>
     </Body>

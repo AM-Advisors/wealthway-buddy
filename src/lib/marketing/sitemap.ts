@@ -12,6 +12,7 @@ export interface SitemapEntry {
 export const PUBLIC_PAGES: SitemapEntry[] = [
   { path: "/", changefreq: "weekly", priority: "1.0" },
   { path: "/platform", changefreq: "monthly", priority: "0.9" },
+  { path: "/demo", changefreq: "monthly", priority: "0.8" },
   { path: "/solutions", changefreq: "monthly", priority: "0.7" },
   { path: "/solutions/spv", changefreq: "monthly", priority: "0.7" },
   { path: "/solutions/fund-of-funds", changefreq: "monthly", priority: "0.7" },

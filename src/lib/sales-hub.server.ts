@@ -266,6 +266,15 @@ export async function sendOutreach(userId: string, d: { contactId: string; chann
   return { ok: true };
 }
 
+/** Sends the public platform demo link through the same checked Sales email path; one contact per call. */
+export async function sendDemo(userId: string, d: { contactId: string }) {
+  const a = await salesActor(userId);
+  const c = await loadContact(a, d.contactId);
+  const { demoEmail } = await import("@/lib/demo/demo-link");
+  const mail = demoEmail(c.full_name);
+  return sendOutreach(userId, { contactId: c.id, channel: "email", subject: mail.subject, body: mail.body, html: mail.html, visibility: "team" });
+}
+
 export async function recordOptOut(userId: string, d: { contactId: string; channel: "email" | "text" | "whatsapp"; note?: string | null  | undefined}) {
   const a = await salesActor(userId);
   const c = await loadContact(a, d.contactId);
