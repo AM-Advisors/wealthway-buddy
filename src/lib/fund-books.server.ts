@@ -320,6 +320,9 @@ export async function booksFigures(uid: string, fundId: string, i: { start: stri
   const marked = assets.filter((a) => a.status !== "realized").map((a) => ({ costCents: Number(a.cost_basis_cents ?? 0), valueCents: Number(a.latestValueCents ?? a.cost_basis_cents ?? 0) }));
   const period = entries.filter((e) => e.entry_date >= i.start && e.entry_date <= i.end);
   const sumCat = (cats: string[], dir: "in" | "out") => period.filter((e) => cats.includes(e.category)).reduce((t, e) => t + (e.direction === dir ? e.amount_cents : -e.amount_cents), 0);
+  const sumWhere = (match: (c: string) => boolean, dir: "in" | "out") => period.filter((e) => match(e.category)).reduce((t, e) => t + (e.direction === dir ? e.amount_cents : -e.amount_cents), 0);
+  const { isExpenseCategory, isIncomeCategory } = await import("@/lib/fund-books-model");
+  const { booksStatus } = await import("@/lib/fund-ledger-model");
   const nav = {
     cash: cashThrough(entries, i.end),
     investments_fv: marked.reduce((t, a) => t + a.valueCents, 0),
@@ -327,11 +330,20 @@ export async function booksFigures(uid: string, fundId: string, i: { start: stri
     liabilities: liabCents,
     contributions: sumCat(["Capital contribution"], "in"),
     distributions: sumCat(["Distribution"], "out"),
-    income: sumCat(["Interest income", "Other income", "Dividend income", "Short-term gain", "Long-term gain", "Section 1231 gain"], "in"),
+    // Same income and expense rule as the statements and the general ledger, so the three always agree.
+    income: sumWhere(isIncomeCategory, "in"),
     management_fee: sumCat(["Management fee"], "out"),
-    fund_expenses: sumCat(["Legal fees", "Accounting & tax", "Bank fees", "Formation & filing", "Broker/Dealer fee", "Other expense"], "out"),
+    fund_expenses: sumWhere((c) => isExpenseCategory(c) && c !== "Management fee", "out"),
   };
+  const summary = await accountingSummary(uid, fundId);
+  const status = booksStatus({
+    statementsInReview: summary.draftStatements, unmatchedLines: summary.unmatchedLines,
+    assets: assets.filter((a) => a.status !== "realized").map((a) => ({ valued: a.latestValueCents != null, valueDate: (a.latestValueDate as string | null) ?? null })),
+    booksCashAtStatementCents: summary.statementAsOf ? cashThrough(entries, String(summary.statementAsOf)) : null,
+    statementCashCents: summary.statementCashCents, statementAsOf: summary.statementAsOf ? String(summary.statementAsOf) : null, today: new Date().toISOString().slice(0, 10),
+  });
   return {
+    status, readAt: new Date().toISOString(),
     entryCount: entries.length + liabs.length + assets.length,
     assets: assets.map((a: any) => ({ name: String(a.asset_name), assetClass: String(a.asset_class ?? "other"), costCents: Number(a.cost_basis_cents ?? 0), valueCents: Number(a.latestValueCents ?? a.cost_basis_cents ?? 0) })),
     series: balanceSeries(entries, liabs, marked.reduce((t, a) => t + a.valueCents, 0), i.end),
@@ -585,4 +597,47 @@ export async function removeStatement(uid: string, fundId: string, uploadId: str
   if (u.storage_path) await d.storage.from(BUCKET).remove([String(u.storage_path)]);
   console.info("[bank-statement-removed]", { fundId, uploadId, by: uid, lines: ids.length });
   return { removed: true, fileName: String(u.file_name ?? "") };
+}
+
+/** Read-only general ledger for a period, built from the fund's bookkeeping entries, asset list and liabilities. */
+export async function fundLedger(uid: string, fundId: string, i: { start: string; end: string }) {
+  await assertFundBankingRead(await db(), uid, fundId);
+  if (i.end < i.start) throw new Error("The period end must be on or after the start.");
+  const d = await db();
+  const rows: any[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await d.from("fund_ledger_entries").select("id, entry_date, description, category, direction, amount_cents, bank_transaction_id, voided_at, void_reason")
+      .eq("offering_id", fundId).lte("entry_date", i.end).order("entry_date").order("id").range(from, from + 999);
+    if (error) throw new Error("The fund's bookkeeping couldn't be read. Please try again.");
+    rows.push(...((data ?? []) as any[]));
+    if ((data ?? []).length < 1000) break;
+  }
+  const { buildLedger } = await import("@/lib/fund-ledger-model");
+  const { liabilitiesAt } = await import("@/lib/fund-books-model");
+  const ledger = buildLedger(rows.map((r) => ({
+    id: String(r.id), entry_date: String(r.entry_date), description: String(r.description ?? ""), category: String(r.category), direction: r.direction === "in" ? "in" as const : "out" as const,
+    amount_cents: Number(r.amount_cents), bank_transaction_id: r.bank_transaction_id ? String(r.bank_transaction_id) : null, voided: Boolean(r.voided_at), void_reason: (r.void_reason as string | null) ?? null,
+  })), i.start, i.end);
+  const [assets, { data: liabs, error: liabError }] = await Promise.all([
+    assetsWithMarks(fundId),
+    d.from("fund_liabilities").select("id, description, kind, amount_cents, incurred_on, settled_on").eq("offering_id", fundId).order("incurred_on"),
+  ]);
+  if (liabError) throw new Error("The fund's liabilities couldn't be read. Please try again.");
+  const held = assets.filter((a) => a.status !== "realized" && (!a.acquisition_date || String(a.acquisition_date) <= i.end));
+  const liabilityRowsAll = ((liabs ?? []) as any[]).map((l) => ({ id: String(l.id), description: String(l.description ?? ""), kind: String(l.kind ?? "other"), amount_cents: Number(l.amount_cents), incurred_on: String(l.incurred_on), settled_on: l.settled_on ? String(l.settled_on) : null }));
+  const openLiabilities = liabilityRowsAll.filter((l) => l.incurred_on <= i.end && (!l.settled_on || l.settled_on > i.end));
+  const costCents = held.reduce((t, a) => t + Number(a.cost_basis_cents ?? 0), 0);
+  const valueCents = held.reduce((t, a) => t + Number(a.latestValueCents ?? a.cost_basis_cents ?? 0), 0);
+  const liabilitiesCents = liabilitiesAt(liabilityRowsAll, i.end);
+  const cash = ledger.accounts.find((a) => a.key === "cash")?.closingCents ?? 0;
+  const booksInvestments = ledger.accounts.find((a) => a.key === "investments")?.closingCents ?? 0;
+  return {
+    ...ledger, start: i.start, end: i.end,
+    register: {
+      assets: held.map((a) => ({ id: String(a.id), name: String(a.asset_name), costCents: Number(a.cost_basis_cents ?? 0), valueCents: a.latestValueCents == null ? null : Number(a.latestValueCents), valueDate: (a.latestValueDate as string | null) ?? null })),
+      liabilities: openLiabilities.map((l) => ({ id: l.id, description: l.description, amountCents: l.amount_cents, incurredOn: l.incurred_on })),
+      investmentsCostCents: costCents, investmentsValueCents: valueCents, changeInValueCents: valueCents - costCents, liabilitiesCents,
+      netAssetsCents: cash + valueCents - liabilitiesCents, purchasesVsAssetListCents: booksInvestments - costCents,
+    },
+  };
 }

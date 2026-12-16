@@ -37,10 +37,16 @@ export const submitReportFiguresFn = createServerFn({ method: "POST" }).middlewa
       units: z.number().positive().max(1e12).nullable().optional(), notes: z.string().max(2000).optional(),
     }),
     paymentId: z.string().uuid().nullable().optional(),
+    adjustmentNotes: z.record(z.string(), z.string().max(500)).optional(),
   }).parse)
   .handler(async ({ data, context }) => {
     if (data.periodEnd < data.periodStart) throw new Error("The period end must be after the start.");
     const s = await srv(); const a = await s.assertFund(context.userId, data.fundId); const d = await s.db();
+    // The books are read here, on the server, so a figure's "From the books" label cannot be set from the browser.
+    const { reportSources } = await import("@/lib/fund-report-model");
+    const books = await (await import("@/lib/fund-books.server")).booksFigures(context.userId, data.fundId, { start: data.periodStart, end: data.periodEnd, taxYear: Number(data.periodEnd.slice(0, 4)) });
+    const sourced = reportSources(data.inputs as Record<string, unknown>, books.nav as Record<string, number>, data.adjustmentNotes ?? {});
+    const inputs = { ...sourced.inputs, ...(data.inputs.units ? { units: data.inputs.units } : {}), ...(data.inputs.notes ? { notes: data.inputs.notes } : {}) };
     let paymentId: string | null = null;
     if (!a.staff) {
       const { resolveTarget } = await import("@/lib/fund-payments.functions");
@@ -54,16 +60,16 @@ export const submitReportFiguresFn = createServerFn({ method: "POST" }).middlewa
     const { data: prior } = await d.from("fund_report_drafts").select("computed").eq("offering_id", data.fundId).eq("kind", "nav").eq("status", "approved").lt("period_end", data.periodStart).order("period_end", { ascending: false }).limit(1).maybeSingle();
     const priorNav = (prior as any)?.computed?.navCents ?? null;
     let computed: Record<string, unknown>;
-    if (data.kind === "nav") computed = computeNav(data.inputs, priorNav);
+    if (data.kind === "nav") computed = computeNav(inputs, priorNav);
     else {
       const { data: fee } = await d.from("fund_fee_terms").select("management_fee_pct").eq("offering_id", data.fundId).eq("status", "active").maybeSingle();
       const { data: ob } = await d.from("investor_onboardings").select("commitment_amount_cents").eq("offering_id", data.fundId).is("removed_at", null);
       const committed = ((ob ?? []) as any[]).reduce((t, o) => t + Number(o.commitment_amount_cents ?? 0), 0);
-      computed = computeReview(data.inputs, priorNav, (fee as any)?.management_fee_pct ?? null, committed || null, monthsBetween(data.periodStart, data.periodEnd));
+      computed = computeReview(inputs, priorNav, (fee as any)?.management_fee_pct ?? null, committed || null, monthsBetween(data.periodStart, data.periodEnd));
     }
     const { data: row, error } = await d.from("fund_report_drafts").insert({
       offering_id: data.fundId, kind: data.kind, period_start: data.periodStart, period_end: data.periodEnd,
-      inputs: data.inputs, computed, payment_id: paymentId, submitted_by: context.userId,
+      inputs: { ...inputs, sources: sourced.sources, books_read_at: books.readAt, books_status: books.status.map((w) => w.text) }, computed, payment_id: paymentId, submitted_by: context.userId,
     }).select("id").single();
     if (error) throw new Error("Couldn't save the figures.");
     if (paymentId) { const pay = await import("@/lib/fund-payments.server"); await pay.markPaymentUsed(d, paymentId, `fund_report:${row.id}`, context.userId); }

@@ -7,6 +7,11 @@ export const STATEMENT_CATEGORIES = [...LEDGER_CATEGORIES, ...EXTRA_CATEGORIES] 
 const EXPENSES = new Set(["Management fee", "Legal fees", "Accounting & tax", "Bank fees", "Formation & filing", "Broker/Dealer fee", "Other expense", "Wire transfer fee", "Administration fee", "Harmonious fees", "Insurance", "Software & subscriptions", "Taxes & franchise fees", "Registered agent", "Audit fees", "Travel & meetings"]);
 const NOT_PNL = new Set(["Capital contribution", "Investment purchase", "Investment sale", "Distribution", "Transfer (not income)", "Carried interest"]);
 
+export const TRANSFER_CATEGORY = "Transfer (not income)";
+/** One rule for what counts as an expense or as income, shared by statements, reports and the general ledger. */
+export const isExpenseCategory = (c: string) => EXPENSES.has(c);
+export const isIncomeCategory = (c: string) => !NOT_PNL.has(c) && !EXPENSES.has(c);
+
 export type Entry = { entry_date: string; category: string; direction: "in" | "out"; amount_cents: number; onboarding_id?: string | null };
 
 export const normDesc = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim().slice(0, 40);

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
@@ -17,11 +17,13 @@ const KINDS: Record<string, string> = { accrued_expense: "Accrued expense", paya
 const today = () => new Date().toISOString().slice(0, 10);
 
 /** The fund's books: cash from applied bank activity, approved asset values, and recorded liabilities -> statements and charts. */
-export function BooksStatements({ fundId, readOnly = false }: { fundId: string; readOnly?: boolean }) {
+export function BooksStatements({ fundId, readOnly = false, period }: { fundId: string; readOnly?: boolean; period?: { start: string; end: string } | null }) {
   const qc = useQueryClient();
   const y = new Date().getUTCFullYear();
   const [start, setStart] = useState(`${y}-01-01`);
   const [end, setEnd] = useState(today());
+  // Follows the period chosen for the reports above, so both read the same books for the same dates.
+  useEffect(() => { if (period && period.start <= period.end) { setStart(period.start); setEnd(period.end); } }, [period?.start, period?.end]);
   const build = useServerFn(booksFiguresFn);
   const save = useServerFn(saveStatementDraftFn);
   const q = useQuery({ queryKey: ["fund-books-figures", fundId, start, end], queryFn: () => build({ data: { fundId, start, end, taxYear: Number(end.slice(0, 4)) } }), enabled: start <= end });

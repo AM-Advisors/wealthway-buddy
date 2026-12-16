@@ -107,3 +107,7 @@ export const accountingSummaryFn = createServerFn({ method: "POST" }).middleware
 export const removeStatementFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
   .validator(fund.extend({ uploadId: uuid }).parse)
   .handler(async ({ data, context }) => (await srv()).removeStatement(context.userId, data.fundId, data.uploadId));
+
+export const fundLedgerFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
+  .validator(fund.extend({ start: date, end: date }).parse)
+  .handler(async ({ data, context }) => (await srv()).fundLedger(context.userId, data.fundId, data));

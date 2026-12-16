@@ -55,3 +55,31 @@ export function monthsBetween(start: string, end: string) {
   const a = new Date(start), b = new Date(end);
   return Math.max(1, (b.getUTCFullYear() - a.getUTCFullYear()) * 12 + b.getUTCMonth() - a.getUTCMonth() + 1);
 }
+
+/** Figures the books can supply. Receivables and other assets have no source in the books and stay typed. */
+export const BOOKS_REPORT_KEYS = ["cash", "investments_fv", "investments_cost", "liabilities", "contributions", "distributions", "income", "management_fee", "fund_expenses"] as const;
+export type ReportSource = { source: "books" | "adjusted" | "entered"; booksCents: number | null; valueCents: number; note: string | null };
+
+/**
+ * Decides, from the books as the server just read them, where each figure came from.
+ * A figure that differs from the books needs a note; the label is never taken from the browser.
+ */
+export function reportSources(submitted: Record<string, unknown>, books: Record<string, number>, notes: Record<string, string | undefined>) {
+  const inputs: Record<string, number> = {};
+  const sources: Record<string, ReportSource> = {};
+  for (const f of REPORT_FIELDS) {
+    const typed = typeof submitted[f.key] === "number" && Number.isFinite(submitted[f.key] as number) ? (submitted[f.key] as number) : null;
+    if ((BOOKS_REPORT_KEYS as readonly string[]).includes(f.key)) {
+      const fromBooks = n(books[f.key]);
+      const value = typed ?? fromBooks;
+      const note = (notes[f.key] ?? "").trim();
+      if (value !== fromBooks && note.length < 5) throw new Error(`${f.label} differs from the books. Add a note explaining the change, or use the books figure.`);
+      inputs[f.key] = value;
+      sources[f.key] = { source: value === fromBooks ? "books" : "adjusted", booksCents: fromBooks, valueCents: value, note: value === fromBooks ? null : note };
+    } else if (typed != null && typed !== 0) {
+      inputs[f.key] = typed;
+      sources[f.key] = { source: "entered", booksCents: null, valueCents: typed, note: (notes[f.key] ?? "").trim() || null };
+    }
+  }
+  return { inputs, sources };
+}

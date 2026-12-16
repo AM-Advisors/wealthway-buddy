@@ -30,7 +30,7 @@ describe("fund bank records have one home", () => {
   });
 
   it("shows fees only to Harmonious staff", () => {
-    expect(accountingSectionsFor(false).map((s) => s.id)).toEqual(["bills", "summary"]);
-    expect(accountingSectionsFor(true).map((s) => s.id)).toEqual(["bills", "fees", "summary"]);
+    expect(accountingSectionsFor(false).map((s) => s.id)).toEqual(["summary", "bookkeeping", "ledger", "reports", "taxes", "bills"]);
+    expect(accountingSectionsFor(true).map((s) => s.id)).toEqual(["summary", "bookkeeping", "ledger", "reports", "taxes", "bills", "fees"]);
   });
 });

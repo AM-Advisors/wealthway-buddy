@@ -1,17 +1,41 @@
 // Pure rules for the documents kept on one fund asset. No I/O; shared by the server and the screens.
 
 export const ASSET_DOCUMENT_GROUPS = [
-  { label: "Purchase and ownership", kinds: ["purchase_agreement", "ownership_confirmation", "certificate", "cap_table", "waterfall_capitalization"] },
-  { label: "Offering and diligence", kinds: ["pitch_deck", "ppm", "due_diligence", "board_materials"] },
+  {
+    label: "Purchase and ownership",
+    kinds: [
+      "purchase_agreement",
+      "ownership_confirmation",
+      "certificate",
+      "cap_table",
+      "waterfall_capitalization",
+    ],
+  },
+  {
+    label: "Offering and diligence",
+    kinds: ["pitch_deck", "ppm", "due_diligence", "board_materials"],
+  },
   { label: "Financial and tax", kinds: ["portfolio_company_financials", "tax_document"] },
   { label: "Updates and performance", kinds: ["investor_update", "performance_report"] },
-  { label: "Valuation", kinds: ["valuation_report", "third_party_appraisal", "financing_document", "market_price_evidence", "brokerage_statement"] },
+  {
+    label: "Valuation",
+    kinds: [
+      "valuation_report",
+      "third_party_appraisal",
+      "financing_document",
+      "market_price_evidence",
+      "brokerage_statement",
+    ],
+  },
   { label: "Other", kinds: ["other"] },
 ] as const;
 
 export type AssetDocumentKind = (typeof ASSET_DOCUMENT_GROUPS)[number]["kinds"][number];
 
-export const ASSET_DOCUMENT_KINDS = ASSET_DOCUMENT_GROUPS.flatMap((g) => [...g.kinds]) as [AssetDocumentKind, ...AssetDocumentKind[]];
+export const ASSET_DOCUMENT_KINDS = ASSET_DOCUMENT_GROUPS.flatMap((g) => [...g.kinds]) as [
+  AssetDocumentKind,
+  ...AssetDocumentKind[],
+];
 
 export const ASSET_DOCUMENT_LABELS: Record<AssetDocumentKind, string> = {
   purchase_agreement: "Purchase agreement",
@@ -35,12 +59,22 @@ export const ASSET_DOCUMENT_LABELS: Record<AssetDocumentKind, string> = {
   other: "Other",
 };
 
-export const assetDocumentLabel = (kind: string) => ASSET_DOCUMENT_LABELS[kind as AssetDocumentKind] ?? "Other";
+export const assetDocumentLabel = (kind: string) =>
+  ASSET_DOCUMENT_LABELS[kind as AssetDocumentKind] ?? "Other";
 
 /** The types shown on the at-a-glance checklist. A guide only: a missing type blocks nothing. */
 export const ASSET_CHECKLIST_KINDS: AssetDocumentKind[] = [
-  "purchase_agreement", "ownership_confirmation", "certificate", "pitch_deck", "ppm", "due_diligence",
-  "portfolio_company_financials", "tax_document", "investor_update", "valuation_report", "performance_report",
+  "purchase_agreement",
+  "ownership_confirmation",
+  "certificate",
+  "pitch_deck",
+  "ppm",
+  "due_diligence",
+  "portfolio_company_financials",
+  "tax_document",
+  "investor_update",
+  "valuation_report",
+  "performance_report",
 ];
 
 /** About 20 MB once encoded for sending. */
@@ -56,12 +90,21 @@ export function assetDocumentStatus(d: AssetDocumentState): AssetDocumentStatus 
 }
 
 export function assetDocumentChecklist(docs: (AssetDocumentState & { kind: string })[]) {
-  const onFile = new Set(docs.filter((d) => assetDocumentStatus(d) === "active").map((d) => d.kind));
-  return ASSET_CHECKLIST_KINDS.map((kind) => ({ kind, label: ASSET_DOCUMENT_LABELS[kind], onFile: onFile.has(kind) }));
+  const onFile = new Set(
+    docs.filter((d) => assetDocumentStatus(d) === "active").map((d) => d.kind),
+  );
+  return ASSET_CHECKLIST_KINDS.map((kind) => ({
+    kind,
+    label: ASSET_DOCUMENT_LABELS[kind],
+    onFile: onFile.has(kind),
+  }));
 }
 
 /** A title is always kept. "Other" must be described; every other type falls back to its label. */
-export function assetDocumentTitle(kind: AssetDocumentKind, title: string | null | undefined): string {
+export function assetDocumentTitle(
+  kind: AssetDocumentKind,
+  title: string | null | undefined,
+): string {
   const clean = (title ?? "").trim();
   if (clean) return clean.slice(0, 200);
   if (kind === "other") throw new Error("Describe this document so others know what it is.");
@@ -72,14 +115,19 @@ export function assetDocumentTitle(kind: AssetDocumentKind, title: string | null
 export function assetDocumentChangeError(d: AssetDocumentState): string | null {
   const status = assetDocumentStatus(d);
   if (status === "withdrawn") return "This document was already withdrawn.";
-  if (status === "replaced") return "This document was already replaced. Open the current version instead.";
+  if (status === "replaced")
+    return "This document was already replaced. Open the current version instead.";
   return null;
 }
 
-export function assetDocumentWithdrawError(d: AssetDocumentState, input: { reason: string; supportsValues: number }): string | null {
+export function assetDocumentWithdrawError(
+  d: AssetDocumentState,
+  input: { reason: string; supportsValues: number },
+): string | null {
   const blocked = assetDocumentChangeError(d);
   if (blocked) return blocked;
-  if (input.supportsValues > 0) return "This document supports a recorded value, so it stays on file. Add a replacement instead.";
+  if (input.supportsValues > 0)
+    return "This document supports a recorded value, so it stays on file. Add a replacement instead.";
   if (input.reason.trim().length < 5) return "Say why this document is being withdrawn.";
   return null;
 }
@@ -88,7 +136,11 @@ export function assetDocumentWithdrawError(d: AssetDocumentState, input: { reaso
 export const APPROVED_VALUE_STATUSES = ["approved", "effective", "superseded"];
 
 /** Harmonious may always correct an asset. A fund manager may until a value has been approved. */
-export function assetEditError(input: { write: boolean; staff: boolean; valueStatuses: string[] }): string | null {
+export function assetEditError(input: {
+  write: boolean;
+  staff: boolean;
+  valueStatuses: string[];
+}): string | null {
   if (!input.write) return "You can view this asset but not change it.";
   if (input.staff) return null;
   if (input.valueStatuses.some((s) => APPROVED_VALUE_STATUSES.includes(s))) {
@@ -105,12 +157,16 @@ export function assetAccess(input: { staff: boolean; manage: boolean; auditorDoc
 }
 
 /** Only current documents of this asset may support a value; each at most once. */
-export function supportingDocumentsError(requested: string[], docs: (AssetDocumentState & { id: string })[]): string | null {
+export function supportingDocumentsError(
+  requested: string[],
+  docs: (AssetDocumentState & { id: string })[],
+): string | null {
   const byId = new Map(docs.map((d) => [d.id, d]));
   for (const id of new Set(requested)) {
     const doc = byId.get(id);
     if (!doc) return "One of the chosen documents is not on this asset.";
-    if (assetDocumentStatus(doc) !== "active") return "One of the chosen documents was replaced or withdrawn. Choose the current version.";
+    if (assetDocumentStatus(doc) !== "active")
+      return "One of the chosen documents was replaced or withdrawn. Choose the current version.";
   }
   return null;
 }

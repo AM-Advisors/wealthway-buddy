@@ -14,6 +14,10 @@ import { usd } from "./shared";
 import { DEFAULT_ACCOUNTING_SECTION, accountingSectionsFor, type AccountingSection } from "@/lib/fund-banking-sections";
 import { MigratedBillingPanel } from "./migrated-billing-panel";
 import { ServiceLevelUpgradeCard } from "./service-level-upgrade-card";
+import { GeneralLedger } from "./general-ledger";
+import { BooksStatusSummary } from "./books-status";
+
+export type AccountingExtraView = "summary" | "reports" | "taxes";
 
 type Section = AccountingSection;
 
@@ -26,9 +30,9 @@ export function requestFundPaymentsSection() {
   if (typeof window !== "undefined") window.dispatchEvent(new Event(OPEN_PAYMENTS_EVENT));
 }
 
-/** Fund → Accounting: Summary, Fund bills and Harmonious fees only.
+/** Fund → Money → Overview & books: Summary, Bookkeeping, General ledger, Reports, Taxes, Fund bills and Harmonious fees.
  * Bank records render once in the Money tab's Bank activity view. Records only; nothing moves money. */
-export function AccountingWorkspace({ fundId, staff, extra }: { fundId: string; staff: boolean; extra?: React.ReactNode }) {
+export function AccountingWorkspace({ fundId, staff, extra }: { fundId: string; staff: boolean; extra?: (view: AccountingExtraView, go: (section: AccountingSection) => void) => React.ReactNode }) {
   const [section, setSection] = useState<Section>(DEFAULT_ACCOUNTING_SECTION);
   const [scrollToPayments, setScrollToPayments] = useState(false);
   // Payments links (#fund-payments) and the fund page's Payments button land on the fees section.
@@ -68,7 +72,11 @@ export function AccountingWorkspace({ fundId, staff, extra }: { fundId: string; 
       )}
       {section === "fees" && staff && <ServiceLevelUpgradeCard fundId={fundId} />}
       {section === "fees" && staff && <MigratedBillingPanel fundId={fundId} />}
-      {section === "summary" && <div className="space-y-5"><Summary fundId={fundId} />{!books && d && <Ledger fundId={fundId} d={d} />}{extra}</div>}
+      {section === "summary" && <div className="space-y-5"><Summary fundId={fundId} /><BooksStatusSummary fundId={fundId} staff={staff} />{extra?.("summary", setSection)}</div>}
+      {section === "bookkeeping" && (books ?? (d ? <Ledger fundId={fundId} d={d} /> : null))}
+      {section === "ledger" && <GeneralLedger fundId={fundId} staff={staff} onOpenBookkeeping={() => setSection("bookkeeping")} />}
+      {section === "reports" && extra?.("reports", setSection)}
+      {section === "taxes" && extra?.("taxes", setSection)}
     </div>
   );
 }

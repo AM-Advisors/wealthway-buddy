@@ -1740,3 +1740,8 @@
 ## Asset records (2026-12-16)
 - [x] Asset page per fund asset: summary, documents by type with checklist, values with supporting documents, history
 - [x] Add, replace and withdraw asset documents; auditors read-only; Open links on the Valuations screen (rule checks pass; screens not viewed signed in, no real file uploaded)
+
+## Money: general ledger and connected reports (2026-12-16)
+- [x] Overview & books sections: Summary, Bookkeeping, General ledger, Reports, Taxes, Fund bills, Harmonious fees
+- [x] General ledger from bookkeeping with running balances, corrections, download; read-only for auditors
+- [x] NAV report and financial review filled from the books, adjustments need a note, books status warnings (rule checks pass; screens not viewed signed in, no report built)

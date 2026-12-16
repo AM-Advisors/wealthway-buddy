@@ -9,6 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { BankTransactionsSection, Ledger } from "@/components/fund-tabs/banking-tab";
 import { BooksStatements } from "@/components/fund-tabs/books-statements";
+import { GeneralLedger } from "@/components/fund-tabs/general-ledger";
 import { fmtDate, usdc } from "@/components/fund-tabs/shared";
 import { fundBooksFn } from "@/lib/fund-tabs.functions";
 import { listStatementsFn } from "@/lib/fund-books.functions";
@@ -45,6 +46,7 @@ export function SharedFundBankingAndBooks({ fundId }: { fundId: string }) {
       <SharedStatements fundId={fundId} />
       <BankTransactionsSection fundId={fundId} staff={false} readOnly />
       <SharedLedger fundId={fundId} />
+      <GeneralLedger fundId={fundId} staff={false} links={false} />
       <BooksStatements fundId={fundId} readOnly />
     </div>
   );

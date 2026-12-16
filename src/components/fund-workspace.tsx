@@ -243,7 +243,7 @@ export function FundWorkspace({ fundId, tab: rawTab, onTab, mode = "client", ext
         <TabsContent value="investors" className="space-y-4"><ManagerFundInvestors fundId={fundId} moreSections={<>{staff && migrationApplies(f.fund_origin) && <FundMigrationStatus fundId={fundId} />}{staff && migrationApplies(f.fund_origin) && <MigrationPaymentsCard fundId={fundId} />}<CapitalTieReport offeringId={fundId} /><FundUpdatesPanel fundId={fundId} /></>} /></TabsContent>
 
 
-        <TabsContent value="accounting"><AccountingWorkspace fundId={fundId} staff={staff} extra={<AccountTab fundId={fundId} fundName={String(f.name ?? "Fund")} taxDocs={td?.taxDocs ?? []} />} /></TabsContent>
+        <TabsContent value="accounting"><AccountingWorkspace fundId={fundId} staff={staff} extra={(view, go) => <AccountTab fundId={fundId} fundName={String(f.name ?? "Fund")} taxDocs={td?.taxDocs ?? []} view={view} onOpenLedger={() => go("ledger")} />} /></TabsContent>
 
         <TabsContent value="assets" className="space-y-5">
           {!!td?.assets.length && (

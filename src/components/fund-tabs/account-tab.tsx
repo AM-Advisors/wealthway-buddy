@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 
@@ -26,7 +27,8 @@ function Section({ title, desc, children, action }: { title: string; desc: strin
   );
 }
 
-export function AccountTab({ fundId, fundName, taxDocs }: { fundId: string; fundName: string; taxDocs: any[] }) {
+export function AccountTab({ fundId, fundName, taxDocs, view, onOpenLedger }: { fundId: string; fundName: string; taxDocs: any[]; view: "summary" | "reports" | "taxes"; onOpenLedger: () => void }) {
+  const [reportPeriod, setReportPeriod] = useState<{ start: string; end: string } | null>(null);
   const load = useServerFn(fundAccountFn);
   const q = useQuery({ queryKey: ["fund-account", fundId], queryFn: () => load({ data: { fundId } }) });
   const d = q.data;
@@ -42,7 +44,7 @@ export function AccountTab({ fundId, fundName, taxDocs }: { fundId: string; fund
   const btn = (item: string, keys: string[]) => <RequestHarmoniousButton fundId={fundId} fundName={fundName} item={item} serviceKeys={keys} />;
   const empty = (t: string) => <p className="py-6 text-center text-sm text-muted-foreground">{t}</p>;
 
-  return (
+  if (view === "summary") return (
     <div className="space-y-5">
       <div className="grid gap-3 sm:grid-cols-4">
         {[
@@ -57,11 +59,23 @@ export function AccountTab({ fundId, fundName, taxDocs }: { fundId: string; fund
         <Card><CardHeader><CardTitle className="text-base">NAV over time</CardTitle></CardHeader><CardContent><CentsBarChart data={navBars} xKey="label" series={[{ key: "nav", label: "NAV" }]} /></CardContent></Card>
         <Card><CardHeader><CardTitle className="text-base">Asset mix (latest NAV)</CardTitle></CardHeader><CardContent><CentsDonut data={mix} /></CardContent></Card>
       </div>
-
-      <AutomatedReports fundId={fundId} fundName={fundName} />
-      <BooksStatements fundId={fundId} />
+    </div>
+  );
+  if (view === "taxes") return (
+    <div className="space-y-5">
       <K1Report fundId={fundId} />
-
+      <Section title="Taxes" desc="For your information. Harmonious prepares tax work; nothing is filed from here." action={btn("Tax returns and K-1s", ["tax_1065", "tax_k1", "tax_state"])}>
+        {!taxDocs.length ? empty("No tax documents yet.") : (
+          <table className="w-full text-sm"><thead className="text-left text-xs text-muted-foreground"><tr><th className="py-2">Year</th><th>Document</th><th>File</th><th>Status</th></tr></thead>
+            <tbody>{taxDocs.map((t: any) => <tr key={t.id} className="border-t"><td className="py-2">{t.tax_year ?? "-"}</td><td className="uppercase">{label(t.doc_type)}</td><td className="text-muted-foreground">{t.file_name}</td><td className="capitalize">{t.review_status ?? "-"}</td></tr>)}</tbody></table>
+        )}
+      </Section>
+    </div>
+  );
+  return (
+    <div className="space-y-5">
+      <AutomatedReports fundId={fundId} fundName={fundName} onOpenLedger={onOpenLedger} onPeriod={setReportPeriod} />
+      <BooksStatements fundId={fundId} period={reportPeriod} />
       <Section title="NAV" desc="Approved net asset value. Harmonious prepares and reviews NAV." action={btn("NAV reporting", ["nav_reporting"])}>
         {q.isLoading ? empty("Loading…") : !nav.length ? empty("No approved NAV yet.") : (
           <table className="w-full text-sm"><thead className="text-left text-xs text-muted-foreground"><tr><th className="py-2">As of</th><th className="text-right">NAV</th><th className="text-right">Liabilities</th><th>Status</th></tr></thead>
@@ -78,13 +92,6 @@ export function AccountTab({ fundId, fundName, taxDocs }: { fundId: string; fund
       <Section title="Financial review" desc="Prepare, review and approve memos for each period." action={btn("Financial review", ["financial_review"])}>
         {q.isLoading ? empty("Loading…") : !d?.reviews.length ? empty("No financial reviews yet.") : (
           <div className="divide-y rounded-md border">{d.reviews.map((r: any) => <div key={r.id} className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm"><span>{r.title || "Financial review"} · {period(r.period_start, r.period_end)}</span><Badge variant="outline" className="capitalize">{label(r.status)}</Badge></div>)}</div>
-        )}
-      </Section>
-
-      <Section title="Taxes" desc="For your information. Harmonious prepares tax work; nothing is filed from here." action={btn("Tax returns and K-1s", ["tax_1065", "tax_k1", "tax_state"])}>
-        {!taxDocs.length ? empty("No tax documents yet.") : (
-          <table className="w-full text-sm"><thead className="text-left text-xs text-muted-foreground"><tr><th className="py-2">Year</th><th>Document</th><th>File</th><th>Status</th></tr></thead>
-            <tbody>{taxDocs.map((t: any) => <tr key={t.id} className="border-t"><td className="py-2">{t.tax_year ?? "-"}</td><td className="uppercase">{label(t.doc_type)}</td><td className="text-muted-foreground">{t.file_name}</td><td className="capitalize">{t.review_status ?? "-"}</td></tr>)}</tbody></table>
         )}
       </Section>
     </div>
