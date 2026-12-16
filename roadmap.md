@@ -1728,7 +1728,9 @@
 - [x] Division of one investment between classes: rules, saving, class screen, investor list, cap table, fee view (focused tests pass; screen not viewed signed in)
 - [x] Record Mark Sorrell (ROAS) at $100,000: $50,000 Series A-1 and $50,000 Series B; file both signed packets (read back: funded, alert closed)
 - [x] Fees and preferred return by class: fee engine charges each class part separately; fee view, cap table export and investor Portfolio show one line per class (tests pass; screens not viewed signed in)
-- [ ] On-platform signing for two-class investors: one subscription agreement per class (Alyssa's choice); automatic preparation stays off for divided investments until built
+- [x] Fund choice for investors in several classes: one agreement for the whole investment or one per class (fund Documents page)
+- [x] Per-class signing: each class has its own agreement, status, Send to investor, investor signature, fund signature and signed copy (rule checks pass; screens not viewed signed in, no agreement sent)
+- [ ] Linking Mark Sorrell's two filed paper packets to his class lines (they stay listed with his documents; class lines show Not sent yet)
 
 ## Investor view refresh (2026-12-16)
 - [x] Investor signed documents include loaded signed copies (one per class)

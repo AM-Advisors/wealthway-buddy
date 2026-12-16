@@ -564,16 +564,25 @@ export async function sendPreparedAgreement(
 async function signingSeries(admin: any, offeringId: string, applicationId: string, cents: number | null): Promise<string | null> {
   const { resolveSigningClass } = await import("@/lib/class-tiers");
   const [{ data: o }, { data: setup }, { data: ob }] = await Promise.all([
-    admin.from("offerings").select("has_multiple_classes").eq("id", offeringId).maybeSingle(),
+    admin.from("offerings").select("has_multiple_classes, class_signing_mode").eq("id", offeringId).maybeSingle(),
     admin.from("fund_setups").select("id").eq("offering_id", offeringId).maybeSingle(),
-    admin.from("investor_onboardings").select("id, offering_class_key").eq("application_id", applicationId).maybeSingle(),
+    admin.from("investor_onboardings").select("id, offering_class_key, requested_amount_cents, commitment_amount_cents, accepted_amount_cents").eq("application_id", applicationId).maybeSingle(),
   ]);
   if (!o?.has_multiple_classes || !setup) return null;
   const { data: approved } = await admin.from("fund_economics_versions").select("classes").eq("setup_id", setup.id).eq("status", "approved").maybeSingle();
   const classes = (approved?.classes ?? []) as any[];
   // An investment divided between series keeps its recorded parts; one total never re-picks a single series.
-  if (ob && (await (await import("@/lib/class-split.server")).liveClassSplit(ob.id)).length >= 2) {
-    refuse("This investment is divided between series, so its agreement is not prepared automatically. Harmonious files the signed paper for each series.");
+  const parts = ob ? await (await import("@/lib/class-split.server")).liveClassSplit(ob.id) : [];
+  if (ob && parts.length >= 2) {
+    // The fund chooses: a separate agreement for each class, or one agreement naming the amount assigned to each.
+    const { parseClassSigningMode } = await import("@/lib/class-agreements");
+    if (parseClassSigningMode(o.class_signing_mode) === "per_class")
+      refuse("This fund uses a separate agreement for each class. Send each class's agreement from the investor's record instead.");
+    const { splitInSync, splitLabel } = await import("@/lib/class-split");
+    const { investmentAmountCents } = await import("@/lib/investment-amounts");
+    if (!splitInSync(parts, investmentAmountCents(ob)))
+      refuse("The class amounts no longer add up to the investment amount. Correct them under Fees and terms before this agreement is prepared.");
+    return splitLabel(parts, (k) => classes.find((c) => c.key === k)?.name ?? k);
   }
   const pick = resolveSigningClass(classes, cents, ob?.offering_class_key ?? null);
   if (pick.status === "no_ranges") return classes.find((c) => c.key === ob?.offering_class_key)?.name ?? null;

@@ -28428,6 +28428,109 @@ export type Database = {
           },
         ]
       }
+      investment_class_agreements: {
+        Row: {
+          agreement_document_id: string | null
+          agreement_title: string
+          agreement_version: number | null
+          amount_cents: number
+          class_key: string
+          class_name: string
+          created_at: string
+          email_delivered: boolean | null
+          ended_at: string | null
+          ended_by: string | null
+          ended_reason: string | null
+          fund_signed_at: string | null
+          fund_signed_by: string | null
+          fund_signer_name: string | null
+          fund_signer_role: string | null
+          fund_statement: string | null
+          id: string
+          offering_id: string
+          onboarding_id: string
+          sent_at: string
+          sent_by: string | null
+          signed_at: string | null
+          signed_by_user_id: string | null
+          signer_name: string | null
+          signer_statement: string | null
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          agreement_document_id?: string | null
+          agreement_title: string
+          agreement_version?: number | null
+          amount_cents: number
+          class_key: string
+          class_name: string
+          created_at?: string
+          email_delivered?: boolean | null
+          ended_at?: string | null
+          ended_by?: string | null
+          ended_reason?: string | null
+          fund_signed_at?: string | null
+          fund_signed_by?: string | null
+          fund_signer_name?: string | null
+          fund_signer_role?: string | null
+          fund_statement?: string | null
+          id?: string
+          offering_id: string
+          onboarding_id: string
+          sent_at?: string
+          sent_by?: string | null
+          signed_at?: string | null
+          signed_by_user_id?: string | null
+          signer_name?: string | null
+          signer_statement?: string | null
+          status?: string
+        }
+        Update: {
+          agreement_document_id?: string | null
+          agreement_title?: string
+          agreement_version?: number | null
+          amount_cents?: number
+          class_key?: string
+          class_name?: string
+          created_at?: string
+          email_delivered?: boolean | null
+          ended_at?: string | null
+          ended_by?: string | null
+          ended_reason?: string | null
+          fund_signed_at?: string | null
+          fund_signed_by?: string | null
+          fund_signer_name?: string | null
+          fund_signer_role?: string | null
+          fund_statement?: string | null
+          id?: string
+          offering_id?: string
+          onboarding_id?: string
+          sent_at?: string
+          sent_by?: string | null
+          signed_at?: string | null
+          signed_by_user_id?: string | null
+          signer_name?: string | null
+          signer_statement?: string | null
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "investment_class_agreements_offering_id_fkey"
+            columns: ["offering_id"]
+            isOneToOne: false
+            referencedRelation: "offerings"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "investment_class_agreements_onboarding_id_fkey"
+            columns: ["onboarding_id"]
+            isOneToOne: false
+            referencedRelation: "investor_onboardings"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       investment_class_allocations: {
         Row: {
           amount_cents: number
@@ -37227,6 +37330,42 @@ export type Database = {
           },
         ]
       }
+      offering_class_signing_events: {
+        Row: {
+          changed_at: string
+          changed_by: string | null
+          id: string
+          new_value: string
+          offering_id: string
+          previous_value: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          changed_at?: string
+          changed_by?: string | null
+          id?: string
+          new_value: string
+          offering_id: string
+          previous_value?: string | null
+        }
+        Update: {
+          changed_at?: string
+          changed_by?: string | null
+          id?: string
+          new_value?: string
+          offering_id?: string
+          previous_value?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "offering_class_signing_events_offering_id_fkey"
+            columns: ["offering_id"]
+            isOneToOne: false
+            referencedRelation: "offerings"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       offering_countersign_timing_events: {
         Row: {
           changed_at: string
@@ -38294,6 +38433,7 @@ export type Database = {
           blue_sky_responsibility: string | null
           check_mail_address: string | null
           check_payable_to: string | null
+          class_signing_mode: string | null
           client_id: string | null
           closed_at: string | null
           closed_by: string | null
@@ -38389,6 +38529,7 @@ export type Database = {
           blue_sky_responsibility?: string | null
           check_mail_address?: string | null
           check_payable_to?: string | null
+          class_signing_mode?: string | null
           client_id?: string | null
           closed_at?: string | null
           closed_by?: string | null
@@ -38483,6 +38624,7 @@ export type Database = {
           blue_sky_responsibility?: string | null
           check_mail_address?: string | null
           check_payable_to?: string | null
+          class_signing_mode?: string | null
           client_id?: string | null
           closed_at?: string | null
           closed_by?: string | null

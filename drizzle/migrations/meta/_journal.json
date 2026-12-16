@@ -3403,6 +3403,13 @@
       "when": 1797448471471,
       "tag": "0485_investment_class_allocations",
       "breakpoints": true
+    },
+    {
+      "idx": 486,
+      "version": "7",
+      "when": 1797456658787,
+      "tag": "0486_class_signing_mode_and_class_agreements",
+      "breakpoints": true
     }
   ]
 }

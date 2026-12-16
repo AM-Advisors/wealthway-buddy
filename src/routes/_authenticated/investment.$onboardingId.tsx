@@ -6,6 +6,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { ConfirmYourInformation } from "@/components/confirm-your-information";
 import { InvestmentOfferingDocuments } from "@/components/investment-offering-documents";
 import { InvestorSignedDocuments } from "@/components/investor-signed-documents";
+import { ClassAgreementsCard } from "@/components/class-agreements-card";
 import { InvestorCapitalSummary } from "@/components/investor-capital-summary";
 import { InvestorFinancialsPanel } from "@/components/investor-financials-panel";
 import { InvestorOnboardingJourney } from "@/components/investor-onboarding-journey";
@@ -127,6 +128,7 @@ function InvestmentPage() {
 
       {tab === "overview" ? (
         <>
+          {ctx.data?.actorRole === "investor" ? <ClassAgreementsCard onboardingId={onboardingId} audience="investor" /> : null}
           <InvestorOnboardingJourney onboardingId={onboardingId} requestedStep={search.step} />
           {ctx.data?.executedSnapshot ? <InvestorSignedDocuments onboardingId={onboardingId} /> : null}
           <InvestmentPartiesCard onboardingId={onboardingId} />
@@ -148,6 +150,7 @@ function InvestmentPage() {
       ) : null}
       {tab === "documents" ? (
         <>
+          {ctx.data?.actorRole === "investor" ? <ClassAgreementsCard onboardingId={onboardingId} audience="investor" /> : null}
           <InvestorSignedDocuments onboardingId={onboardingId} />
           <InvestmentOfferingDocuments onboardingId={onboardingId} />
           {onboarding ? null : <Card><CardContent className="p-4 text-base">Your K-1s and tax forms are in <Link to="/tax" className="underline">Tax</Link>.</CardContent></Card>}

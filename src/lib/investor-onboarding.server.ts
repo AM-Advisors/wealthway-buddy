@@ -529,12 +529,14 @@ async function gatherFacts(row: any, inputs?: ReadinessInputs) {
   // The fund chooses how the Subscription Agreement is signed. Through the questionnaire and final
   // step, the agreement needs no signing window; every other signature document still does.
   const qsub = await import("./questionnaire-subscription");
-  const questionnaireSigning = qsub.subscriptionSignedByQuestionnaire(
+  // An investor divided between classes signs one agreement per class when the fund chose that.
+  const classSigning = await (await import("./class-agreements.server")).classSigningFacts(db(), row, off);
+  const questionnaireSigning = !classSigning.applies && qsub.subscriptionSignedByQuestionnaire(
     row.executed_snapshot,
     applicableDocs.map((d) => ({ id: String(d.id), category: d.document_category ?? d.doc_type, requiresSignature: obligations.needsSignature.some((x) => x.id === String(d.id)) })),
     off?.subscription_signing_method ?? null,
   );
-  obligations.needsSignature = qsub.withoutQuestionnaireSignedAgreement(obligations.needsSignature, applicableDocs.map((d) => ({ id: String(d.id), category: d.document_category ?? d.doc_type })), questionnaireSigning);
+  obligations.needsSignature = qsub.withoutQuestionnaireSignedAgreement(obligations.needsSignature, applicableDocs.map((d) => ({ id: String(d.id), category: d.document_category ?? d.doc_type })), questionnaireSigning || classSigning.applies);
   const ackList = (I.strip(I.acks.get(String(row.id)), "onboarding_id") as any[]).map((a) => ({ documentId: String(a.offering_document_id), version: Number(a.version) }));
 
   const profileAccreditations = row.investment_profile_id ? I.strip(I.profileAccreditations.get(String(row.investment_profile_id)), "profile_id") : [];
@@ -677,6 +679,12 @@ async function gatherFacts(row: any, inputs?: ReadinessInputs) {
     sigReqRow.state = confirmed ? "valid" : "missing";
     sigReqRow.reason = confirmed ? "Questionnaire and final subscription confirmation signed by the investor." : "The Subscription Agreement is signed with the questionnaire and at the final Submit subscription step.";
   }
+  if (sigReqRow && classSigning.applies) {
+    // Each class has its own agreement; one signed class never stands in for another, nor does any other document.
+    const done = retained.signaturesDone && classSigning.complete;
+    sigReqRow.state = done ? "valid" : "missing";
+    sigReqRow.reason = done ? "The investor signed the agreement for each class." : "Each class has its own agreement. Sign the agreement for each class on the investment page.";
+  }
   if (sigReqRow && sigReqRow.state === "missing" && row.application_id && obligations.needsSignature.length) {
     const investorSide = await investorSideSignedDocuments(row);
     const waitingFund = obligations.needsSignature.filter((d) => !signedIds.has(d.id));
@@ -711,7 +719,7 @@ async function gatherFacts(row: any, inputs?: ReadinessInputs) {
     const signedAt = (signed as any[] | null)?.[0]?.created_at;
     if (changedAt && signedAt && signedAt < changedAt) countersignTiming = "pause";
   }
-  return { offering, person, profile, entity, related, accreditation, tax, requirements, isEntity, documents, completedSignatures, countersignTiming, questionnaireSigning, otherSignaturesDone: retained.signaturesDone };
+  return { offering, person, profile, entity, related, accreditation, tax, requirements, isEntity, documents, completedSignatures, countersignTiming, questionnaireSigning, classSigning, otherSignaturesDone: retained.signaturesDone };
 }
 
 async function openExceptions(onboardingId: string) {
@@ -1510,6 +1518,8 @@ export async function recordSubscriptionSignature(
     // Links the investor's questionnaire signature to this executed subscription.
     questionnaireSignature: qs.questionnaireSignatureForSnapshot(questionnaireRecord),
     ...(questionnaireSigning ? { signingMethod: "questionnaire_and_final_confirmation", finalConfirmation, questionnaireSignatureRecord: questionnaireRecord, subscriptionAgreement: (() => { const a = facts.documents.find((d: any) => String(d.category ?? "").includes("subscription")); return a ? { documentId: a.id, title: a.title } : null; })() } : {}),
+    // Signed class by class: the record keeps that, so a later change of the fund's choice never reopens it.
+    ...(facts.classSigning?.applies ? { signingMethod: "class_agreements" } : {}),
   };
 
   // Production preflight: never reach Harmonious review with an unresolved dependency.
@@ -2208,7 +2218,7 @@ async function autoSubmitSignedSubscription(row: any, facts: any, blocking: numb
   const { data: mine } = row.application_id
     ? await db().from("document_signature_signers").select("signer_name, signed_at, role_key, status").eq("application_id", row.application_id).in("role_key", ["investor", "named_signer"]).eq("status", "signed")
     : { data: [] };
-  const investorSigs = [...((mine ?? []) as any[]).map((r) => ({ signer_name: r.signer_name, signed_at: r.signed_at })), ...(facts.completedSignatures ?? [])];
+  const investorSigs = [...((mine ?? []) as any[]).map((r) => ({ signer_name: r.signer_name, signed_at: r.signed_at })), ...(facts.completedSignatures ?? []), ...(facts.classSigning?.applies ? facts.classSigning.signatures : [])];
   if (!shouldAutoSubmitSubscription({ stage: String(row.stage), removed: Boolean(row.removed_at), executed: Boolean(row.executed_snapshot), blockingExceptions: blocking, requirements: facts.requirements, confirmedSignatures: investorSigs.length })) return false;
   const signer = autoSubmitSigner({
     signatures: investorSigs, isEntity: Boolean(facts.isEntity),
@@ -2225,11 +2235,12 @@ async function autoSubmitSignedSubscription(row: any, facts: any, blocking: numb
   if (!version) return false;
   const entityName = facts.isEntity ? (facts.profile?.legal_name ?? facts.profile?.display_label ?? null) : null;
   const snapshot = {
-    signedAt: lastSignedAt(((mine ?? []) as any[]).length ? (mine as any[]) : (facts.completedSignatures ?? [])) ?? nowIso(), signerName: signer.signerName, capacity: signer.capacity,
+    signedAt: lastSignedAt(((mine ?? []) as any[]).length ? (mine as any[]) : investorSigs) ?? nowIso(), signerName: signer.signerName, capacity: signer.capacity,
     attribution: signatureAttribution({ signerName: signer.signerName, capacity: signer.capacity, entityName }),
     investmentProfileId: row.investment_profile_id, profileType: facts.profile?.profile_type ?? null, profileLegalName: facts.profile?.legal_name ?? null,
     offeringId: row.offering_id, requestedAmountCents: investmentAmountCents(row), documentTemplateVersion: version,
     questionnaireVersion: row.questionnaire_version, submittedAutomatically: true,
+    ...(facts.classSigning?.applies ? { signingMethod: "class_agreements" } : {}),
     questionnaireSignature: (await import("./questionnaire-signature")).questionnaireSignatureForSnapshot(row.questionnaire_signature),
   };
   const { data: done, error } = await db().from("investor_onboardings")
