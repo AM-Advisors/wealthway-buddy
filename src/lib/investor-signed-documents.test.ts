@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { investorSignedCopy, investorSignedDocuments } from "./investor-signed-documents.server";
+import { investorLoadedCopies, investorLoadedCopy, investorSignedCopy, investorSignedDocuments } from "./investor-signed-documents.server";
 
 function database(overrides: Record<string, any> = {}) {
   const tables: Record<string, any[]> = {
@@ -14,7 +14,7 @@ function database(overrides: Record<string, any> = {}) {
   };
   return { from(table: string) {
     let rows = tables[table] ?? [];
-    const query: any = { select: () => query, order: () => query,
+    const query: any = { select: () => query, order: () => query, insert: async () => ({ error: null }),
       eq: (key: string, value: unknown) => { rows = rows.filter((r) => r[key] === value); return query; },
       in: (key: string, values: unknown[]) => { rows = rows.filter((r) => values.includes(r[key])); return query; },
       maybeSingle: async () => ({ data: rows[0] ?? null, error: null }),
@@ -43,5 +43,23 @@ describe("investor submitted signed copies", () => {
   it("includes completed internal typed signatures without an external completion status", async () => {
     const docs = await investorSignedDocuments(database({ document_signatures: [{ id: "typed", application_id: "application", offering_document_id: "document", provider: "internal", signed_at: "2026-10-21T14:00:00Z", pdf_path: "typed.pdf", signature_template_version: 2 }] }), "owner", "investment");
     expect(docs[0]?.id).toBe("typed"); expect(docs[0]?.hasCopy).toBe(true);
+  });
+  const loaded = { prior_signed_documents: [
+    { id: "a", onboarding_id: "investment", document_kind: "subscription_agreement", title: "Signed subscription agreement, Series A ($50,000)", signed_on: "2026-10-26", signed_on_confirmed: true, note: "internal note", replaces_id: null, storage_path: "prior-imports/a.pdf" },
+    { id: "b", onboarding_id: "investment", document_kind: "subscription_agreement", title: "Signed subscription agreement, Series B ($50,000)", signed_on: "2026-10-22", signed_on_confirmed: true, note: null, replaces_id: null, storage_path: "prior-imports/b.pdf" },
+    { id: "old", onboarding_id: "investment", document_kind: "subscription_agreement", title: "Old", signed_on: "2026-10-01", note: null, replaces_id: null, storage_path: "old.pdf" },
+    { id: "new", onboarding_id: "investment", document_kind: "subscription_agreement", title: "Corrected", signed_on: "2026-10-02", note: null, replaces_id: "old", storage_path: "new.pdf" },
+    { id: "undone", onboarding_id: "investment", document_kind: "other", title: "Undone", signed_on: "2026-10-03", note: null, replaces_id: null, storage_path: "u.pdf" },
+    { id: "theirs", onboarding_id: "someone-else", document_kind: "other", title: "Other investor", signed_on: "2026-10-03", note: null, replaces_id: null, storage_path: "t.pdf" },
+  ], prior_signed_document_withdrawals: [{ onboarding_id: "investment", document_id: "undone", action: "withdrawn", reason: "wrong file", created_at: "2026-11-01T00:00:00Z" }] };
+  it("shows every active copy loaded for the investor's own investment, one per class, without notes", async () => {
+    const copies = await investorLoadedCopies(database(loaded), "owner", "investment");
+    expect(copies.map((c) => c.id).sort()).toEqual(["a", "b", "new"]);
+    expect(copies.find((c) => c.id === "a")).toEqual({ id: "a", title: "Signed subscription agreement, Series A ($50,000)", signedOn: "2026-10-26" });
+  });
+  it("refuses loaded copies to any other account and never opens replaced, undone or another investor's copies", async () => {
+    await expect(investorLoadedCopies(database(loaded), "staff", "investment")).rejects.toThrow("not available to this account");
+    for (const documentId of ["old", "undone", "theirs"]) await expect(investorLoadedCopy(database(loaded), "owner", { onboardingId: "investment", documentId })).rejects.toThrow("not available for this investment");
+    expect(await investorLoadedCopy(database(loaded), "owner", { onboardingId: "investment", documentId: "b" })).toEqual({ url: "https://example.test/private-copy" });
   });
 });

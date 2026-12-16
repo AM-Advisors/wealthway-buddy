@@ -19,3 +19,21 @@ export const investorSignedCopyFn = createServerFn({ method: "POST" })
     const { investorSignedCopy } = await import("./investor-signed-documents.server");
     return investorSignedCopy(supabaseAdmin, context.userId, data);
   });
+
+export const investorLoadedCopiesFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator(z.object({ onboardingId: z.string().uuid() }).parse)
+  .handler(async ({ context, data }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { investorLoadedCopies } = await import("./investor-signed-documents.server");
+    return investorLoadedCopies(supabaseAdmin, context.userId, data.onboardingId);
+  });
+
+export const investorLoadedCopyFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator(z.object({ onboardingId: z.string().uuid(), documentId: z.string().uuid() }).parse)
+  .handler(async ({ context, data }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { investorLoadedCopy } = await import("./investor-signed-documents.server");
+    return investorLoadedCopy(supabaseAdmin, context.userId, data);
+  });

@@ -44,3 +44,43 @@ export async function investorSignedCopy(db: any, userId: string, input: { onboa
   if (result.error || !result.data?.signedUrl) throw new Error("Your signed copy could not be opened. Please try again.");
   return { url: result.data.signedUrl as string };
 }
+
+/**
+ * Signed copies Harmonious or the fund loaded for this investment (paperwork completed outside the
+ * platform). Owner-scoped like the archive above; replaced and withdrawn copies and internal notes stay hidden.
+ */
+type LoadedCopy = { id: string; title: string; signedOn: string | null };
+async function ownedInvestment(db: any, userId: string, onboardingId: string) {
+  const { data: row, error } = await db.from("investor_onboardings").select("id, investor_user_id, offering_id, removed_at").eq("id", onboardingId).maybeSingle();
+  if (error) throw new Error("Your signed documents could not be loaded. Please try again.");
+  if (!row || row.investor_user_id !== userId || row.removed_at) throw new Error("This investment is not available to this account.");
+  return row;
+}
+async function activeLoadedCopies(db: any, onboardingId: string): Promise<any[]> {
+  const { data, error } = await db.from("prior_signed_documents").select("id, document_kind, title, signed_on, signed_on_confirmed, note, replaces_id, storage_path, created_at")
+    .eq("onboarding_id", onboardingId).order("signed_on", { ascending: false });
+  if (error) throw new Error("Your signed documents could not be loaded. Please try again.");
+  const rows = (data ?? []) as any[];
+  const { withdrawnPriorDocIds } = await import("@/lib/prior-signed-documents.server");
+  const { retiredWixTaxCopy } = await import("@/lib/prior-doc-withdrawal");
+  const withdrawn = await withdrawnPriorDocIds(db, [onboardingId]);
+  const replaced = new Set(rows.map((d) => d.replaces_id).filter(Boolean));
+  return rows.filter((d) => !replaced.has(d.id) && !withdrawn.has(d.id) && !retiredWixTaxCopy({ kind: d.document_kind, note: d.note, withdrawn: false }));
+}
+export async function investorLoadedCopies(db: any, userId: string, onboardingId: string): Promise<LoadedCopy[]> {
+  await ownedInvestment(db, userId, onboardingId);
+  const { priorDocumentTitle } = await import("@/lib/prior-document-labels");
+  return (await activeLoadedCopies(db, onboardingId)).map((d) => ({
+    id: d.id as string, title: priorDocumentTitle(d.title as string),
+    signedOn: d.signed_on_confirmed === false ? null : (d.signed_on as string | null),
+  }));
+}
+export async function investorLoadedCopy(db: any, userId: string, input: { onboardingId: string; documentId: string }) {
+  const row = await ownedInvestment(db, userId, input.onboardingId);
+  const doc = (await activeLoadedCopies(db, input.onboardingId)).find((d) => d.id === input.documentId);
+  if (!doc?.storage_path) throw new Error("That signed copy is not available for this investment.");
+  await db.from("investor_onboarding_events").insert({ onboarding_id: input.onboardingId, offering_id: row.offering_id, event: "prior_signed_document_opened", actor_user_id: userId, actor_role: "investor", detail: { document_id: doc.id } }).then(() => null, () => null);
+  const result = await db.storage.from("signed-documents").createSignedUrl(doc.storage_path, 300, { download: true });
+  if (result.error || !result.data?.signedUrl) throw new Error("Your signed copy could not be opened. Please try again.");
+  return { url: result.data.signedUrl as string };
+}
