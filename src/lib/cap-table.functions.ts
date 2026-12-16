@@ -388,6 +388,8 @@ export interface MyPortfolioValue {
    */
   equity_value_cents: number;
   valued_by: "share_price" | "capital";
+  /** Multiple-class funds: the investor's own amounts and approved terms, one line per class. */
+  classes?: import("./investor-class-view").InvestorClassHolding[];
 }
 
 /** Every fund the signed-in investor holds, valued at share price or received capital. */
@@ -457,7 +459,14 @@ export const getMyPortfolioValue = createServerFn({ method: "GET" })
     const extra = onboardingsOutsideCapTable(onboardings, new Set(active.map((a) => a.id)), countedOnboardingIds);
     rows.push(...aggregateOnboardingHoldings(extra, offeringById));
 
-    return mergePortfolioRowsByFund(rows);
+    const merged: MyPortfolioValue[] = mergePortfolioRowsByFund(rows);
+    // Display only: each class's amount and approved terms. A failed read leaves the class lines out, never the holding.
+    const { investorClassHoldingsByFund } = await import("./investor-class-view.server");
+    const classesByFund = await investorClassHoldingsByFund(supabaseAdmin, userId).catch(() => null);
+    return merged.map((r) => {
+      const classes = classesByFund?.get(r.offering_id);
+      return classes?.length ? { ...r, classes } : r;
+    });
   });
 
 /* ------------------------------------------------------------------ *

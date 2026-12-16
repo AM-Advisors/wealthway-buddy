@@ -99,6 +99,20 @@ function InvestorFundPage() {
                   <Stat label="Shares" value={fund.shares != null ? Number(fund.shares).toLocaleString("en-US") : "-"} />
                   <Stat label="Price per share" value={money(fund.share_price_cents)} />
                   <Stat label="Share of fund" value={fund.pct_of_committed ? `${Number(fund.pct_of_committed).toFixed(2)}%` : "0%"} />
+                  {Array.isArray(fund.classes) && fund.classes.length ? (
+                    <div className="space-y-2 sm:col-span-3">
+                      <p className="text-sm font-medium">{fund.classes.length > 1 ? "Your classes" : "Your class"}</p>
+                      {fund.classes.map((c: any) => (
+                        <div key={c.key} className="rounded-md border p-3 text-base">
+                          <p className="font-medium">{c.name}</p>
+                          <p>Committed {money(c.commitment_cents)} · Received by the fund {money(c.funded_cents)}</p>
+                          <p className="text-sm text-muted-foreground">
+                            {c.side_letter ? "Your side letter sets your fee and carry" : `Management fee ${c.fee_pct == null ? "Not set" : `${c.fee_pct}%`} · Carry ${c.carry_pct == null ? "Not set" : `${c.carry_pct}%`}`} · Preferred return {c.preferred_return_pct == null ? "Not set" : `${c.preferred_return_pct}%`}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  ) : null}
                 </CardContent>
               </Card>
             )}

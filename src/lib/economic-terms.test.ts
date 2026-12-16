@@ -136,3 +136,40 @@ describe("fee reconciliation and allocation", () => {
     expect(Object.keys(investorFacingFee(l)).sort()).toEqual(["effectiveRateBps", "feeCents", "period"]);
   });
 });
+
+describe("an investment divided between two classes", () => {
+  const parts = [
+    { classKey: "a", classIds: ["A"], amountCents: 60_000_000 },
+    { classKey: "b", classIds: ["B-v1", "B"], amountCents: 40_000_000 },
+  ];
+  const divided = (positionId = "split"): FeePosition => ({ ...pos(positionId, null, 1_000_000), classParts: parts });
+
+  it("charges each class's amount at that class's own rate", () => {
+    const run = computeFeeRun(TERMS, [divided()], Q1);
+    expect(run.lines.map((l) => [l.classKey, l.basisAmountCents, l.effectiveRateBps, l.netFeeCents])).toEqual([
+      ["a", 60_000_000, 200, 300_000], // $600,000 at 2.0% for the quarter
+      ["b", 40_000_000, 150, 150_000], // $400,000 at 1.5% for the quarter
+    ]);
+    expect(run.totalNetCents).toBe(450_000);
+    // Without the division the whole $1,000,000 would have been charged the fund default.
+    expect(computeFeeRun(TERMS, [pos("split", null, 1_000_000)], Q1).totalNetCents).toBe(500_000);
+  });
+
+  it("charges a side letter once on the whole investment", () => {
+    const run = computeFeeRun(TERMS, [divided("northwind")], Q1);
+    expect(run.lines).toHaveLength(1);
+    expect(run.lines[0]).toMatchObject({ appliedLevel: "investor", basisAmountCents: 100_000_000, effectiveRateBps: 125 });
+    expect(run.lines[0]!.classKey).toBeUndefined();
+  });
+
+  it("charges the fund default once when no class has its own term", () => {
+    const run = computeFeeRun([t({ id: "fund", rateBps: 200 })], [divided()], Q1);
+    expect(run.lines).toHaveLength(1);
+    expect(run.lines[0]!.netFeeCents).toBe(500_000);
+  });
+
+  it("blocks the run when one class has two differing terms", () => {
+    const run = computeFeeRun([...TERMS, t({ id: "classB-dup", classId: "B-v1", rateBps: 175 })], [divided()], Q1);
+    expect(run.blocked).toBe(true);
+  });
+});

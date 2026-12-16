@@ -14,17 +14,19 @@ export const getInvestorEconomics = createServerFn({ method: "GET" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const db = supabaseAdmin as any;
     const [{ data: fee }, { data: letters }] = await Promise.all([
-      db.from("fund_fee_terms").select("management_fee_pct, carry_pct").eq("offering_id", data.fundId).eq("status", "active").maybeSingle(),
+      db.from("fund_fee_terms").select("management_fee_pct, carry_pct, hurdle_pct").eq("offering_id", data.fundId).eq("status", "active").maybeSingle(),
       db.from("side_letters").select("id, onboarding_id, status, terms, investor_label").eq("offering_id", data.fundId).in("status", ["active", "proposed"]),
     ]);
     const { letterRates, resolveEconomics } = await import("@/lib/investor-economics-model");
-    const classes = ca.classes.map((c: any) => ({ key: c.key, name: c.name, fee: num(c.managementFee?.ratePercent), carry: num(c.carry?.ratePercent) }));
-    const defaults = { fee: num(fee?.management_fee_pct), carry: num(fee?.carry_pct) };
+    const classes = ca.classes.map((c: any) => ({ key: c.key, name: c.name, fee: num(c.managementFee?.ratePercent), carry: num(c.carry?.ratePercent), pref: num(c.preferredReturnPercent) }));
+    const defaults = { fee: num(fee?.management_fee_pct), carry: num(fee?.carry_pct), pref: num(fee?.hurdle_pct) };
+    // Only a division that still adds up is shown per class; otherwise the investor stays on one line for review.
+    const investors = ca.investments.map((i: any) => ({ ...i, parts: i.split && i.splitInSync ? i.split : null, amountCents: i.wholeCents ?? i.amountCents ?? null }));
     const ls = ((letters ?? []) as any[]).map((l) => ({ id: l.id, onboardingId: l.onboarding_id, status: l.status, label: l.investor_label as string, ...letterRates(l.terms) }));
     return {
       defaults,
       classes,
-      rows: resolveEconomics(defaults, classes, ca.investments, ls),
+      rows: resolveEconomics(defaults, classes, investors, ls),
       unlinkedLetters: ls.filter((l) => !l.onboardingId).map((l) => ({ id: l.id, label: l.label, status: l.status, fee: l.fee, carry: l.carry })),
     };
   });

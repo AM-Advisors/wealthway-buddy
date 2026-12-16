@@ -27,18 +27,21 @@ export function InvestorEconomicsCard({ fundId }: { fundId: string }) {
   if (!q.data) return null;
   const refresh = () => { void qc.invalidateQueries({ queryKey: ["investor-economics", fundId] }); void qc.invalidateQueries({ queryKey: ["class-assign", fundId] }); };
   const rows = q.data.rows.filter((r) => filter === "all" ? true : filter === "letter" ? !!r.letterId : filter === "default" ? !r.className : r.className === filter);
+  const usd = (cents: number | null) => (cents == null ? " · " : (cents / 100).toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }));
+  // A divided investor has one line per class; actions always apply to the whole investment once.
+  const once = (list: EconRow[]) => list.filter((r, n) => list.findIndex((x) => x.onboardingId === r.onboardingId) === n);
   const toggle = (id: string) => setSel((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
   return (
     <Card>
       <CardHeader className="space-y-2">
         <CardTitle className="text-base">Investor economics</CardTitle>
-        <p className="text-sm text-muted-foreground">Fund default: fee {fmtRate(q.data.defaults.fee)} · carry {fmtRate(q.data.defaults.carry)}{q.data.classes.map((c) => ` · ${c.name}: ${fmtRate(c.fee)} / ${fmtRate(c.carry)}`).join("")}</p>
+        <p className="text-sm text-muted-foreground">Fund default: fee {fmtRate(q.data.defaults.fee)} · carry {fmtRate(q.data.defaults.carry)}{q.data.classes.map((c) => ` · ${c.name}: ${fmtRate(c.fee)} / ${fmtRate(c.carry)}`).join("")}. An investor in two classes has one line per class, each with its own amount and terms.</p>
         <div className="flex flex-wrap items-center gap-2">
           <select aria-label="Filter investors" className="h-9 rounded-md border bg-background px-2 text-sm" value={filter} onChange={(e) => setFilter(e.target.value)}>
             <option value="all">All investors</option><option value="default">Fund default</option><option value="letter">Has a side letter</option>
             {q.data.classes.map((c) => <option key={c.key} value={c.name}>{c.name}</option>)}
           </select>
-          <Button size="sm" disabled={!sel.length} onClick={() => setEditing(q.data!.rows.filter((r) => sel.includes(r.id)))}>Change terms ({sel.length})</Button>
+          <Button size="sm" disabled={!sel.length} onClick={() => setEditing(once(q.data!.rows.filter((r) => sel.includes(r.onboardingId))))}>Change terms ({sel.length})</Button>
         </div>
       </CardHeader>
       <CardContent className="space-y-3">
@@ -50,26 +53,28 @@ export function InvestorEconomicsCard({ fundId }: { fundId: string }) {
               try { await link({ data: { fundId, sideLetterId: l.id, onboardingId: e.target.value } }); toast.success("Side letter linked"); refresh(); } catch (err: any) { toast.error(err.message); }
             }}>
               <option value="">Link to investor…</option>
-              {q.data!.rows.filter((r) => !r.letterId).map((r) => <option key={r.id} value={r.id}>{r.investor}</option>)}
+              {once(q.data!.rows.filter((r) => !r.letterId)).map((r) => <option key={r.onboardingId} value={r.onboardingId}>{r.investor}</option>)}
             </select>
           </div>
         ))}
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
-            <thead className="text-left text-muted-foreground"><tr><th className="w-8" /><th className="py-1 pr-3">Investor</th><th className="pr-3">Class</th><th className="pr-3">Management fee</th><th className="pr-3">Carry</th><th className="pr-3">Where it comes from</th><th /></tr></thead>
+            <thead className="text-left text-muted-foreground"><tr><th className="w-8" /><th className="py-1 pr-3">Investor</th><th className="pr-3">Class</th><th className="pr-3 text-right">Amount</th><th className="pr-3">Management fee</th><th className="pr-3">Carry</th><th className="pr-3">Preferred return</th><th className="pr-3">Where it comes from</th><th /></tr></thead>
             <tbody>
               {rows.map((r) => (
                 <tr key={r.id} className="border-t">
-                  <td><input type="checkbox" aria-label={`Select ${r.investor}`} checked={sel.includes(r.id)} onChange={() => toggle(r.id)} /></td>
+                  <td><input type="checkbox" aria-label={`Select ${r.investor}`} checked={sel.includes(r.onboardingId)} onChange={() => toggle(r.onboardingId)} /></td>
                   <td className="py-1 pr-3">{r.investor}{r.locked && <Badge variant="outline" className="ml-2">Signed</Badge>}</td>
                   <td className="pr-3">{r.className ?? "Default"}</td>
+                  <td className="pr-3 text-right tabular-nums">{usd(r.amountCents)}</td>
                   <td className="pr-3">{fmtRate(r.fee)}{r.proposed && r.proposed.fee !== r.fee && <span className="text-muted-foreground"> → {fmtRate(r.proposed.fee)}</span>}</td>
                   <td className="pr-3">{fmtRate(r.carry)}{r.proposed && r.proposed.carry !== r.carry && <span className="text-muted-foreground"> → {fmtRate(r.proposed.carry)}</span>}</td>
+                  <td className="pr-3">{fmtRate(r.pref)}</td>
                   <td className="pr-3">{r.source}{r.proposed && <Badge variant="secondary" className="ml-2">Side letter proposed</Badge>}</td>
                   <td><Button size="sm" variant="ghost" onClick={() => setEditing([r])}>Change</Button></td>
                 </tr>
               ))}
-              {!rows.length && <tr><td colSpan={7} className="py-2 text-muted-foreground">No investors match.</td></tr>}
+              {!rows.length && <tr><td colSpan={9} className="py-2 text-muted-foreground">No investors match.</td></tr>}
             </tbody>
           </table>
         </div>
@@ -101,21 +106,21 @@ function ChangeTermsDialog({ fundId, rows, classes, onClose }: { fundId: string;
       try {
         if (mode !== "custom") {
           const key = mode === "class" ? classKey : null;
-          const p = await preview({ data: { onboardingId: r.id } });
+          const p = await preview({ data: { onboardingId: r.onboardingId } });
           if (p.blocked) throw new Error("signed or funded: needs Harmonious review");
-          await change({ data: { onboardingId: r.id, classKey: key, acknowledged: true } });
+          await change({ data: { onboardingId: r.onboardingId, classKey: key, acknowledged: true } });
         } else {
           const terms = [
             fee !== "" ? { id: "fee", category: "fee_discount", description: `Management fee ${fee}% instead of ${fmtRate(r.fee)}.`, value: `${fee}%`, applicability: "This investor only" } : null,
             carry !== "" ? { id: "carry", category: "carry_reduction", description: `Carried interest ${carry}% instead of ${fmtRate(r.carry)}.`, value: `${carry}%`, applicability: "This investor only" } : null,
           ].filter(Boolean) as any[];
           if (!terms.length) throw new Error("enter a fee or carry");
-          await propose({ data: { fundId, sideLetterId: null, onboardingId: r.id, kind: "create", reason, snapshot: { investorLabel: r.investor, mfnEnabled: false, mfnScope: null, effectiveDate: null, expiryDate: null, renewalNote: null, documentReference: null, terms } } });
+          await propose({ data: { fundId, sideLetterId: null, onboardingId: r.onboardingId, kind: "create", reason, snapshot: { investorLabel: r.investor, mfnEnabled: false, mfnScope: null, effectiveDate: null, expiryDate: null, renewalNote: null, documentReference: null, terms } } });
           if (draft) {
             const values: Record<string, string> = { investor: r.investor, date: new Date().toLocaleDateString("en-US") };
             if (fee !== "") { values["include_sl_management_fee"] = "true"; values["management_rate"] = `${fee}%`; }
             if (carry !== "") { values["include_sl_carry"] = "true"; values["carry_rate"] = `${carry}%`; }
-            try { await generate({ data: { fundId, templateKey: "sl_combined", values, onboardingId: r.id } }); }
+            try { await generate({ data: { fundId, templateKey: "sl_combined", values, onboardingId: r.onboardingId } }); }
             catch (e: any) { toast.message(`Side letter proposed for ${r.investor}; draft not generated: ${e.message}`); }
           }
         }

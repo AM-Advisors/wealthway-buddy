@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkClassSplit, shareAcrossParts, splitInSync, splitLabel } from "./class-split";
+import { checkClassSplit, feeClassParts, shareAcrossParts, splitInSync, splitLabel } from "./class-split";
 import { buildFundCapTable } from "./fund-cap-table";
 import { resolveEconomics } from "./investor-economics-model";
 
@@ -120,5 +120,41 @@ describe("fees for a two-class investor", () => {
     expect(r.fee).toBeNull();
     expect(r.carry).toBe(20);
     expect(r.className).toBe("A + B");
+  });
+});
+
+describe("class parts for fees", () => {
+  const ids = new Map([["series_a_1", ["a1-v1", "a1-v2"]]]);
+  it("keeps each class's amount and every record of that class", () => {
+    expect(feeClassParts(mark, 10_000_000, ids)).toEqual({
+      ok: true,
+      parts: [
+        { classKey: "series_a_1", amountCents: 5_000_000, classIds: ["a1-v1", "a1-v2"] },
+        { classKey: "series_b", amountCents: 5_000_000, classIds: [] },
+      ],
+    });
+  });
+  it("refuses a division that no longer adds up, and leaves undivided investments alone", () => {
+    expect(feeClassParts(mark, 12_000_000, ids).ok).toBe(false);
+    expect(feeClassParts([], 12_000_000, ids)).toEqual({ ok: true, parts: [] });
+  });
+});
+
+describe("fee view for a divided investor", () => {
+  const classes = [
+    { key: "series_a_1", name: "Series A-1", fee: 2, carry: 0, pref: 16 },
+    { key: "series_b", name: "Series B", fee: 2, carry: 0, pref: 0 },
+  ];
+  const investor = { id: "i", investor: "Mark", classKey: null, parts: mark, amountCents: 10_000_000, stage: "closed" };
+  it("shows one line per class with its amount and its own preferred return", () => {
+    const rows = resolveEconomics({ fee: 1, carry: 10, pref: 8 }, classes, [investor], []);
+    expect(rows.map((r) => [r.onboardingId, r.className, r.amountCents, r.fee, r.carry, r.pref])).toEqual([
+      ["i", "Series A-1", 5_000_000, 2, 0, 16],
+      ["i", "Series B", 5_000_000, 2, 0, 0],
+    ]);
+  });
+  it("applies an active side letter to both class lines", () => {
+    const rows = resolveEconomics({ fee: 1, carry: 10 }, classes, [investor], [{ id: "l", onboardingId: "i", status: "active", fee: 0, carry: null }]);
+    expect(rows.map((r) => [r.fee, r.carry, r.source])).toEqual([[0, 0, "Side letter"], [0, 0, "Side letter"]]);
   });
 });

@@ -157,12 +157,12 @@ function num(v: unknown): number | null {
 
 export function capTableCsv(rows: CapRow[]): string {
   const esc = csvSafeCell;
-  const head = ["Investor", "Profile", "Class", "Stage", "Commitment", "Funded", "Units", "% committed", "% funded", "Mgmt fee", "Carry", "Side letter", "MFN"];
+  const head = ["Investor", "Profile", "Class", "Stage", "Commitment", "Funded", "Units", "% committed", "% funded", "Mgmt fee", "Carry", "Preferred return", "Side letter", "MFN"];
   const lines = rows.map((r) => [
     r.investorName, r.profileName, r.classKey, r.stage,
     (r.commitmentCountedCents / 100).toFixed(2), (r.fundedCountedCents / 100).toFixed(2), r.units,
     r.pctCommitted, r.pctFunded,
-    r.terms[0]?.overrideText ?? r.terms[0]?.classValue, r.terms[1]?.overrideText ?? r.terms[1]?.classValue,
+    r.terms[0]?.overrideText ?? r.terms[0]?.classValue, r.terms[1]?.overrideText ?? r.terms[1]?.classValue, r.terms[2]?.classValue,
     r.sideLetter?.status ?? "none", r.sideLetter?.mfn ? "yes" : "no",
   ].map(esc).join(","));
   return [head.map(esc).join(","), ...lines].join("\n");

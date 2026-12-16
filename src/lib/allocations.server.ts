@@ -750,11 +750,16 @@ export async function calculateAllocations(
       sourceDocument: row.source_document ?? null,
       sideLetterId: row.side_letter_id ?? null,
     }));
+    // An investment divided between classes is charged per class on that class's share.
+    const classPartsByPosition = await (await import("@/lib/class-split.server"))
+      .feeClassPartsByPosition(offeringId, positions)
+      .catch((e: unknown) => fail(e instanceof Error ? e.message : "Investor class amounts could not be loaded."));
     const feeRun = computeFeeRun(
       structured,
       inputs.map((p) => ({
         positionId: p.positionId,
         classId: p.classId ?? null,
+        classParts: classPartsByPosition.get(p.positionId) ?? null,
         commitmentCents: p.commitmentCents,
         contributedToDateCents: p.contributedToDateCents,
         beginningCapitalCents: p.beginningCapitalCents,
@@ -767,7 +772,7 @@ export async function calculateAllocations(
       );
     }
     for (const line of feeRun.lines) {
-      perPositionFees[line.positionId] = line.netFeeCents;
+      perPositionFees[line.positionId] = (perPositionFees[line.positionId] ?? 0) + line.netFeeCents;
       if (!line.sourceTermId) continue;
       feeRecords.push({
         offering_id: offeringId,
@@ -785,6 +790,7 @@ export async function calculateAllocations(
         ledger_fee_cents: handoff.managementFeesCents,
         inputs: {
           appliedLevel: line.appliedLevel,
+          ...(line.classKey ? { classKey: line.classKey } : {}),
           fundDefaultBps: line.fundDefaultBps,
           classBps: line.classBps,
           investorOverrideBps: line.investorOverrideBps,

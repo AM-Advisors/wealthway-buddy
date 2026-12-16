@@ -1,11 +1,11 @@
 /** Pure resolver: what each investor pays. Order: fund default → class → active side letter; a pending side letter is shown as proposed, never applied. Display only. */
 import { expiryStatus } from './side-letter-model';
 export type Rate = number | null;
-export type EconClass = { key: string; name: string; fee: Rate; carry: Rate };
+export type EconClass = { key: string; name: string; fee: Rate; carry: Rate; pref?: Rate };
 export type EconLetter = { id: string; onboardingId: string | null; status: string; fee: Rate; carry: Rate };
-export type EconInvestor = { id: string; investor: string; classKey: string | null; /** Set when one investment is divided between classes. */ classKeys?: string[] | null; stage: string };
+export type EconInvestor = { id: string; investor: string; classKey: string | null; /** Set when one investment is divided between classes. */ classKeys?: string[] | null; /** Recorded class amounts that add up to the investment: one line per class. */ parts?: { classKey: string; amountCents: number }[] | null; amountCents?: number | null; stage: string };
 export type EconRow = {
-  id: string; investor: string; className: string | null; fee: Rate; carry: Rate;
+  id: string; /** The investment this line belongs to; a divided investment has one line per class. */ onboardingId: string; investor: string; className: string | null; amountCents: number | null; fee: Rate; carry: Rate; pref: Rate;
   source: string; proposed: { fee: Rate; carry: Rate } | null; letterId: string | null; locked: boolean;
 };
 
@@ -58,13 +58,31 @@ export function investorFeeSummary(
 }
 
 export function resolveEconomics(
-  defaults: { fee: Rate; carry: Rate },
+  defaults: { fee: Rate; carry: Rate; pref?: Rate },
   classes: EconClass[],
   investors: EconInvestor[],
   letters: EconLetter[],
 ): EconRow[] {
   const cls = new Map(classes.map((c) => [c.key, c]));
-  return investors.map((i) => {
+  return investors.flatMap((i): EconRow[] => {
+    const parts = i.parts ?? [];
+    // Divided between classes: each class's amount carries its own class terms; a side letter still covers the whole investment.
+    if (parts.length >= 2 && parts.every((p) => cls.has(p.classKey))) {
+      const lettersOfMine = letters.filter((l) => l.onboardingId === i.id);
+      const live = lettersOfMine.find((l) => l.status === "active");
+      const waiting = lettersOfMine.find((l) => l.status === "proposed");
+      return parts.map((p) => {
+        const c = cls.get(p.classKey)!;
+        const fee = live?.fee ?? c.fee ?? defaults.fee;
+        const carry = live?.carry ?? c.carry ?? defaults.carry;
+        return {
+          id: `${i.id}:${p.classKey}`, onboardingId: i.id, investor: i.investor, className: c.name, amountCents: p.amountCents,
+          fee, carry, pref: c.pref ?? defaults.pref ?? null, source: live ? "Side letter" : c.name,
+          proposed: waiting ? { fee: waiting.fee ?? fee, carry: waiting.carry ?? carry } : null,
+          letterId: (live ?? waiting)?.id ?? null, locked: LOCKED_STAGES.has(i.stage),
+        };
+      });
+    }
     const split = (i.classKeys ?? []).map((k) => cls.get(k)).filter((x): x is EconClass => !!x);
     const c = split.length >= 2 ? null : i.classKey ? cls.get(i.classKey) ?? null : null;
     // Divided between classes: one rate is shown only when every class charges the same; never an average.
@@ -83,12 +101,13 @@ export function resolveEconomics(
       source = "Side letter";
     }
     const pending = mine.find((l) => l.status === "proposed");
-    return {
-      id: i.id, investor: i.investor, className: split.length >= 2 ? split.map((x) => x.name).join(" + ") : c?.name ?? null, fee, carry, source,
+    return [{
+      id: i.id, onboardingId: i.id, investor: i.investor, className: split.length >= 2 ? split.map((x) => x.name).join(" + ") : c?.name ?? null, amountCents: i.amountCents ?? null, fee, carry,
+      pref: split.length >= 2 ? same((x) => x.pref ?? defaults.pref ?? null) : c?.pref ?? defaults.pref ?? null, source,
       proposed: pending ? { fee: pending.fee ?? fee, carry: pending.carry ?? carry } : null,
       letterId: (active ?? pending)?.id ?? null,
       locked: LOCKED_STAGES.has(i.stage),
-    };
+    }];
   });
 }
 

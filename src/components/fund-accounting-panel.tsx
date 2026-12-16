@@ -243,7 +243,7 @@ function FeeTerms({ offeringId }: { offeringId: string }) {
           </CardContent></Card>
           <Card><CardContent className="space-y-1 p-4 text-sm">
             <p className="font-medium">Preview total: {money(d.totalNetCents)}{d.blocked ? " · BLOCKED by a term conflict" : ""}</p>
-            {d.lines.map((l: any) => <p key={l.positionId}>{l.name} · {l.appliedLevel ?? "no term"} · {(l.effectiveRateBps / 100).toFixed(2)}% × {money(l.basisAmountCents)} = {money(l.netFeeCents)}</p>)}
+            {d.lines.map((l: any) => <p key={`${l.positionId}:${l.classKey ?? ""}`}>{l.name}{l.classKey ? ` (${String(l.classKey).replace(/_/g, " ")})` : ""} · {l.appliedLevel ?? "no term"} · {(l.effectiveRateBps / 100).toFixed(2)}% × {money(l.basisAmountCents)} = {money(l.netFeeCents)}</p>)}
           </CardContent></Card>
         </>
       )}

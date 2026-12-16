@@ -1727,6 +1727,7 @@
 ## Two-class investors
 - [x] Division of one investment between classes: rules, saving, class screen, investor list, cap table, fee view (focused tests pass; screen not viewed signed in)
 - [x] Record Mark Sorrell (ROAS) at $100,000: $50,000 Series A-1 and $50,000 Series B; file both signed packets (read back: funded, alert closed)
+- [x] Fees and preferred return by class: fee engine charges each class part separately; fee view, cap table export and investor Portfolio show one line per class (tests pass; screens not viewed signed in)
 - [ ] On-platform signing for two-class investors: one subscription agreement per class (Alyssa's choice); automatic preparation stays off for divided investments until built
 
 ## Investor view refresh (2026-12-16)

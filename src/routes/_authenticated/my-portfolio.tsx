@@ -36,6 +36,26 @@ function money(cents: number | null | undefined) {
   return `$${Math.round(cents / 100).toLocaleString("en-US")}`;
 }
 
+function ClassLines({ classes }: { classes: { key: string; name: string; commitment_cents: number; funded_cents: number; fee_pct: number | null; carry_pct: number | null; preferred_return_pct: number | null; side_letter: boolean }[] }) {
+  const rate = (v: number | null) => (v == null ? "Not set" : `${v}%`);
+  return (
+    <div className="space-y-2">
+      <p className="text-sm font-medium">{classes.length > 1 ? "Your classes" : "Your class"}</p>
+      <ul className="space-y-2">
+        {classes.map((c) => (
+          <li key={c.key} className="rounded-md border p-3 text-base">
+            <p className="font-medium">{c.name}</p>
+            <p>Committed {money(c.commitment_cents)} · Received by the fund {money(c.funded_cents)}</p>
+            <p className="text-sm text-muted-foreground">
+              {c.side_letter ? "Your side letter sets your fee and carry" : `Management fee ${rate(c.fee_pct)} · Carry ${rate(c.carry_pct)}`} · Preferred return {rate(c.preferred_return_pct)}
+            </p>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 function share(value: number) {
   if (!value) return "0%";
   return `${value < 0.01 ? value.toFixed(4) : value.toFixed(2)}%`;
@@ -175,6 +195,7 @@ function MyPortfolio() {
                     </span>
                   </div>
                 </div>
+                {fund.classes?.length ? <div className="sm:col-span-2"><ClassLines classes={fund.classes} /></div> : null}
                 <div className="sm:col-span-2">
                   <div className="flex flex-wrap gap-2">
                     <Button asChild size="sm">

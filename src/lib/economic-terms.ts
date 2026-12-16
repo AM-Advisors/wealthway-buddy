@@ -6,6 +6,7 @@
  * Pure - no I/O. Free-text notes are never calculation inputs.
  */
 import { managementFee, type FeeTerm, type Period } from "@/lib/allocation-model";
+import { shareAcrossParts } from "@/lib/class-split";
 
 export type TermLevel = "investor" | "class" | "fund";
 
@@ -58,14 +59,14 @@ export type FeeTermResolution =
 
 export function resolveFeeTerm(
   terms: StructuredFeeTerm[],
-  position: { positionId: string; classId: string | null },
+  position: { positionId: string; classId: string | null; classIds?: readonly string[] },
   period: Period,
 ): FeeTermResolution {
   const live = terms.filter((t) => isEffective(t, period));
   const levels: Record<TermLevel, LevelPick> = {
     investor: pickAtLevel(live.filter((t) => t.positionId === position.positionId)),
     class: pickAtLevel(
-      live.filter((t) => !t.positionId && t.classId && t.classId === position.classId),
+      live.filter((t) => !t.positionId && t.classId && (position.classIds ? position.classIds.includes(t.classId) : t.classId === position.classId)),
     ),
     fund: pickAtLevel(live.filter((t) => !t.positionId && !t.classId)),
   };
@@ -94,9 +95,14 @@ export type FeeLineage = {
   offsetCents: number;
   netFeeCents: number;
   conflict: { level: TermLevel; termIds: string[] } | null;
+  /** Set when this line is one class's part of an investment divided between classes. */
+  classKey?: string;
 };
 
 const bpsOf = (p: LevelPick) => (p.status === "ok" ? p.term.rateBps : null);
+
+/** One class's part of a divided investment: its recorded amount and every record id of that class. */
+export type FeeClassPart = { classKey: string; classIds: string[]; amountCents: number };
 
 export type FeePosition = {
   positionId: string;
@@ -104,6 +110,8 @@ export type FeePosition = {
   commitmentCents: number;
   contributedToDateCents: number;
   beginningCapitalCents: number;
+  /** Recorded division between classes; each part is charged on its own share at its own class's term. */
+  classParts?: FeeClassPart[] | null;
 };
 
 export function basisAmountFor(term: FeeTerm, p: FeePosition) {
@@ -122,7 +130,33 @@ export function basisAmountFor(term: FeeTerm, p: FeePosition) {
 
 /** Per-investor fee with full lineage. Conflicts produce a zero fee and a blocking flag. */
 export function investorFee(terms: StructuredFeeTerm[], p: FeePosition, period: Period): FeeLineage {
-  const r = resolveFeeTerm(terms, p, period);
+  return lineage(resolveFeeTerm(terms, p, period), p, period);
+}
+
+/**
+ * Fee lines for one investor. An investment divided between classes gets one line per class,
+ * each on that class's share of the basis. When one term governs the whole investment (a side
+ * letter or the fund default) it is charged once on the whole amount, never rounded per part.
+ */
+export function positionFeeLines(terms: StructuredFeeTerm[], p: FeePosition, period: Period): FeeLineage[] {
+  const parts = p.classParts ?? [];
+  if (parts.length < 2) return [investorFee(terms, p, period)];
+  const picks = parts.map((part) => resolveFeeTerm(terms, { positionId: p.positionId, classId: null, classIds: part.classIds }, period));
+  const first = picks[0]!;
+  const same = (r: FeeTermResolution) =>
+    r.status !== "conflict" && r.status === first.status && (r.status !== "ok" || (first.status === "ok" && r.term.id === first.term.id));
+  if (picks.every(same)) return [lineage(first, p, period)];
+  const weights = parts.map((x) => ({ classKey: x.classKey, amountCents: x.amountCents }));
+  const commitment = shareAcrossParts(p.commitmentCents, weights);
+  const contributed = shareAcrossParts(p.contributedToDateCents, weights);
+  const beginning = shareAcrossParts(p.beginningCapitalCents, weights);
+  return parts.map((part, n) => ({
+    ...lineage(picks[n]!, { ...p, commitmentCents: commitment[n] ?? 0, contributedToDateCents: contributed[n] ?? 0, beginningCapitalCents: beginning[n] ?? 0 }, period),
+    classKey: part.classKey,
+  }));
+}
+
+function lineage(r: FeeTermResolution, p: FeePosition, period: Period): FeeLineage {
   const base: FeeLineage = {
     positionId: p.positionId,
     period,
@@ -170,7 +204,7 @@ export type FeeRun = {
 };
 
 export function computeFeeRun(terms: StructuredFeeTerm[], positions: FeePosition[], period: Period): FeeRun {
-  const lines = positions.map((p) => investorFee(terms, p, period));
+  const lines = positions.flatMap((p) => positionFeeLines(terms, p, period));
   const conflicts = lines.filter((l) => l.conflict);
   return {
     lines,

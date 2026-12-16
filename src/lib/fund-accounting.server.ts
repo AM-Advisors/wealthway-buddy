@@ -394,7 +394,7 @@ export async function feePreview(userId: string, offeringId: string, period: { s
   await authorizeFund(userId, offeringId);
   const [{ data: terms }, { data: positions }, { data: events }] = await Promise.all([
     db().from("management_fee_terms").select("*").eq("offering_id", offeringId),
-    db().from("investor_positions").select("id, display_name, class_id, status").eq("offering_id", offeringId),
+    db().from("investor_positions").select("id, display_name, class_id, status, application_id, person_id, investment_profile_id").eq("offering_id", offeringId),
     db().from("commitment_events").select("position_id, event_type, amount_cents, effective_date").eq("offering_id", offeringId),
   ]);
   const byPos = new Map<string, CommitmentEvent[]>();
@@ -404,9 +404,11 @@ export async function feePreview(userId: string, offeringId: string, period: { s
     endsOn: r.ends_on, stepDowns: r.step_downs ?? [], waiverBps: Number(r.waiver_bps ?? 0), offsetPct: Number(r.offset_pct ?? 0),
     classId: r.class_id, positionId: r.position_id, version: Number(r.version), approvalStatus: r.approval_status, sourceDocument: r.source_document, sideLetterId: r.side_letter_id,
   }));
+  // Same class division as the fee run, so the preview matches what the run would charge.
+  const classPartsByPosition = await (await import("@/lib/class-split.server")).feeClassPartsByPosition(offeringId, (positions ?? []) as any[]);
   const fp = ((positions ?? []) as any[]).filter((p) => p.status === "active").map((p) => {
     const s = commitmentAsOf(byPos.get(String(p.id)) ?? [], period.end);
-    return { positionId: String(p.id), classId: p.class_id ?? null, commitmentCents: s.currentCommitmentCents, contributedToDateCents: s.contributedCents, beginningCapitalCents: 0 };
+    return { positionId: String(p.id), classId: p.class_id ?? null, classParts: classPartsByPosition.get(String(p.id)) ?? null, commitmentCents: s.currentCommitmentCents, contributedToDateCents: s.contributedCents, beginningCapitalCents: 0 };
   });
   const run = computeFeeRun(structured, fp, period);
   const names = new Map(((positions ?? []) as any[]).map((p) => [String(p.id), p.display_name]));

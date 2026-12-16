@@ -73,3 +73,22 @@ export function shareAcrossParts(wholeCents: number, parts: ClassPart[]): number
     return share;
   });
 }
+
+/**
+ * The parts a fee run charges separately. Each class keeps its recorded amount as its weight and
+ * every record id of that class. A division that no longer adds up is never charged by guesswork.
+ */
+export function feeClassParts(
+  parts: ClassPart[],
+  investmentCents: number | null | undefined,
+  idsByClassKey: ReadonlyMap<string, string[]>,
+): { ok: true; parts: (ClassPart & { classIds: string[] })[] } | { ok: false; error: string } {
+  if (parts.length < 2) return { ok: true, parts: [] };
+  if (!splitInSync(parts, investmentCents))
+    return {
+      ok: false,
+      error:
+        "An investor's class amounts no longer add up to the investment amount. Correct them under Fees and terms before running fees.",
+    };
+  return { ok: true, parts: parts.map((p) => ({ ...p, classIds: idsByClassKey.get(p.classKey) ?? [] })) };
+}
