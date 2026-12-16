@@ -1,8 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 
 import { CtaLink } from "@/components/marketing/cta-link";
-import { Button } from "@/components/ui/button";
-import { appUrl } from "@/lib/app-origins";
+
+
 import { ProductPricing } from "@/components/marketing/product-pricing";
 import { PricingCalculator } from "@/components/marketing/pricing-calculator";
 import { OfferingSection } from "@/components/marketing/offering-section";
@@ -17,7 +17,7 @@ export const Route = createFileRoute("/pricing")({
   head: () =>
     marketingHead({
       path: "/pricing",
-      title: "Pricing - SPVs, Fund Administration & Cap Tables | Harmonious",
+      title: "Pricing | SPVs, Fund Administration & Cap Tables | Harmonious",
       description: "Pricing for Harmonious SPV administration, fund administration, cap table management and additional services.",
       // Kept out of search until approved prices are published.
       noindex: !hasPublishedPricing(),
@@ -35,7 +35,7 @@ function SpvBands() {
   return (
     <>
       {q.data.map((b) => (
-        <li key={b.id} className="flex items-start justify-between gap-4">
+        <li key={b.id} className="flex flex-col items-start justify-between gap-2 sm:flex-row sm:gap-4">
           <div><h3 className="text-base">SPV raising {b.label.charAt(0).toLowerCase() + b.label.slice(1)}</h3><p className="text-sm text-muted-foreground">One-time SPV administration fee based on capital raised.</p></div>
           <span className="shrink-0 text-sm font-medium">{b.fee_usd == null ? "Custom pricing" : `$${b.fee_usd.toLocaleString("en-US")} per SPV`}</span>
         </li>
@@ -55,7 +55,7 @@ function PricingPage() {
           we'll put together a quote.
         </p>
         <div className="mt-6 flex flex-wrap items-center gap-3">
-          <Button asChild size="lg"><a href={appUrl("client", "/plan/start")}>Start now — no sales call</a></Button>
+          <CtaLink cta="schedule_demo" size="lg" /><CtaLink cta="start_fund" size="lg" variant="outline" />
           <span className="text-sm text-muted-foreground">Pick SaaS services, agree online and pay by card. Institutional and Enterprise plans go through our team.</span>
         </div>
         <div className="mt-10 grid gap-6 sm:grid-cols-2">
@@ -67,7 +67,7 @@ function PricingPage() {
               ) : (
                 <ul className="mt-4 space-y-3">
                   {section.items.filter((i) => i.approved).map((i) => (
-                    <li key={i.name} className="flex items-start justify-between gap-4">
+                    <li key={i.name} className="flex flex-col items-start justify-between gap-2 sm:flex-row sm:gap-4">
                       <div>
                         <h3 className="text-base">{i.name}</h3>
                         <p className="text-sm text-muted-foreground">{i.description}</p>

@@ -1,6 +1,7 @@
 import { Link, createFileRoute } from "@tanstack/react-router";
 import adminImage from "@/assets/site-fund-admin.jpg";
 import { OfferingSection } from "@/components/marketing/offering-section";
+import { PublicServiceSteps } from "@/components/marketing/public-service-steps";
 import { marketingHead } from "@/lib/marketing/seo";
 
 import { Button } from "@/components/ui/button";
@@ -22,27 +23,27 @@ export const Route = createFileRoute("/fund-administration")({
 
 const SERVICES = [
   {
-    title: "Capital & Closings",
+    title: "Capital & closings",
     body: "Commitments confirmed against the fund's minimum, investor funding coordinated and reconciled on receipt, and closings confirmed once the round is fully funded.",
   },
   {
-    title: "Capital Accounts & Statements",
+    title: "Capital accounts & statements",
     body: "Each investor's contributions, allocations and balance tracked, with capital account statements included for every fund.",
   },
   {
-    title: "Investor Reporting",
+    title: "Investor reporting",
     body: "Each investor sees their commitment, received capital, ownership and portfolio value, and receives an ownership update whenever their position changes.",
   },
   {
-    title: "Document Custody",
+    title: "Document custody",
     body: "Offering documents versioned, signed copies hashed and stored privately, and every file filed into your document vault with a timestamp.",
   },
   {
-    title: "Regulatory & Deadlines",
+    title: "Regulatory & deadlines",
     body: "Form D and Blue Sky filings prepared for review, state franchise fees and every deadline on one regulatory calendar.",
   },
   {
-    title: "Oversight & Alerts",
+    title: "Oversight & alerts",
     body: "Manager alerts on signatures, uploads, NDA acceptances and wires, plus funnel reporting that shows exactly where investors stall.",
   },
 ] as const;
@@ -55,10 +56,9 @@ function FundAdministrationPage() {
       <main>
         <section className="bg-brand-gradient text-brand-white">
           <div className="mx-auto max-w-6xl px-4 py-20">
-            <p className="text-xs uppercase tracking-[0.22em] text-brand-teal">Fund administration</p>
+            <p className="text-sm uppercase tracking-[0.22em] text-brand-teal">Fund administration</p>
             <h1 className="mt-6 max-w-3xl text-4xl leading-[1.1] sm:text-5xl">
-              The Quiet Work, Done Properly
-            </h1>
+              The quiet work, done properly</h1>
             <p className="mt-6 max-w-2xl text-lg text-brand-white/80">
               Formation is the easy day. Administration is every day after it, capital, closings,
               records and the answers your investors ask for.
@@ -87,8 +87,7 @@ function FundAdministrationPage() {
           <div className="mx-auto grid max-w-6xl gap-10 px-4 py-20 lg:grid-cols-2">
             <div>
               <h2 className="text-3xl leading-tight sm:text-4xl">
-                One Record, Not Five Spreadsheets
-              </h2>
+                One record, not five spreadsheets</h2>
               <p className="mt-4 text-muted-foreground">
                 Commitments, signatures, wires and ownership all derive from the same data, so the
                 cap table, the funding dashboard and the investor's portal can never disagree.
@@ -112,7 +111,7 @@ function FundAdministrationPage() {
 
         <section className="mx-auto flex max-w-6xl flex-col items-start gap-6 px-4 py-16 sm:flex-row sm:items-center sm:justify-between">
           <h2 className="text-2xl">Bring your existing fund across.</h2>
-          <div className="flex gap-3">
+          <div className="flex flex-wrap gap-3">
             <Button asChild size="lg">
               <Link to="/contactus" search={{ cta: "request_fund_admin", intent: "fund_administration" }}>Request Fund Administration</Link>
             </Button>
@@ -121,6 +120,12 @@ function FundAdministrationPage() {
             </Button>
           </div>
         </section>
+        <PublicServiceSteps
+          steps={[["Define the services", "Choose the services your fund needs. Your statement of work records the scope and pricing."], ["Set up the fund", "Bring fund details, documents and investor records into the workspace with the required reviews."], ["Run ongoing operations", "Track capital activity, reporting and deadlines from the same fund records."]]}
+          faqs={[{"question": "Can we bring an existing fund?", "answer": "Yes. Talk to our team about the existing records and the services you need before moving them into the platform."}, {"question": "Which services are included?", "answer": "Your service selection and statement of work define the scope. Review the pricing page for the available options."}]}
+          guide="/solutions/fund-of-funds"
+          guideLabel="Read the Fund of Funds guide"
+        />
       </main>
 
       <SiteFooter />

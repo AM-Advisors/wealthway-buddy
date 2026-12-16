@@ -37,7 +37,7 @@ export function SecurityCenterPage({ items }: { items: PublicTrustItem[] }) {
           <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-3">
             <Button asChild><a href="#encryption"><LockKeyhole />Encryption details<ArrowDown /></a></Button>
             <a href="#contact" className="inline-flex items-center gap-2 text-sm font-medium text-primary underline-offset-4 hover:underline">Contact our security team<ArrowUpRight className="size-4" /></a>
-            <span className="text-xs text-muted-foreground">Updated {s.updated}</span>
+            <span className="text-sm text-muted-foreground">Updated {s.updated}</span>
           </div>
         </div>
       </header>
@@ -54,7 +54,7 @@ export function SecurityCenterPage({ items }: { items: PublicTrustItem[] }) {
       <div className="mx-auto grid max-w-6xl gap-10 px-6 py-12 lg:grid-cols-[230px_minmax(0,1fr)] lg:gap-16">
         <aside>
           <nav aria-label="Trust Center sections" className="lg:sticky lg:top-24">
-            <p className="mb-3 text-xs font-semibold uppercase tracking-normal text-muted-foreground">On this page</p>
+            <p className="mb-3 text-sm font-semibold uppercase tracking-normal text-muted-foreground">On this page</p>
             <div className="flex max-h-60 flex-wrap gap-x-5 gap-y-3 overflow-y-auto lg:max-h-[75vh] lg:flex-col lg:gap-0">
               {navigation.map(([key, heading]) => <a key={key} href={`#${key}`} className="border-l-2 border-transparent py-2 pl-3 text-sm text-muted-foreground transition-colors hover:border-primary hover:text-primary focus-visible:outline-ring">{heading}</a>)}
             </div>
@@ -82,7 +82,7 @@ export function SecurityCenterPage({ items }: { items: PublicTrustItem[] }) {
           {assurance.length ? (
             <section id="assurance" className="mb-10 scroll-mt-24 border-b pb-10">
               <h2 className="font-heading text-2xl font-semibold tracking-normal">Published assurance evidence</h2>
-              <ul className="mt-5 divide-y rounded-lg border">{assurance.map((a) => <li key={a.id} className="flex flex-wrap items-start justify-between gap-3 p-4 text-sm"><div className="min-w-0 flex-1"><p className="font-medium">{a.title}</p>{a.body ? <p className="mt-1 whitespace-pre-line leading-6 text-muted-foreground">{a.body}</p> : null}</div><span className="text-xs font-medium text-primary">{ASSURANCE_LABEL[a.assurance_status as keyof typeof ASSURANCE_LABEL] ?? "Planned"}</span></li>)}</ul>
+              <ul className="mt-5 divide-y rounded-lg border">{assurance.map((a) => <li key={a.id} className="flex flex-wrap items-start justify-between gap-3 p-4 text-sm"><div className="min-w-0 flex-1"><p className="font-medium">{a.title}</p>{a.body ? <p className="mt-1 whitespace-pre-line leading-6 text-muted-foreground">{a.body}</p> : null}</div><span className="text-sm font-medium text-primary">{ASSURANCE_LABEL[a.assurance_status as keyof typeof ASSURANCE_LABEL] ?? "Planned"}</span></li>)}</ul>
             </section>
           ) : null}
 
@@ -90,7 +90,7 @@ export function SecurityCenterPage({ items }: { items: PublicTrustItem[] }) {
             <h2 className="flex items-center gap-3 font-heading text-2xl font-semibold tracking-normal"><FileText className="size-6 text-primary" aria-hidden />Trust documents</h2>
             {!documents.length ? <p className="mt-3 text-sm leading-7 text-muted-foreground">No trust documents are currently published. For a due-diligence questionnaire or supporting security information, contact <a className="break-all underline" href={`mailto:${s.security_contact}`}>{s.security_contact}</a>. Availability and access are reviewed individually.</p> : <ul className="mt-5 space-y-3">{documents.map((d) => <DocumentRow key={d.id} d={d} />)}</ul>}
             <a className="mt-4 inline-flex items-center gap-2 text-sm text-primary underline" href="/.well-known/trust.html">Hosting platform evidence<ArrowUpRight className="size-4" /></a>
-            <div className="mt-3 space-y-2">{s.disclaimers.map((d) => <p key={d} className="text-xs leading-6 text-muted-foreground">{d}</p>)}</div>
+            <div className="mt-3 space-y-2">{s.disclaimers.map((d) => <p key={d} className="text-sm leading-6 text-muted-foreground">{d}</p>)}</div>
           </section>
 
           <section id="questions" className="mb-10 scroll-mt-24 border-b pb-10">
@@ -110,7 +110,7 @@ export function SecurityCenterPage({ items }: { items: PublicTrustItem[] }) {
             <div className="mt-5 flex flex-wrap gap-3"><Button asChild><a href={`mailto:${s.security_contact}`}><Mail />Email legal</a></Button><Button asChild variant="outline"><a href="/.well-known/security.txt"><FileText />Security contact file</a></Button></div>
             <p className="mt-5 text-sm leading-7 text-muted-foreground">For account help: <a className="break-all underline" href={`mailto:${s.contact}`}>{s.contact}</a>.</p>
             <div className="mt-5 flex flex-wrap gap-5 text-sm text-primary"><Link className="underline" to="/privacy">Privacy Policy</Link><Link className="underline" to="/terms">Terms of Service</Link><Link className="underline" to="/kyc-aml">KYC, KYB &amp; AML Policy</Link><a className="underline" href="#top" onClick={(event) => { event.preventDefault(); window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); }}>Back to top</a></div>
-            <p className="mt-6 border-t pt-5 text-xs leading-6 text-muted-foreground">{s.ip_notice}</p>
+            <p className="mt-6 border-t pt-5 text-sm leading-6 text-muted-foreground">{s.ip_notice}</p>
           </section>
         </article>
       </div>
@@ -127,7 +127,7 @@ function DocumentRow({ d }: { d: PublicTrustItem }) {
     <li className="rounded-lg border p-4 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div><p className="font-medium">{d.title}</p>{d.body ? <p className="text-muted-foreground">{d.body}</p> : null}</div>
-        <span className="text-xs text-muted-foreground">{ACCESS_LEVEL_LABEL[d.access_level as keyof typeof ACCESS_LEVEL_LABEL]}</span>
+        <span className="text-sm text-muted-foreground">{ACCESS_LEVEL_LABEL[d.access_level as keyof typeof ACCESS_LEVEL_LABEL]}</span>
       </div>
       {state === "sent" ? <p className="mt-2 text-sm">Request received. Harmonious reviews each request; a request does not grant access by itself.</p> : open ? (
         <form className="mt-3 grid gap-2 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); setState("sending"); request({ data: { publication_id: d.id, ...f } }).then(() => setState("sent")).catch(() => setState("error")); }}>

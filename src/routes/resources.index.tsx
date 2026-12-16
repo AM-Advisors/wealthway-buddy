@@ -27,13 +27,13 @@ export const Route = createFileRoute("/resources/")({
 const GUIDES = [
   {
     audience: "Service guide",
-    title: "Harmonized SPV: lifecycle architecture & services",
-    blurb: "Three-tier capital flow, the six-box core services matrix, and a downloadable two-page collateral.",
+    title: "Harmonized SPV: how it works",
+    blurb: "Understand the SPV lifecycle, connected investor records and available administration services.",
     to: "/solutions/spv" as const,
   },
   {
     audience: "Service guide",
-    title: "Fund of Funds Administration: operating model & services",
+    title: "Fund of Funds Administration: how it works",
     blurb: "Master entity to underlying funds, look-through accounting, capital calls and K-1 aggregation.",
     to: "/solutions/fund-of-funds" as const,
   },
@@ -53,7 +53,7 @@ const GUIDES = [
   },
   {
     audience: "For buyers",
-    title: "Private Equity Software Buyer's Guide",
+    title: "Private equity software buyer’s guide",
     blurb:
       "Compare deal management, fund accounting, LP portals, cap table, and reporting, and how to score a unified platform.",
     to: "/resources/pe-software-buyers-guide" as const,
@@ -64,7 +64,7 @@ function ResourcesIndex() {
   return (
     <MarketingShell>
       <section className="mx-auto w-full max-w-5xl px-5 py-16 sm:py-20">
-        <p className="text-[12px] font-semibold uppercase tracking-[0.16em] text-primary">
+        <p className="text-sm font-semibold uppercase tracking-[0.16em] text-primary">
           Resources
         </p>
         <h1 className="mt-3 text-[clamp(2rem,4.5vw,3rem)] font-semibold leading-[1.08] tracking-tight">
@@ -81,14 +81,14 @@ function ResourcesIndex() {
               to={g.to}
               className="group flex flex-col rounded-xl border border-border bg-card p-6 transition-colors hover:border-primary/50"
             >
-              <p className="text-[11.5px] font-semibold uppercase tracking-wide text-muted-foreground">
+              <p className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
                 {g.audience}
               </p>
               <h2 className="mt-2 text-[17px] font-semibold leading-snug">{g.title}</h2>
-              <p className="mt-2 flex-1 text-[13.5px] leading-relaxed text-muted-foreground">
+              <p className="mt-2 flex-1 text-sm leading-relaxed text-muted-foreground">
                 {g.blurb}
               </p>
-              <span className="mt-4 inline-flex items-center text-[12.5px] font-medium text-primary">
+              <span className="mt-4 inline-flex items-center text-sm font-medium text-primary">
                 Read the guide <ArrowRight className="ml-1 h-3.5 w-3.5" aria-hidden />
               </span>
             </Link>

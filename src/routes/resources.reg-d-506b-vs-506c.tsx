@@ -125,7 +125,7 @@ function RegDComparisonPage() {
   return (
     <MarketingShell>
       <article className="mx-auto w-full max-w-4xl px-5 py-16 sm:py-20">
-        <nav aria-label="Breadcrumb" className="text-[12.5px] text-muted-foreground">
+        <nav aria-label="Breadcrumb" className="text-sm text-muted-foreground">
           <Link to="/resources" className="hover:text-foreground">
             Resources
           </Link>
@@ -151,8 +151,8 @@ function RegDComparisonPage() {
             Side by side
           </h2>
           <div className="mt-5 overflow-x-auto rounded-xl border border-border">
-            <table className="w-full min-w-[720px] text-left text-[13.5px]">
-              <thead className="bg-muted/50 text-[12px] uppercase tracking-wide text-muted-foreground">
+            <table className="w-full min-w-[720px] text-left text-sm">
+              <thead className="bg-muted/50 text-sm uppercase tracking-wide text-muted-foreground">
                 <tr>
                   <th scope="col" className="px-4 py-3 font-semibold">
                     Dimension
@@ -186,7 +186,7 @@ function RegDComparisonPage() {
           </h2>
           <div className="rounded-xl border border-border bg-card p-6">
             <h3 className="text-[17px] font-semibold">Choose 506(b) when</h3>
-            <ul className="mt-3 space-y-2 text-[13.5px] text-muted-foreground">
+            <ul className="mt-3 space-y-2 text-sm text-muted-foreground">
               {CHOOSE_B.map((item) => (
                 <li key={item}>• {item}</li>
               ))}
@@ -194,7 +194,7 @@ function RegDComparisonPage() {
           </div>
           <div className="rounded-xl border border-border bg-card p-6">
             <h3 className="text-[17px] font-semibold">Choose 506(c) when</h3>
-            <ul className="mt-3 space-y-2 text-[13.5px] text-muted-foreground">
+            <ul className="mt-3 space-y-2 text-sm text-muted-foreground">
               {CHOOSE_C.map((item) => (
                 <li key={item}>• {item}</li>
               ))}
@@ -209,14 +209,14 @@ function RegDComparisonPage() {
           <ol className="mt-5 space-y-3 text-[14px] leading-relaxed text-muted-foreground">
             {STEPS.map((step, i) => (
               <li key={step} className="flex gap-3">
-                <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary/10 text-[12px] font-semibold text-primary">
+                <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-semibold text-primary">
                   {i + 1}
                 </span>
                 <span>{step}</span>
               </li>
             ))}
           </ol>
-          <p className="mt-5 text-[13px] text-muted-foreground">
+          <p className="mt-5 text-sm text-muted-foreground">
             Rule 506 is codified at{" "}
             <a
               className="underline underline-offset-2 hover:text-foreground"

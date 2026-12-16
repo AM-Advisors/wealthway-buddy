@@ -117,7 +117,7 @@ export function marketingHead(input: MarketingHeadInput) {
   const url = canonicalUrl(input.path);
   const ogTitle = input.ogTitle ?? input.title;
   const ogDescription = input.ogDescription ?? input.description;
-  const image = input.image?.startsWith("https://") ? input.image : undefined;
+  const image = input.image?.startsWith("https://") ? input.image : input.image ? undefined : `${MARKETING_ORIGIN}/og-harmonious.jpg`;
 
   const meta: Record<string, string>[] = [
     { title: input.title },

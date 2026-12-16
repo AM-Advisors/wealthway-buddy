@@ -1,10 +1,17 @@
 import { Link } from "@tanstack/react-router";
+import { useQuery } from "@tanstack/react-query";
 import { CookieConsentBanner } from "@/components/cookie-consent-banner";
 import { openCookieSettings } from "@/lib/cookie-consent";
-
+import { listPublishedClassroom } from "@/lib/classroom-public.functions";
 import { Logo } from "@/components/Logo";
 import { DisclosureText } from "@/components/marketing/marketing-blocks";
-import { CTAS, CTA_DESTINATION, ORGANIZATION, visibleNav } from "@/lib/marketing/site-config";
+import {
+  CTAS,
+  CTA_DESTINATION,
+  ORGANIZATION,
+  headerNav,
+  visibleNav,
+} from "@/lib/marketing/site-config";
 
 const LEGAL = [
   { href: "/privacy", label: "Privacy Policy" },
@@ -13,64 +20,92 @@ const LEGAL = [
   { href: "/kyc-aml", label: "KYC, KYB & AML Policy" },
   { href: "/cap-table-privacy", label: "CapTable Privacy Notice" },
   { href: "/cap-table-terms", label: "CapTable Terms of Service" },
-  { href: "/data-security", label: "Security" },
 ];
 
-/** Shared footer for public marketing pages. Columns come from the site config. */
+/** Four public link groups; navigation and published Classroom visibility stay shared. */
 export function SiteFooter() {
-  const groups = visibleNav().filter((g) => g.items.length > 0);
+  const classroom = useQuery({
+    queryKey: ["classroom-published"],
+    queryFn: () => listPublishedClassroom(),
+    staleTime: 300_000,
+  });
+  const nav = headerNav(visibleNav(undefined, !!classroom.data?.length));
+  const groups = [
+    { label: "Solutions", items: nav.find((g) => g.label === "Solutions")?.items ?? [] },
+    { label: "Resources", items: nav.find((g) => g.label === "Resources")?.items ?? [] },
+    {
+      label: "Company",
+      items: [
+        { href: "/about", label: "About Harmonious" },
+        { href: "/platform", label: "Platform overview" },
+        { href: "/pricing", label: "Pricing" },
+        { href: "/data-security", label: "Security" },
+        { href: "/contactus", label: "Contact" },
+      ],
+    },
+    { label: "Legal", items: LEGAL },
+  ];
   return (
     <footer className="border-t bg-brand-deep-navy text-brand-white">
-      <div className="mx-auto grid max-w-7xl gap-10 px-4 py-14 sm:grid-cols-2 lg:grid-cols-6">
-        <div className="lg:col-span-2">
-          <Logo variant="white" className="h-7 w-auto" />
-          <p className="mt-4 max-w-xs text-sm text-brand-white/80">
-            Fund and SPV administration, investor onboarding and cap table management in one place.
-          </p>
-          <div className="mt-5 flex flex-col gap-2 text-sm">
-            <Link to={CTA_DESTINATION} search={{ cta: "schedule_demo", intent: CTAS.schedule_demo.intent }} className="font-medium underline-offset-4 hover:underline">
+      <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
+        <div className="flex flex-col justify-between gap-6 border-b border-brand-white/20 pb-8 sm:flex-row sm:items-start">
+          <div className="min-w-0">
+            <Logo variant="white" className="h-7 w-auto" />
+            <p className="mt-4 max-w-md text-base text-brand-white/85">
+              Fund administration, investor onboarding and ownership records, connected.
+            </p>
+          </div>
+          <div className="flex shrink-0 flex-col gap-3 text-sm">
+            <Link
+              to={CTA_DESTINATION}
+              search={{ cta: "schedule_demo", intent: CTAS.schedule_demo.intent }}
+              className="font-medium underline underline-offset-4"
+            >
               Schedule a Demo
             </Link>
-            <Link to="/client-login" className="text-brand-white/80 hover:text-brand-white">Client Login</Link>
-            <a href={`mailto:${ORGANIZATION.email}`} className="text-brand-white/80 hover:text-brand-white">{ORGANIZATION.email}</a>
+            <a
+              href={`mailto:${ORGANIZATION.email}`}
+              className="text-brand-white/85 underline-offset-4 hover:underline"
+            >
+              {ORGANIZATION.email}
+            </a>
           </div>
         </div>
-
-        {groups.map((g) => (
-          <div key={g.label}>
-            <h2 className="text-sm font-semibold">{g.label}</h2>
-            <ul className="mt-4 space-y-2 text-sm text-brand-white/80">
-              {g.items.map((i) => (
-                <li key={i.href}>
-                  <Link to={i.href} className="hover:text-brand-white">{i.label}</Link>
-                </li>
-              ))}
-            </ul>
-          </div>
-        ))}
-
-        <div>
-          <h2 className="text-sm font-semibold">Legal</h2>
-          <ul className="mt-4 space-y-2 text-sm text-brand-white/80">
-            {LEGAL.map((l) => (
-              <li key={l.href}>
-                <Link to={l.href} className="hover:text-brand-white">{l.label}</Link>
-              </li>
-            ))}
-            <li>
-              <a href="/.well-known/trust.html" className="hover:text-brand-white">Platform trust center</a>
-            </li>
-            <li>
-              <button type="button" onClick={openCookieSettings} className="hover:text-brand-white">Cookie settings</button>
-            </li>
-          </ul>
+        <div className="mt-8 grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
+          {groups.map((g) => (
+            <div key={g.label}>
+              <h2 className="text-base font-semibold">{g.label}</h2>
+              <ul className="mt-3 space-y-1 text-sm text-brand-white/85">
+                {g.items.map((i) => (
+                  <li key={i.href}>
+                    <Link
+                      to={i.href}
+                      className="inline-block py-2 underline-offset-4 hover:underline"
+                    >
+                      {i.label}
+                    </Link>
+                  </li>
+                ))}
+                {g.label === "Legal" && (
+                  <li>
+                    <button
+                      type="button"
+                      onClick={openCookieSettings}
+                      className="py-2 underline-offset-4 hover:underline"
+                    >
+                      Cookie settings
+                    </button>
+                  </li>
+                )}
+              </ul>
+            </div>
+          ))}
         </div>
-      </div>
-
-      <div className="border-t border-primary-foreground/15">
-        <div className="mx-auto flex max-w-7xl flex-col gap-3 px-4 py-6 text-xs text-brand-white/80">
-          <DisclosureText className="space-y-1" />
-          <p>© {new Date().getFullYear()} {ORGANIZATION.legalName}.</p>
+        <div className="mt-8 border-t border-brand-white/20 pt-6 text-sm text-brand-white/85">
+          <DisclosureText className="space-y-2 leading-relaxed" />
+          <p className="mt-4">
+            © {new Date().getFullYear()} {ORGANIZATION.legalName}.
+          </p>
         </div>
       </div>
       <CookieConsentBanner />

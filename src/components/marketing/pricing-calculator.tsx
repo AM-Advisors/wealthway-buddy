@@ -61,7 +61,7 @@ export function PricingCalculator() {
           <div>
             <label htmlFor="raise" className="text-sm font-medium">How much is the SPV raising?</label>
             <Input id="raise" inputMode="numeric" className="mt-2 max-w-xs" value={raise ? Number(raise).toLocaleString("en-US") : ""} onChange={(e) => setRaise(e.target.value.replace(/[^\d]/g, ""))} />
-            <div className="mt-3 flex flex-wrap gap-2 text-xs">
+            <div className="mt-3 flex flex-wrap gap-2 text-sm">
               {bands.map((t) => (
                 <span key={t.id} className={`rounded-full border px-3 py-1 ${t.id === band?.id ? "border-primary bg-primary text-primary-foreground" : "text-muted-foreground"}`}>
                   {t.label}: {t.fee_usd == null ? "Custom" : usd(t.fee_usd)}
@@ -75,7 +75,7 @@ export function PricingCalculator() {
             <select id="spv-level" value={level} onChange={(e) => setLevel(e.target.value)} className="mt-2 block h-10 w-full max-w-xs rounded-md border bg-background px-3 text-sm">
               {SPV_LEVELS.map((l) => <option key={l.level} value={l.level}>{l.name}</option>)}
             </select>
-            <p className="mt-1 text-xs text-muted-foreground">Plus and White Glove are added to the SPV fee each year.</p>
+            <p className="mt-1 text-sm text-muted-foreground">Plus and White Glove are added to the SPV fee each year.</p>
           </div>
 
           <div className="grid gap-4 sm:grid-cols-3">
@@ -90,7 +90,7 @@ export function PricingCalculator() {
             <div>
               <label htmlFor="investors" className="text-sm font-medium">Number of investors</label>
               <Input id="investors" inputMode="numeric" className="mt-2" value={investors} onChange={(e) => setInvestors(e.target.value.replace(/[^\d]/g, ""))} />
-              <p className="mt-1 text-xs text-muted-foreground">{INCLUDED_INVESTORS} included, then {usd(EXTRA_INVESTOR_USD)} per additional investor.</p>
+              <p className="mt-1 text-sm text-muted-foreground">{INCLUDED_INVESTORS} included, then {usd(EXTRA_INVESTOR_USD)} per additional investor.</p>
             </div>
           </div>
 
@@ -117,7 +117,7 @@ export function PricingCalculator() {
 
           <div>
             <h3 className="text-base">Custom services</h3>
-            <p className="text-xs text-muted-foreground">Priced for your fund. Tick any you need and we'll include them in your quote.</p>
+            <p className="text-sm text-muted-foreground">Priced for your fund. Tick any you need and we'll include them in your quote.</p>
             <ul className="mt-3 space-y-2">
               {CALCULATOR_ITEMS.filter((i) => i.kind === "custom").map((i) => (
                 <li key={i.key}>
@@ -132,17 +132,17 @@ export function PricingCalculator() {
         </div>
 
         <aside className="h-fit rounded-lg bg-muted/50 p-5 text-sm">
-          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">One-time / transaction fees</p>
+          <p className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">One-time / transaction fees</p>
           <div className="mt-2 flex justify-between"><span>Setup fee</span><span>{usd(2500)}</span></div>
           <div className="mt-2 flex justify-between"><span>Harmonized SPV ({band?.label ?? " · "})</span><span>{tier ? usd(tier.feeUsd) : "Custom"}</span></div>
           <div className="mt-2 flex justify-between"><span>Management fee / carry</span><span>{mgmtFee || "0"}% / {carry || "0"}%</span></div>
           <div className="mt-2 flex justify-between"><span>Investors ({investorCount})</span><span>{investorFee ? usd(investorFee) : "Included"}</span></div>
           <div className="mt-4 flex justify-between border-t pt-3 text-base font-medium"><span>One-time estimate</span><span>{usd(totals.oneTime)}{tier == null ? " + custom" : ""}</span></div>
-          <p className="mt-4 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Annual recurring fees</p>
+          <p className="mt-4 text-sm font-semibold uppercase tracking-wide text-muted-foreground">Annual recurring fees</p>
           <div className="mt-2 flex justify-between"><span>{levelName}</span><span>{level === "CORE" ? "Included" : `+${usd(levelAnnual)}/year${lp?.annual_price ? "" : " starting"}`}</span></div>
           <div className="mt-2 flex justify-between font-medium"><span>Ongoing per year</span><span>{usd(totals.yearly)}</span></div>
-          {totals.custom.length ? <p className="mt-4 text-xs text-muted-foreground">Plus custom pricing for: {totals.custom.join(", ")}.</p> : null}
-          <p className="mt-4 text-xs text-muted-foreground">State filing fees are billed at cost.</p>
+          {totals.custom.length ? <p className="mt-4 text-sm text-muted-foreground">Plus custom pricing for: {totals.custom.join(", ")}.</p> : null}
+          <p className="mt-4 text-sm text-muted-foreground">State filing fees are billed at cost.</p>
         </aside>
       </div>
     </section>

@@ -73,6 +73,13 @@ describe("Wix URL preservation", () => {
 });
 
 describe("navigation", () => {
+  it("keeps Classroom out until published content exists and restores it afterward", () => {
+    const paths = (published: boolean) => visibleNav(MARKETING_NAV, published).flatMap((g) => g.items.map((i) => i.href));
+    expect(paths(false)).not.toContain("/harmoniousclassroom");
+    expect(paths(true)).toContain("/harmoniousclassroom");
+    expect(paths(false)).toContain("/resources");
+  });
+
   it("renders only live items, and every live link has a real page", () => {
     for (const g of visibleNav()) {
       for (const i of g.items) {
@@ -87,7 +94,7 @@ describe("navigation", () => {
       "Platform", "Fund Administration", "SPVs", "Cap Tables", "Solutions", "Resources", "Pricing", "Company",
     ]);
     // Solutions now has a live overview page; its per-audience pages stay planned.
-    expect(visibleNav().find((g) => g.label === "Solutions")?.items.map((i) => i.href)).toEqual(["/solutions"]);
+    expect(visibleNav().find((g) => g.label === "Solutions")?.items.map((i) => i.href)).toEqual(["/solutions", "/solutions/fund-of-funds"]);
   });
 });
 
@@ -163,9 +170,9 @@ describe("Classroom article model", () => {
 });
 
 describe("CTAs and leads", () => {
-  it("every CTA goes to the contact form, not account signup", () => {
+  it("contact CTAs share the lead form; self-service start remains a separate intent", () => {
     expect(CTA_DESTINATION).toBe("/contactus");
-    expect(Object.keys(CTAS)).toHaveLength(8);
+    expect(Object.keys(CTAS)).toHaveLength(9);
   });
   it("marketing pages no longer send buttons to account signup except the homepage hero (Stage 3)", () => {
     for (const f of ["spvs.tsx", "platform.tsx", "fund-administration.tsx", "about.tsx"]) {
@@ -203,7 +210,7 @@ describe("claims, metrics, pricing, comparisons", () => {
     expect(APPROVED_METRICS).toEqual([]);
     // Website prices are published only once each item is marked approved.
     expect(hasPublishedPricing()).toBe(true);
-    expect(PRICING.flatMap((sec: any) => sec.items ?? []).every((i: any) => i.approved === true)).toBe(true);
+    expect(PRICING.flatMap((sec) => sec.items ?? []).every((i) => i.approved === true)).toBe(true);
     expect(PRICING.map((s) => s.title)).toEqual(["SPVs", "Fund Administration", "Cap Tables", "Additional Services"]);
   });
   it("formats fixed, starting-at and custom prices", () => {
@@ -227,7 +234,7 @@ describe("header menu", () => {
     const nav = headerNav();
     expect(nav.map((g) => g.label)).toEqual(["Platform", "Solutions", "Resources", "Pricing", "Company"]);
     expect(nav.find((g) => g.label === "Solutions")?.items.map((i) => i.href)).toEqual([
-      "/fund-administration", "/spvs", "/cap-table-management", "/solutions",
+      "/fund-administration", "/spvs", "/cap-table-management", "/solutions", "/solutions/fund-of-funds",
     ]);
   });
 });

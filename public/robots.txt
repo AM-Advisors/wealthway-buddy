@@ -18,3 +18,5 @@ User-agent: *
 Allow: /
 Disallow: /onboard/
 
+
+Sitemap: https://www.harmonious.co/sitemap.xml

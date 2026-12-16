@@ -1,5 +1,11 @@
 # Roadmap
 
+## Public website refresh
+- [x] Refresh shared navigation, footer, calls to action and homepage illustration.
+- [x] Connect service pages and guides, clarify audiences and contact follow-up, and improve phone readability.
+- [x] Update public metadata and sitemap; all 20 public paths pass desktop/phone navigation, metadata and overflow checks, with 28 focused tests passing. Contact delivery was not exercised; the existing sender is unchanged.
+- [ ] Publishing and Search Console connection wait on user approval. Approved proof points/social profiles, Classroom publication and any demo-response promise wait on user input; no unsupported claims added.
+
 ## Annual fee state IDs and payment PDFs
 - [x] Add an optional state entity ID to every annual fee and preserve it when copying reusable details to another year.
 - [x] Attach one validated payment PDF to a saved fee in private storage, open it with exact-fund authorization, and never copy or overwrite receipt evidence.

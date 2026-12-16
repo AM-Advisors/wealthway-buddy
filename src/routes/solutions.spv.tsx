@@ -3,23 +3,16 @@ import { createFileRoute } from "@tanstack/react-router";
 import p1 from "@/assets/collateral/spv-collateral-p1.jpg.asset.json";
 import p2 from "@/assets/collateral/spv-collateral-p2.jpg.asset.json";
 import { SolutionGuidePage, type SolutionGuide } from "@/components/marketing/solution-guide";
-import { seoLinks, seoMeta } from "@/lib/seo";
+import { marketingHead } from "@/lib/marketing/seo";
 
 const TITLE = "Harmonized SPV Guide | Harmonious";
 const DESCRIPTION = "How Harmonious runs SPVs end to end: the three-tier capital flow, six core services and full-lifecycle accounting through final distribution.";
 
 export const Route = createFileRoute("/solutions/spv")({
-  head: () => ({
-    meta: [
-      { title: TITLE },
-      { name: "description", content: DESCRIPTION },
-      { property: "og:title", content: TITLE },
-      { property: "og:description", content: DESCRIPTION },
-      { property: "og:type", content: "article" },
-      { name: "twitter:card", content: "summary_large_image" },
-      ...seoMeta("/solutions/spv"),
-    ],
-    links: seoLinks("/solutions/spv"),
+  head: () => marketingHead({
+    path: "/solutions/spv", title: TITLE, description: DESCRIPTION, type: "article",
+    breadcrumbs: [{ name: "Home", path: "/" }, { name: "Resources", path: "/resources" }, { name: "SPV guide", path: "/solutions/spv" }],
+    extraSchema: [{ "@type": "Article", headline: TITLE, description: DESCRIPTION, author: { "@type": "Organization", name: "Harmonious" } }],
   }),
   component: () => <SolutionGuidePage g={GUIDE} />,
 });

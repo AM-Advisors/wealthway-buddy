@@ -45,19 +45,19 @@ function CardView({ c }: { c: Card }) {
   const save = c.prices ? annualSavings({ prices: c.prices } as AdministrationTier) : null;
   return (
     <article className="flex flex-col rounded-xl border bg-card p-5">
-      <p className="text-xs uppercase tracking-wide text-muted-foreground">{c.positioning}</p>
+      <p className="text-sm uppercase tracking-wide text-muted-foreground">{c.positioning}</p>
       <h4 className="mt-1 text-lg">{c.name}</h4>
       <div className="mt-3">
         {c.prices?.annual ? (
           <>
             <p className="text-2xl font-semibold">{usd(c.prices.annual)}<span className="text-sm font-normal text-muted-foreground">/year</span></p>
-            {save ? <p className="text-xs"><span className="rounded bg-accent px-1.5 py-0.5 text-accent-foreground">Best value — save {usd(save)}</span></p> : null}
-            <p className="mt-1 text-xs text-muted-foreground">or {usd(c.prices.quarterly!)}/quarter</p>
+            {save ? <p className="text-sm"><span className="rounded bg-accent px-1.5 py-0.5 text-accent-foreground">Best value: save {usd(save)}</span></p> : null}
+            <p className="mt-1 text-sm text-muted-foreground">or {usd(c.prices.quarterly!)}/quarter</p>
           </>
         ) : c.starting ? (
           <p className="text-2xl font-semibold">From {c.level !== "INSTITUTIONAL" && c.key.startsWith("spv") ? "+" : ""}{usd(c.starting)}<span className="text-sm font-normal text-muted-foreground">{c.startingSuffix}</span></p>
         ) : <p className="text-base font-medium">{c.priceText}</p>}
-        {c.note ? <p className="mt-1 text-xs text-muted-foreground">{c.note}</p> : null}
+        {c.note ? <p className="mt-1 text-sm text-muted-foreground">{c.note}</p> : null}
       </div>
       <ul className="mt-4 space-y-1 text-sm">
         {c.plus ? <li className="font-medium">Everything in {c.plus}, plus:</li> : null}
@@ -74,15 +74,15 @@ export function AdministrationTiers() {
     <section className="mt-12 space-y-10">
       <div>
         <h2 className="text-2xl">Harmonized SPV</h2>
-        <p className="mt-2 max-w-2xl text-muted-foreground">Every SPV pays a one-time administration fee based on capital raised (above). Then choose a service level — Plus and White Glove are added on top of that fee, not instead of it.</p>
+        <p className="mt-2 max-w-2xl text-muted-foreground">Every SPV pays a one-time administration fee based on capital raised (above). Then choose a service level. Plus and White Glove are added on top of that fee, not instead of it.</p>
         <h3 className="mt-6 text-sm font-semibold uppercase tracking-wide text-muted-foreground">Service level</h3>
         <div className="mt-6 grid gap-4 md:grid-cols-3">{withLive(SPV_CARDS, "SPV_ADMINISTRATION", q.data).map((c) => <CardView key={c.key} c={c} />)}</div>
       </div>
       <div>
         <h2 className="text-2xl">Fund Administration</h2>
-        <p className="mt-2 max-w-2xl text-muted-foreground">Software, people and execution for funds — know exactly what is being handled.</p>
+        <p className="mt-2 max-w-2xl text-muted-foreground">Software, people and execution for funds. Know exactly what is being handled.</p>
         <div className="mt-6 grid gap-4 md:grid-cols-2 lg:grid-cols-3">{withLive(FUND_CARDS, "FUND_ADMINISTRATION", q.data).map((c) => <CardView key={c.key} c={c} />)}</div>
-        <p className="mt-3 text-xs text-muted-foreground">SPV Core and Fund Core are different packages.</p>
+        <p className="mt-3 text-sm text-muted-foreground">SPV Core and Fund Core are different packages.</p>
       </div>
     </section>
   );

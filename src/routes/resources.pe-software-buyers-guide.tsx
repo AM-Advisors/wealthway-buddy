@@ -1,7 +1,10 @@
+import { MarketingShell } from "@/components/marketing/MarketingShell";
+import { CtaLink } from "@/components/marketing/cta-link";
+import { breadcrumbSchema } from "@/lib/marketing/seo";
 import { seoLinks, seoMeta } from "@/lib/seo";
 import { createFileRoute, Link } from "@tanstack/react-router";
 
-const TITLE = "Private Equity Software Buyer's Guide (2026) - Harmonious";
+const TITLE = "Private equity software buyer’s guide (2026) | Harmonious";
 const DESCRIPTION =
   "Compare private equity software categories (deal management, fund accounting, LP portals, cap table, reporting) and how to evaluate a unified platform.";
 const URL = "https://www.harmonious.co/resources/pe-software-buyers-guide";
@@ -18,6 +21,7 @@ export const Route = createFileRoute("/resources/pe-software-buyers-guide")({
     ],
     links: seoLinks("/resources/pe-software-buyers-guide"),
     scripts: [
+      { type: "application/ld+json", children: JSON.stringify({ "@context": "https://schema.org", ...breadcrumbSchema([{ name: "Home", path: "/" }, { name: "Resources", path: "/resources" }, { name: "Software buyer’s guide", path: "/resources/pe-software-buyers-guide" }]) }) },
       {
         type: "application/ld+json",
         children: JSON.stringify({
@@ -160,7 +164,7 @@ const stackComparison = [
 
 const shortlistSteps = [
   "Write down the five reports you produce most often and who signs off on each.",
-  "Map every place a number is re-keyed today - those are your reconciliation costs.",
+  "Map every place a number is re-keyed today. Those are your reconciliation costs.",
   "Score vendors on the categories above, weighting the ones that touch LP-facing output.",
   "Ask each vendor to run your own last quarter-end through their system, not a demo dataset.",
   "Confirm access controls, audit export, and data-exit terms before pricing.",
@@ -188,16 +192,16 @@ const faqs = [
 
 function BuyersGuidePage() {
   return (
-    <main className="mx-auto max-w-4xl px-6 py-16">
-      <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-primary">
+    <MarketingShell><article className="mx-auto max-w-4xl px-4 py-16 sm:px-6">
+      <p className="text-sm font-semibold uppercase tracking-[0.18em] text-primary">
         Buyer's guide · Updated 2026
       </p>
       <h1 className="mt-3 font-display text-4xl font-bold tracking-tight text-foreground">
-        Private Equity Software Buyer's Guide
+        Private equity software buyer’s guide
       </h1>
       <p className="mt-4 max-w-2xl text-base leading-relaxed text-muted-foreground">
         A practical comparison of the software categories private capital firms buy, deal
-        management, fund accounting, LP portals, cap table, portfolio monitoring, and compliance -
+        management, fund accounting, LP portals, cap table, portfolio monitoring, and compliance,
         plus how to judge a unified platform against the fragmented legacy stack most firms inherit.
       </p>
 
@@ -214,7 +218,7 @@ function BuyersGuidePage() {
             <article key={c.name} className="rounded-xl border border-border bg-card p-6">
               <h3 className="font-display text-lg font-semibold">{c.name}</h3>
               <p className="mt-1 text-sm text-muted-foreground">{c.jobToBeDone}</p>
-              <p className="mt-3 text-[11px] font-semibold uppercase tracking-wider text-primary">
+              <p className="mt-3 text-sm font-semibold uppercase tracking-wider text-primary">
                 Primary buyer · {c.buyer}
               </p>
               <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-foreground/90">
@@ -237,7 +241,7 @@ function BuyersGuidePage() {
         </h2>
         <div className="mt-5 overflow-x-auto rounded-xl border border-border">
           <table className="w-full text-left text-sm">
-            <thead className="bg-secondary/40 text-[11px] uppercase tracking-wider text-muted-foreground">
+            <thead className="bg-secondary/40 text-sm uppercase tracking-wider text-muted-foreground">
               <tr>
                 <th scope="col" className="px-4 py-3 font-semibold">
                   Dimension
@@ -307,7 +311,7 @@ function BuyersGuidePage() {
           Browse the capabilities that replace the fragmented stack, or review the analytics event
           model behind the reporting layer.
         </p>
-        <div className="mt-4 flex flex-wrap gap-3">
+        <div className="mt-4 flex flex-wrap gap-3"><CtaLink cta="schedule_demo" />
           <Link
             to="/platform"
             className="inline-flex items-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
@@ -315,13 +319,13 @@ function BuyersGuidePage() {
             Explore services &amp; capabilities
           </Link>
           <Link
-            to="/platform"
+            to="/resources"
             className="inline-flex items-center rounded-md border border-input bg-background px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-accent"
           >
-            Read the event taxonomy
+            Read the resources
           </Link>
         </div>
       </section>
-    </main>
+    </article></MarketingShell>
   );
 }

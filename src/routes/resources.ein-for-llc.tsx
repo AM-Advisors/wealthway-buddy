@@ -99,7 +99,7 @@ const PITFALLS = [
 ];
 
 const AFTER = [
-  "Open the operating bank account - the EIN and CP 575 are prerequisites at almost every bank.",
+  "Open the operating bank account. The EIN and CP 575 are prerequisites at almost every bank.",
   "Register for state tax accounts and any payroll withholding accounts you need.",
   "Set the cap table's start of record: founder shares or units, vesting, and the 83(b) clock.",
   "If you plan to raise, line up the offering exemption before you take the first check.",
@@ -109,7 +109,7 @@ function EinGuidePage() {
   return (
     <MarketingShell>
       <article className="mx-auto w-full max-w-4xl px-5 py-16 sm:py-20">
-        <nav aria-label="Breadcrumb" className="text-[12.5px] text-muted-foreground">
+        <nav aria-label="Breadcrumb" className="text-sm text-muted-foreground">
           <Link to="/resources" className="hover:text-foreground">
             Resources
           </Link>
@@ -136,7 +136,7 @@ function EinGuidePage() {
           <ol className="mt-6 space-y-5">
             {STEPS.map((step, i) => (
               <li key={step.title} className="flex gap-4">
-                <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary/10 text-[12.5px] font-semibold text-primary">
+                <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-semibold text-primary">
                   {i + 1}
                 </span>
                 <div>
@@ -159,7 +159,7 @@ function EinGuidePage() {
               <li key={p}>• {p}</li>
             ))}
           </ul>
-          <p className="mt-5 text-[13px] text-muted-foreground">
+          <p className="mt-5 text-sm text-muted-foreground">
             Form SS-4 and its instructions are published by the{" "}
             <a
               className="underline underline-offset-2 hover:text-foreground"

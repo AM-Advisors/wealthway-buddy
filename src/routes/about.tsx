@@ -1,13 +1,14 @@
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { marketingHead } from "@/lib/marketing/seo";
 
+import { CtaLink } from "@/components/marketing/cta-link";
 import { Button } from "@/components/ui/button";
 import { LogoIcon } from "@/components/Logo";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 
 const DESCRIPTION =
-  "Harmonious Capital Administration is the administration, technology and onboarding partner behind private funds and SPVs, formation support, investor onboarding, reporting, payment facilitation and recordkeeping in one workspace.";
+  "Meet Harmonious, the administration and technology partner connecting fund setup, investor onboarding, reporting and records for private funds and SPVs.";
 
 export const Route = createFileRoute("/about")({
   head: () =>
@@ -50,7 +51,7 @@ const WHAT_WE_DO: readonly [string, string][] = [
   ],
   [
     "Payment facilitation",
-    "Payment instructions recorded against verified beneficiaries, checked, approved by two authorized people, then matched back to invoices and investor deposits.",
+    "Payment instructions recorded against verified beneficiaries, checked, approved by an authorized reviewer, then matched back to invoices and investor deposits.",
   ],
   [
     "Compliance and regulatory support",
@@ -179,13 +180,11 @@ function AboutPage() {
         <section className="border-t bg-secondary/50">
           <div className="mx-auto flex max-w-6xl flex-col items-start gap-6 px-4 py-16 sm:flex-row sm:items-center sm:justify-between">
             <h2 className="text-2xl">Work with us.</h2>
-            <div className="flex gap-3">
+            <div className="flex flex-wrap gap-3">
               <Button asChild size="lg">
                 <Link to="/contactus" search={{ cta: "schedule_demo", intent: "other" }}>Schedule a Demo</Link>
               </Button>
-              <Button asChild size="lg" variant="outline">
-                <Link to="/auth">Sign in</Link>
-              </Button>
+              <CtaLink cta="start_fund" size="lg" variant="outline" />
             </div>
           </div>
         </section>

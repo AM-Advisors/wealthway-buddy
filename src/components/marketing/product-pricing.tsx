@@ -9,13 +9,13 @@ function Lines({ title, lines }: { title: string; lines: Line[] }) {
       <h3 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">{title}</h3>
       <ul className="mt-2 divide-y rounded-xl border bg-card">
         {lines.map((l) => (
-          <li key={l.name} className="flex items-start justify-between gap-4 p-4">
+          <li key={l.name} className="flex flex-col items-start justify-between gap-3 p-4 sm:flex-row sm:gap-4">
             <div>
               <p className="font-medium">{l.name}</p>
               {l.description ? <p className="text-sm text-muted-foreground">{l.description}</p> : null}
-              {l.items?.length ? <p className="mt-1 text-xs text-muted-foreground">{l.items.join(" · ")}</p> : null}
+              {l.items?.length ? <p className="mt-1 text-sm text-muted-foreground">{l.items.join(" · ")}</p> : null}
             </div>
-            <div className="shrink-0 text-right text-sm">
+            <div className="shrink-0 text-left text-sm sm:text-right">
               {l.prices.map((p, i) => <p key={i}><span className="font-medium">{fmt(p)}</span> <span className="text-muted-foreground">{BILLING_LABEL[p.billing].toLowerCase()}</span></p>)}
             </div>
           </li>

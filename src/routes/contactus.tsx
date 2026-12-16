@@ -76,6 +76,14 @@ function ContactPage() {
             Tell us a little about what you need. A member of the Harmonious team will follow up to
             understand your fund, SPV or company.
           </p>
+          <div className="mt-8 max-w-md rounded-xl border bg-secondary/40 p-6">
+            <h2 className="text-xl">What happens next</h2>
+            <ol className="mt-4 space-y-4 text-base leading-relaxed text-muted-foreground">
+              <li><span className="font-medium text-foreground">1. We review your request.</span> Tell us about your fund, company or existing records so the conversation starts in the right place.</li>
+              <li><span className="font-medium text-foreground">2. We contact you.</span> A member of the Harmonious team follows up using the email you provide to arrange a conversation.</li>
+              <li><span className="font-medium text-foreground">3. We walk through the fit.</span> Explore the platform, service options and pricing before deciding what you need.</li>
+            </ol>
+          </div>
           <p className="mt-6 text-sm text-muted-foreground">
             Prefer email? <a className="underline" href={`mailto:${ORGANIZATION.email}`}>{ORGANIZATION.email}</a>
           </p>
@@ -83,7 +91,7 @@ function ContactPage() {
 
         {state === "sent" ? (
           <div className="rounded-xl border bg-card p-8" role="status">
-            <h2 className="text-xl">Thanks - we've got it.</h2>
+            <h2 className="text-xl">Thanks, we've got it.</h2>
             <p className="mt-2 text-muted-foreground">We'll be in touch shortly.</p>
           </div>
         ) : (

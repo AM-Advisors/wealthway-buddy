@@ -1,3 +1,5 @@
+import { useQuery } from "@tanstack/react-query";
+import { listPublishedClassroom } from "@/lib/classroom-public.functions";
 import { useEffect, useRef, useState } from "react";
 
 import { Link } from "@tanstack/react-router";
@@ -8,7 +10,7 @@ import { CtaLink } from "@/components/marketing/cta-link";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/useAuth";
 import { captureAttribution } from "@/lib/marketing/attribution";
-import { headerNav, type NavGroup } from "@/lib/marketing/site-config";
+import { headerNav, visibleNav, type NavGroup } from "@/lib/marketing/site-config";
 
 /** Public marketing navigation: five short menus built from the central site config. */
 export function SiteHeader() {
@@ -16,8 +18,15 @@ export function SiteHeader() {
   const [open, setOpen] = useState(false);
   const [menu, setMenu] = useState<string | null>(null);
   const navRef = useRef<HTMLElement>(null);
-  const nav = headerNav();
-  const portal = session ? { to: "/home" as const, label: "Go to your portal" } : { to: "/client-login" as const, label: "Log in" };
+  const classroom = useQuery({
+    queryKey: ["classroom-published"],
+    queryFn: () => listPublishedClassroom(),
+    staleTime: 300_000,
+  });
+  const nav = headerNav(visibleNav(undefined, !!classroom.data?.length));
+  const portal = session
+    ? { to: "/home" as const, label: "Go to your portal" }
+    : { to: "/client-login" as const, label: "Log in" };
 
   useEffect(() => {
     captureAttribution();
@@ -37,13 +46,26 @@ export function SiteHeader() {
     <header className="sticky top-0 z-40 border-b border-border/70 bg-background/95 backdrop-blur">
       <div className="mx-auto flex h-16 max-w-7xl items-center gap-6 px-4 sm:px-6">
         <Link to="/" aria-label="Harmonious home" className="shrink-0">
-          <span className="dark:hidden"><Logo variant="navy" className="h-7 w-auto" /></span>
-          <span className="hidden dark:block"><Logo variant="white" className="h-7 w-auto" /></span>
+          <span className="dark:hidden">
+            <Logo variant="navy" className="h-7 w-auto" />
+          </span>
+          <span className="hidden dark:block">
+            <Logo variant="white" className="h-7 w-auto" />
+          </span>
         </Link>
 
-        <nav ref={navRef} className="hidden flex-1 items-center justify-center gap-1 lg:flex" aria-label="Main">
+        <nav
+          ref={navRef}
+          className="hidden flex-1 items-center justify-center gap-1 lg:flex"
+          aria-label="Main"
+        >
           {nav.map((g) => (
-            <DesktopGroup key={g.label} group={g} open={menu === g.label} onToggle={(v) => setMenu(v ? g.label : null)} />
+            <DesktopGroup
+              key={g.label}
+              group={g}
+              open={menu === g.label}
+              onToggle={(v) => setMenu(v ? g.label : null)}
+            />
           ))}
         </nav>
 
@@ -78,9 +100,19 @@ export function SiteHeader() {
                   <ul className="pb-3">
                     {g.items.map((i) => (
                       <li key={i.href}>
-                        <Link to={i.href} onClick={() => setOpen(false)} className="block rounded-md px-3 py-2 hover:bg-muted">
-                          <span className="block text-sm font-medium text-foreground">{i.label}</span>
-                          {i.description && <span className="block text-xs text-muted-foreground">{i.description}</span>}
+                        <Link
+                          to={i.href}
+                          onClick={() => setOpen(false)}
+                          className="block rounded-md px-3 py-2 hover:bg-muted"
+                        >
+                          <span className="block text-sm font-medium text-foreground">
+                            {i.label}
+                          </span>
+                          {i.description && (
+                            <span className="block text-sm text-muted-foreground">
+                              {i.description}
+                            </span>
+                          )}
                         </Link>
                       </li>
                     ))}
@@ -100,7 +132,9 @@ export function SiteHeader() {
             <div className="flex flex-col gap-2 py-4">
               <CtaLink cta="schedule_demo" onClick={() => setOpen(false)} />
               <Button asChild variant="outline">
-                <Link to={portal.to} onClick={() => setOpen(false)}>{portal.label}</Link>
+                <Link to={portal.to} onClick={() => setOpen(false)}>
+                  {portal.label}
+                </Link>
               </Button>
             </div>
           </nav>
@@ -110,11 +144,24 @@ export function SiteHeader() {
   );
 }
 
-function DesktopGroup({ group, open, onToggle }: { group: NavGroup; open: boolean; onToggle: (v: boolean) => void }) {
-  const cls = "whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground";
+function DesktopGroup({
+  group,
+  open,
+  onToggle,
+}: {
+  group: NavGroup;
+  open: boolean;
+  onToggle: (v: boolean) => void;
+}) {
+  const cls =
+    "whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground";
   if (group.items.length <= 1) {
     return (
-      <Link to={group.href ?? group.items[0]!.href} className={cls} activeProps={{ className: `${cls} text-foreground` }}>
+      <Link
+        to={group.href ?? group.items[0]!.href}
+        className={cls}
+        activeProps={{ className: `${cls} text-foreground` }}
+      >
         {group.label}
       </Link>
     );
@@ -133,9 +180,16 @@ function DesktopGroup({ group, open, onToggle }: { group: NavGroup; open: boolea
       {open && (
         <div className="absolute left-1/2 top-full z-50 mt-2 w-80 -translate-x-1/2 rounded-xl border bg-popover p-2 shadow-lg">
           {group.items.map((i) => (
-            <Link key={i.href} to={i.href} onClick={() => onToggle(false)} className="block rounded-lg px-3 py-2.5 hover:bg-muted">
+            <Link
+              key={i.href}
+              to={i.href}
+              onClick={() => onToggle(false)}
+              className="block rounded-lg px-3 py-2.5 hover:bg-muted"
+            >
               <span className="block text-sm font-medium text-popover-foreground">{i.label}</span>
-              {i.description && <span className="mt-0.5 block text-xs text-muted-foreground">{i.description}</span>}
+              {i.description && (
+                <span className="mt-0.5 block text-sm text-muted-foreground">{i.description}</span>
+              )}
             </Link>
           ))}
         </div>

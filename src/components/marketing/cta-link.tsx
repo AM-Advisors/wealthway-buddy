@@ -1,11 +1,11 @@
+import { appUrl } from "@/lib/app-origins";
 import { Link } from "@tanstack/react-router";
 
 import { Button } from "@/components/ui/button";
 import { CTAS, CTA_DESTINATION, type CtaId } from "@/lib/marketing/site-config";
 
 /**
- * Intent-specific call to action. Always opens the public contact form with
- * the CTA and intent attached for attribution - never account creation.
+ * Contact intents share the lead form. Start your fund uses the existing client flow.
  */
 export function CtaLink({
   cta,
@@ -25,9 +25,15 @@ export function CtaLink({
   const def = CTAS[cta];
   return (
     <Button asChild variant={variant} size={size} className={className}>
-      <Link to={CTA_DESTINATION} search={{ cta, intent: def.intent }} onClick={onClick}>
-        {label ?? def.label}
-      </Link>
+      {cta === "start_fund" ? (
+        <a href={appUrl("client", "/plan/start")} onClick={onClick}>
+          {label ?? def.label}
+        </a>
+      ) : (
+        <Link to={CTA_DESTINATION} search={{ cta, intent: def.intent }} onClick={onClick}>
+          {label ?? def.label}
+        </Link>
+      )}
     </Button>
   );
 }

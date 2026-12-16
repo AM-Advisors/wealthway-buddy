@@ -1,23 +1,16 @@
 import { createFileRoute } from "@tanstack/react-router";
 
 import { SolutionGuidePage, type SolutionGuide } from "@/components/marketing/solution-guide";
-import { seoLinks, seoMeta } from "@/lib/seo";
+import { marketingHead } from "@/lib/marketing/seo";
 
 const TITLE = "Fund of Funds Administration Guide | Harmonious";
 const DESCRIPTION = "Harmonious for Fund of Funds: the three-tier operating model, look-through accounting, capital calls, K-1 aggregation and a real-time LP portal.";
 
 export const Route = createFileRoute("/solutions/fund-of-funds")({
-  head: () => ({
-    meta: [
-      { title: TITLE },
-      { name: "description", content: DESCRIPTION },
-      { property: "og:title", content: TITLE },
-      { property: "og:description", content: DESCRIPTION },
-      { property: "og:type", content: "article" },
-      { name: "twitter:card", content: "summary_large_image" },
-      ...seoMeta("/solutions/fund-of-funds"),
-    ],
-    links: seoLinks("/solutions/fund-of-funds"),
+  head: () => marketingHead({
+    path: "/solutions/fund-of-funds", title: TITLE, description: DESCRIPTION, type: "article",
+    breadcrumbs: [{ name: "Home", path: "/" }, { name: "Resources", path: "/resources" }, { name: "Fund of Funds guide", path: "/solutions/fund-of-funds" }],
+    extraSchema: [{ "@type": "Article", headline: TITLE, description: DESCRIPTION, author: { "@type": "Organization", name: "Harmonious" } }],
   }),
   component: () => <SolutionGuidePage g={GUIDE} />,
 });

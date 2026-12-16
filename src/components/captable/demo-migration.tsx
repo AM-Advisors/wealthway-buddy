@@ -181,7 +181,7 @@ export function DemoMigration() {
   );
 
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 space-y-6">
       <div className="flex flex-wrap items-center gap-2">
         {(["carta", "pulley"] as Provider[]).map((key) => (
           <button
@@ -199,7 +199,7 @@ export function DemoMigration() {
             {SAMPLES[key].label} export
           </button>
         ))}
-        <Badge variant="outline">Sample data - not a real company</Badge>
+        <Badge variant="outline">Sample data, not a real company</Badge>
       </div>
 
       <MigrationWizard
@@ -220,8 +220,8 @@ export function DemoMigration() {
         }}
       />
 
-      <div className="grid gap-6 lg:grid-cols-[1fr_1.4fr]">
-        <Card>
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
+        <Card className="min-w-0">
           <CardHeader>
             <CardTitle className="text-base">What the file said</CardTitle>
             <CardDescription>
@@ -233,7 +233,7 @@ export function DemoMigration() {
             <ul className="space-y-2 text-sm">
               {sample.columns.map(([from, to]) => (
                 <li key={from} className="flex items-center justify-between gap-3 border-b pb-2 last:border-0">
-                  <span className="truncate font-mono text-xs text-muted-foreground">{from}</span>
+                  <span className="truncate font-mono text-sm text-muted-foreground">{from}</span>
                   <span aria-hidden className="text-muted-foreground">→</span>
                   <span className="truncate">{to}</span>
                 </li>
@@ -242,7 +242,7 @@ export function DemoMigration() {
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="min-w-0">
           <CardHeader>
             <CardTitle className="text-base">The rows, as they will be recorded</CardTitle>
             <CardDescription>
@@ -250,7 +250,7 @@ export function DemoMigration() {
               recorded until a founder accepts it.
             </CardDescription>
           </CardHeader>
-          <CardContent className="overflow-x-auto">
+          <CardContent className="min-w-0 overflow-x-auto">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -267,7 +267,7 @@ export function DemoMigration() {
                     <TableCell>
                       <span className="font-medium">{row.holder}</span>
                       {row.note ? (
-                        <span className="mt-0.5 block text-xs text-muted-foreground">{row.note}</span>
+                        <span className="mt-0.5 block text-sm text-muted-foreground">{row.note}</span>
                       ) : null}
                     </TableCell>
                     <TableCell>{row.type}</TableCell>
@@ -292,7 +292,7 @@ export function DemoMigration() {
             before anything goes live.
           </CardDescription>
         </CardHeader>
-        <CardContent className="overflow-x-auto">
+        <CardContent className="min-w-0 overflow-x-auto">
           <Table>
             <TableHeader>
               <TableRow>

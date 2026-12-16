@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { ArrowDown, Download } from "lucide-react";
 
 import { MarketingShell } from "@/components/marketing/MarketingShell";
+import { CtaLink } from "@/components/marketing/cta-link";
 import { Button } from "@/components/ui/button";
 
 export type Tier = { label: string; title: string; points: string[] };
@@ -30,11 +31,12 @@ export function SolutionGuidePage({ g }: { g: SolutionGuide }) {
           <p className="font-heading text-sm uppercase tracking-[0.16em] text-accent">{g.eyebrow}</p>
           <h1 className="mt-3 font-heading text-[clamp(2rem,4.5vw,3rem)] font-semibold leading-tight">{g.title}</h1>
           <p className="mt-3 max-w-3xl text-lg opacity-90">{g.subtitle}</p>
+          <p className="mt-5 text-base"><Link to={g.title.includes("(SPV)") ? "/spvs" : "/fund-administration"} className="underline underline-offset-4">{g.title.includes("(SPV)") ? "Explore the Harmonized SPV service" : "Explore fund administration"}</Link></p>
           <div className="mt-6 h-px bg-accent" />
           <p className="mt-6 max-w-3xl leading-relaxed opacity-90">{g.overview}</p>
           <div className="mt-8 flex flex-wrap gap-2">
             <Button asChild variant="secondary"><a href={g.download.href} download><Download className="mr-2 h-4 w-4" />{g.download.label}</a></Button>
-            <Button asChild variant="outline" className="border-accent bg-transparent text-primary-foreground hover:bg-accent/20"><Link to="/contactus">Talk to our team</Link></Button>
+            <CtaLink cta="schedule_demo" variant="outline" className="border-accent bg-transparent text-primary-foreground hover:bg-accent/20" />
           </div>
         </div>
       </section>
@@ -46,7 +48,7 @@ export function SolutionGuidePage({ g }: { g: SolutionGuide }) {
           {g.tiers.map((t, i) => (
             <div key={t.label}>
               <div className={`rounded-xl border p-6 ${i === 1 ? "border-accent bg-accent/10" : "border-border bg-card"}`}>
-                <p className="text-xs font-semibold uppercase tracking-wide text-accent">{t.label}</p>
+                <p className="text-sm font-semibold uppercase tracking-wide text-accent">{t.label}</p>
                 <h3 className="mt-1 font-heading text-lg font-semibold">{t.title}</h3>
                 <ul className="mt-3 grid gap-1 text-sm text-muted-foreground sm:grid-cols-2">{t.points.map((p) => <li key={p}>• {p}</li>)}</ul>
               </div>
@@ -106,7 +108,7 @@ export function SolutionGuidePage({ g }: { g: SolutionGuide }) {
 function BoxCard({ b }: { b: Box }) {
   return (
     <div className="rounded-xl border border-border bg-card p-6">
-      <p className="text-xs font-semibold uppercase tracking-wide text-accent">{b.title}</p>
+      <p className="text-sm font-semibold uppercase tracking-wide text-accent">{b.title}</p>
       <h3 className="mt-1 font-heading font-semibold">{b.subtitle}</h3>
       <ul className="mt-3 space-y-1 border-t border-border pt-3 text-sm text-muted-foreground">{b.points.map((p) => <li key={p}>• {p}</li>)}</ul>
     </div>

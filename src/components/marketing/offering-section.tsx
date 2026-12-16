@@ -8,8 +8,8 @@ export function OfferingSection({ spv = false }: { spv?: boolean }) {
   ];
   return (
     <section className="mx-auto max-w-6xl px-4 py-20">
-      <p className="text-xs uppercase tracking-[0.22em] text-muted-foreground">Our services</p>
-      <h2 className="mt-4 max-w-2xl text-3xl leading-tight sm:text-4xl">Included With Every Fund</h2>
+      <p className="text-sm uppercase tracking-[0.22em] text-muted-foreground">Our services</p>
+      <h2 className="mt-4 max-w-2xl text-3xl leading-tight sm:text-4xl">Included with every fund</h2>
       <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {INCLUDED_WITH_EVERY_FUND.map(([title, body]) => (
           <article key={title} className="rounded-xl border bg-card p-5">

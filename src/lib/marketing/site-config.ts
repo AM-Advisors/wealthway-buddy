@@ -56,6 +56,7 @@ export const MARKETING_NAV: NavGroup[] = [
     href: "/platform",
     items: [
       { label: "Platform overview", href: "/platform", status: "live" },
+      { label: "Security", href: "/data-security", status: "live" },
       { label: "Investor Onboarding", href: "/investor-onboarding", status: "planned" },
       { label: "KYC, KYB & AML", href: "/kyc-aml", status: "live" },
       { label: "Fund Accounting", href: "/fund-accounting", status: "planned" },
@@ -102,6 +103,7 @@ export const MARKETING_NAV: NavGroup[] = [
     label: "Solutions",
     items: [
       { label: "All solutions", href: "/solutions", status: "live" },
+      { label: "Fund of Funds", href: "/solutions/fund-of-funds", status: "live" },
       { label: "Fund Managers", href: "/solutions/fund-managers", status: "planned" },
       { label: "Founders & Companies", href: "/solutions/founders", status: "planned" },
       { label: "Investors", href: "/solutions/investors", status: "planned" },
@@ -112,9 +114,9 @@ export const MARKETING_NAV: NavGroup[] = [
   },
   {
     label: "Resources",
-    href: "/harmoniousclassroom",
+    href: "/resources",
     items: [
-      { label: "Guides / Classroom", href: "/harmoniousclassroom", status: "live" },
+      { label: "Classroom", href: "/harmoniousclassroom", status: "live" },
       { label: "Resource library", href: "/resources", status: "live" },
       { label: "EIN for an LLC", href: "/resources/ein-for-llc", status: "live" },
       { label: "Reg D 506(b) vs 506(c)", href: "/resources/reg-d-506b-vs-506c", status: "live" },
@@ -154,9 +156,9 @@ export const RESOURCE_CATEGORIES = [
 export type ResourceCategory = (typeof RESOURCE_CATEGORIES)[number]["slug"];
 
 /** Visible navigation only: planned items and empty groups are dropped. */
-export function visibleNav(nav: NavGroup[] = MARKETING_NAV): NavGroup[] {
+export function visibleNav(nav: NavGroup[] = MARKETING_NAV, hasPublishedClassroom = false): NavGroup[] {
   return nav
-    .map((g) => ({ ...g, items: g.items.filter((i) => i.status === "live") }))
+    .map((g) => ({ ...g, items: g.items.filter((i) => i.status === "live" && (i.href !== "/harmoniousclassroom" || hasPublishedClassroom)) }))
     .filter((g) => g.href || g.items.length > 0);
 }
 
@@ -176,6 +178,8 @@ const HEADER_DESCRIPTIONS: Record<string, string> = {
   "/harmoniousclassroom": "Guides and articles",
   "/resources": "Checklists, comparisons and buyer's guides",
   "/about": "Who we are",
+  "/data-security": "Security, privacy and protected access",
+  "/solutions/fund-of-funds": "Look-through accounting and multi-fund reporting",
   "/contactus": "Talk to our team",
 };
 const HEADER_LABELS: Record<string, string> = {
@@ -216,6 +220,7 @@ export function headerNav(nav: NavGroup[] = visibleNav()): NavGroup[] {
 // ---------------------------------------------------------------------------
 
 export type CtaId =
+  | "start_fund"
   | "schedule_demo"
   | "start_spv"
   | "request_fund_admin"
@@ -238,6 +243,7 @@ export const LEAD_INTENTS = [
 export type LeadIntent = (typeof LEAD_INTENTS)[number]["value"];
 
 export const CTAS: Record<CtaId, { label: string; intent: LeadIntent }> = {
+  start_fund: { label: "Start your fund", intent: "fund_administration" },
   schedule_demo: { label: "Schedule a Demo", intent: "other" },
   start_spv: { label: "Start an SPV", intent: "spv" },
   request_fund_admin: { label: "Request Fund Administration", intent: "fund_administration" },
@@ -248,7 +254,7 @@ export const CTAS: Record<CtaId, { label: string; intent: LeadIntent }> = {
   talk_to_administrator: { label: "Talk to an Administrator", intent: "other" },
 };
 
-/** Every CTA routes to the public contact form, never to account creation. */
+/** Contact CTAs use the lead form; start_fund opens the existing self-service flow. */
 export const CTA_DESTINATION = "/contactus" as const;
 
 // ---------------------------------------------------------------------------
