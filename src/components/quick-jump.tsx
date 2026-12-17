@@ -116,9 +116,9 @@ export function QuickJump() {
           {!!peopleHits.length && (
             <CommandGroup heading="People">
               {peopleHits.map((p) => (
-                <CommandItem key={`p-${p.id}`} value={`person ${p.name} ${p.email} ${query}`} onSelect={() => go(`/ops/people/${p.id}`)}>
+                <CommandItem key={`p-${p.id}`} value={`person ${p.name} ${p.email} ${query}`} onSelect={() => go(p.url)}>
                   <span>{p.name || p.email}</span>
-                  <span className="ml-auto text-xs text-muted-foreground">{p.email}</span>
+                  <span className="ml-auto text-xs text-muted-foreground">{p.detail}{p.email ? ` · ${p.email}` : ""}</span>
                 </CommandItem>
               ))}
             </CommandGroup>
