@@ -117,6 +117,17 @@ export const investorConfirmDistributionFn = createServerFn({ method: "POST" }).
     return investorConfirmDistribution(context.userId, data.lineId, data.shareDestination);
   });
 
+export const choosePayoutDateFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
+  .validator((input: { lineId: string; date: string }) => {
+    const date = String(input.date);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error("Pick one of the fund's payment dates.");
+    return { lineId: String(input.lineId), date };
+  })
+  .handler(async ({ data, context }) => {
+    const { choosePayoutDate } = await import("@/lib/distributions.server");
+    return choosePayoutDate(context.userId, { lineId: data.lineId, date: data.date, byInvestor: true });
+  });
+
 export const adjustDistributionLineFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
   .validator(
     (input: {

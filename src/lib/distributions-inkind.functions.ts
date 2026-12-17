@@ -31,12 +31,18 @@ export const setupDistributionFn = createServerFn({ method: "POST" }).middleware
     payoutTiming: z.enum(PAYOUT_TIMINGS).nullish(),
     payoutDates: z.array(isoDay).max(MAX_PAYOUT_DATES).nullish(),
     payoutTimingNote: z.string().max(500).nullish(),
+    investorsChooseDate: z.boolean().nullish(),
   }).parse)
   .handler(async ({ data, context }) => (await import("@/lib/distributions-inkind.server")).setupDistribution(context.userId, data));
 
 export const setDistributionPayoutTimingFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
-  .validator(z.object({ batchId: z.string().uuid(), timing: z.enum(PAYOUT_TIMINGS), dates: z.array(isoDay).max(MAX_PAYOUT_DATES).nullish(), note: z.string().max(500).nullish() }).parse)
+  .validator(z.object({ batchId: z.string().uuid(), timing: z.enum(PAYOUT_TIMINGS), dates: z.array(isoDay).max(MAX_PAYOUT_DATES).nullish(), note: z.string().max(500).nullish(), investorsChoose: z.boolean().nullish() }).parse)
   .handler(async ({ data, context }) => (await import("@/lib/distributions-inkind.server")).setDistributionPayoutTiming(context.userId, data));
+
+/** The fund team sets or clears one investor's date, for example after the investor replies by email. */
+export const setInvestorPayoutDateFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
+  .validator(z.object({ lineId: z.string().uuid(), date: isoDay.nullable() }).parse)
+  .handler(async ({ data, context }) => (await import("@/lib/distributions.server")).choosePayoutDate(context.userId, { lineId: data.lineId, date: data.date, byInvestor: false }));
 
 export const fundDistributionsFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
   .validator(z.object({ offeringId: z.string().uuid() }).parse)

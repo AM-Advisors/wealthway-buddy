@@ -79,7 +79,7 @@ function NewDistributionDialog({ fundId, open, onOpenChange, onCreated, lastTimi
   const [type, setType] = useState<DistributionType>("ordinary");
   const [f, setF] = useState({ title: "", cash: "", issuer: "", cls: "", count: "", price: "", isPublic: "private", custodian: "", fee: "", custodianCost: "", feeNote: "", feePaid: false, feePaidOn: "", saleShares: "", salePrice: "" });
   // Starts from the choice this fund made last time; dates are always picked fresh.
-  const [timing, setTiming] = useState<PayoutTimingValue>({ timing: isPayoutTiming(lastTiming?.timing) ? lastTiming.timing : null, dates: [], note: lastTiming?.timing === "other" ? lastTiming.note ?? "" : "" });
+  const [timing, setTiming] = useState<PayoutTimingValue>({ timing: isPayoutTiming(lastTiming?.timing) ? lastTiming.timing : null, dates: [], note: lastTiming?.timing === "other" ? lastTiming.note ?? "" : "", investorsChoose: true });
   const timingProblem = timingValueError(timing);
   const [busy, setBusy] = useState(false);
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setF({ ...f, [k]: e.target.value });
@@ -91,7 +91,7 @@ function NewDistributionDialog({ fundId, open, onOpenChange, onCreated, lastTimi
     try {
       const r = await setup({ data: {
         offeringId: fundId, kind, distributionType: type, title: f.title || null, paymentDate: null,
-        payoutTiming: timing.timing, payoutDates: timing.dates, payoutTimingNote: timing.note || null,
+        payoutTiming: timing.timing, payoutDates: timing.dates, payoutTimingNote: timing.note || null, investorsChooseDate: timing.investorsChoose,
         cashCents: kind === "shares" ? null : toCents(f.cash),
         shareIssuer: shares ? f.issuer : null, shareClass: shares ? f.cls || null : null,
         shareCount: shares && Number(f.count) > 0 ? Math.floor(Number(f.count)) : null,
@@ -243,7 +243,7 @@ function DistributionDetail({ batchId, fundId, mode, isStaff, onClose }: { batch
         <PayoutTimingCard
           batch={b} approved={approved} canEdit={q.data.canSetTiming} onSaved={refresh}
           names={Object.fromEntries(rows.map((r) => [r.lineId, r.investor]))}
-          lines={rows.map((r) => ({ id: r.lineId, netCents: r.cashCents > 0 ? r.netCents : 0, bankReady: r.destinationVerified, paid: r.actualSentDates.length > 0 || ["submitted", "confirmed"].includes(r.paymentState) }))}
+          lines={rows.map((r) => ({ id: r.lineId, netCents: r.cashCents > 0 ? r.netCents : 0, bankReady: r.destinationVerified, choice: r.payoutDateChoice, paid: r.actualSentDates.length > 0 || ["submitted", "confirmed"].includes(r.paymentState) }))}
         />
         {isStaff && !approved && (b.kind === "cash"
           ? <DeductionsEditor batchId={batchId} cashCents={b.cashCents} deductions={deductions} feeCents={b.harmoniousFeeCents} feePaidOn={b.feePaidOn} saleShareCount={b.saleShareCount} salePricePerShare={b.salePricePerShare} onSaved={refresh} />

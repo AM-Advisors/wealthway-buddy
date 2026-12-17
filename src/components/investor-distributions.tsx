@@ -16,6 +16,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import {
+  choosePayoutDateFn,
   investorConfirmDistributionFn,
   myDistributionsFn,
   myPaymentInstructionsFn,
@@ -100,6 +101,7 @@ export function InvestorDistributions() {
                   {l.destinationEnding ? ` · to the account ending ${l.destinationEnding}` : ""}
                 </p>
                 {l.shares ? <p className="text-sm text-muted-foreground">{l.shares.toLocaleString()} shares{l.shareIssuer ? ` of ${l.shareIssuer}` : ""}{l.shareDestination ? ` · to ${l.shareDestination}` : ""}</p> : null}
+                {l.payoutDateOptions?.length ? <ChoosePayoutDate line={l} /> : null}
                 {l.confirmationRequired ? (
                   <ConfirmPayout line={l} busy={confirmM.isPending} onConfirm={(shareDestination) => confirmM.mutate({ lineId: l.id, shareDestination })} />
                 ) : l.kind && l.status !== "Completed" ? <p className="mt-1 text-xs text-muted-foreground">Payout details confirmed.</p> : null}
@@ -209,6 +211,43 @@ function PaymentDestinations() {
         </Button>
       </CardContent>
     </Card>
+  );
+}
+
+const niceDate = (iso: string) =>
+  new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+
+/** The investor picks one of the fund's set payment dates. A plan only; it never makes a payment. */
+function ChoosePayoutDate({ line }: { line: any }) {
+  const queryClient = useQueryClient();
+  const choose = useServerFn(choosePayoutDateFn);
+  const options = line.payoutDateOptions as string[];
+  const [date, setDate] = useState<string>(options.includes(line.payoutDateChoice) ? line.payoutDateChoice : "");
+  const m = useMutation({
+    mutationFn: () => choose({ data: { lineId: line.id, date } }),
+    onSuccess: () => {
+      toast.success(`Your payment date is ${niceDate(date)}.`);
+      queryClient.invalidateQueries({ queryKey: ["my-distributions"] });
+    },
+    onError: (e: any) => toast.error(e?.message ?? "That didn't save."),
+  });
+  return (
+    <fieldset className="mt-3 space-y-2 rounded-md bg-muted/40 p-3">
+      <legend className="text-sm font-medium">Which date would you like to be paid?</legend>
+      <div className="space-y-2">
+        {options.map((d) => (
+          <label key={d} htmlFor={`pay-date-${line.id}-${d}`} className="flex cursor-pointer items-center gap-3 rounded-md border bg-background p-3 text-sm has-[:checked]:border-primary">
+            <input id={`pay-date-${line.id}-${d}`} type="radio" name={`pay-date-${line.id}`} className="h-4 w-4 accent-primary" checked={date === d} onChange={() => setDate(d)} />
+            {niceDate(d)}
+            {line.payoutDateChoice === d ? <Badge variant="secondary">Your current choice</Badge> : null}
+          </label>
+        ))}
+      </div>
+      <p className="text-xs text-muted-foreground">You can change this until the day before your date. If your bank details are not confirmed by then, you move to the next date.</p>
+      <Button size="sm" disabled={m.isPending || !date || date === line.payoutDateChoice} onClick={() => m.mutate()}>
+        {m.isPending ? "Saving…" : line.payoutDateChoice ? "Change my payment date" : "Choose my payment date"}
+      </Button>
+    </fieldset>
   );
 }
 

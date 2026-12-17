@@ -81,6 +81,8 @@ export type PayoutLine = {
   bankReady: boolean;
   /** A bank transfer has been recorded for this investor. */
   paid: boolean;
+  /** The set date chosen by or for this investor, if any. */
+  choice?: string | null | undefined;
 };
 
 export type PayoutGroup = {
@@ -88,6 +90,8 @@ export type PayoutGroup = {
   label: string;
   /** ISO date for a set-date group. */
   date?: string;
+  /** Shown once above the groups that share a date. */
+  heading?: string;
   lineIds: string[];
   totalCents: number;
 };
@@ -138,10 +142,49 @@ export function payoutGroups(input: {
     const today = input.today.slice(0, 10);
     const upcoming = dates.filter((d) => d >= today);
     const next = upcoming[0];
-    if (!next && ready.length)
-      out.push(group("ready_overdue", "Ready, all set dates have passed", ready));
-    for (const d of upcoming)
-      out.push(group(`date:${d}`, `${shortDate(d)}: ready`, d === next ? ready : [], d));
+    const unpaid = owed.filter((l) => !l.paid);
+    // A chosen date the fund has since removed needs a fresh choice.
+    const orphaned = unpaid.filter((l) => l.choice && !dates.includes(l.choice));
+    const live = unpaid.filter((l) => !orphaned.includes(l));
+    // A chosen date holds until it passes; after that the investor moves to the next date.
+    const planned = (l: PayoutLine) =>
+      l.choice ? upcoming.find((d) => d >= l.choice!) : undefined;
+    const overdue = live.filter((l) => l.bankReady && !(l.choice ? planned(l) : next));
+    if (overdue.length)
+      out.push(group("ready_overdue", "Ready, all set dates have passed", overdue));
+    for (const d of upcoming) {
+      const here = live.filter((l) => planned(l) === d);
+      const parts: [string, string, PayoutLine[]][] = [
+        [
+          "chosen_ready",
+          "Chose this date, ready",
+          here.filter((l) => l.choice === d && l.bankReady),
+        ],
+        [
+          "chosen_waiting",
+          "Chose this date, waiting on bank details",
+          here.filter((l) => l.choice === d && !l.bankReady),
+        ],
+        ["moved", "Moved from an earlier date", here.filter((l) => l.choice !== d)],
+        [
+          "default_ready",
+          "No choice yet, ready",
+          d === next ? live.filter((l) => !l.choice && l.bankReady) : [],
+        ],
+      ];
+      const filled = parts.filter(([, , ls]) => ls.length > 0);
+      if (filled.length === 0) {
+        out.push({ ...group(`date:${d}:empty`, "No investors yet", [], d), heading: shortDate(d) });
+      }
+      for (const [k, label, ls] of filled) {
+        out.push({ ...group(`date:${d}:${k}`, label, ls, d), heading: shortDate(d) });
+      }
+    }
+    if (orphaned.length) out.push(group("needs_new_date", "Needs a new date", orphaned));
+    const noDate = live.filter((l) => !l.bankReady && !planned(l));
+    if (noDate.length) out.push(group("waiting", "Waiting on bank details", noDate));
+    if (paid.length) out.push(group("paid", "Paid", paid));
+    return out;
   } else if (ready.length || input.timing === "as_ready") {
     out.push(
       group("ready", input.timing === "as_ready" ? readyLabel : "Bank details confirmed", ready),
@@ -174,11 +217,21 @@ export function investorTimingLabel(input: {
   dates?: readonly string[] | null | undefined;
   today: string;
   plannedDate?: string | null | undefined;
+  /** The date chosen by or for this investor. */
+  choice?: string | null | undefined;
 }): string | null {
   if (input.timing === "as_ready") return "Paid once your bank details are confirmed";
   if (input.timing === "set_dates") {
     const today = input.today.slice(0, 10);
-    const upcoming = normalizePayoutDates(input.dates).filter((d) => d >= today);
+    const all = normalizePayoutDates(input.dates);
+    const upcoming = all.filter((d) => d >= today);
+    if (input.choice) {
+      if (!all.includes(input.choice))
+        return "Your date is no longer offered. Choose a new payment date";
+      const moved = upcoming.find((d) => d >= input.choice!);
+      if (moved === input.choice) return `Your payment date: ${shortDate(moved)}`;
+      if (moved) return `Moved to ${shortDate(moved)}, your earlier date passed`;
+    }
     if (!upcoming.length) return "Timing to be confirmed by your fund";
     return `Planned for ${upcoming.map(shortDate).join(" or ")}`;
   }
@@ -194,3 +247,51 @@ export function payoutTimingLockedReason(status: string): string | null {
     return "This distribution is no longer active.";
   return null;
 }
+
+/** Dates an investor may still pick: the fund's own dates, from tomorrow on. */
+export function investorDateOptions(input: {
+  timing: string | null | undefined;
+  dates?: readonly string[] | null | undefined;
+  investorsChoose: boolean;
+  today: string;
+  paid: boolean;
+}): string[] {
+  if (input.timing !== "set_dates" || !input.investorsChoose || input.paid) return [];
+  const today = input.today.slice(0, 10);
+  return normalizePayoutDates(input.dates).filter((d) => d > today);
+}
+
+/**
+ * Whether a payment date may be chosen for one investor. Choosing a date is a plan
+ * only: it never approves or makes a payment.
+ */
+export function payoutDateChoiceError(input: {
+  timing: string | null | undefined;
+  dates?: readonly string[] | null | undefined;
+  investorsChoose: boolean;
+  /** True when the investor is choosing for themselves; false for the fund team. */
+  byInvestor: boolean;
+  date: string;
+  currentChoice?: string | null | undefined;
+  today: string;
+  paid: boolean;
+}): string | null {
+  if (input.timing !== "set_dates") return "This distribution is not paid on set dates.";
+  if (input.byInvestor && !input.investorsChoose)
+    return "Your fund sets the payment date for this distribution.";
+  if (input.paid) return "This payment is already recorded, so its date can no longer change.";
+  const today = input.today.slice(0, 10);
+  if (!normalizePayoutDates(input.dates).includes(input.date))
+    return "Pick one of the fund's payment dates.";
+  if (input.date < today) return "That date has already passed.";
+  if (input.byInvestor) {
+    if (input.date === today)
+      return "Today's payments are already being prepared. Pick a later date.";
+    // An investor may change their date until the day before it.
+    if (input.currentChoice === today && normalizePayoutDates(input.dates).includes(today))
+      return "Your payment date is today, so it can no longer be changed here.";
+  }
+  return null;
+}
+
+export const formatPayoutDate = shortDate;

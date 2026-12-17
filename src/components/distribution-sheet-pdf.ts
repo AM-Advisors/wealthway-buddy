@@ -31,6 +31,8 @@ type Batch = {
 };
 type Row = {
   actualSentDates?: string[];
+  /** The set date chosen by or for this investor. */
+  payoutDateChoice?: string | null;
   investor: string; ownershipPct: number; cashCents: number; shares?: number | null; withholdingCents: number; netCents: number;
   paidInCents?: number; priorDistributionsCents?: number; destination?: string | null;
 };
@@ -423,7 +425,8 @@ async function investorStatement(b: Batch, r: Row, deductions: DeductionItem[], 
     ...(r.withholdingCents ? [["Tax withheld", `(${usd(r.withholdingCents)})`] as [string, string]] : []),
     [paid ? "Amount to you" : "Proposed amount to you", usd(r.netCents), true],
     ["Prepared date", longDate(b.preparedAt)],
-    ["Planned distribution date", plannedText(b, TBC)],
+    // The investor's own date when they have one the fund still offers.
+    ["Planned distribution date", r.payoutDateChoice && b.payoutDates?.includes(r.payoutDateChoice) ? longDate(r.payoutDateChoice) : plannedText(b, TBC)],
     ["Actual distribution date(s)", r.actualSentDates?.length ? r.actualSentDates.map(longDate).join(", ") : "Not recorded"],
     ["Paid to", r.destination ?? "Bank details to be confirmed"],
   ]);

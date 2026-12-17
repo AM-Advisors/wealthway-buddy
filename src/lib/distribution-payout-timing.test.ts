@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  investorDateOptions,
+  payoutDateChoiceError,
   investorTimingLabel,
   normalizePayoutDates,
   payoutGroups,
@@ -66,7 +68,7 @@ describe("payout groups", () => {
     const g = payoutGroups({ timing: "as_ready", today: "2027-01-10", approved: false, lines });
     expect(g[0]!.label).toBe("Bank details confirmed, waiting on approval");
   });
-  it("set dates: ready investors go on the next date, later dates stay listed", () => {
+  it("set dates: with no choice, ready investors go on the next date and later dates stay listed", () => {
     const g = payoutGroups({
       timing: "set_dates",
       dates: ["2027-01-31", "2027-01-15"],
@@ -75,8 +77,8 @@ describe("payout groups", () => {
       lines,
     });
     expect(g.map((x) => [x.key, x.lineIds])).toEqual([
-      ["date:2027-01-15", ["a"]],
-      ["date:2027-01-31", []],
+      ["date:2027-01-15:default_ready", ["a"]],
+      ["date:2027-01-31:empty", []],
       ["waiting", ["b"]],
       ["paid", ["c"]],
     ]);
@@ -90,9 +92,49 @@ describe("payout groups", () => {
       lines,
     });
     expect(g.map((x) => [x.key, x.lineIds])).toEqual([
-      ["date:2027-01-31", ["a"]],
+      ["date:2027-01-31:default_ready", ["a"]],
       ["waiting", ["b"]],
       ["paid", ["c"]],
+    ]);
+  });
+  it("set dates: an investor's chosen date is honored, ready or not", () => {
+    const chosen = [
+      { ...lines[0]!, choice: "2027-01-31" },
+      { ...lines[1]!, choice: "2027-01-15" },
+    ];
+    const g = payoutGroups({
+      timing: "set_dates",
+      dates: ["2027-01-15", "2027-01-31"],
+      today: "2027-01-10",
+      approved: true,
+      lines: chosen,
+    });
+    expect(g.map((x) => [x.key, x.lineIds])).toEqual([
+      ["date:2027-01-15:chosen_waiting", ["b"]],
+      ["date:2027-01-31:chosen_ready", ["a"]],
+    ]);
+  });
+  it("set dates: a chosen date that passed moves the investor to the next date", () => {
+    const g = payoutGroups({
+      timing: "set_dates",
+      dates: ["2027-01-15", "2027-01-31"],
+      today: "2027-01-20",
+      approved: true,
+      lines: [{ ...lines[1]!, choice: "2027-01-15" }],
+    });
+    expect(g.map((x) => [x.key, x.lineIds])).toEqual([["date:2027-01-31:moved", ["b"]]]);
+  });
+  it("set dates: a chosen date the fund removed needs a new date", () => {
+    const g = payoutGroups({
+      timing: "set_dates",
+      dates: ["2027-01-31"],
+      today: "2027-01-10",
+      approved: true,
+      lines: [{ ...lines[0]!, choice: "2027-01-15" }],
+    });
+    expect(g.map((x) => [x.key, x.lineIds])).toEqual([
+      ["date:2027-01-31:empty", []],
+      ["needs_new_date", ["a"]],
     ]);
   });
   it("set dates: after the last date, ready investors are flagged", () => {
@@ -145,5 +187,89 @@ describe("payout timing wording", () => {
     expect(payoutTimingLockedReason("approved")).toBeNull();
     expect(payoutTimingLockedReason("completed")).toMatch(/no longer change/);
     expect(payoutTimingLockedReason("cancelled")).toMatch(/no longer active/);
+  });
+});
+
+describe("investor date choice", () => {
+  const base = {
+    timing: "set_dates",
+    dates: ["2027-01-15", "2027-01-31"],
+    investorsChoose: true,
+    byInvestor: true,
+    today: "2027-01-10",
+    paid: false,
+  };
+  it("accepts one of the fund's upcoming dates", () => {
+    expect(payoutDateChoiceError({ ...base, date: "2027-01-31" })).toBeNull();
+  });
+  it("refuses a date the fund did not set, or one that passed", () => {
+    expect(payoutDateChoiceError({ ...base, date: "2027-01-20" })).toMatch(/one of the fund/);
+    expect(payoutDateChoiceError({ ...base, today: "2027-01-20", date: "2027-01-15" })).toMatch(
+      /passed/,
+    );
+  });
+  it("lets an investor change only until the day before", () => {
+    expect(payoutDateChoiceError({ ...base, today: "2027-01-15", date: "2027-01-15" })).toMatch(
+      /later date/,
+    );
+    expect(
+      payoutDateChoiceError({
+        ...base,
+        today: "2027-01-15",
+        currentChoice: "2027-01-15",
+        date: "2027-01-31",
+      }),
+    ).toMatch(/today/);
+    expect(
+      payoutDateChoiceError({
+        ...base,
+        today: "2027-01-14",
+        currentChoice: "2027-01-15",
+        date: "2027-01-31",
+      }),
+    ).toBeNull();
+  });
+  it("refuses investors when the fund keeps the choice, but not the fund team", () => {
+    expect(payoutDateChoiceError({ ...base, investorsChoose: false, date: "2027-01-31" })).toMatch(
+      /Your fund sets/,
+    );
+    expect(
+      payoutDateChoiceError({
+        ...base,
+        investorsChoose: false,
+        byInvestor: false,
+        date: "2027-01-31",
+      }),
+    ).toBeNull();
+  });
+  it("refuses once paid, and when the distribution has no set dates", () => {
+    expect(payoutDateChoiceError({ ...base, paid: true, date: "2027-01-31" })).toMatch(
+      /already recorded/,
+    );
+    expect(payoutDateChoiceError({ ...base, timing: "as_ready", date: "2027-01-31" })).toMatch(
+      /not paid on set dates/,
+    );
+  });
+  it("offers investors only dates from tomorrow on", () => {
+    expect(investorDateOptions({ ...base, today: "2027-01-15" })).toEqual(["2027-01-31"]);
+    expect(investorDateOptions({ ...base, investorsChoose: false })).toEqual([]);
+  });
+  it("tells the investor their date, or to choose again", () => {
+    expect(
+      investorTimingLabel({
+        timing: "set_dates",
+        dates: base.dates,
+        today: "2027-01-10",
+        choice: "2027-01-31",
+      }),
+    ).toBe("Your payment date: Jan 31, 2027");
+    expect(
+      investorTimingLabel({
+        timing: "set_dates",
+        dates: ["2027-01-31"],
+        today: "2027-01-10",
+        choice: "2027-01-15",
+      }),
+    ).toMatch(/Choose a new payment date/);
   });
 });

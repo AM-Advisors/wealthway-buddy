@@ -16,7 +16,7 @@
  * confirmation correlates, the bank activity reconciles and the journal posts.
  * Not when a screen says so, and never on a provider callback alone.
  */
-import { investorTimingLabel } from "@/lib/distribution-payout-timing";
+import { investorDateOptions, investorTimingLabel, payoutDateChoiceError } from "@/lib/distribution-payout-timing";
 import { basisStaleness, staleBasisOverrideError, payoutSentDateError, periodRefusesDate, payoutDestinationBlockers } from "@/lib/distributions-model";
 import { evaluateWithholding, withholdingDecisionError, type PolicyRule } from "@/lib/withholding-policy";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
@@ -1486,6 +1486,60 @@ export async function investorConfirmDistribution(userId: string, lineId: string
   return { ok: true, ...selfReportEffect() };
 }
 
+/** Whether a bank transfer is already recorded for a line. */
+async function linePaid(lineId: string) {
+  const { data, error } = await db().from("distribution_payments").select("id").eq("distribution_line_id", lineId).in("status", ["submitted", "confirmed"]).limit(1);
+  if (error) fail("Could not check this payment.");
+  return (data ?? []).length > 0;
+}
+
+/**
+ * Record which of the fund's set dates one investor is planned for. A plan only:
+ * it never approves, schedules or makes a payment. `byInvestor` callers must own the line.
+ */
+export async function choosePayoutDate(userId: string, input: { lineId: string; date: string | null; byInvestor: boolean }) {
+  const { data: line } = await db().from("distribution_lines").select("id, batch_id, offering_id, investor_user_id, net_cents, payout_date_choice").eq("id", input.lineId).maybeSingle();
+  if (!line) fail("That distribution was not found.");
+  const batch = await batchRow(String(line.batch_id));
+  let actorRole = "investor";
+  if (input.byInvestor) {
+    const actor = await actorFor(userId);
+    if (String(line.investor_user_id ?? "") !== actor.userId) forbid("that distribution belongs to another investor.");
+    if (!["approved", "executing"].includes(String(batch.status))) fail("A payment date can be chosen once this distribution is approved.");
+  } else {
+    actorRole = (await assertCan(userId, String(batch.offering_id), "prepare")).role;
+    if (["completed", "cancelled", "superseded"].includes(String(batch.status))) fail("This distribution is no longer open for changes.");
+  }
+  const current = (line.payout_date_choice as string | null) ?? null;
+  if (input.date === null) {
+    if (input.byInvestor) fail("Pick one of the fund's payment dates.");
+    if (await linePaid(String(line.id))) fail("This payment is already recorded, so its date can no longer change.");
+  } else {
+    const problem = payoutDateChoiceError({
+      timing: batch.payout_timing ?? null,
+      dates: (batch.payout_dates as string[] | null) ?? [],
+      investorsChoose: batch.investors_choose_date !== false,
+      byInvestor: input.byInvestor,
+      date: input.date,
+      currentChoice: current,
+      today: today(),
+      paid: await linePaid(String(line.id)),
+    });
+    if (problem) fail(problem);
+  }
+  if (current === input.date) return { ok: true, unchanged: true };
+  const { error } = await db().from("distribution_lines").update({
+    payout_date_choice: input.date, payout_date_chosen_at: nowIso(), payout_date_chosen_by: userId,
+  }).eq("id", line.id);
+  if (error) fail("Could not save the payment date.");
+  await recordEvent({
+    offeringId: line.offering_id, batchId: line.batch_id, distributionLineId: String(line.id),
+    event: "distribution_payout_date_chosen", detail: { from: current, to: input.date, byInvestor: input.byInvestor },
+    actorUserId: userId, actorRole,
+  });
+  return { ok: true, unchanged: false };
+}
+
 /** A documented, approved correction to one investor's economics. */
 export async function adjustDistributionLine(
   userId: string,
@@ -2773,7 +2827,19 @@ export async function myDistributions(userId: string, filter?: { investmentProfi
           dates: (batch?.payout_dates as string[] | null) ?? [],
           today: today(),
           plannedDate: batch?.payment_date ?? null,
+          choice: (l.payout_date_choice as string | null) ?? null,
         }),
+        payoutDateChoice: (l.payout_date_choice as string | null) ?? null,
+        // The fund's own dates this investor may still pick; empty when the fund keeps the choice.
+        payoutDateOptions: ["approved", "executing"].includes(String(batch?.status ?? "")) && Number(l.net_cents ?? 0) > 0
+          ? investorDateOptions({
+              timing: batch?.payout_timing ?? null,
+              dates: (batch?.payout_dates as string[] | null) ?? [],
+              investorsChoose: batch?.investors_choose_date !== false,
+              today: today(),
+              paid: ["submitted", "confirmed"].includes(String(latestPayment.get(String(l.id))?.status ?? "")),
+            })
+          : [],
         // Completed strictly requires bank evidence, approved reconciliation and a posted journal.
         status: (() => {
           const pay = latestPayment.get(String(l.id));

@@ -38,6 +38,7 @@ export type InKindSetup = {
   payoutTiming?: string | null | undefined;
   payoutDates?: string[] | null | undefined;
   payoutTimingNote?: string | null | undefined;
+  investorsChooseDate?: boolean | null | undefined;
 };
 
 export async function setupDistribution(userId: string, input: InKindSetup) {
@@ -84,6 +85,7 @@ export async function setupDistribution(userId: string, input: InKindSetup) {
     sale_share_count: input.saleShareCount ?? null,
     sale_price_per_share: input.salePricePerShare ?? null,
     ...(timing ? { payout_timing: timing.timing, payout_dates: timing.dates, payout_timing_note: timing.note } : {}),
+    ...(input.investorsChooseDate == null ? {} : { investors_choose_date: input.investorsChooseDate }),
   }).eq("id", batchId);
   if (be) fail("Could not save the distribution details.");
   if (timing) await recordDistributionEvent({
@@ -118,7 +120,7 @@ export async function setupDistribution(userId: string, input: InKindSetup) {
  * Record when the fund wants payments to go out. A schedule only: it never approves,
  * sends or schedules money, and each recorded payment still passes every existing check.
  */
-export async function setDistributionPayoutTiming(userId: string, input: { batchId: string; timing: string; dates?: string[] | null | undefined; note?: string | null | undefined }) {
+export async function setDistributionPayoutTiming(userId: string, input: { batchId: string; timing: string; dates?: string[] | null | undefined; note?: string | null | undefined; investorsChoose?: boolean | null | undefined }) {
   const batch = await distributionBatchRow(input.batchId);
   const { role } = await distributionAuthority(userId, String(batch.offering_id), "prepare");
   const locked = payoutTimingLockedReason(String(batch.status));
@@ -127,17 +129,18 @@ export async function setDistributionPayoutTiming(userId: string, input: { batch
   if (problem) fail(problem);
   if (!isPayoutTiming(input.timing)) return fail("Choose when payments should go out.");
   const next = payoutTimingValues({ timing: input.timing, dates: input.dates, note: input.note });
-  const before = { timing: (batch.payout_timing as string | null) ?? null, dates: ((batch.payout_dates as string[] | null) ?? []), note: (batch.payout_timing_note as string | null) ?? null };
-  if (before.timing === next.timing && before.note === next.note && before.dates.join() === next.dates.join()) return { ok: true, unchanged: true };
+  const before = { timing: (batch.payout_timing as string | null) ?? null, dates: ((batch.payout_dates as string[] | null) ?? []), note: (batch.payout_timing_note as string | null) ?? null, investorsChoose: batch.investors_choose_date !== false };
+  const investorsChoose = input.investorsChoose ?? before.investorsChoose;
+  if (before.timing === next.timing && before.note === next.note && before.dates.join() === next.dates.join() && before.investorsChoose === investorsChoose) return { ok: true, unchanged: true };
   const { error } = await db().from("distribution_batches").update({
-    payout_timing: next.timing, payout_dates: next.dates, payout_timing_note: next.note,
+    payout_timing: next.timing, payout_dates: next.dates, payout_timing_note: next.note, investors_choose_date: investorsChoose,
     // Keep the single planned date older screens read in step with the earliest chosen date.
     ...(next.timing === "set_dates" ? { payment_date: next.plannedDate } : {}),
   }).eq("id", input.batchId);
   if (error) fail("Could not save the payment timing.");
   await recordDistributionEvent({
     offeringId: String(batch.offering_id), batchId: input.batchId, event: "distribution_payout_timing_changed",
-    detail: { from: before, to: { timing: next.timing, dates: next.dates, note: next.note } }, actorUserId: userId, actorRole: role,
+    detail: { from: before, to: { timing: next.timing, dates: next.dates, note: next.note, investorsChoose } }, actorUserId: userId, actorRole: role,
   });
   return { ok: true, unchanged: false };
 }
@@ -273,7 +276,7 @@ export async function distributionSheet(userId: string, batchId: string) {
       id: String(batch.id), title: batch.title ?? null, status: String(batch.status), kind: String(batch.distribution_kind ?? "cash"),
       preparedAt: (batch.prepared_at as string | null) ?? null, actualSentDates: sentDates(),
       payoutTiming: (batch.payout_timing as string | null) ?? null, payoutDates: ((batch.payout_dates as string[] | null) ?? []),
-      payoutTimingNote: (batch.payout_timing_note as string | null) ?? null,
+      payoutTimingNote: (batch.payout_timing_note as string | null) ?? null, investorsChooseDate: batch.investors_choose_date !== false,
       paymentDate: batch.payment_date ?? null, cashCents: Number(batch.cash_amount_cents ?? batch.declared_amount_cents ?? 0),
       shareIssuer: batch.share_issuer, shareClass: batch.share_class, shareCount: batch.share_count == null ? null : Number(batch.share_count),
       sharePriceCents: batch.share_price_cents == null ? null : Number(batch.share_price_cents), shareIsPublic: batch.share_is_public,
@@ -297,7 +300,7 @@ export async function distributionSheet(userId: string, batchId: string) {
       const i = l.payment_instruction_id ? instrById.get(String(l.payment_instruction_id)) : null;
       const t = latestTransfer.get(String(l.id));
       return {
-        actualSentDates: sentDates(String(l.id)),
+        actualSentDates: sentDates(String(l.id)), payoutDateChoice: (l.payout_date_choice as string | null) ?? null,
         lineId: String(l.id), investor: String(l.display_name ?? "Investor"),
         ownershipPct: totalGross ? Math.round((Number(l.gross_cents) / totalGross) * 10000) / 100 : 0,
         cashCents: Number(l.cash_cents ?? (String(batch.distribution_kind ?? "cash") === "shares" ? 0 : l.gross_cents) ?? 0),

@@ -3424,6 +3424,13 @@
       "when": 1797542032430,
       "tag": "0488_distribution_payout_timing",
       "breakpoints": true
+    },
+    {
+      "idx": 489,
+      "version": "7",
+      "when": 1797542453757,
+      "tag": "0489_investor_payout_date_choice",
+      "breakpoints": true
     }
   ]
 }

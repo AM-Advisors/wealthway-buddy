@@ -14712,6 +14712,7 @@ export type Database = {
           final_approved_by: string | null
           harmonious_fee_cents: number | null
           id: string
+          investors_choose_date: boolean
           manager_approved_at: string | null
           manager_approved_by: string | null
           nav_version_id: string | null
@@ -14803,6 +14804,7 @@ export type Database = {
           final_approved_by?: string | null
           harmonious_fee_cents?: number | null
           id?: string
+          investors_choose_date?: boolean
           manager_approved_at?: string | null
           manager_approved_by?: string | null
           nav_version_id?: string | null
@@ -14893,6 +14895,7 @@ export type Database = {
           final_approved_by?: string | null
           harmonious_fee_cents?: number | null
           id?: string
+          investors_choose_date?: boolean
           manager_approved_at?: string | null
           manager_approved_by?: string | null
           nav_version_id?: string | null
@@ -15310,6 +15313,9 @@ export type Database = {
           payment_instruction_version: number | null
           payment_method: string | null
           payment_state: string
+          payout_date_choice: string | null
+          payout_date_chosen_at: string | null
+          payout_date_chosen_by: string | null
           position_id: string | null
           reconciliation_state: string
           share_destination: string | null
@@ -15362,6 +15368,9 @@ export type Database = {
           payment_instruction_version?: number | null
           payment_method?: string | null
           payment_state?: string
+          payout_date_choice?: string | null
+          payout_date_chosen_at?: string | null
+          payout_date_chosen_by?: string | null
           position_id?: string | null
           reconciliation_state?: string
           share_destination?: string | null
@@ -15413,6 +15422,9 @@ export type Database = {
           payment_instruction_version?: number | null
           payment_method?: string | null
           payment_state?: string
+          payout_date_choice?: string | null
+          payout_date_chosen_at?: string | null
+          payout_date_chosen_by?: string | null
           position_id?: string | null
           reconciliation_state?: string
           share_destination?: string | null
