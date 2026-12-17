@@ -1,33 +1,32 @@
 import { useState } from "react";
+import { toast } from "sonner";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { fundLedgerFn } from "@/lib/fund-books.functions";
-import { LEDGER_KIND_LABELS, ledgerCsv, type LedgerAccount } from "@/lib/fund-ledger-model";
+import { ledgerCsv, type LedgerAccount } from "@/lib/fund-ledger-model";
+import { LEDGER_GROUPS, type FinancialSnapshot } from "@/lib/fund-statements-model";
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { ShareFinancialsButton } from "./financial-share";
+import { LedgerGroups, LedgerSummary, PeriodBar, useFundPeriod } from "./financial-tables";
 import { fmtDate, usd } from "./shared";
-
-const iso = (d: Date) => d.toISOString().slice(0, 10);
-function presets() {
-  const now = new Date();
-  const y = now.getUTCFullYear();
-  const q = Math.floor(now.getUTCMonth() / 3);
-  return [
-    { label: "This quarter", start: iso(new Date(Date.UTC(y, q * 3, 1))), end: iso(now) },
-    {
-      label: "Last quarter",
-      start: iso(new Date(Date.UTC(y, q * 3 - 3, 1))),
-      end: iso(new Date(Date.UTC(y, q * 3, 0))),
-    },
-    { label: "Year to date", start: `${y}-01-01`, end: iso(now) },
-    { label: "Last year", start: `${y - 1}-01-01`, end: `${y - 1}-12-31` },
-  ];
-}
 
 /** Read-only general ledger built from the fund's bookkeeping, asset list and liabilities. Entries are made in Bookkeeping. */
 export function GeneralLedger({
@@ -42,10 +41,11 @@ export function GeneralLedger({
   links?: boolean;
 }) {
   const load = useServerFn(fundLedgerFn);
-  const options = presets();
-  const [period, setPeriod] = useState({ start: options[2]!.start, end: options[2]!.end });
-  const [open, setOpen] = useState<string | null>(null);
+  const [period, setPeriod] = useFundPeriod(fundId);
   const [corrections, setCorrections] = useState(false);
+  const [search, setSearch] = useState("");
+  const [group, setGroup] = useState("all");
+  const [pdfBusy, setPdfBusy] = useState(false);
   const q = useQuery({
     queryKey: ["fund-ledger", fundId, period.start, period.end],
     queryFn: () => load({ data: { fundId, ...period } }),
@@ -113,203 +113,139 @@ export function GeneralLedger({
       </Link>
     );
 
+  const pdf = async () => {
+    if (!d) return;
+    setPdfBusy(true);
+    try {
+      const snapshot: FinancialSnapshot = {
+        version: 1,
+        fundName: d.fundName,
+        start: d.start,
+        end: d.end,
+        preparedAt: new Date().toISOString(),
+        statements: null,
+        ledger: {
+          accounts: d.accounts as LedgerAccount[],
+          agrees: d.agrees,
+          differenceCents: d.differenceCents,
+          register: d.register,
+        },
+      };
+      await (
+        await import("@/lib/financial-copy-pdf")
+      ).downloadFinancialPdf(snapshot, "Draft, live from the books");
+    } catch {
+      toast.error("The PDF could not be made. Please try again.");
+    } finally {
+      setPdfBusy(false);
+    }
+  };
+  const nothing = !d || d.accounts.every((a) => a.lines.length === 0 && a.openingCents === 0);
+
   return (
     <div className="space-y-5">
       <Card>
-        <CardHeader>
-          <CardTitle className="text-lg">General ledger</CardTitle>
-          <CardDescription>
-            Every account for the period, built from the fund's bookkeeping entries. It is
-            read-only:{" "}
-            {onOpenBookkeeping ? (
-              <button type="button" className="underline" onClick={onOpenBookkeeping}>
-                add or correct entries in Bookkeeping
-              </button>
-            ) : (
-              "entries are added or corrected in Bookkeeping"
-            )}
-            .
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="flex flex-wrap items-end gap-3">
-            <div className="flex flex-wrap gap-2" role="group" aria-label="Period">
-              {options.map((o) => (
-                <Button
-                  key={o.label}
-                  size="sm"
-                  variant={o.start === period.start && o.end === period.end ? "default" : "outline"}
-                  onClick={() => setPeriod({ start: o.start, end: o.end })}
-                >
-                  {o.label}
-                </Button>
-              ))}
-            </div>
-            <div className="space-y-1">
-              <Label htmlFor="gl-from">From</Label>
-              <Input
-                id="gl-from"
-                type="date"
-                value={period.start}
-                onChange={(e) => setPeriod({ ...period, start: e.target.value })}
-              />
-            </div>
-            <div className="space-y-1">
-              <Label htmlFor="gl-to">To</Label>
-              <Input
-                id="gl-to"
-                type="date"
-                value={period.end}
-                onChange={(e) => setPeriod({ ...period, end: e.target.value })}
-              />
-            </div>
-            <Button
-              variant="outline"
-              disabled={!d || d.accounts.every((a) => a.lines.length === 0 && a.openingCents === 0)}
-              onClick={download}
-            >
-              Download spreadsheet
-            </Button>
+        <CardHeader className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 space-y-0">
+          <div className="min-w-0">
+            <CardTitle className="text-lg">General ledger</CardTitle>
+            <CardDescription>
+              Every account for the period, built from the fund's bookkeeping entries. It is
+              read-only:{" "}
+              {onOpenBookkeeping ? (
+                <button type="button" className="underline" onClick={onOpenBookkeeping}>
+                  add or correct entries in Bookkeeping
+                </button>
+              ) : (
+                "entries are added or corrected in Bookkeeping"
+              )}
+              .
+            </CardDescription>
           </div>
-          <label className="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              className="size-4"
-              checked={corrections}
-              onChange={(e) => setCorrections(e.target.checked)}
-            />{" "}
-            Show corrections (voided entries)
-          </label>
-
-          {period.start > period.end ? (
-            <p role="alert" className="text-sm text-destructive">
-              The start date must be on or before the end date.
-            </p>
-          ) : q.isLoading ? (
+          {links ? (
+            <div className="shrink-0">
+              <ShareFinancialsButton fundId={fundId} period={period} start="ledger" />
+            </div>
+          ) : null}
+        </CardHeader>
+        <CardContent className="space-y-5">
+          <PeriodBar value={period} onChange={setPeriod} idPrefix="gl" />
+          {period.start > period.end ? null : q.isLoading ? (
             <p className="text-base text-muted-foreground">Loading the ledger…</p>
           ) : q.error || !d ? (
-            <p role="alert" className="text-sm text-destructive">
+            <p role="alert" className="text-base text-destructive">
               {(q.error as Error | null)?.message ?? "The ledger couldn't load. Please try again."}
             </p>
           ) : (
             <>
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead className="text-left text-xs text-muted-foreground">
-                    <tr>
-                      <th className="py-2">Account</th>
-                      <th>Type</th>
-                      <th className="text-right">Opening</th>
-                      <th className="text-right">Money in</th>
-                      <th className="text-right">Money out</th>
-                      <th className="text-right">Closing</th>
-                      <th>
-                        <span className="sr-only">Entries</span>
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {d.accounts.map((a) => {
-                      const lines = a.lines.filter((l) => corrections || !l.voided);
-                      return [
-                        <tr key={a.key} className="border-t">
-                          <td className="py-2 font-medium">{a.name}</td>
-                          <td>{LEDGER_KIND_LABELS[a.kind]}</td>
-                          <td className="text-right">{usd(a.openingCents)}</td>
-                          <td className="text-right">{usd(a.inCents)}</td>
-                          <td className="text-right">{usd(a.outCents)}</td>
-                          <td className="text-right font-medium">{usd(a.closingCents)}</td>
-                          <td className="text-right">
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              aria-expanded={open === a.key}
-                              disabled={lines.length === 0}
-                              onClick={() => setOpen(open === a.key ? null : a.key)}
-                            >
-                              {open === a.key ? "Hide" : `Entries (${lines.length})`}
-                            </Button>
-                          </td>
-                        </tr>,
-                        open === a.key ? (
-                          <tr key={`${a.key}-lines`}>
-                            <td colSpan={7} className="bg-muted/30 p-3">
-                              <table className="w-full text-sm">
-                                <thead className="text-left text-xs text-muted-foreground">
-                                  <tr>
-                                    <th className="py-1">Date</th>
-                                    <th>Description</th>
-                                    <th className="text-right">In</th>
-                                    <th className="text-right">Out</th>
-                                    <th className="text-right">Balance</th>
-                                    <th>Source</th>
-                                  </tr>
-                                </thead>
-                                <tbody>
-                                  <tr className="border-t">
-                                    <td className="py-1" colSpan={4}>
-                                      Opening balance
-                                    </td>
-                                    <td className="text-right">{usd(a.openingCents)}</td>
-                                    <td />
-                                  </tr>
-                                  {lines.map((l) => (
-                                    <tr
-                                      key={l.id}
-                                      className={`border-t ${l.voided ? "text-muted-foreground line-through" : ""}`}
-                                    >
-                                      <td className="py-1">{fmtDate(l.date)}</td>
-                                      <td className="break-words">
-                                        {l.description || l.category}
-                                        {a.key === "cash" || a.key === "investments"
-                                          ? ` · ${l.category}`
-                                          : ""}
-                                        {l.voided ? (
-                                          <span className="no-underline">
-                                            {" "}
-                                            <Badge variant="outline">
-                                              Voided{l.voidReason ? `: ${l.voidReason}` : ""}
-                                            </Badge>
-                                          </span>
-                                        ) : null}
-                                      </td>
-                                      <td className="text-right">
-                                        {l.inCents ? usd(l.inCents) : ""}
-                                      </td>
-                                      <td className="text-right">
-                                        {l.outCents ? usd(l.outCents) : ""}
-                                      </td>
-                                      <td className="text-right">
-                                        {l.balanceCents == null ? "" : usd(l.balanceCents)}
-                                      </td>
-                                      <td>
-                                        {l.bankTransactionId
-                                          ? bankLink("Bank activity")
-                                          : "Entered in Bookkeeping"}
-                                      </td>
-                                    </tr>
-                                  ))}
-                                </tbody>
-                              </table>
-                            </td>
-                          </tr>
-                        ) : null,
-                      ];
-                    })}
-                  </tbody>
-                </table>
+              <LedgerSummary
+                accounts={d.accounts as LedgerAccount[]}
+                agrees={d.agrees}
+                differenceCents={d.differenceCents}
+              />
+              {d.transfersLeftOut > 0 ? (
+                <p className="text-sm text-muted-foreground">
+                  {d.transfersLeftOut} transfer{" "}
+                  {d.transfersLeftOut === 1 ? "entry is" : "entries are"} left out because transfers
+                  are not income or cash movement in the books.
+                </p>
+              ) : null}
+              <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_12rem_auto_auto_auto] sm:items-end">
+                <div className="space-y-1">
+                  <Label htmlFor="gl-search">Search entries</Label>
+                  <Input
+                    id="gl-search"
+                    type="search"
+                    autoComplete="off"
+                    placeholder="Description, category or amount"
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="gl-group">Show</Label>
+                  <Select value={group} onValueChange={setGroup}>
+                    <SelectTrigger id="gl-group">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">All accounts</SelectItem>
+                      {LEDGER_GROUPS.map((g) => (
+                        <SelectItem key={g.key} value={g.key}>
+                          {g.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button variant="outline">Filters{corrections ? " (1)" : ""}</Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    <DropdownMenuCheckboxItem
+                      checked={corrections}
+                      onCheckedChange={(v) => setCorrections(Boolean(v))}
+                    >
+                      Show corrections (voided entries)
+                    </DropdownMenuCheckboxItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+                <Button variant="outline" disabled={nothing} onClick={download}>
+                  Spreadsheet
+                </Button>
+                <Button variant="outline" disabled={nothing || pdfBusy} onClick={pdf}>
+                  {pdfBusy ? "Preparing…" : "PDF"}
+                </Button>
               </div>
-              <p
-                className={`text-sm ${d.agrees ? "text-muted-foreground" : "text-destructive"}`}
-                role={d.agrees ? undefined : "alert"}
-              >
-                {d.agrees
-                  ? "Totals agree: closing cash equals everything received less everything paid out."
-                  : `Totals do not agree by ${usd(Math.abs(d.differenceCents))}. Please tell Harmonious.`}
-                {d.transfersLeftOut > 0
-                  ? ` ${d.transfersLeftOut} transfer ${d.transfersLeftOut === 1 ? "entry is" : "entries are"} left out because transfers are not income or cash movement in the books.`
-                  : ""}
-              </p>
+              <LedgerGroups
+                accounts={d.accounts as LedgerAccount[]}
+                query={search}
+                showVoided={corrections}
+                group={group}
+                source={(bankTransactionId) =>
+                  bankTransactionId ? bankLink("Bank activity") : "Entered in Bookkeeping"
+                }
+              />
             </>
           )}
         </CardContent>

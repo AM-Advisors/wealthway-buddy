@@ -3431,6 +3431,13 @@
       "when": 1797542453757,
       "tag": "0489_investor_payout_date_choice",
       "breakpoints": true
+    },
+    {
+      "idx": 490,
+      "version": "7",
+      "when": 1797543474993,
+      "tag": "0490_financial_shares",
+      "breakpoints": true
     }
   ]
 }

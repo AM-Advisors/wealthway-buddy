@@ -344,6 +344,7 @@ export async function booksFigures(uid: string, fundId: string, i: { start: stri
   });
   return {
     status, readAt: new Date().toISOString(),
+    fundName: await (async () => { const { data } = await (await db()).from("offerings").select("name, legal_entity_name").eq("id", fundId).maybeSingle(); return String(data?.legal_entity_name || data?.name || "Fund"); })(),
     entryCount: entries.length + liabs.length + assets.length,
     assets: assets.map((a: any) => ({ name: String(a.asset_name), assetClass: String(a.asset_class ?? "other"), costCents: Number(a.cost_basis_cents ?? 0), valueCents: Number(a.latestValueCents ?? a.cost_basis_cents ?? 0) })),
     series: balanceSeries(entries, liabs, marked.reduce((t, a) => t + a.valueCents, 0), i.end),
@@ -352,6 +353,11 @@ export async function booksFigures(uid: string, fundId: string, i: { start: stri
     basis: Object.fromEntries(investorBasis(entries, i.taxYear)),
     distributionsByInvestor: Object.fromEntries(investorDistributions(entries, i.taxYear)),
     statements: buildStatements(entries, i.start, i.end, marked, liabCents),
+    // Laid out for reading: sections, category lines and the earlier period beside each figure.
+    view: await (async () => {
+      const { statementView, priorPeriod } = await import("@/lib/fund-statements-model");
+      return statementView({ entries, start: i.start, end: i.end, assets: marked, liabilitiesCents: liabCents, priorLiabilitiesCents: liabilitiesAt(liabs, priorPeriod(i.start, i.end).end) });
+    })(),
   };
 }
 
@@ -633,6 +639,7 @@ export async function fundLedger(uid: string, fundId: string, i: { start: string
   const booksInvestments = ledger.accounts.find((a) => a.key === "investments")?.closingCents ?? 0;
   return {
     ...ledger, start: i.start, end: i.end,
+    fundName: await (async () => { const { data } = await d.from("offerings").select("name, legal_entity_name").eq("id", fundId).maybeSingle(); return String(data?.legal_entity_name || data?.name || "Fund"); })(),
     register: {
       assets: held.map((a) => ({ id: String(a.id), name: String(a.asset_name), costCents: Number(a.cost_basis_cents ?? 0), valueCents: a.latestValueCents == null ? null : Number(a.latestValueCents), valueDate: (a.latestValueDate as string | null) ?? null })),
       liabilities: openLiabilities.map((l) => ({ id: l.id, description: l.description, amountCents: l.amount_cents, incurredOn: l.incurred_on })),

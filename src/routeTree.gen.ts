@@ -47,6 +47,7 @@ import { Route as AuthenticatedClientRouteImport } from './routes/_authenticated
 import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated/dashboard'
 import { Route as AuthenticatedDocumentsRouteImport } from './routes/_authenticated/documents'
 import { Route as AuthenticatedFeedbackRouteImport } from './routes/_authenticated/feedback'
+import { Route as AuthenticatedFinancialCopiesRouteImport } from './routes/_authenticated/financial-copies'
 import { Route as AuthenticatedFundDocumentsRouteImport } from './routes/_authenticated/fund-documents'
 import { Route as AuthenticatedFundMemoRouteImport } from './routes/_authenticated/fund-memo'
 import { Route as AuthenticatedHomeRouteImport } from './routes/_authenticated/home'
@@ -92,6 +93,7 @@ import { Route as CapClaimTokenRouteImport } from './routes/cap-claim.$token'
 import { Route as ClassroomImgSplatRouteImport } from './routes/classroom-img.$'
 import { Route as DemoIndexRouteImport } from './routes/demo.index'
 import { Route as DemoFundRouteImport } from './routes/demo.fund'
+import { Route as FinancialLinkTokenRouteImport } from './routes/financial-link.$token'
 import { Route as FundSlugRouteImport } from './routes/fund.$slug'
 import { Route as GuidesFundManagerFirstLoginRouteImport } from './routes/guides.fund-manager-first-login'
 import { Route as GuidesSignInRouteImport } from './routes/guides.sign-in'
@@ -708,6 +710,12 @@ const AuthenticatedFeedbackRoute = AuthenticatedFeedbackRouteImport.update({
   path: '/feedback',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedFinancialCopiesRoute =
+  AuthenticatedFinancialCopiesRouteImport.update({
+    id: '/financial-copies',
+    path: '/financial-copies',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedFundDocumentsRoute =
   AuthenticatedFundDocumentsRouteImport.update({
     id: '/fund-documents',
@@ -943,6 +951,11 @@ const DemoIndexRoute = DemoIndexRouteImport.update({
 const DemoFundRoute = DemoFundRouteImport.update({
   id: '/demo/fund',
   path: '/demo/fund',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FinancialLinkTokenRoute = FinancialLinkTokenRouteImport.update({
+  id: '/financial-link/$token',
+  path: '/financial-link/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
 const FundSlugRoute = FundSlugRouteImport.update({
@@ -3455,6 +3468,7 @@ export interface FileRoutesByFullPath {
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/documents': typeof AuthenticatedDocumentsRoute
   '/feedback': typeof AuthenticatedFeedbackRoute
+  '/financial-copies': typeof AuthenticatedFinancialCopiesRoute
   '/fund-documents': typeof AuthenticatedFundDocumentsRoute
   '/fund-memo': typeof AuthenticatedFundMemoRoute
   '/home': typeof AuthenticatedHomeRoute
@@ -3498,6 +3512,7 @@ export interface FileRoutesByFullPath {
   '/cap-claim/$token': typeof CapClaimTokenRoute
   '/classroom-img/$': typeof ClassroomImgSplatRoute
   '/demo/fund': typeof DemoFundRoute
+  '/financial-link/$token': typeof FinancialLinkTokenRoute
   '/fund/$slug': typeof FundSlugRoute
   '/guides/fund-manager-first-login': typeof GuidesFundManagerFirstLoginRoute
   '/guides/sign-in': typeof GuidesSignInRoute
@@ -3961,6 +3976,7 @@ export interface FileRoutesByTo {
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/documents': typeof AuthenticatedDocumentsRoute
   '/feedback': typeof AuthenticatedFeedbackRoute
+  '/financial-copies': typeof AuthenticatedFinancialCopiesRoute
   '/fund-documents': typeof AuthenticatedFundDocumentsRoute
   '/fund-memo': typeof AuthenticatedFundMemoRoute
   '/home': typeof AuthenticatedHomeRoute
@@ -4003,6 +4019,7 @@ export interface FileRoutesByTo {
   '/cap-claim/$token': typeof CapClaimTokenRoute
   '/classroom-img/$': typeof ClassroomImgSplatRoute
   '/demo/fund': typeof DemoFundRoute
+  '/financial-link/$token': typeof FinancialLinkTokenRoute
   '/fund/$slug': typeof FundSlugRoute
   '/guides/fund-manager-first-login': typeof GuidesFundManagerFirstLoginRoute
   '/guides/sign-in': typeof GuidesSignInRoute
@@ -4467,6 +4484,7 @@ export interface FileRoutesById {
   '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
   '/_authenticated/documents': typeof AuthenticatedDocumentsRoute
   '/_authenticated/feedback': typeof AuthenticatedFeedbackRoute
+  '/_authenticated/financial-copies': typeof AuthenticatedFinancialCopiesRoute
   '/_authenticated/fund-documents': typeof AuthenticatedFundDocumentsRoute
   '/_authenticated/fund-memo': typeof AuthenticatedFundMemoRoute
   '/_authenticated/home': typeof AuthenticatedHomeRoute
@@ -4510,6 +4528,7 @@ export interface FileRoutesById {
   '/cap-claim/$token': typeof CapClaimTokenRoute
   '/classroom-img/$': typeof ClassroomImgSplatRoute
   '/demo/fund': typeof DemoFundRoute
+  '/financial-link/$token': typeof FinancialLinkTokenRoute
   '/fund/$slug': typeof FundSlugRoute
   '/guides/fund-manager-first-login': typeof GuidesFundManagerFirstLoginRoute
   '/guides/sign-in': typeof GuidesSignInRoute
@@ -4978,6 +4997,7 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/documents'
     | '/feedback'
+    | '/financial-copies'
     | '/fund-documents'
     | '/fund-memo'
     | '/home'
@@ -5021,6 +5041,7 @@ export interface FileRouteTypes {
     | '/cap-claim/$token'
     | '/classroom-img/$'
     | '/demo/fund'
+    | '/financial-link/$token'
     | '/fund/$slug'
     | '/guides/fund-manager-first-login'
     | '/guides/sign-in'
@@ -5484,6 +5505,7 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/documents'
     | '/feedback'
+    | '/financial-copies'
     | '/fund-documents'
     | '/fund-memo'
     | '/home'
@@ -5526,6 +5548,7 @@ export interface FileRouteTypes {
     | '/cap-claim/$token'
     | '/classroom-img/$'
     | '/demo/fund'
+    | '/financial-link/$token'
     | '/fund/$slug'
     | '/guides/fund-manager-first-login'
     | '/guides/sign-in'
@@ -5989,6 +6012,7 @@ export interface FileRouteTypes {
     | '/_authenticated/dashboard'
     | '/_authenticated/documents'
     | '/_authenticated/feedback'
+    | '/_authenticated/financial-copies'
     | '/_authenticated/fund-documents'
     | '/_authenticated/fund-memo'
     | '/_authenticated/home'
@@ -6032,6 +6056,7 @@ export interface FileRouteTypes {
     | '/cap-claim/$token'
     | '/classroom-img/$'
     | '/demo/fund'
+    | '/financial-link/$token'
     | '/fund/$slug'
     | '/guides/fund-manager-first-login'
     | '/guides/sign-in'
@@ -6494,6 +6519,7 @@ export interface RootRouteChildren {
   CapClaimTokenRoute: typeof CapClaimTokenRoute
   ClassroomImgSplatRoute: typeof ClassroomImgSplatRoute
   DemoFundRoute: typeof DemoFundRoute
+  FinancialLinkTokenRoute: typeof FinancialLinkTokenRoute
   FundSlugRoute: typeof FundSlugRoute
   GuidesFundManagerFirstLoginRoute: typeof GuidesFundManagerFirstLoginRoute
   GuidesSignInRoute: typeof GuidesSignInRoute
@@ -6825,6 +6851,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedFeedbackRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/financial-copies': {
+      id: '/_authenticated/financial-copies'
+      path: '/financial-copies'
+      fullPath: '/financial-copies'
+      preLoaderRoute: typeof AuthenticatedFinancialCopiesRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/fund-documents': {
       id: '/_authenticated/fund-documents'
       path: '/fund-documents'
@@ -7138,6 +7171,13 @@ declare module '@tanstack/react-router' {
       path: '/demo/fund'
       fullPath: '/demo/fund'
       preLoaderRoute: typeof DemoFundRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/financial-link/$token': {
+      id: '/financial-link/$token'
+      path: '/financial-link/$token'
+      fullPath: '/financial-link/$token'
+      preLoaderRoute: typeof FinancialLinkTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/fund/$slug': {
@@ -10418,6 +10458,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
   AuthenticatedDocumentsRoute: typeof AuthenticatedDocumentsRoute
   AuthenticatedFeedbackRoute: typeof AuthenticatedFeedbackRoute
+  AuthenticatedFinancialCopiesRoute: typeof AuthenticatedFinancialCopiesRoute
   AuthenticatedFundDocumentsRoute: typeof AuthenticatedFundDocumentsRoute
   AuthenticatedFundMemoRoute: typeof AuthenticatedFundMemoRoute
   AuthenticatedHomeRoute: typeof AuthenticatedHomeRoute
@@ -10750,6 +10791,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedDashboardRoute: AuthenticatedDashboardRoute,
   AuthenticatedDocumentsRoute: AuthenticatedDocumentsRoute,
   AuthenticatedFeedbackRoute: AuthenticatedFeedbackRoute,
+  AuthenticatedFinancialCopiesRoute: AuthenticatedFinancialCopiesRoute,
   AuthenticatedFundDocumentsRoute: AuthenticatedFundDocumentsRoute,
   AuthenticatedFundMemoRoute: AuthenticatedFundMemoRoute,
   AuthenticatedHomeRoute: AuthenticatedHomeRoute,
@@ -11214,6 +11256,7 @@ const rootRouteChildren: RootRouteChildren = {
   CapClaimTokenRoute: CapClaimTokenRoute,
   ClassroomImgSplatRoute: ClassroomImgSplatRoute,
   DemoFundRoute: DemoFundRoute,
+  FinancialLinkTokenRoute: FinancialLinkTokenRoute,
   FundSlugRoute: FundSlugRoute,
   GuidesFundManagerFirstLoginRoute: GuidesFundManagerFirstLoginRoute,
   GuidesSignInRoute: GuidesSignInRoute,

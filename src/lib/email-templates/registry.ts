@@ -16,6 +16,7 @@ import { template as selfServeWelcome } from './self-serve-welcome'
 import { template as upgradeAccountManager } from './upgrade-account-manager'
 import { template as managerAlert } from './manager-alert'
 import { template as signingReminder } from './signing-reminder'
+import { template as financialShare } from './financial-share'
 import { template as investorWelcome } from './investor-welcome'
 import { template as ownershipUpdate } from './ownership-update'
 import { template as bankSetupRequest } from './bank-setup-request'
@@ -79,6 +80,7 @@ export const TEMPLATES: Record<string, TemplateEntry> = {
   'upgrade-account-manager': upgradeAccountManager,
   'manager-alert': managerAlert,
   'signing-reminder': signingReminder,
+  'financial-share': financialShare,
   'investor-welcome': investorWelcome,
   'bank-setup-request': bankSetupRequest,
   'texas-capital-package': texasCapitalPackage,

@@ -1,4 +1,5 @@
 import { SharedForecasts } from "@/components/forecast-workspace";
+import { SharedFinancialsNotice } from "@/components/shared-financials";
 import { useEffect, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -141,7 +142,7 @@ export function InvestorReportingCenter({ section }: { section?: string | undefi
         <p className="mt-2 text-base"><Link to="/tax" className="underline">K-1s and tax forms</Link></p>
       </div>
 
-      <SharedForecasts /><Tabs value={activeSection} onValueChange={setActiveSection}>
+      <SharedForecasts /><SharedFinancialsNotice /><Tabs value={activeSection} onValueChange={setActiveSection}>
         <TabsList className="flex h-auto flex-wrap">
           <TabsTrigger value="investments">Your investments</TabsTrigger>
           <TabsTrigger value="performance">Performance</TabsTrigger>

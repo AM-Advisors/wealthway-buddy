@@ -19589,6 +19589,196 @@ export type Database = {
           },
         ]
       }
+      financial_share_events: {
+        Row: {
+          actor_user_id: string | null
+          created_at: string
+          detail: NonNullable<Json>
+          event: string
+          id: string
+          share_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          actor_user_id?: string | null
+          created_at?: string
+          detail?: NonNullable<Json>
+          event: string
+          id?: string
+          share_id: string
+        }
+        Update: {
+          actor_user_id?: string | null
+          created_at?: string
+          detail?: NonNullable<Json>
+          event?: string
+          id?: string
+          share_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "financial_share_events_share_id_fkey"
+            columns: ["share_id"]
+            isOneToOne: false
+            referencedRelation: "financial_shares"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      financial_share_recipients: {
+        Row: {
+          audience: string
+          code_attempts: number
+          code_expires_at: string | null
+          code_hash: string | null
+          created_at: string
+          display_name: string | null
+          email: string | null
+          expires_at: string | null
+          first_opened_at: string | null
+          id: string
+          last_opened_at: string | null
+          notified_at: string | null
+          open_count: number
+          revoked_at: string | null
+          share_id: string
+          token_hash: string | null
+          user_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          audience: string
+          code_attempts?: number
+          code_expires_at?: string | null
+          code_hash?: string | null
+          created_at?: string
+          display_name?: string | null
+          email?: string | null
+          expires_at?: string | null
+          first_opened_at?: string | null
+          id?: string
+          last_opened_at?: string | null
+          notified_at?: string | null
+          open_count?: number
+          revoked_at?: string | null
+          share_id: string
+          token_hash?: string | null
+          user_id?: string | null
+        }
+        Update: {
+          audience?: string
+          code_attempts?: number
+          code_expires_at?: string | null
+          code_hash?: string | null
+          created_at?: string
+          display_name?: string | null
+          email?: string | null
+          expires_at?: string | null
+          first_opened_at?: string | null
+          id?: string
+          last_opened_at?: string | null
+          notified_at?: string | null
+          open_count?: number
+          revoked_at?: string | null
+          share_id?: string
+          token_hash?: string | null
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "financial_share_recipients_share_id_fkey"
+            columns: ["share_id"]
+            isOneToOne: false
+            referencedRelation: "financial_shares"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      financial_shares: {
+        Row: {
+          approved_at: string | null
+          approved_by: string | null
+          audiences: string[]
+          created_at: string
+          id: string
+          include_ledger: boolean
+          include_statements: boolean
+          note: string | null
+          offering_id: string
+          outside_emails: string[]
+          period_end: string
+          period_start: string
+          prepared_at: string
+          prepared_by: string
+          replaces_id: string | null
+          self_approved: boolean
+          snapshot: NonNullable<Json>
+          status: string
+          stopped_at: string | null
+          stopped_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          approved_at?: string | null
+          approved_by?: string | null
+          audiences?: string[]
+          created_at?: string
+          id?: string
+          include_ledger?: boolean
+          include_statements?: boolean
+          note?: string | null
+          offering_id: string
+          outside_emails?: string[]
+          period_end: string
+          period_start: string
+          prepared_at?: string
+          prepared_by: string
+          replaces_id?: string | null
+          self_approved?: boolean
+          snapshot: NonNullable<Json>
+          status?: string
+          stopped_at?: string | null
+          stopped_by?: string | null
+        }
+        Update: {
+          approved_at?: string | null
+          approved_by?: string | null
+          audiences?: string[]
+          created_at?: string
+          id?: string
+          include_ledger?: boolean
+          include_statements?: boolean
+          note?: string | null
+          offering_id?: string
+          outside_emails?: string[]
+          period_end?: string
+          period_start?: string
+          prepared_at?: string
+          prepared_by?: string
+          replaces_id?: string | null
+          self_approved?: boolean
+          snapshot?: NonNullable<Json>
+          status?: string
+          stopped_at?: string | null
+          stopped_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "financial_shares_offering_id_fkey"
+            columns: ["offering_id"]
+            isOneToOne: false
+            referencedRelation: "offerings"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "financial_shares_replaces_id_fkey"
+            columns: ["replaces_id"]
+            isOneToOne: false
+            referencedRelation: "financial_shares"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       financial_statement_package_events: {
         Row: {
           action: string

@@ -56,6 +56,8 @@ const SHARED_PREFIXES = [
   "/onboard/",
   // Time-limited Report Card share links work on any Harmonious address.
   "/report-card-share/",
+  // Private links to a shared copy of a fund's financials (emailed code required).
+  "/financial-link/",
   // Client sign-and-approve links for quotes, proposals, RFPs and RFQs.
   "/accept/",
 ];

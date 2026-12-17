@@ -1765,3 +1765,9 @@
 - [x] Short video: approved 90-second 1080p video with narration and selected music, burned-in captions, optional English track and transcript on /demo. All eight scenes inspected; desktop/phone playback, captions, transcript and no-overflow checks pass; 40 related tests pass. No publishing or email sends.
 - [ ] One test email to a Harmonious address after publishing (the link opens the live site)
 
+
+## Cleaner statements and ledger, with sharing
+- [x] Statement and ledger models (comparison, categories, groups, investor-safe ledger) with 15 tests.
+- [x] Rebuilt Financial statements and General ledger screens; fictional layout check passes at desktop and phone width.
+- [x] Share with one approval: fund managers, auditors, investors, outside link with emailed code; Shared copies list; fund financials page for recipients; PDF download.
+- [ ] Signed-in check of the live screens, a real share and its emails, and publishing wait on the user. Recurring shares and per-investor capital statements were offered, not built.
