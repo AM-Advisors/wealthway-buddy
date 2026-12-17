@@ -4,7 +4,7 @@
 - [x] Add short cache and hover-preload boundaries without delaying mutation-driven refreshes.
 - [x] Group routine activity writes and reduce diagnostic replay uploads while preserving immediate error, hide and sign-out flushes.
 - [x] Let page content load before secondary menu, inbox and notification counts; keep every authorization and approval check unchanged.
-- [x] All 22 focused activity, notification, security-evidence and IP-location checks pass; changed batching/scheduling files pass lint and the preview build is clean.
+- [x] All 27 focused activity, notification, security-evidence and IP-location checks pass, including five identity-binding regressions. Final review's activity attribution finding corrected: signed-out events are discarded and account changes invalidate queued batches.
 - [ ] The signed-in browser check stopped at required second-step setup with no browser errors, so the Funds table and production timing remain unverified. Publishing waits on user approval.
 
 ## Investor perspective legacy cleanup

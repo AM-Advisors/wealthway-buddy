@@ -3,6 +3,7 @@ import { useRouterState } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { supabase } from "@/integrations/supabase/client";
 import { recordStaffActivities } from "@/lib/staff-directory.functions";
+import { ActivitySessionQueue } from "./activity-session-queue";
 
 /**
  * Records page views and clicks for every signed-in user (staff and clients) so
@@ -17,23 +18,39 @@ const FLUSH_MS = 15_000;
 export function ActivityTracker() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const logBatch = useServerFn(recordStaffActivities);
-  const queue = useRef<ActivityEvent[]>([]);
+  const queue = useRef(new ActivitySessionQueue<ActivityEvent>());
   const flushRef = useRef<() => void>(() => {});
   const enqueue = useCallback((event: ActivityEvent) => {
-    queue.current = [...queue.current, event].slice(-100);
-    if (queue.current.length >= BATCH_SIZE) flushRef.current();
+    if (queue.current.enqueue(event) >= BATCH_SIZE) flushRef.current();
   }, []);
 
   useEffect(() => {
+    const sessionQueue = queue.current;
     let active = true;
     let sending = false;
+    let authChanged = false;
+    const { data: auth } = supabase.auth.onAuthStateChange((_event, session) => {
+      authChanged = true;
+      sessionQueue.setIdentity(session?.user.id ?? null);
+    });
+    void supabase.auth
+      .getSession()
+      .then(({ data }) => {
+        if (active && !authChanged) sessionQueue.setIdentity(data.session?.user.id ?? null);
+      })
+      .catch(() => {
+        /* No authenticated evidence until the session is known. */
+      });
     const flush = async () => {
-      if (!active || sending || !queue.current.length) return;
+      if (!active || sending) return;
+      const batch = sessionQueue.take(BATCH_SIZE);
+      if (!batch) return;
       sending = true;
-      const events = queue.current.splice(0, BATCH_SIZE);
       try {
         const { data } = await supabase.auth.getSession();
-        if (data.session) await logBatch({ data: { events } });
+        if (active && sessionQueue.isCurrent(batch, data.session?.user.id ?? null)) {
+          await logBatch({ data: { events: batch.events } });
+        }
       } catch {
         /* Activity evidence is best-effort and never blocks the page. */
       } finally {
@@ -54,11 +71,9 @@ export function ActivityTracker() {
     };
     document.addEventListener("visibilitychange", onHide);
     window.addEventListener("pagehide", onPageHide);
-    const { data: auth } = supabase.auth.onAuthStateChange((event) => {
-      if (event === "SIGNED_OUT") queue.current = [];
-    });
     return () => {
       active = false;
+      sessionQueue.setIdentity(null);
       flushRef.current = () => {};
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", onHide);
