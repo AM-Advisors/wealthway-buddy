@@ -28,7 +28,7 @@ export function exceptionReason(e: { type?: string | null; detail?: string | nul
     : `Overfunding: expected ${usd(a.expectedCents)}, received ${usd(a.receivedCents)} (over by ${usd(diff)})`;
 }
 
-/** Reason shown under "Blocked": the first open blocking issue, plus how many more. */
+/** Reason shown under "Needs review": the first open blocking issue, plus how many more. */
 export function blockedReason(list: { type?: string | null; detail?: string | null }[]): string | undefined {
   if (!list.length) return undefined;
   const first = exceptionReason(list[0]!);

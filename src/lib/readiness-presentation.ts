@@ -15,7 +15,7 @@ export function plainStatus(s: ReadinessStatus, viewer: Viewer): string {
     case "needs_fund_manager": return viewer === "manager" ? "Needs your attention" : "Waiting on fund manager";
     case "needs_harmonious": return "Waiting on Harmonious";
     case "under_review": return "Under review";
-    case "blocked": return "Blocked";
+    case "blocked": return "Needs review";
     case "in_progress": return "In progress";
     case "not_started": return "Not started";
     case "not_applicable": return "Not applicable";

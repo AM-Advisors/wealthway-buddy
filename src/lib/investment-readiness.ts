@@ -55,7 +55,7 @@ export const STATUS_LABELS: Record<ReadinessStatus, string> = {
   needs_harmonious: "Needs Harmonious",
   under_review: "Under Review",
   complete: "Complete",
-  blocked: "Blocked",
+  blocked: "Needs review",
   not_applicable: "Not Applicable",
 };
 

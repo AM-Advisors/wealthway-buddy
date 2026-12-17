@@ -230,7 +230,7 @@ export function OperationsWorkHome() {
                     <div className="flex flex-wrap items-center gap-2">
                       <Badge variant={PRIORITY_TONE[item.priority]}>{PRIORITY_LABEL[item.priority]}</Badge>
                       <p className="truncate text-sm">{item.title}</p>
-                      {item.blocked && <Badge variant="destructive">Blocked</Badge>}
+                      {item.blocked && <Badge variant="destructive">Needs review</Badge>}
                     </div>
                     <p className="mt-1 text-sm text-muted-foreground">
                       {item.blocked && item.blockReason ? item.blockReason : item.reason}

@@ -151,7 +151,7 @@ function WorkAreaPage() {
                               {[i.fundName ?? i.clientName, (i as any).nextAction ?? i.reason].filter(Boolean).join(" · ")}
                             </span>
                             <span className="block truncate text-xs text-muted-foreground">
-                              {[`Owner: ${owner}`, `Action: ${i.requiredAction}`, i.dueDate ? `Due ${i.dueDate}` : null, i.blocked ? `Blocked${i.blockReason ? `: ${i.blockReason}` : ""}` : null, (i as any).followUpDate ? `Follow up ${(i as any).followUpDate}` : null].filter(Boolean).join(" · ")}
+                              {[`Owner: ${owner}`, `Action: ${i.requiredAction}`, i.dueDate ? `Due ${i.dueDate}` : null, i.blocked ? `Needs review${i.blockReason ? `: ${i.blockReason}` : ""}` : null, (i as any).followUpDate ? `Follow up ${(i as any).followUpDate}` : null].filter(Boolean).join(" · ")}
                             </span>
                           </span>
                           <span className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">

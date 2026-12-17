@@ -16,7 +16,7 @@ export function InvestorMetricsSummary() {
     ["In onboarding", i.onboarding, false],
     ["Ready to close", i.ready, false],
     ["Needs Harmonious", i.needsHarmonious, false],
-    ["Blocked", i.blocked, true],
+    ["Needs review", i.blocked, true],
   ];
   return (
     <div className="px-6 pt-6">

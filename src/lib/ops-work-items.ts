@@ -183,7 +183,7 @@ export const SECTION_TITLES: Record<WorkSection, string> = {
   preparation: "Waiting for preparation",
   review: "Waiting for review",
   approval: "Waiting for approval",
-  blocked: "Blocked and exceptions",
+  blocked: "Needs review and exceptions",
   due_soon: "Due soon",
 };
 
@@ -192,7 +192,7 @@ export const SECTION_EMPTY: Record<WorkSection, string> = {
   preparation: "Nothing is waiting to be prepared.",
   review: "Nothing is waiting to be reviewed.",
   approval: "Nothing is waiting for approval.",
-  blocked: "No blocked items or exceptions.",
+  blocked: "Nothing needs review or has an open exception.",
   due_soon: `Nothing falls due in the next ${DUE_SOON_DAYS} days.`,
 };
 

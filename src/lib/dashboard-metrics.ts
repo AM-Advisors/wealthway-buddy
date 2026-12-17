@@ -18,7 +18,7 @@ export const READINESS_BUCKETS = ["ready", "needs_investor", "needs_fund_manager
 export type ReadinessBucket = (typeof READINESS_BUCKETS)[number];
 export const BUCKET_LABELS: Record<ReadinessBucket, string> = {
   ready: "Ready", needs_investor: "Needs Investor", needs_fund_manager: "Needs Fund Manager",
-  needs_harmonious: "Needs Harmonious", under_review: "Under Review", blocked: "Blocked",
+  needs_harmonious: "Needs Harmonious", under_review: "Under Review", blocked: "Needs review",
 };
 
 /** Manager view: no Harmonious-internal reasons; blocked collapses by owner. */

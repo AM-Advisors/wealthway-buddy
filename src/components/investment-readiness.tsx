@@ -253,7 +253,7 @@ export function InvestmentChecklist({ onboardingId, viewAs = false, onOpenItem, 
   );
 }
 
-const BUCKET_LABEL: Record<Bucket, string> = { all: "All", ready: "Ready", needs_investor: "Needs Investor", needs_fund_manager: "Needs Fund Manager", needs_harmonious: "Needs Harmonious", blocked: "Blocked" };
+const BUCKET_LABEL: Record<Bucket, string> = { all: "All", ready: "Ready", needs_investor: "Needs Investor", needs_fund_manager: "Needs Fund Manager", needs_harmonious: "Needs Harmonious", blocked: "Needs review" };
 
 function FilterChips<T extends string>({ value, options, labels, counts, onChange }: { value: T; options: T[]; labels: Record<T, string>; counts?: Partial<Record<T, number>>; onChange: (v: T) => void }) {
   return (
@@ -403,7 +403,7 @@ export function FundReadiness({ fundId, viewAs = false }: { fundId: string; view
                 className={cn("grid w-full grid-cols-2 gap-x-3 gap-y-1 border-b px-4 py-3 text-left text-sm last:border-b-0 hover:bg-muted/40 md:grid-cols-[1.4fr_0.8fr_0.9fr_1.6fr_0.8fr_0.6fr] md:items-center", open === r.onboardingId && "bg-muted/60")}>
                 <span className="font-medium">{r.investorName}{r.isTestInvestor && <TestInvestorBadge className="ml-2 border-accent text-foreground" />}<span className="block text-xs font-normal text-muted-foreground">{r.profileLabel ?? r.profileType ?? ""}</span></span>
                 <span className="text-right md:text-left">{money(r.amountCents)}</span>
-                <span className={cn("text-xs font-semibold", r.closeReady ? "text-accent-foreground" : bucketOf(r) === "blocked" ? "text-destructive" : "")}>{r.closeReady ? "Ready" : bucketOf(r) === "blocked" ? "Blocked" : "Not Ready"}<span className="ml-1 font-normal text-muted-foreground">{r.percentComplete}%</span></span>
+                <span className={cn("text-xs font-semibold", r.closeReady ? "text-accent-foreground" : bucketOf(r) === "blocked" ? "text-destructive" : "")}>{r.closeReady ? "Ready" : bucketOf(r) === "blocked" ? "Needs review" : "Not Ready"}<span className="ml-1 font-normal text-muted-foreground">{r.percentComplete}%</span></span>
                 <span className="col-span-2 md:col-span-1">{r.nextAction?.label ?? "Nothing outstanding"}</span>
                 <span className="text-xs text-muted-foreground md:text-sm md:text-foreground">{ownerText(r.nextAction?.owner)}</span>
                 <span className="text-right text-xs text-muted-foreground md:text-left">{ago(r.updatedAt)}</span>
