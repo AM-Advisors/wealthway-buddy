@@ -14,17 +14,33 @@ export const Route = createFileRoute("/demo/")({
     marketingHead({
       path: "/demo",
       title: "Harmonious Demo | See the Fund Manager Workspace",
-      description: "Click through a fictional fund to see how managers set up a fund, onboard investors, approve documents and track money in Harmonious. No sign-in needed.",
-      breadcrumbs: [{ name: "Home", path: "/" }, { name: "Demo", path: "/demo" }],
+      description:
+        "Watch a 90-second demo, then click through a fictional fund to see setup, investors, documents, approvals and money in Harmonious. No sign-in needed.",
+      breadcrumbs: [
+        { name: "Home", path: "/" },
+        { name: "Demo", path: "/demo" },
+      ],
     }),
   component: DemoPage,
 });
 
 const SHOWS = [
-  ["Set up the fund", "Fund details, fees and terms, and your team in one place, with setup progress always visible."],
-  ["Onboard investors", "Add investors or share one link, then see exactly which step each investor is on."],
-  ["Approve and sign", "Documents, investor approvals and capital calls wait in one list. One approval is enough."],
-  ["Follow the money", "Bank details, money received, capital calls and distributions on one screen."],
+  [
+    "Set up the fund",
+    "Fund details, fees and terms, and your team in one place, with setup progress always visible.",
+  ],
+  [
+    "Onboard investors",
+    "Add investors or share one link, then see exactly which step each investor is on.",
+  ],
+  [
+    "Approve and sign",
+    "Documents, investor approvals and capital calls wait in one list. One approval is enough.",
+  ],
+  [
+    "Follow the money",
+    "Bank details, money received, capital calls and distributions on one screen.",
+  ],
 ] as const;
 
 function DemoPage() {
@@ -35,26 +51,45 @@ function DemoPage() {
         <section className="bg-brand-gradient text-brand-white">
           <div className="mx-auto max-w-6xl px-4 py-16">
             <p className="text-sm uppercase tracking-[0.22em] text-brand-teal">Demo</p>
-            <h1 className="mt-6 max-w-3xl text-4xl leading-[1.1] sm:text-5xl">See how a fund runs on Harmonious</h1>
+            <h1 className="mt-6 max-w-3xl text-4xl leading-[1.1] sm:text-5xl">
+              See how a fund runs on Harmonious
+            </h1>
             <p className="mt-6 max-w-2xl text-lg text-brand-white/80">
-              Click through a demo fund at your own pace. It takes about two minutes, needs no sign-in, and everything in it is fictional.
+              Watch the 90-second introduction, then click through a demo fund at your own pace. No
+              sign-in is needed, and everything in the demo is fictional.
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
-              <Button asChild size="lg" variant="secondary"><Link to="/demo/fund">Try the demo fund</Link></Button>
+              <Button asChild size="lg" variant="secondary">
+                <Link to="/demo/fund">Try the demo fund</Link>
+              </Button>
             </div>
           </div>
         </section>
 
         <section className="mx-auto max-w-5xl px-4 py-14">
-          <Link to="/demo/fund" aria-label="Try the demo fund" className="group block overflow-hidden rounded-2xl border bg-secondary/40 outline-hidden focus-visible:ring-3 focus-visible:ring-ring">
+          <Link
+            to="/demo/fund"
+            aria-label="Try the demo fund"
+            className="group block overflow-hidden rounded-2xl border bg-secondary/40 outline-hidden focus-visible:ring-3 focus-visible:ring-ring"
+          >
             <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-b bg-primary px-5 py-3 text-primary-foreground">
               <p className="min-w-0 truncate text-sm">{DEMO_LABEL}</p>
-              <p className="hidden gap-4 text-sm text-primary-foreground/80 sm:flex">{DEMO_PAGES.map((p) => <span key={p.page}>{p.label}</span>)}</p>
+              <p className="hidden gap-4 text-sm text-primary-foreground/80 sm:flex">
+                {DEMO_PAGES.map((p) => (
+                  <span key={p.page}>{p.label}</span>
+                ))}
+              </p>
             </div>
-            <div className="pointer-events-none max-h-[30rem] overflow-hidden p-5" inert aria-hidden>
+            <div
+              className="pointer-events-none max-h-[30rem] overflow-hidden p-5"
+              inert
+              aria-hidden
+            >
               <DemoScreen page="home" />
             </div>
-            <p className="border-t bg-card px-5 py-4 text-center text-lg font-medium text-primary group-hover:underline">Try the demo fund</p>
+            <p className="border-t bg-card px-5 py-4 text-center text-lg font-medium text-primary group-hover:underline">
+              Try the demo fund
+            </p>
           </Link>
         </section>
 
@@ -75,11 +110,15 @@ function DemoPage() {
         <section className="mx-auto flex max-w-6xl flex-col items-start gap-6 px-4 py-16 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 className="text-2xl">Ready to see it with your own fund?</h2>
-            <p className="mt-2 text-base text-muted-foreground">Already a client? Sign in to open your fund.</p>
+            <p className="mt-2 text-base text-muted-foreground">
+              Already a client? Sign in to open your fund.
+            </p>
           </div>
           <div className="flex flex-wrap gap-3">
             <CtaLink cta="schedule_demo" size="lg" />
-            <Button asChild size="lg" variant="outline"><a href={appUrl("client", "/manager-login")}>Sign in</a></Button>
+            <Button asChild size="lg" variant="outline">
+              <a href={appUrl("client", "/manager-login")}>Sign in</a>
+            </Button>
           </div>
         </section>
       </main>
