@@ -39,7 +39,12 @@ export async function placesForIps(db: any, ips: (string | null | undefined)[], 
       if (Date.now() - Date.parse(r.looked_up_at) < REFRESH_MS) fresh.add(r.ip);
     }
     const todo = unique.filter((i) => !fresh.has(i)).slice(0, maxLookups);
-    const found = (await Promise.all(todo.map(lookupOne))).filter((x): x is NonNullable<typeof x> => !!x);
+    // Four lookups leave room for each provider fallback within the six-outbound-request runtime limit.
+    const found: NonNullable<Awaited<ReturnType<typeof lookupOne>>>[] = [];
+    for (let i = 0; i < todo.length; i += 4) {
+      const batch = await Promise.all(todo.slice(i, i + 4).map(lookupOne));
+      found.push(...batch.filter((x): x is NonNullable<typeof x> => !!x));
+    }
     if (found.length) {
       await db.from("ip_geolocations").upsert(found.map((f) => ({ ip: f.ip, city: f.city, region: f.region, region_code: f.regionCode, postal: f.postal, country: f.country, country_code: f.countryCode, time_zone: f.timeZone, network: f.network, source: f.source, looked_up_at: new Date().toISOString() })), { onConflict: "ip" });
       for (const f of found) out.set(f.ip, { ip: f.ip, city: f.city, region: f.region, postal: f.postal, country: f.country, timeZone: f.timeZone });

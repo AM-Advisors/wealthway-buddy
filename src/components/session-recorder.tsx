@@ -14,7 +14,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 
 import { CAMERA_CONSENT, canStartRecording, consentFacts, type CamKind } from "@/lib/recording-consent";
 
-const FLUSH_MS = 10_000;
+// Errors, crashes, sign-out and page hide still flush immediately; routine chunks send less often.
+const FLUSH_MS = 30_000;
 export const RECORD_SCREEN_EVENT = "hm:record-screen";
 const deviceId = () => { try { return localStorage.getItem("hm-device-id") ?? undefined; } catch { return undefined; } };
 /** Non-identifying device facts for the recording list. */

@@ -7,6 +7,12 @@ const isFundKey = (k: unknown) => typeof k === "string" && /fund|readiness|launc
 
 export const getRouter = () => {
   const queryClient: QueryClient = new QueryClient({
+    defaultOptions: {
+      queries: {
+        // Returning to a tab reuses very recent reads; mutations still invalidate their own keys immediately.
+        staleTime: 30_000,
+      },
+    },
     mutationCache: new MutationCache({
       onSuccess: () => { void queryClient.invalidateQueries({ predicate: (q) => isFundKey(q.queryKey[0]) }); },
     }),
@@ -16,7 +22,8 @@ export const getRouter = () => {
     routeTree,
     context: { queryClient },
     scrollRestoration: true,
-    defaultPreloadStaleTime: 0,
+    // A pointer crossing several menu items must not repeatedly preload the same pages.
+    defaultPreloadStaleTime: 15_000,
     // Touching or pointing at a link starts loading that page, so it is ready by the click.
     defaultPreload: "intent",
   });

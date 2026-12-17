@@ -19,9 +19,9 @@ import { inboxOverviewFn, inboxThreadFn, replyInboxFn, startDirectThreadFn, star
 const CHANNEL_LABEL = { operations: "Harmonious Operations", sales: "Harmonious Sales", rep: "Dedicated representative", direct: "Direct" } as const;
 const KIND_LABEL = { team: "Team member", fund_manager: "Fund manager", investor: "Investor" } as const;
 
-export function useInboxUnread() {
+export function useInboxUnread(enabled = true) {
   const fn = useServerFn(inboxOverviewFn);
-  return useQuery({ queryKey: ["inbox", "overview"], queryFn: () => fn(), staleTime: 60_000, retry: false });
+  return useQuery({ queryKey: ["inbox", "overview"], queryFn: () => fn(), enabled, staleTime: 60_000, retry: false });
 }
 
 export function UnifiedInbox() {

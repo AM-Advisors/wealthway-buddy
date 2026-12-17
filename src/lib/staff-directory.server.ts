@@ -136,11 +136,28 @@ export async function setManager(viewer: string, employeeId: string, managerId: 
   return { ok: true };
 }
 
-export async function logActivity(userId: string, kind: "page" | "action" | "click", path: string, label: string | null) {
+type ActivityEvent = { kind: "page" | "action" | "click"; path: string; label: string | null };
+
+export async function logActivities(userId: string, events: ActivityEvent[]) {
+  if (!events.length) return { ok: true };
   // Every signed-in user (staff and clients) is recorded; the user id comes from the verified session.
   const db = await admin();
-  await db.from("staff_activity_events").insert({ user_id: userId, kind, path: path.slice(0, 300), label: label?.slice(0, 200) ?? null });
+  await db.from("staff_activity_events").insert(events.map((event) => ({
+    user_id: userId,
+    kind: event.kind,
+    path: event.path.slice(0, 300),
+    label: event.label?.slice(0, 200) ?? null,
+  })));
   return { ok: true };
+}
+
+export async function logActivity(
+  userId: string,
+  kind: ActivityEvent["kind"],
+  path: string,
+  label: string | null,
+) {
+  return logActivities(userId, [{ kind, path, label }]);
 }
 
 const countBy = (rows: any[], key: string) => rows.reduce<Record<string, number>>((m, r) => { const k = String(r[key] ?? "unknown").replace(/_/g, " "); m[k] = (m[k] ?? 0) + 1; return m; }, {});

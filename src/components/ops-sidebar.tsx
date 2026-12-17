@@ -25,6 +25,7 @@ import {
   ChevronDown,
 } from "lucide-react";
 import { useInboxUnread } from "@/components/unified-inbox";
+import { useShellSecondaryReady } from "@/components/use-shell-secondary-ready";
 
 import { Logo, LogoIcon } from "@/components/Logo";
 import { Input } from "@/components/ui/input";
@@ -164,7 +165,8 @@ export function OpsSidebar({ onSignOut }: { onSignOut: () => void }) {
   const collapsed = state === "collapsed" && !isMobile;
   const pathname = useRouterState({ select: (r) => r.location.pathname });
   const search = useRouterState({ select: (r) => r.location.searchStr });
-  const inbox = useInboxUnread();
+  const secondaryReady = useShellSecondaryReady();
+  const inbox = useInboxUnread(secondaryReady);
   const { session } = useClientWorkspace();
   const sections = getNavigation(session as never, "operations", pathname).operations;
   const salesOnly = !session?.operations;
@@ -191,10 +193,10 @@ export function OpsSidebar({ onSignOut }: { onSignOut: () => void }) {
   const peopleHits = canSeePeople ? records.data?.people ?? [] : [];
   const allowedUrls = useMemo(() => new Set(opsWorkAreas(capabilities).flatMap((a) => a.screens.map((s) => s.url))), [capabilities]);
 
-  const myAlerts = useMyActionAlerts().data?.alerts ?? [];
+  const myAlerts = useMyActionAlerts(secondaryReady).data?.alerts ?? [];
   const taskAlerts = myAlerts.filter((a: any) => a.kind === "handoff" || a.kind === "handoff_issue").length;
   const issueAlerts = myAlerts.filter((a: any) => a.kind === "retest" || a.kind === "fix").length;
-  const approvalsCount = useApprovalsInbox(allowedUrls.has("/ops/queue")).data?.total ?? 0;
+  const approvalsCount = useApprovalsInbox(secondaryReady && allowedUrls.has("/ops/queue")).data?.total ?? 0;
   const home = sections.find((s) => s.id === "home");
   const adminSection = sections.find((s) => s.id === "administration");
   const has = (...r: string[]) => staffRoles.some((x) => r.includes(x));

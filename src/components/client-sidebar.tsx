@@ -64,6 +64,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { listMySharedFunds } from "@/lib/fund-team-access.functions";
 import { useInboxUnread } from "@/components/unified-inbox";
+import { useShellSecondaryReady } from "@/components/use-shell-secondary-ready";
 import { useActiveViewAs } from "@/components/view-as";
 import { clientPerspectiveMenuFn } from "@/lib/view-as.functions";
 import { clientPerspectiveDestination, clientPerspectiveLinks, usesClientPerspectiveMenu } from "@/lib/client-perspective-menu";
@@ -131,7 +132,8 @@ export function ClientSidebar({ onSignOut }: { onSignOut: () => void }) {
   const sharedFn = useServerFn(listMySharedFunds);
   const shared = useQuery({ queryKey: ["my-shared-funds"], queryFn: () => sharedFn(), staleTime: 60_000 });
   const hasShared = (shared.data?.funds?.length ?? 0) > 0;
-  const inbox = useInboxUnread();
+  const secondaryReady = useShellSecondaryReady();
+  const inbox = useInboxUnread(secondaryReady);
   // Investors get each of their investments one click away, from the same list their home shows.
   const investorHome = useInvestorDashboard(false, activeKind === "investor" && !inClientView);
   const investor = activeKind === "investor" || (inClientView && previewMenu.data?.perspective === "investor");

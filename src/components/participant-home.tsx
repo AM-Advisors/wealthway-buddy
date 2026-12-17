@@ -9,7 +9,7 @@ import { LoadError } from "@/components/load-error";
 
 export function useParticipantAssignments(enabled = true) {
   const load = useServerFn(myParticipantAssignmentsFn);
-  return useQuery({ queryKey: ["my-participant-assignments"], queryFn: () => load(), enabled, retry: false, staleTime: 0, refetchOnMount: "always", refetchOnWindowFocus: true, refetchInterval: 60_000 });
+  return useQuery({ queryKey: ["my-participant-assignments"], queryFn: () => load(), enabled, retry: false, refetchOnWindowFocus: true, refetchInterval: 60_000 });
 }
 
 export function ParticipantHome() {

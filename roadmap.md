@@ -1,5 +1,12 @@
 # Roadmap
 
+## Platform-wide responsiveness
+- [x] Add short cache and hover-preload boundaries without delaying mutation-driven refreshes.
+- [x] Group routine activity writes and reduce diagnostic replay uploads while preserving immediate error, hide and sign-out flushes.
+- [x] Let page content load before secondary menu, inbox and notification counts; keep every authorization and approval check unchanged.
+- [x] All 22 focused activity, notification, security-evidence and IP-location checks pass; changed batching/scheduling files pass lint and the preview build is clean.
+- [ ] The signed-in browser check stopped at required second-step setup with no browser errors, so the Funds table and production timing remain unverified. Publishing waits on user approval.
+
 ## Investor perspective legacy cleanup
 - [x] Retire separate manager approval and acceptance readiness milestones; preserve final admission controls and recorded history.
 - [x] Omit internal close records from Investor perspective while retaining real investor requirements.

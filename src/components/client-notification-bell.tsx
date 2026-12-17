@@ -8,6 +8,7 @@ import { getAttention } from "@/lib/attention.functions";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useClientWorkspace } from "@/components/client-workspace";
+import { useShellSecondaryReady } from "@/components/use-shell-secondary-ready";
 import { useInvestorDashboard } from "@/components/investor-dashboard";
 import { useParticipantAssignments } from "@/components/participant-home";
 import { accountKycStatusFn } from "@/lib/account-kyc.functions";
@@ -24,7 +25,9 @@ export function ClientNotificationBell() {
   const { activeKind } = useClientWorkspace();
   const identityStatus = useServerFn(accountKycStatusFn);
   const identity = useQuery({ queryKey: ["account-kyc-status"], queryFn: () => identityStatus(), staleTime: 60_000, retry: false });
-  const enabled = portalNotificationReadsEnabled(identity.data);
+  const allowed = portalNotificationReadsEnabled(identity.data);
+  const secondaryReady = useShellSecondaryReady();
+  const enabled = allowed && secondaryReady;
   const investor = useInvestorDashboard(false, enabled && (activeKind === "investor" || activeKind === null));
   const assignments = useParticipantAssignments(enabled);
   const list = useServerFn(listMyNotifications);
@@ -43,7 +46,7 @@ export function ClientNotificationBell() {
   const readAll = async () => { await mark({ data: { ids: null } }); qc.invalidateQueries({ queryKey: ["my-notifications"] }); };
 
   // The identity gate owns the next step; protected widgets stay quiet until it opens.
-  if (!enabled) return null;
+  if (!allowed) return null;
 
   return (
     <Popover>

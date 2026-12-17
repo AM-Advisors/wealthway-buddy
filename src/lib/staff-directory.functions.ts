@@ -16,11 +16,19 @@ export const assignManager = createServerFn({ method: "POST" })
   .validator((d) => z.object({ userId: z.string().uuid(), managerId: z.string().uuid().nullable() }).parse(d))
   .handler(async ({ context, data }) => (await import("@/lib/staff-directory.server")).setManager(context.userId, data.userId, data.managerId));
 
+const activityEvent = z.object({ kind: z.enum(["page", "action", "click"]), path: z.string().max(300), label: z.string().max(200).nullable() });
+
 // Signed-in but not yet identity-verified accounts are recorded too (their own clicks only), so onboarding activity is never lost.
 export const recordStaffActivity = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuthUnverified])
-  .validator((d) => z.object({ kind: z.enum(["page", "action", "click"]), path: z.string().max(300), label: z.string().max(200).nullable() }).parse(d))
+  .validator((d) => activityEvent.parse(d))
   .handler(async ({ context, data }) => (await import("@/lib/staff-directory.server")).logActivity(context.userId, data.kind, data.path, data.label));
+
+// The browser groups its own page/click events; the verified session still supplies the only user id.
+export const recordStaffActivities = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuthUnverified])
+  .validator((d) => z.object({ events: z.array(activityEvent).min(1).max(50) }).parse(d))
+  .handler(async ({ context, data }) => (await import("@/lib/staff-directory.server")).logActivities(context.userId, data.events));
 
 export const getTeamDashboard = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
