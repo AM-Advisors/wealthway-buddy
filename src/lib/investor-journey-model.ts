@@ -182,7 +182,13 @@ export function journeyFromReadiness(
       key: "sign",
       label: JOURNEY_STEP_LABELS.sign,
       state: sign,
-      message: sign === "complete"
+      // Recorded signing evidence takes precedence in wording only. Open items
+      // still determine the step state and all existing navigation gates.
+      message: (signatureDone || awaitingFund) && investorSignOpen
+        ? onlyTaxOpen
+          ? "Subscription signed. Your tax form is still required."
+          : "Subscription signed. Additional paperwork is still required."
+        : sign === "complete"
         ? (awaitingFund ? "You signed. Waiting on the fund's countersignature." : "Documents signed.")
         : sign === "locked"
           ? (about !== "complete" && hasProfile ? "Available after About You and verification." : "Available after verification.")
