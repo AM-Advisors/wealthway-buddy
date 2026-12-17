@@ -615,7 +615,7 @@ export function QuestionnaireForm({ d, done, locked, onSave, saving, financialBa
               <div className="space-y-1.5">
                 <Label htmlFor="questionnaire-signer">Type your full legal name to sign</Label>
                 <Input id="questionnaire-signer" autoComplete="name" maxLength={120} value={signerName} onChange={(e) => setSignerName(e.target.value)} />
-                <p className="text-xs text-muted-foreground">Signed today, {new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" })}.</p>
+                <p className="text-xs text-muted-foreground">Signature date: {new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" })}. Your signature is recorded only after you submit successfully.</p>
               </div>
             </section>
           ) : null}
