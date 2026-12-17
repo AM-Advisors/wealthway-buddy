@@ -116,7 +116,37 @@ describe("batch readiness equals single readiness", () => {
     await readinessForMany(many);
     expect(state.requests).toBe(four);
     // Two fund-level reads validate questionnaire answers, independent of investor count.
-    expect(four).toBeLessThanOrEqual(37);
+    // Three more shared reads cover signers and sign-back timing for every investor at once.
+    expect(four).toBeLessThanOrEqual(44);
+  });
+
+  it("an investor waiting on the fund's signature costs no extra reads per investor", async () => {
+    const { readinessForMany } = await import("@/lib/investor-onboarding.server");
+    // The fund signs back after money arrives, and each investor has signed their side of an open request.
+    tables["offerings"]![0]!.countersign_timing = "after_funding";
+    tables["offering_countersign_timing_events"] = [{ offering_id: OFF, changed_at: "2026-09-01T00:00:00Z" }];
+    const waiting = (n: number) => Array.from({ length: n }, (_, i) => ({ ...ROWS[1]!, id: `w${i}`, application_id: `wa${i}`, investment_profile_id: "ip1", stage: "signing" }));
+    const seedWaiting = (n: number) => {
+      tables["document_signatures"] = waiting(n).map((r, i) => ({ id: `ws${i}`, application_id: r.application_id, investment_profile_id: null, offering_document_id: "doc-sub", provider_status: "sent" }));
+      tables["document_signature_signers"] = waiting(n).flatMap((r, i) => [
+        { application_id: r.application_id, signature_id: `ws${i}`, role_key: "investor", required: true, status: "signed" },
+        { application_id: r.application_id, signature_id: `ws${i}`, role_key: "fund_manager", required: true, status: "pending" },
+      ]);
+      tables["investor_onboarding_events"] = waiting(n).map((r) => ({ onboarding_id: r.id, event: "signature_completed", created_at: "2026-08-01T00:00:00Z" }));
+    };
+    seedWaiting(2);
+    state.requests = 0;
+    const two = await readinessForMany(waiting(2));
+    const twoRequests = state.requests;
+    seedWaiting(30);
+    state.requests = 0;
+    const thirty = await readinessForMany(waiting(30));
+    expect(state.requests).toBe(twoRequests);
+    for (const r of [...two, ...thirty]) {
+      expect(r.facts.requirements.find((x: any) => x.key === "signature")?.awaitingCountersign).toBe(true);
+      // Signed before the fund changed its timing, so the earlier rule (pause) still applies.
+      expect(r.facts.countersignTiming).toBe("pause");
+    }
   });
 
   it("completed W-9 removes both duplicate tax tasks in single and batch staff readiness", async () => {

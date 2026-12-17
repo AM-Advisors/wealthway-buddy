@@ -1,4 +1,5 @@
 import { onboardingChecklist } from "@/lib/onboarding-checklist";
+import { investorSideSigned } from "@/lib/document-signing";
 import { ownersApply, validateOwners, type OwnerInput } from "@/lib/entity-owners";
 import { managerComplianceLabel, managerTaxLabel } from "@/lib/onboarding-compliance-model";
 import { queueInvestorLabel } from "@/lib/review-queue-label";
@@ -397,13 +398,22 @@ export async function loadReadinessInputs(rows: any[]) {
   // Profile accreditations and uploaded profile documents, read once for every row.
   const DOC_COLS = "id, file_name, doc_kind, uploaded_at, review_status, review_note, investment_profile_id, onboarding_id, user_id, prepared_for_person_id";
   const personIds = [...new Set([...pById, ...pByUser].map((p: any) => String(p.id)))];
-  const [profAccs, docsByProfile, legacyDocs, kycRows, completionQuestions] = await Promise.all([
+  const [profAccs, docsByProfile, legacyDocs, kycRows, completionQuestions, signers, timingChanges, firstSigned] = await Promise.all([
     readIn(profIds, (c) => d.from("profile_accreditations").select("profile_id, status, verification_method, verified_at, expires_at, offering_id").in("profile_id", c)),
     readIn(profIds, (c) => d.from("investor_documents").select(DOC_COLS).in("investment_profile_id", c)),
     readIn(rows.filter((r) => r.investment_profile_id && r.investor_user_id).map((r) => r.id), (c) => d.from("investor_documents").select(DOC_COLS).is("investment_profile_id", null).in("onboarding_id", c)),
     readIn(personIds, (c) => d.from("kyc_verifications").select("person_id, provider_decision, liveness_status, face_match_status, verified_full_name, completed_at, harmonious_decision_reason").in("person_id", c)),
     (await import("@/lib/questionnaire-completion.server")).loadCompletionQuestions(d, offIds),
+    // Read once for every row: these three were read again for each investor, which made fund and
+    // Operations pages send thousands of requests and slowed every other page while they ran.
+    readIn(appIds, (c) => d.from("document_signature_signers").select("application_id, signature_id, role_key, required, status").in("application_id", c)),
+    readIn(offIds, (c) => d.from("offering_countersign_timing_events").select("offering_id, changed_at").in("offering_id", c).order("changed_at", { ascending: false })),
+    readIn(rows.filter((r) => !r.approved_to_fund_at).map((r) => r.id), (c) => d.from("investor_onboarding_events").select("onboarding_id, created_at").in("onboarding_id", c).eq("event", "signature_completed").order("created_at", { ascending: true })),
   ]);
+  const timingChangedAt = new Map<string, string>();
+  for (const e of timingChanges) { const k = String(e.offering_id); if (!timingChangedAt.has(k) || String(e.changed_at) > timingChangedAt.get(k)!) timingChangedAt.set(k, String(e.changed_at)); }
+  const firstSignedAt = new Map<string, string>();
+  for (const e of firstSigned) { const k = String(e.onboarding_id); if (!firstSignedAt.has(k) || String(e.created_at) < firstSignedAt.get(k)!) firstSignedAt.set(k, String(e.created_at)); }
   const configs = await readIn(setups.map((s) => s.id), (c) => d.from("fund_eligibility_configs").select("*").in("setup_id", c).eq("status", "approved").order("version", { ascending: false }));
   const sigs = new Map<string, any>();
   for (const s of [...sigsA, ...sigsP]) if (!sigs.has(s.id)) sigs.set(s.id, s);
@@ -425,6 +435,9 @@ export async function loadReadinessInputs(rows: any[]) {
     docs: groupBy(docs, "offering_id"),
     acks: groupBy(acks, "onboarding_id"),
     snaps: groupBy(snaps, "onboarding_id"),
+    signers: groupBy(signers, "application_id"),
+    timingChangedAt,
+    firstSignedAt,
     resignOpen: groupBy(resignOpen, "onboarding_id"),
     ownVersions: groupBy(ownVersions, "target_onboarding_id"),
     exceptions: groupBy(excs, "onboarding_id"),
@@ -686,7 +699,11 @@ async function gatherFacts(row: any, inputs?: ReadinessInputs) {
     sigReqRow.reason = done ? "The investor signed the agreement for each class." : "Each class has its own agreement. Sign the agreement for each class on the investment page.";
   }
   if (sigReqRow && sigReqRow.state === "missing" && row.application_id && obligations.needsSignature.length) {
-    const investorSide = await investorSideSignedDocuments(row);
+    const investorSide = investorSideSignedFrom(
+      I.signatures.filter((s) => s.application_id === row.application_id),
+      I.signers.get(String(row.application_id)) ?? [],
+      I.snaps.get(String(row.id)) ?? [],
+    );
     const waitingFund = obligations.needsSignature.filter((d) => !signedIds.has(d.id));
     if (waitingFund.length && waitingFund.every((d) => investorSide.has(String(d.id)))) {
       sigReqRow.awaitingCountersign = true;
@@ -711,12 +728,8 @@ async function gatherFacts(row: any, inputs?: ReadinessInputs) {
   let countersignTiming = (await import("@/lib/countersign-timing")).parseCountersignTiming(off?.countersign_timing);
   if (countersignTiming !== "pause" && !row.approved_to_fund_at) {
     // A timing change only applies to investors who hadn't signed yet when it changed.
-    const [{ data: change }, { data: signed }] = await Promise.all([
-      db().from("offering_countersign_timing_events").select("changed_at").eq("offering_id", row.offering_id).order("changed_at", { ascending: false }).limit(1),
-      db().from("investor_onboarding_events").select("created_at").eq("onboarding_id", row.id).eq("event", "signature_completed").order("created_at", { ascending: true }).limit(1),
-    ]);
-    const changedAt = (change as any[] | null)?.[0]?.changed_at;
-    const signedAt = (signed as any[] | null)?.[0]?.created_at;
+    const changedAt = I.timingChangedAt.get(String(row.offering_id));
+    const signedAt = I.firstSignedAt.get(String(row.id));
     if (changedAt && signedAt && signedAt < changedAt) countersignTiming = "pause";
   }
   return { offering, person, profile, entity, related, accreditation, tax, requirements, isEntity, documents, completedSignatures, countersignTiming, questionnaireSigning, classSigning, otherSignaturesDone: retained.signaturesDone };
@@ -1751,16 +1764,21 @@ export async function investorFundStatus(userId: string, offeringId: string) {
 export async function investorSideSignedDocuments(row: any): Promise<Set<string>> {
   const out = new Set<string>();
   if (!row.application_id) return out;
-  const { investorSideSigned } = await import("@/lib/document-signing");
   const [{ data: sigs }, { data: signers }, { data: snaps }] = await Promise.all([
     db().from("document_signatures").select("id, offering_document_id, provider_status, snapshot_id").eq("application_id", row.application_id),
     db().from("document_signature_signers").select("signature_id, role_key, required, status").eq("application_id", row.application_id),
     db().from("investor_document_snapshots").select("id, status").eq("onboarding_id", row.id),
   ]);
-  const dead = new Set(((snaps ?? []) as any[]).filter((x) => x.status === "stale" || x.status === "superseded").map((x) => String(x.id)));
-  for (const sig of (sigs ?? []) as any[]) {
+  return investorSideSignedFrom((sigs ?? []) as any[], (signers ?? []) as any[], (snaps ?? []) as any[]);
+}
+
+/** Same rule as investorSideSignedDocuments, over rows that were already read. */
+export function investorSideSignedFrom(sigs: any[], signers: any[], snaps: any[]): Set<string> {
+  const out = new Set<string>();
+  const dead = new Set(snaps.filter((x) => x.status === "stale" || x.status === "superseded").map((x) => String(x.id)));
+  for (const sig of sigs) {
     if (sig.snapshot_id && dead.has(String(sig.snapshot_id))) continue;
-    const rows = ((signers ?? []) as any[]).filter((s) => s.signature_id === sig.id)
+    const rows = signers.filter((s) => s.signature_id === sig.id)
       .map((s) => ({ roleKey: s.role_key, required: s.required, status: s.status }));
     if (investorSideSigned({ providerStatus: sig.provider_status, signers: rows })) out.add(String(sig.offering_document_id));
   }
@@ -2942,8 +2960,10 @@ export async function managerOnboardingBoard(userId: string, offeringId?: string
   const byUser = new Map(((people ?? []) as any[]).map((p) => [p.user_id, p]));
 
   const items = [] as any[];
+  // One shared read for every row instead of a full set of reads per investor.
+  const boardInputs = rows.length ? await loadReadinessInputs(rows) : undefined;
   for (const row of rows) {
-    const facts = await gatherFacts(row);
+    const facts = await gatherFacts(row, boardInputs);
     items.push(
       managerSafeView({
         id: row.id,

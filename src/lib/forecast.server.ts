@@ -8,6 +8,8 @@ function checked(r:any):any{if(r.error)throw new Error('Forecast records could n
 /** No legacy-menu bypass: exact subject, included contract, and confirmed positive payment. */
 export async function forecastGate(db:any,s:ForecastSubject){
  const fund=s.subjectType!=='cap_table';const record=checked(await db.from(fund?'offerings':'clients').select(fund?'id,client_id':'id').eq('id',s.subjectId).maybeSingle());if(!record)throw new Error('Subject not found.');const clientId=fund?record.client_id:record.id;
+ // A fund with no client cannot hold the add-on: answer without asking the database an invalid question.
+ if(!clientId)throw new Error('A contracted and paid Forecasting add-on is required for this subject.');
  let q=db.from('service_entitlements').select('*').eq('client_id',clientId).eq('service_key','forecasting').eq('status','included');q=fund?q.eq('offering_id',s.subjectId):q.is('offering_id',null);
  const today=new Date().toISOString().slice(0,10);const ent=checked(await q.maybeSingle());if(!ent||!ent.sow_id||(ent.effective_date&&ent.effective_date>today)||(ent.termination_date&&ent.termination_date<=today))throw new Error('A contracted and paid Forecasting add-on is required for this subject.');
  const sow=checked(await db.from('client_sows').select('*').eq('id',ent.sow_id).eq('client_id',clientId).maybeSingle());
