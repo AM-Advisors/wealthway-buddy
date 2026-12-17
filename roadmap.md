@@ -1771,3 +1771,7 @@
 - [x] Rebuilt Financial statements and General ledger screens; fictional layout check passes at desktop and phone width.
 - [x] Share with one approval: fund managers, auditors, investors, outside link with emailed code; Shared copies list; fund financials page for recipients; PDF download.
 - [ ] Signed-in check of the live screens, a real share and its emails, and publishing wait on the user. Recurring shares and per-investor capital statements were offered, not built.
+
+## ROAS client billing screens removed
+- [x] Removed the "ROAS client billing" sidebar section, both screens, their server functions, components, support libraries and tests.
+- [ ] Signed-in check that the Operations sidebar no longer shows the section, and publishing, wait on the user.
