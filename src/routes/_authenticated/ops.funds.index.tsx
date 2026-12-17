@@ -1,4 +1,5 @@
 import { RelatedPersonReviews } from "@/components/related-person-reviews";
+import { useCallback, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import type { FundFilter } from "@/lib/ops-funds-model";
 
@@ -25,11 +26,14 @@ export const Route = createFileRoute("/_authenticated/ops/funds/")({
 
 function Page() {
   const { filter } = Route.useSearch();
+  // The lower sections start loading only after the Funds table has settled, so they never slow it down.
+  const [tableSettled, setTableSettled] = useState(false);
+  const onSettled = useCallback(() => setTableSettled(true), []);
   return (
     <>
-      <OpsFundsDashboard key={filter ?? "all"} initialFilter={filter} />
-      <div id="draft-funds" className="mx-auto max-w-none space-y-4 px-4 pb-6"><OpsUnlinkedFundRequests /><OpsFundDrafts /></div>
-      <div id="related-person-reviews" className="mx-auto max-w-none px-4 pb-10"><RelatedPersonReviews /></div>
+      <OpsFundsDashboard key={filter ?? "all"} initialFilter={filter} onSettled={onSettled} />
+      <div id="draft-funds" className="mx-auto max-w-none space-y-4 px-4 pb-6">{tableSettled ? <><OpsUnlinkedFundRequests /><OpsFundDrafts /></> : null}</div>
+      <div id="related-person-reviews" className="mx-auto max-w-none px-4 pb-10">{tableSettled ? <RelatedPersonReviews /> : null}</div>
     </>
   );
 }

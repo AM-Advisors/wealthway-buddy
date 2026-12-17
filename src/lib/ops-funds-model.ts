@@ -107,3 +107,27 @@ export function rosterSummary(rows: { closeReady: boolean; readiness: any }[]) {
   }
   return s;
 }
+
+/**
+ * Which saved readiness summaries to refresh on this load: missing first, then oldest,
+ * capped at `limit`. A summary is stale when it is missing, older than `ttlMs`, or the
+ * investment changed after it was computed.
+ */
+export function staleSummaryRows<T extends { id: string; updated_at?: string | null }>(
+  rows: T[],
+  saved: Map<string, { computed_at?: string | null }>,
+  now: number,
+  ttlMs: number,
+  limit: number,
+): T[] {
+  const cutoff = now - ttlMs;
+  const at = (id: string) => { const s = saved.get(id); return s?.computed_at ? new Date(s.computed_at).getTime() : null; };
+  return rows
+    .filter((r) => { const t = at(r.id); return t === null || t < cutoff || (!!r.updated_at && new Date(r.updated_at).getTime() > t); })
+    .sort((a, b) => {
+      const ta = at(a.id), tb = at(b.id);
+      if (ta === null || tb === null) return (ta === null ? 0 : 1) - (tb === null ? 0 : 1);
+      return ta - tb;
+    })
+    .slice(0, limit);
+}

@@ -3,7 +3,7 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { countsInFundTotals } from "@/lib/investment-amounts";
 import { isPendingReconciliation } from "@/lib/funding-status";
 import { assertStaff } from "@/lib/investor-onboarding.server";
-import { fundMetrics, totals, type FundOnboardingFact } from "@/lib/ops-funds-model";
+import { fundMetrics, staleSummaryRows, totals, type FundOnboardingFact } from "@/lib/ops-funds-model";
 
 const db = () => supabaseAdmin as any;
 
@@ -26,11 +26,20 @@ export async function opsFundsDashboard(userId: string, supabase: any) {
 
 const SUMMARY_TTL = 60 * 60 * 1000;
 const REFRESH_LIMIT = 4;
+// The table never waits longer than this for the stale refresh; saved summaries are shown instead
+// and the remaining stale rows are picked up by a later load.
+const REFRESH_WAIT_MS = 6_000;
+// Only what the table, the counting rule and the stale check read. Full rows (answers, snapshots)
+// are loaded just for the few rows being refreshed.
+const ONBOARDING_COLUMNS = "id, offering_id, stage, funding_status, funded_amount_cents, updated_at, removed_at, merged_into_onboarding_id, is_test_investor";
+const SUMMARY_COLUMNS = "onboarding_id, close_ready, terminal, blocked, next_owner, computed_at";
+const SUMMARY_CHUNK = 300;
+const SUMMARY_PARALLEL = 4;
 
 async function buildOpsFundsDashboard(userId: string, supabase: any) {
   const [{ data: offs }, { data: onbs }, { data: tasks }, { data: setups }, { data: managers }, { data: links }] = await Promise.all([
     db().from("offerings").select("id, name, client_id, is_open, is_demo").order("name").limit(1000),
-    db().from("investor_onboardings").select("*").not("stage", "in", "(declined,cancelled)").limit(5000),
+    db().from("investor_onboardings").select(ONBOARDING_COLUMNS).not("stage", "in", "(declined,cancelled)").limit(5000),
     db().from("investment_readiness_tasks").select("offering_id, owner").eq("status", "open").limit(5000),
     db().from("fund_setups").select("offering_id, target_close, final_close").limit(1000),
     db().from("fund_managers").select("offering_id, user_id").limit(5000),
@@ -64,26 +73,27 @@ async function buildOpsFundsDashboard(userId: string, supabase: any) {
   const onbRows = ((onbs ?? []) as any[]).filter(countsInFundTotals);
   const ids = onbRows.map((r) => r.id);
   const saved = new Map<string, any>();
-  for (let i = 0; i < ids.length; i += 300) {
-    const { data } = await db().from("onboarding_readiness_summaries").select("*").in("onboarding_id", ids.slice(i, i + 300));
-    for (const r of (data ?? []) as any[]) saved.set(r.onboarding_id, r);
+  const chunks: string[][] = [];
+  for (let i = 0; i < ids.length; i += SUMMARY_CHUNK) chunks.push(ids.slice(i, i + SUMMARY_CHUNK));
+  for (let i = 0; i < chunks.length; i += SUMMARY_PARALLEL) {
+    const results = await Promise.all(chunks.slice(i, i + SUMMARY_PARALLEL).map((c) => db().from("onboarding_readiness_summaries").select(SUMMARY_COLUMNS).in("onboarding_id", c)));
+    for (const { data } of results) for (const r of (data ?? []) as any[]) saved.set(r.onboarding_id, r);
   }
-  const cutoff = Date.now() - SUMMARY_TTL;
-  const stale = onbRows
-    .filter((r) => { const s = saved.get(r.id); return !s || new Date(s.computed_at).getTime() < cutoff || (r.updated_at && new Date(r.updated_at) > new Date(s.computed_at)); })
-    .sort((a, b) => {
-      const sa = saved.get(a.id), sb = saved.get(b.id);
-      if (!sa || !sb) return (sa ? 1 : 0) - (sb ? 1 : 0); // missing first
-      return new Date(sa.computed_at).getTime() - new Date(sb.computed_at).getTime(); // then oldest
-    })
-    .slice(0, REFRESH_LIMIT);
+  const stale = staleSummaryRows(onbRows, saved, Date.now(), SUMMARY_TTL, REFRESH_LIMIT);
   const factsDone = (async () => {
     const { saveReadinessSummary, readinessForMany } = await import("@/lib/investor-onboarding.server");
     // One batched load for all stale rows (same code path as single readiness).
+    if (!stale.length) return;
     let all: Awaited<ReturnType<typeof readinessForMany>> = [];
-    try { all = await readinessForMany(stale); } catch { return; /* keep previous summaries */ }
+    let full: any[] = [];
+    try {
+      const { data } = await db().from("investor_onboardings").select("*").in("id", stale.map((r) => r.id));
+      const byId = new Map(((data ?? []) as any[]).map((r) => [r.id, r]));
+      full = stale.map((r) => byId.get(r.id)).filter(Boolean);
+      all = await readinessForMany(full);
+    } catch { return; /* keep previous summaries */ }
     await Promise.all(all.map(async ({ result }, idx) => {
-      const row = stale[idx];
+      const row = full[idx];
       await saveReadinessSummary(row, result);
       saved.set(row.id, { close_ready: result.closeReady, terminal: result.terminal, blocked: result.items.some((x) => x.status === "blocked"), next_owner: result.nextAction?.owner ?? null });
     }));
@@ -96,7 +106,8 @@ async function buildOpsFundsDashboard(userId: string, supabase: any) {
   const [agreements, completion] = await Promise.all([
     agreementStatusForClients(clientIds as string[]).catch(() => new Map()),
     fundLaunchPercents(offerings.map((o) => o.id as string)),
-    factsDone,
+    // Bounded: a slow refresh never holds the table; it shows the saved summaries instead.
+    Promise.race([factsDone, new Promise((resolve) => setTimeout(resolve, REFRESH_WAIT_MS))]),
   ]);
   void supabase;
   for (const row of onbRows) {

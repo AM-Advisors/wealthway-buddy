@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { attentionLines, fundMetrics, matchesFilter, rosterSummary, totals, type FundOnboardingFact } from "@/lib/ops-funds-model";
+import { attentionLines, fundMetrics, matchesFilter, rosterSummary, staleSummaryRows, totals, type FundOnboardingFact } from "@/lib/ops-funds-model";
 import { computeReadiness } from "@/lib/investment-readiness";
 
 const A = "fund-a", B = "fund-b";
@@ -49,5 +49,31 @@ describe("Investors tab summary uses the canonical engine", () => {
     expect(s.total).toBe(1);
     expect(s.ready + s.onboarding).toBe(1);
     expect(s.funded).toBe(0);
+  });
+});
+
+describe("Saved readiness summaries to refresh", () => {
+  const NOW = Date.parse("2026-12-17T12:00:00Z"), HOUR = 60 * 60 * 1000;
+  const iso = (msAgo: number) => new Date(NOW - msAgo).toISOString();
+  const rows = [
+    { id: "fresh", updated_at: iso(3 * HOUR) },
+    { id: "old", updated_at: iso(9 * HOUR) },
+    { id: "older", updated_at: iso(9 * HOUR) },
+    { id: "missing", updated_at: iso(9 * HOUR) },
+    { id: "changed", updated_at: iso(60_000) },
+  ];
+  const saved = new Map([
+    ["fresh", { computed_at: iso(10 * 60_000) }],
+    ["old", { computed_at: iso(2 * HOUR) }],
+    ["older", { computed_at: iso(5 * HOUR) }],
+    ["changed", { computed_at: iso(10 * 60_000) }],
+  ]);
+
+  it("refreshes missing first, then oldest, and leaves fresh summaries alone", () => {
+    expect(staleSummaryRows(rows, saved, NOW, HOUR, 10).map((r) => r.id)).toEqual(["missing", "older", "old", "changed"]);
+  });
+
+  it("never refreshes more than the limit in one load", () => {
+    expect(staleSummaryRows(rows, saved, NOW, HOUR, 2).map((r) => r.id)).toEqual(["missing", "older"]);
   });
 });

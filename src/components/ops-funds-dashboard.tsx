@@ -3,7 +3,7 @@ import { setupDisplay } from "@/lib/fund-launch-summary";
 import { setFundDemoFn } from "@/lib/staff-funds.functions";
 import { DeleteFundDialog } from "@/components/delete-fund-dialog";
 import { Checkbox } from "@/components/ui/checkbox";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQueryClient, useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -56,9 +56,12 @@ function RowActions({ f, canDelete }: { f: any; canDelete?: boolean }) {
 }
 
 /** Operations → Funds: which funds need attention, and what's next. */
-export function OpsFundsDashboard({ initialFilter }: { initialFilter?: FundFilter | undefined } = {}) {
+/** `onSettled` fires once the table has loaded or failed, so lower sections can start after it instead of competing with it. */
+export function OpsFundsDashboard({ initialFilter, onSettled }: { initialFilter?: FundFilter | undefined; onSettled?: (() => void) | undefined } = {}) {
   const load = useServerFn(opsFundsDashboardFn);
   const q = useQuery({ queryKey: ["ops-funds-dashboard"], queryFn: () => load(), retry: false, staleTime: 60_000, gcTime: 30 * 60_000, refetchOnWindowFocus: false });
+  const settled = !q.isPending;
+  useEffect(() => { if (settled) onSettled?.(); }, [settled, onSettled]);
   const [filter, setFilter] = useState<FundFilter>(initialFilter ?? "all");
   const [term, setTerm] = useState("");
   const [client, setClient] = useState("any");
