@@ -2,6 +2,7 @@ import { ClientTimeline } from "@/components/client-timeline";
 import { ClientRelationshipMap, ClientServicesTab } from "@/components/client-tab-access-panel";
 import { DocumentLibrary } from "@/components/document-library";
 import { ManagerFundInvestors } from "@/components/manager-fund-investors";
+import { InvestorAvatar, InvestorSectionTabs, InvestorsPageHeader } from "@/components/investor-ui";
 import { CommercialAgreementCard } from "@/components/commercial-agreement-card";
 import { HarmoniousTeamCard } from "@/components/harmonious-team-card";
 import { ClientContractsPanel } from "@/components/client-contracts";
@@ -506,13 +507,13 @@ function InvestorListTable({ records: all }: { records: (InvestorListRow & Parti
   const acc = (r: InvestorListRow & Partial<InvestorDirectoryRow>) => (r.hasLogin !== false && r.subtitle ? access.data?.[r.subtitle.toLowerCase()] : undefined);
   const isTest = (r: InvestorListRow & Partial<InvestorDirectoryRow>) => !!(r.isTestDemo || acc(r)?.isTestDemo);
   const records = all.filter((r) => show === "archived" ? acc(r)?.status === "archived" : show === "test" ? isTest(r) : acc(r)?.status !== "archived" && !isTest(r));
-  const tabs = <div className="mb-2 flex flex-wrap items-center gap-1">{(["current", "archived", "test"] as const).map((v) => <button key={v} onClick={() => setShow(v)} className={`rounded border px-3 py-1 text-xs ${show === v ? "bg-primary text-primary-foreground" : ""}`}>{v === "current" ? "Current" : v === "archived" ? "Archived" : "Test/Demo"}</button>)}<span className="ml-2 text-xs text-muted-foreground">{records.length} {records.length === 1 ? "investor" : "investors"}</span></div>;
+  const tabs = <div className="mb-3 flex flex-wrap items-center gap-3"><InvestorSectionTabs label="Which investors to show" value={show} onChange={setShow} tabs={[{ value: "current", label: "Current" }, { value: "archived", label: "Archived" }, { value: "test", label: "Test/Demo" }]} /><span className="text-sm text-muted-foreground">{records.length} {records.length === 1 ? "investor" : "investors"}</span></div>;
   if (!records.length) {
     return <div>{tabs}<p className="text-sm text-muted-foreground">No investors match.</p></div>;
   }
   return (
     <div>{tabs}
-    <div className="rounded-md border">
+    <div className="overflow-hidden rounded-xl border bg-card">
       <UiTable>
         <TableHeader>
           <TableRow>
@@ -528,16 +529,21 @@ function InvestorListTable({ records: all }: { records: (InvestorListRow & Parti
           {records.map((row) => (
             <TableRow key={row.id}>
               <TableCell>
-                <Link to={(row.openPath ?? recordPath("investor", row.id)) as any} className="font-medium hover:underline">
-                  {row.title}
-                </Link>
-                {row.parties?.length ? <div className="text-xs text-muted-foreground">Invests as {row.parties.join(", ")}</div> : null}
-                {row.subtitle ? <div className="text-xs text-muted-foreground">{row.subtitle}</div> : null}
-                <span className="inline-flex flex-wrap gap-1">
-                  {row.hasLogin === false ? <Badge variant="outline">No login yet</Badge> : null}
-                  {row.isTestDemo && !acc(row) ? <Badge variant="secondary">Test/Demo</Badge> : null}
-                  <AccessBadge info={acc(row)} />
-                </span>
+                <div className="flex min-w-0 items-start gap-3">
+                  <InvestorAvatar name={row.title} />
+                  <div className="min-w-0">
+                    <Link to={(row.openPath ?? recordPath("investor", row.id)) as any} className="text-base font-medium hover:underline">
+                      {row.title}
+                    </Link>
+                    {row.parties?.length ? <div className="text-xs text-muted-foreground">Invests as {row.parties.join(", ")}</div> : null}
+                    {row.subtitle ? <div className="text-xs text-muted-foreground">{row.subtitle}</div> : null}
+                    <span className="inline-flex flex-wrap gap-1">
+                      {row.hasLogin === false ? <Badge variant="outline">No login yet</Badge> : null}
+                      {row.isTestDemo && !acc(row) ? <Badge variant="secondary">Test/Demo</Badge> : null}
+                      <AccessBadge info={acc(row)} />
+                    </span>
+                  </div>
+                </div>
               </TableCell>
               <TableCell>
                 {row.clients.length
@@ -579,7 +585,7 @@ function InvestorListTable({ records: all }: { records: (InvestorListRow & Parti
   );
 }
 
-export function OpsRecordList({ type }: { type: OpsRecordType }) {
+export function OpsRecordList({ type, hideHeader = false }: { type: OpsRecordType; hideHeader?: boolean }) {
   const load = useServerFn(listOpsRecords);
   const [search, setSearch] = useState("");
   const debounced = useDebouncedValue(search, 300);
@@ -592,6 +598,9 @@ export function OpsRecordList({ type }: { type: OpsRecordType }) {
 
   return (
     <div className="space-y-4 p-6">
+      {hideHeader ? null : type === "investor" ? (
+        <InvestorsPageHeader title="Investors" description="Every investor Harmonious works with. Open a name to see their investments, documents and checks." />
+      ) : (
       <header>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h1 className="font-heading text-2xl font-semibold">{LABELS[type].plural}</h1>
@@ -603,6 +612,7 @@ export function OpsRecordList({ type }: { type: OpsRecordType }) {
           Open a record to see everything Harmonious holds for it.
         </p>
       </header>
+      )}
       {type === "investor" ? (
         <Input
           value={search}

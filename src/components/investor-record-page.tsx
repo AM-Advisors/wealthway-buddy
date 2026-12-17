@@ -27,7 +27,8 @@ import { SubscriptionAgreementRecord } from "@/components/subscription-agreement
 import { ClassAgreementsCard } from "@/components/class-agreements-card";
 import { investorRecordDetailFn, resolveSuggestionFn, updateInvestorRecordFn } from "@/lib/investor-record.functions";
 import { CLAIM_STATE_LABELS, SOURCE_LABELS, entrySourceLabel, type EntrySource } from "@/lib/investor-record-model";
-import { prettyStatus, statusTone } from "@/lib/status";
+import { money, prettyStatus, statusTone } from "@/lib/status";
+import { InvestorAvatar, InvestorFacts, InvestorSectionTabs } from "@/components/investor-ui";
 import { formatSuggestionValue, humanizeKey, pendingApprovalRequestId } from "@/lib/locked-edit-format";
 import { onboardingSigningLabel } from "@/lib/investment-lifecycle";
 import { verificationLabel } from "@/lib/verification-status";
@@ -163,20 +164,36 @@ export function InvestorRecordPage({ fundId, onboardingId, initial }: { fundId: 
 
   return (
     <section className="mx-auto w-full max-w-7xl space-y-6 px-4 pb-12 pt-8 sm:px-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0">
-          <nav aria-label="Breadcrumb" className="-ml-2 flex min-w-0 flex-wrap items-center gap-0.5">{onOps ? <><Link to="/ops/fund/$fundId" params={{ fundId }} className="inline-flex min-w-0 items-center gap-1.5 rounded-md px-2 py-1 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"><ArrowLeft className="h-4 w-4 shrink-0" /><span className="truncate">{data.fund?.name ?? "Fund"}</span></Link><span className="text-sm text-muted-foreground" aria-hidden>/</span><Link to="/ops/fund/$fundId" params={{ fundId }} search={{ tab: "investors" }} className="rounded-md px-2 py-1 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground">Investors</Link></> : <><Link to="/manager/fund/$fundId" params={{ fundId }} className="inline-flex min-w-0 items-center gap-1.5 rounded-md px-2 py-1 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"><ArrowLeft className="h-4 w-4 shrink-0" /><span className="truncate">{data.fund?.name ?? "Fund"}</span></Link><span className="text-sm text-muted-foreground" aria-hidden>/</span><Link to="/manager/fund/$fundId/investors" params={{ fundId }} className="rounded-md px-2 py-1 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground">Investors</Link></>}</nav>
-          <h2 className="mt-3 text-2xl">{data.overview.name}</h2>
-          <p className="mt-1.5 text-sm text-muted-foreground">{data.profile?.legalName || data.profile?.label || "No investing profile yet"} · {onboardingSigningLabel(data.overview.stage, Boolean((data.overview as any).executedSnapshot ?? (data.overview as any).investorSigned)) ?? prettyStatus(data.overview.stage)} · Entered by {entrySourceLabel(data.overview.enteredBy)}{data.overview.investorConfirmedAt ? " · confirmed by investor" : ""}</p></div>
-        <div className="flex flex-wrap gap-2">
-          {!data.overview.removed ? <FillForInvestorButton onboardingId={onboardingId} name={data.overview.name} /> : null}
-          {!data.overview.removed ? <Button size="sm" variant="outline" onClick={correctDetails}><Pencil className="mr-2 h-4 w-4" />Correct investor details</Button> : null}
-          {data.overview.removed ? <Badge variant="destructive">Removed from Fund</Badge> : null}
-          {data.claimState === "prepared" ? <Badge variant="outline">{CLAIM_STATE_LABELS[data.claimState]}</Badge> : null}
-          {data.pendingReviewCount ? <Badge variant="secondary">{data.pendingReviewCount} awaiting Harmonious review</Badge> : null}
+      <div className="space-y-4 rounded-xl border bg-card p-4 sm:p-6">
+        <nav aria-label="Breadcrumb" className="-ml-2 flex min-w-0 flex-wrap items-center gap-0.5">{onOps ? <><Link to="/ops/fund/$fundId" params={{ fundId }} className="inline-flex min-w-0 items-center gap-1.5 rounded-md px-2 py-1 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"><ArrowLeft className="h-4 w-4 shrink-0" /><span className="truncate">{data.fund?.name ?? "Fund"}</span></Link><span className="text-sm text-muted-foreground" aria-hidden>/</span><Link to="/ops/fund/$fundId" params={{ fundId }} search={{ tab: "investors" }} className="rounded-md px-2 py-1 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground">Investors</Link></> : <><Link to="/manager/fund/$fundId" params={{ fundId }} className="inline-flex min-w-0 items-center gap-1.5 rounded-md px-2 py-1 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"><ArrowLeft className="h-4 w-4 shrink-0" /><span className="truncate">{data.fund?.name ?? "Fund"}</span></Link><span className="text-sm text-muted-foreground" aria-hidden>/</span><Link to="/manager/fund/$fundId/investors" params={{ fundId }} className="rounded-md px-2 py-1 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground">Investors</Link></>}</nav>
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="flex min-w-0 items-start gap-4">
+            <InvestorAvatar name={data.overview.name} large />
+            <div className="min-w-0">
+              <h2 className="font-heading text-2xl font-semibold sm:text-3xl">{data.overview.name}</h2>
+              <p className="mt-1 text-base text-muted-foreground">{data.profile?.legalName || data.profile?.label || "No investing profile yet"} · {onboardingSigningLabel(data.overview.stage, Boolean((data.overview as any).executedSnapshot ?? (data.overview as any).investorSigned)) ?? prettyStatus(data.overview.stage)} · Entered by {entrySourceLabel(data.overview.enteredBy)}{data.overview.investorConfirmedAt ? " · confirmed by investor" : ""}</p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {data.overview.removed ? <Badge variant="destructive">Removed from Fund</Badge> : null}
+                {data.claimState === "prepared" ? <Badge variant="outline">{CLAIM_STATE_LABELS[data.claimState]}</Badge> : null}
+                {data.pendingReviewCount ? <Badge variant="secondary">{data.pendingReviewCount} awaiting Harmonious review</Badge> : null}
+              </div>
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {!data.overview.removed ? <FillForInvestorButton onboardingId={onboardingId} name={data.overview.name} /> : null}
+            {!data.overview.removed ? <Button size="sm" variant="outline" onClick={correctDetails}><Pencil className="mr-2 h-4 w-4" />Correct investor details</Button> : null}
+          </div>
         </div>
+        <InvestorFacts facts={[
+          { label: "Investment amount", value: inv.amountCents ? money(inv.amountCents) : "Not entered" },
+          ...(inv.commitmentCents ? [{ label: "Commitment", value: money(inv.commitmentCents) }] : []),
+          { label: "Money received", value: inv.fundedCents ? money(inv.fundedCents) : "None yet" },
+          { label: "Investing as", value: data.profile?.typeLabel ?? "Not chosen yet" },
+          { label: "Email", value: p?.email || "Not on file" },
+          { label: "Sign-in", value: data.investorHasAccount ? "Has an account" : "No account yet" },
+        ]} />
       </div>
-      <nav aria-label="Jump to section" className="sticky top-[60px] z-20 flex gap-1 overflow-x-auto rounded-lg border bg-background/95 p-1 backdrop-blur">{([...VISIBLE_TABS, ...(staff ? ["investor360" as const, "bsa" as const] : [])] as VisibleTab[]).map((t) => <Button key={t} size="sm" variant="ghost" className="shrink-0" onClick={() => setTab(t)}>{TAB_LABEL[t]}</Button>)}</nav>
+      <InvestorSectionTabs sticky label="Investor sections" value={tab} onChange={setTab} tabs={([...VISIBLE_TABS, ...(staff ? ["investor360" as const, "bsa" as const] : [])] as VisibleTab[]).map((t) => ({ value: t, label: TAB_LABEL[t] }))} />
 
       {tab === "investor360" && staff ? <section aria-labelledby="ir-sec-360"><h3 id="ir-sec-360" className="scroll-mt-28 pt-2 text-lg font-semibold">Investor 360</h3>{data.overview.investorUserId ? <OpsRecordPage type="investor" id={data.overview.investorUserId} embedded /> : <p className="text-sm text-muted-foreground">No investor account linked yet.</p>}</section> : null}
 

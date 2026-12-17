@@ -43,6 +43,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { InvestorNameCell, InvestorStepProgress } from "@/components/investor-ui";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 
 type Panel = "existing" | "create" | "invite" | "records" | "prep" | "bulkInvite" | null;
@@ -180,7 +181,7 @@ export function ManagerFundInvestors({ fundId, moreSections }: { fundId: string;
     if (!st?.length) return null;
     return <div className="mt-1 flex flex-wrap gap-1">{st.map((g) => <span key={g.stage} title={g.status === "complete" ? "Done" : g.status.replace(/_/g, " ")} className={`rounded border px-1.5 py-0.5 text-[11px] ${STAGE_TONE[g.status] ?? "border-destructive/40 text-destructive"}`}>{g.status === "complete" ? "✓ " : ""}{g.title}</span>)}</div>;
   };
-  const progressLine = (id: string) => { const p = rosterProgress(readinessById.get(id)); return p ? `Done ${p.done} of ${p.total}` : null; };
+  const progressBar = (id: string) => { const p = rosterProgress(readinessById.get(id)); return p ? <InvestorStepProgress done={p.done} total={p.total} /> : null; };
   const nextLine = (rc: ReturnType<typeof readinessCell>) => rc.owner && rc.owner !== "-" && rc.next !== "No action needed" ? `${rc.owner}: ${rc.next}` : rc.next;
   const pendingCount = pendingOnboard.length + pendingAccess.length;
   const showInvites = !drill.stage && !drill.bucket && (filter === "all" || filter === "investor");
@@ -248,12 +249,13 @@ export function ManagerFundInvestors({ fundId, moreSections }: { fundId: string;
             {drill.stage || drill.bucket ? <p className="text-sm">Showing: <b>{drill.stage ? (FUNNEL_LABELS as any)[drill.stage] ?? drill.stage : (MANAGER_BUCKET_LABELS as any)[drill.bucket!] ?? drill.bucket}</b> · <Link to="/manager/fund/$fundId/investors" params={{ fundId }} className="underline">Show all</Link></p> : null}
           </div>
           {shown.length === 0 && shownLegacy.length === 0 && shownInvites === 0 ? <p className="rounded-md border py-8 text-center text-sm text-muted-foreground">{term ? "No investors match your search." : canAdd ? "No investors yet. Use Add investor to begin." : "No investors yet."}</p> :
-            <ul className="divide-y rounded-md border">
+            <div className="overflow-hidden rounded-xl border bg-card">
+            <ul className="divide-y">
               {shown.map((r) => { const s = oneStatus(r); const body = (<>
-                    <div className="min-w-0"><p className="truncate font-medium">{r.entityName ?? r.name}{readinessById.get(r.onboardingId)?.isTestInvestor && <TestInvestorBadge className="ml-2 border-accent text-foreground" />}</p>
-                      {r.entityName ? <EntityContacts r={r} /> : <p className="truncate text-xs text-muted-foreground">{r.nameMissing && r.profileLabel && r.profileLabel === r.name ? "Contact name needed" : (r.profileLabel ?? r.profileType ?? "Profile needed")}{r.claimState === "prepared" ? (r.invited ? " · Invited, not signed in yet" : " · Not signed in yet") : ""}</p>}</div>
-                    <p className="text-sm">{money(r.amountCents)}</p>
-                    <div className="min-w-0"><Badge variant={s.tone}>{s.label}</Badge><p className="mt-1 truncate text-xs text-muted-foreground">{[progressLine(r.onboardingId), nextLine(s.rc)].filter(Boolean).join(" · ")}</p>{stageChips(r.onboardingId)}</div>
+                    <InvestorNameCell name={r.entityName ?? r.name} badges={readinessById.get(r.onboardingId)?.isTestInvestor ? <TestInvestorBadge className="ml-2 border-accent text-foreground" /> : null}>
+                      {r.entityName ? <EntityContacts r={r} /> : <p className="truncate text-xs text-muted-foreground">{r.nameMissing && r.profileLabel && r.profileLabel === r.name ? "Contact name needed" : (r.profileLabel ?? r.profileType ?? "Profile needed")}{r.claimState === "prepared" ? (r.invited ? " · Invited, not signed in yet" : " · Not signed in yet") : ""}</p>}</InvestorNameCell>
+                    <p className="text-base font-medium">{r.amountCents ? money(r.amountCents) : <span className="text-sm font-normal text-muted-foreground">No amount yet</span>}</p>
+                    <div className="min-w-0"><Badge variant={s.tone}>{s.label}</Badge><p className="mt-1 truncate text-sm text-muted-foreground">{nextLine(s.rc)}</p>{progressBar(r.onboardingId)}{stageChips(r.onboardingId)}</div>
                   </>); const rowClass = "grid min-w-0 basis-full flex-1 gap-1 sm:basis-auto sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,2fr)] sm:items-center sm:gap-4"; return (
                 <li key={r.onboardingId} className="flex flex-wrap items-center gap-3 p-3 hover:bg-muted/30 sm:flex-nowrap">
                   {readOnly ? <><div className={rowClass}>{body}</div>{records.data?.canViewPerspective && <InvestorPerspectiveButton onboardingId={r.onboardingId} />}{teamMember && !r.hasAccount ? <InviteInvestorButton onboardingId={r.onboardingId} compact /> : null}</> : <><Link to={recordTo} params={{ fundId, onboardingId: r.onboardingId }} className={rowClass}>{body}</Link><FillForInvestorButton onboardingId={r.onboardingId} name={r.name} /><InvestorPerspectiveButton onboardingId={r.onboardingId} />{rowMenu(r)}</>}
@@ -261,25 +263,25 @@ export function ManagerFundInvestors({ fundId, moreSections }: { fundId: string;
               {shownLegacy.map((row: any) => { const s = managerRowFromApplication(row); const linked = linkedRecords.get(row.applicationId); return (
                 <li key={row.applicationId} className="flex items-center gap-3 p-3 hover:bg-muted/30">
                   <Link {...(linked ? { to: recordTo, params: { fundId, onboardingId: linked.onboardingId } } : { to: applicationTo, params: { applicationId: row.applicationId } })} className="grid min-w-0 flex-1 gap-1 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,2fr)] sm:items-center sm:gap-4">
-                    <div className="min-w-0"><p className="truncate font-medium">{s.investor}</p><p className="truncate text-xs text-muted-foreground">{prettyStatus(s.investingAs)} · Earlier application</p></div>
-                    <p className="text-sm">{money(s.commitmentCents)}</p>
-                    <div className="min-w-0"><Badge variant="outline">{prettyStatus(row.stage)}</Badge><p className="mt-1 truncate text-xs text-muted-foreground">{s.nextAction}</p></div>
+                    <InvestorNameCell name={s.investor}><p className="truncate text-xs text-muted-foreground">{prettyStatus(s.investingAs)} · Earlier application</p></InvestorNameCell>
+                    <p className="text-base font-medium">{s.commitmentCents ? money(s.commitmentCents) : <span className="text-sm font-normal text-muted-foreground">No amount yet</span>}</p>
+                    <div className="min-w-0"><Badge variant="outline">{prettyStatus(row.stage)}</Badge><p className="mt-1 truncate text-sm text-muted-foreground">{s.nextAction}</p></div>
                   </Link>{linked ? rowMenu(linked) : legacyMenu(row.applicationId, s.investor)}
                 </li>); })}
               {showInvites && pendingOnboard.filter((i) => !term || String(i.investorName ?? "").toLowerCase().includes(term)).map((i) => (
                 <li key={i.id} className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm">
-                  <div className="min-w-0"><p className="truncate font-medium">{i.investorName}</p><p className="text-xs text-muted-foreground"><Badge variant="outline" className="mr-1">Invited</Badge>Not started{i.requestedAmountCents ? ` · intends ${money(i.requestedAmountCents)}` : ""}</p></div>
+                  <InvestorNameCell name={String(i.investorName ?? "Invited investor")}><p className="text-xs text-muted-foreground"><Badge variant="outline" className="mr-1">Invited</Badge>Not started{i.requestedAmountCents ? ` · intends ${money(i.requestedAmountCents)}` : ""}</p></InvestorNameCell>
                   <ResendInviteButton target={{ kind: "onboarding", invitationId: String(i.id).slice(7) }} label="Resend invitation" />
                 </li>))}
               {showInvites && pendingAccess.filter((p) => !term || String(p.name ?? "").toLowerCase().includes(term)).map((p) => (
                 <li key={p.userId} className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm">
-                  <div className="min-w-0"><p className="truncate font-medium">{p.name}</p><p className="text-xs text-muted-foreground"><Badge variant="outline" className="mr-1">Invited</Badge>Has fund access, not started</p></div>
+                  <InvestorNameCell name={String(p.name ?? "Invited investor")}><p className="text-xs text-muted-foreground"><Badge variant="outline" className="mr-1">Invited</Badge>Has fund access, not started</p></InvestorNameCell>
                   <div className="flex gap-2">
                     {p.invitationId ? <ResendInviteButton target={{ kind: "fund", id: p.invitationId }} /> : null}
                     <Button size="sm" variant="ghost" className="text-destructive" onClick={() => { if (window.confirm(`Revoke ${p.name}'s access to this fund?`)) run(() => revoke({ data: { userId: p.userId, offeringId: fundId, role: "investor" } }), "Fund access revoked"); }}>Revoke</Button>
                   </div>
                 </li>))}
-            </ul>}
+            </ul></div>}
           {isStaff ? <InvestorRecordsSync fundId={fundId} /> : null}
         </div>
 

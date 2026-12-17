@@ -3,6 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { OpsRecordList } from "@/components/ops-record";
 import { InvestorStallReport } from "@/components/investor-stall-report";
 import { InvestorMetricsSummary } from "@/components/investor-metrics-summary";
+import { InvestorsPageHeader } from "@/components/investor-ui";
 
 export const Route = createFileRoute("/_authenticated/ops/investors/")({
   head: () => ({
@@ -18,9 +19,12 @@ export const Route = createFileRoute("/_authenticated/ops/investors/")({
   }),
   component: () => (
     <div className="space-y-4">
+      <div className="px-6 pt-6">
+        <InvestorsPageHeader title="Investors" description="Every investor Harmonious works with. Open a name to see their investments, documents and checks." />
+      </div>
       <InvestorMetricsSummary />
       <InvestorStallReport />
-      <OpsRecordList type="investor" />
+      <OpsRecordList type="investor" hideHeader />
     </div>
   ),
 });
