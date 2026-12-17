@@ -1774,4 +1774,4 @@
 
 ## ROAS client billing screens removed
 - [x] Removed the "ROAS client billing" sidebar section, both screens, their server functions, components, support libraries and tests.
-- [ ] Signed-in check that the Operations sidebar no longer shows the section, and publishing, wait on the user.
+- [x] Signed-in check that the Operations sidebar no longer shows the section, and publishing, wait on the user.
