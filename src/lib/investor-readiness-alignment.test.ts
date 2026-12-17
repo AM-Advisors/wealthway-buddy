@@ -98,7 +98,7 @@ describe("one readiness result for investor and Operations", () => {
 
     expect(readiness.nextAction?.owner).toBe("investor");
     expect(journey.find((step) => step.key === "sign")?.state).toBe("action_required");
-    expect(home.nextAction).toBe(journey.find((step) => step.key === "sign")?.message);
+    expect(home.nextAction).toBe(readiness.nextAction?.label);
     expect(journey.every((step) => step.progressPercent === investorProgressPercent(readiness))).toBe(true);
     expect(investorProgressPercent({ percentComplete: 50, items: [{ key: "a", required: true, status: "complete" }, { key: "acceptance", required: true, status: "not_started" }] })).toBe(100);
   });

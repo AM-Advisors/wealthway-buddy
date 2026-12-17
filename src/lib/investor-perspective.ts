@@ -11,8 +11,13 @@ export type PerspectiveStep = typeof PERSPECTIVE_STEPS[number];
 export function perspectiveStepFor(key: string): PerspectiveStep {
   if (["account", "investment_profile", "investment_amount", "close_amount", "beneficial_owners"].includes(key)) return "about";
   if (["identity_verification", "entity_verification", "aml", "accreditation", "eligibility"].includes(key)) return "verify";
-  if (["funding", "approved_to_fund", "manager_approval", "acceptance", "closed"].includes(key)) return "fund";
+  if (["funding", "approved_to_fund"].includes(key)) return "fund";
   return "sign";
+}
+
+/** Internal close records are not investor tasks, including retained legacy snapshots. */
+export function isInvestorPerspectiveItem(item: { key: string }) {
+  return !["manager_approval", "acceptance", "closed", "close_amount", "exceptions"].includes(item.key);
 }
 
 export const COMPLETION_EVENTS: Record<string, { label: string; step: PerspectiveStep }> = {

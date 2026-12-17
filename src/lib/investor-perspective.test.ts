@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { summarizeFundAccess } from "./fund-access";
-import { canOpenInvestorPerspective, completionActor, perspectiveStepFor } from "./investor-perspective";
+import { canOpenInvestorPerspective, completionActor, isInvestorPerspectiveItem, perspectiveStepFor } from "./investor-perspective";
 
 const access = (changes: Partial<Parameters<typeof summarizeFundAccess>[0]> = {}) => summarizeFundAccess({ staff: false, manager: false, clientMember: false, teamRole: null, teamSource: null, ...changes });
 describe("exact-fund investor inspection", () => {
@@ -32,5 +32,14 @@ describe("personal vs entity accounts", () => {
   it("an IRA asks for an SSN, not an EIN", () => {
     const tax = perspectiveMissingFields({ person: {}, profile: { profile_type: "ira" }, amountCents: 1 }).find(f => f.key === "taxId");
     expect(tax?.label).toBe("SSN");
+  });
+});
+
+describe("investor-only perspective checklist", () => {
+  it.each(["manager_approval", "acceptance", "closed", "close_amount", "exceptions"])("omits internal %s records", key => {
+    expect(isInvestorPerspectiveItem({ key })).toBe(false);
+  });
+  it.each(["signature", "funding", "approved_to_fund", "tax_documentation", "identity_verification"])("retains actual %s requirements", key => {
+    expect(isInvestorPerspectiveItem({ key })).toBe(true);
   });
 });

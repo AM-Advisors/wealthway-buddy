@@ -1,5 +1,11 @@
 # Roadmap
 
+## Investor perspective legacy cleanup
+- [x] Retire separate manager approval and acceptance readiness milestones; preserve final admission controls and recorded history.
+- [x] Omit internal close records from Investor perspective while retaining real investor requirements.
+- [x] All 262 targeted readiness, signature, admission and perspective tests pass; independent review has no findings. Browser checked the actual perspective with local fictional legacy records; no internal close rows appeared and missing tax/verification wording remained.
+- [ ] Bradford-specific verification waits on his record being available in this draft; nothing published or sent. The built-in fictional response loader did not resolve this call, so the browser check supplied fictional responses locally. A broader batch-read performance regression failed (44 vs 71 reads); its data-loading code is outside this cleanup and remains unchanged.
+
 ## Public website refresh
 - [x] Refresh shared navigation, footer, calls to action and homepage illustration.
 - [x] Connect service pages and guides, clarify audiences and contact follow-up, and improve phone readability.

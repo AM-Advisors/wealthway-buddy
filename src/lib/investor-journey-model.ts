@@ -120,7 +120,7 @@ export function journeyFromReadiness(
 
   const funding = readiness.items.find((item) => item.key === "funding");
   const approval = readiness.items.find((item) => item.key === "approved_to_fund");
-  const accepted = readiness.items.find((item) => item.key === "acceptance")?.status === "complete";
+  const accepted = Boolean(facts.acceptedAt) || ["accepted", "closed"].includes(facts.stage) || Boolean(facts.priorSubscription);
   const fundingOpen = facts.fundingUnlocked ?? (facts.approvedToFund || approval?.status === "complete");
   let fund: StepState = "locked";
   let fundMessage = "Funding opens after the required review and approval.";

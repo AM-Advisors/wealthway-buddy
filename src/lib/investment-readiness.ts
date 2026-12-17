@@ -9,7 +9,7 @@ import type { RequirementKey, RequirementResult, RequirementState, FundingStatus
 import { isReconciledFunding } from "@/lib/funding-status";
 import { blockedReason } from "@/lib/onboarding-exception-reason";
 
-export const READINESS_RULE_VERSION = "readiness-v1";
+export const READINESS_RULE_VERSION = "readiness-v2";
 
 export const READINESS_STAGES = [
   "investment_profile",
@@ -106,7 +106,6 @@ export const REQUIREMENT_SOURCE: Record<string, string> = {
   approved_to_fund: "Fund manager subscription approval",
   funding: "bank reconciliation",
   exceptions: "investor_onboarding_exceptions",
-  acceptance: "subscription acceptance",
   closed: "closing",
 };
 
@@ -243,7 +242,7 @@ function fundingItem(input: ReadinessInput, preFundingDone: boolean, blockingExc
     ...(approved
       ? { status: "complete" as const, owner: null, action: null }
       : isReconciledFunding(String(input.fundingStatus ?? ""))
-        // Money already arrived: wire instructions are moot. The manager's admission approval moves to Close Readiness.
+        // Money already arrived: wire instructions are moot. Required signatures still block readiness.
         ? { status: "complete" as const, owner: null, action: null, reason: "Wire instructions not needed." }
       : !preFundingDone
         ? { status: "not_started" as const, owner: null, action: null, reason: "Earlier steps must be complete first." }
@@ -322,7 +321,8 @@ export function computeReadiness(input: ReadinessInput): ReadinessResult {
   const preFundingDone = preFunding.length > 0 && preFunding.every((i) => i.status === "complete" || i.status === "not_applicable");
   items.push(...fundingItem(input, preFundingDone, blockingEx.length));
 
-  // Close readiness: open blocking exceptions, acceptance, and (in a close) the amount match.
+  // Close readiness: required checks and signatures, reconciled funding, open issues
+  // and (in a close) the amount match. Admission still uses the final server-side gate.
   const exOwner = (o: string | null): Owner => (o === "investor" ? "investor" : o === "manager" ? "fund_manager" : "harmonious");
   const cr = { stage: "close_readiness" as const, required: true, blocking: true, dependsOn: STAGE_DEPENDS.close_readiness, automatic: true };
   items.push({
@@ -333,34 +333,6 @@ export function computeReadiness(input: ReadinessInput): ReadinessResult {
     ...(blockingEx.length
       ? { status: "blocked" as const, reason: blockedReason(blockingEx), owner: exOwner(blockingEx[0]!.owner), action: exOwner(blockingEx[0]!.owner) === "fund_manager" ? "Resolve issue raised for the fund" : exOwner(blockingEx[0]!.owner) === "investor" ? "Resolve issue raised for the investor" : "Resolve open review issue" }
       : { status: "complete" as const, owner: null, action: null }),
-  });
-  const funded = isReconciledFunding(input.fundingStatus);
-  // Funds arrived before approval: admission still needs the fund manager's approval (or countersignature).
-  // Funds arrived before approval: Accept & admit records the approval too, so only surface a
-  // separate approval step while earlier steps are still open (never alongside Accept & admit).
-  if (funded && !input.approvedToFundAt && !input.priorSubscription && !preFundingDone) {
-    items.push({
-      ...cr,
-      key: "manager_approval",
-      label: "Fund manager approved the investor",
-      source: REQUIREMENT_SOURCE["approved_to_fund"]!,
-      ...(!preFundingDone
-        ? { status: "not_started" as const, owner: null, action: null, reason: "Earlier steps must be complete first." }
-        : { status: "needs_fund_manager" as const, owner: "fund_manager" as const, action: "Fund manager: approve investor" }),
-    });
-  }
-  items.push({
-    ...cr,
-    key: "acceptance",
-    label: "Subscription accepted",
-    source: REQUIREMENT_SOURCE["acceptance"]!,
-    ...((input.acceptedAt && (input.acceptedAmountCents ?? 0) > 0) || input.priorSubscription
-      ? { status: "complete" as const, owner: null, action: null }
-      : funded
-        ? preFundingDone && blockingEx.length === 0
-          ? { status: "needs_fund_manager" as const, owner: "fund_manager" as const, action: "Admit investor", automatic: false }
-          : { status: "not_started" as const, owner: null, action: null, reason: "Required signatures and checks must be complete first." }
-        : { status: "not_started" as const, owner: null, action: null }),
   });
   if (input.closeAmountCents != null) {
     const match = (input.acceptedAmountCents ?? 0) === input.closeAmountCents;

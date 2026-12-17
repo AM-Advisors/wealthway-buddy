@@ -31,6 +31,12 @@ beforeEach(() => {
 });
 
 describe("authorized investor perspective reads", () => {
+  it("omits retained internal milestones while keeping investor funding and signature requirements", async () => {
+    const keys = ["manager_approval", "acceptance", "closed", "close_amount", "exceptions", "funding", "signature"];
+    mock.compute.mockResolvedValue({ facts, result: { ...result, items: keys.map(key => ({ key, label: key, stage: key === "signature" ? "subscription" : "funding", status: "complete", required: true, owner: null })) } });
+    const view = await investorPerspective("manager", { onboardingId: onb.id });
+    expect(view.items.map(i => i.key)).toEqual(["funding", "signature"]);
+  });
   it("checks the investment's exact fund before reading private facts", async () => {
     await investorPerspective("manager", { onboardingId: onb.id });
     expect(mock.access).toHaveBeenCalledWith(expect.anything(), "manager", "fund-one");

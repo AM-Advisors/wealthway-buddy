@@ -4,7 +4,7 @@ import { computeReadinessFor, fundRosterViewer, investorDeskActor, investorSideS
 import { investmentAmountCents } from "./investment-amounts";
 import { readinessView } from "./investment-readiness";
 import { journeyFromReadiness } from "./investor-journey-model";
-import { perspectiveEditor, perspectiveMissingFields, canOpenInvestorPerspective, completionActor, COMPLETION_EVENTS, safePerspectiveQuestion, type InvestorPerspectiveData } from "./investor-perspective";
+import { isInvestorPerspectiveItem, perspectiveEditor, perspectiveMissingFields, canOpenInvestorPerspective, completionActor, COMPLETION_EVENTS, safePerspectiveQuestion, type InvestorPerspectiveData } from "./investor-perspective";
 import { canInvestorFund, questionAppliesToProfile, questionVisible, type Question } from "./investor-onboarding-model";
 import { SENSITIVE_TITLE } from "./didit-questionnaire";
 import standardQuestions from "./standard-investor-questionnaire.json";
@@ -52,7 +52,7 @@ export async function investorPerspective(userId: string, input: { onboardingId:
     onboardingId: row.id, fundName: offering?.name ?? "Fund", investorName,
     profileLabel: facts.profile?.display_label ?? null, amountCents: investmentAmountCents(row),
     steps: journeyFromReadiness(result, facts.requirements, { stage: row.stage, approvedToFund: Boolean(row.approved_to_fund_at), fundingUnlocked: fundingGate.allowed, fundingStatus: row.funding_status, investorReportsSent: Boolean(row.investor_reports_sent_at) }),
-    items: safe.items.map(i => ({ key: i.key, label: i.label, status: i.status, owner: i.owner })),
+    items: safe.items.filter(isInvestorPerspectiveItem).map(i => ({ key: i.key, label: i.label, status: i.status, owner: i.owner })),
     canReadDetails: readDetails,
     questions: readDetails ? questions.filter(q => questionAppliesToProfile(q, facts.profile?.profile_type) && questionVisible(q, answers) && q.type !== "document" && safePerspectiveQuestion(q.key, q.label) && !SENSITIVE_TITLE.test(`${q.key} ${q.label}`)).map(q => ({ key: q.key, label: q.label, answer: display(answers[q.key]) })) : [],
     participants: effectiveParticipants.map(p => ({ id: p.id, name: p.full_name, role: p.role, status: p.status })),

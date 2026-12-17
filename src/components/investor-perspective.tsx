@@ -7,7 +7,7 @@ import { Label } from "@/components/ui/label";
 import { useServerFn } from "@tanstack/react-start";
 import { Eye } from "lucide-react";
 import { investorPerspectiveFn } from "@/lib/investor-perspective.functions";
-import { INVESTOR_ONLY_KEYS, PERSPECTIVE_STEPS, perspectiveStepFor, type PerspectiveField, type InvestorPerspectiveData, type PerspectiveStep } from "@/lib/investor-perspective";
+import { INVESTOR_ONLY_KEYS, isInvestorPerspectiveItem, PERSPECTIVE_STEPS, perspectiveStepFor, type PerspectiveField, type InvestorPerspectiveData, type PerspectiveStep } from "@/lib/investor-perspective";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -34,7 +34,7 @@ const status = (s: string) => s === "not_started" ? "Not started" : s.replace(/_
 export function InvestorPerspectiveContent({ data, onParticipant }: { data: InvestorPerspectiveData; onParticipant: (id: string | null) => void }) {
   const [step, setStep] = useState<PerspectiveStep>("about");
   const [item, setItem] = useState<string | null>(null);
-  const items = data.items.filter(i => perspectiveStepFor(i.key) === step);
+  const items = data.items.filter(i => isInvestorPerspectiveItem(i) && perspectiveStepFor(i.key) === step);
   const selected = items.find(i => i.key === item);
   const history = data.history.filter(h => h.step === step);
   return <div className="space-y-6">
