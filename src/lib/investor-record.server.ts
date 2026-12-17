@@ -960,7 +960,7 @@ export async function fundInvestorRecords(userId: string, offeringId: string) {
       const status = recordStatus({
         hasEmail: Boolean(p?.email), hasName: Boolean(personName(p)), hasProfile: Boolean(pr), hasAmount: Number(investmentAmountCents(r) ?? 0) > 0,
         hasAddress: Boolean(p?.address_line1), entrySource: r.entry_source, investorConfirmed: Boolean(r.investor_confirmed_at),
-        openConflicts: open.filter((s) => s.source !== "fund_manager").length, openReviews: open.filter((s) => s.source === "fund_manager").length,
+        openConflicts: actor.isStaff ? open.filter((s) => s.source !== "fund_manager").length : 0, openReviews: open.filter((s) => s.source === "fund_manager").length,
       });
       return {
         onboardingId: r.id, applicationId: r.application_id ?? null, offeringId: r.offering_id, name: personName(p) ?? pr?.display_label ?? (readOnly && !canAddInvestors ? null : p?.email) ?? "Investor", nameMissing: !personName(p), email: readOnly && !canAddInvestors ? null : (p?.email ?? null),

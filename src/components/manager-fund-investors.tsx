@@ -49,7 +49,7 @@ type Panel = "existing" | "create" | "invite" | "records" | "prep" | "bulkInvite
 const PANEL_FROM_SEARCH: Record<string, Panel> = { existing: "existing", create: "create", records: "records", invite: "invite", prep: "prep", bulk: "bulkInvite" };
 
 const recordTone: Record<RecordStatus, "default" | "secondary" | "outline" | "destructive"> = {
-  complete: "default", missing_information: "outline", investor_confirmation_needed: "secondary", conflict_detected: "destructive", needs_harmonious_review: "secondary",
+  complete: "default", missing_information: "outline", investor_confirmation_needed: "secondary", conflict_detected: "secondary", needs_harmonious_review: "secondary",
 };
 const readinessTone: Record<RosterReadiness, "default" | "secondary" | "outline" | "destructive"> = {
   ready: "default", needs_attention: "destructive", in_progress: "outline", closed: "secondary", unknown: "outline",
@@ -170,7 +170,7 @@ export function ManagerFundInvestors({ fundId, moreSections }: { fundId: string;
   /** One plain status per row: problems with the record win, otherwise investment readiness. */
   const oneStatus = (r: (typeof items)[number]) => {
     const rc = readinessCell(r.onboardingId);
-    if (r.recordStatus === "conflict_detected" || r.recordStatus === "needs_harmonious_review") return { label: r.recordStatusLabel, tone: recordTone[r.recordStatus], rc };
+    if ((isStaff && r.recordStatus === "conflict_detected") || r.recordStatus === "needs_harmonious_review") return { label: r.recordStatusLabel, tone: recordTone[r.recordStatus], rc };
     if (r.recordStatus === "missing_information" && rc.st !== "closed") return { label: "Details missing", tone: "outline" as const, rc };
     return { label: rc.label, tone: readinessTone[rc.st], rc };
   };

@@ -660,6 +660,18 @@ describe("cross-fund authorization: manager of Fund A vs Fund B (server-side)", 
 });
 
 describe("roster presentation", () => {
+  it("keeps conflict notices staff-only without changing the retained suggestions", async () => {
+    const s = await srv();
+    const r = await s.createInvestor(STAFF, jane());
+    tables["investor_record_suggestions"] = [{ id: "conflict-1", onboarding_id: r.onboardingId, source: "document", status: "open" }];
+    const staff = await s.fundInvestorRecords(STAFF, FUND_A);
+    expect(staff.items[0].recordStatus).toBe("conflict_detected");
+    expect(staff.items[0].recordStatusLabel).toBe("Conflict detected");
+    const manager = await s.fundInvestorRecords(MGR_A, FUND_A);
+    expect(manager.items[0].recordStatus).not.toBe("conflict_detected");
+    expect(JSON.stringify(manager)).not.toContain("Conflict detected");
+    expect(tables["investor_record_suggestions"]).toEqual([{ id: "conflict-1", onboarding_id: r.onboardingId, source: "document", status: "open" }]);
+  });
   it("Prepared vs Claimed is derived from sign-in, not from who typed the data", async () => {
     const { claimState } = await import("@/lib/investor-record-model");
     expect(claimState({ hasAccount: false, entrySource: "fund_manager" })).toBe("prepared");
