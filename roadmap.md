@@ -1749,6 +1749,6 @@
 ## Emailed demo (2026-12-16)
 - [x] Public demo page (/demo) and clickable fictional demo fund (/demo/fund), same stops as the guided tour; clicked through at desktop and phone width
 - [x] Sales: Send demo and Copy demo link on a contact in Outreach; "See how it works" link in fund welcome emails (no demo email sent yet)
-- [ ] Short video: storyboard waiting for approval, then render and place on the demo page
+- [ ] Short video: storyboard approved; music draft ready for selection, narration and fictional screens in preparation. Final render and demo-page placement follow music selection.
 - [ ] One test email to a Harmonious address after publishing (the link opens the live site)
 
