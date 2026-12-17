@@ -52,6 +52,25 @@ export interface PrefillFacts {
   taxFormType: TaxFormType | null;
 }
 
+/** Name from this investment's selected party, never from the login's display name.
+ * An approved person may have an older identity check without extracted ID text.
+ * This fallback fills a question only; it does not supply verification evidence.
+ */
+export function subscriberNameFor(f: {
+  profileType: string | null;
+  profileLegalName: string | null;
+  verifiedName: string | null;
+  personKycStatus: string | null;
+  hasVerification: boolean;
+}): string | null {
+  const individual = f.profileType === "individual" || f.profileType === "joint";
+  const verified = f.verifiedName?.trim() || null;
+  const recorded = f.profileLegalName?.trim() || null;
+  if (!individual) return f.hasVerification ? recorded : null;
+  if (verified) return verified;
+  return f.profileType === "individual" && f.personKycStatus === "approved" ? recorded : null;
+}
+
 /** Keys that are locked for this investor, with the value (null = waiting on Verification). */
 export function lockedAnswers(f: PrefillFacts): Record<string, string | null> {
   const out: Record<string, string | null> = {

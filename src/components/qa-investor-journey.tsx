@@ -7,10 +7,12 @@
  */
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { InvestorPortalFrame } from "@/components/investor-portal-frame";
-import { InvestorOnboardingJourney } from "@/components/investor-onboarding-journey";
+import { InvestorOnboardingJourney, QuestionnaireForm } from "@/components/investor-onboarding-journey";
+import { applyLocked, lockedAnswers, subscriberNameFor } from "@/lib/subscription-prefill";
 import { DocumentsStep } from "@/components/steps/documents-step";
 import { InvestorHome } from "@/components/investor-home";
 import { InvestorDashboard } from "@/components/investor-dashboard";
@@ -87,6 +89,24 @@ export function QaInvestorJourneyLauncher() {
       <Button asChild><Link to={"/investor/journey" as never}>Open the fictional investment</Link></Button>
       <Button asChild variant="outline"><Link to={"/investor/tasks" as never}>Open homepage tasks</Link></Button>
       <InvestorPerspectiveButton onboardingId={QA_JOURNEY_ID} />
+      <QaSubscriberNameCheck />
+    </section>
+  );
+}
+
+/** Uses the real questionnaire and pure name projection. No server calls or real identity data. */
+function QaSubscriberNameCheck() {
+  const [approved, setApproved] = useState(false);
+  const [savedName, setSavedName] = useState<string | null>(null);
+  const name = subscriberNameFor({ profileType: "individual", profileLegalName: "Casey Jordan Example", verifiedName: null, personKycStatus: approved ? "approved" : "pending", hasVerification: approved });
+  const locks = lockedAnswers({ verifiedName: name, commitmentCents: 2_500_000, email: null, phone: null, profileType: "individual", taxFormType: "w9" });
+  const answers = applyLocked({}, locks, ["name_of_subscriber"]);
+  return (
+    <section aria-label="Subscriber name regression" className="space-y-3 rounded-md border p-4">
+      <p>Fictional check: an approved individual whose older identity result has no extracted name.</p>
+      <Button variant="outline" className="h-auto whitespace-normal text-left" onClick={() => { setApproved(true); setSavedName(null); }}>Use approved fictional identity without ID text</Button>
+      <QuestionnaireForm key={String(approved)} d={{ profileType: "individual", questionnaire: { questions: [{ key: "name_of_subscriber", label: "Name of Subscriber", type: "text", required: true, locked: true }] }, questionnaireResponses: answers, questionnaireLocked: locks }} onboardingId={QA_JOURNEY_ID} done={false} locked={false} saving={false} onSave={(values) => setSavedName(values["name_of_subscriber"] ?? "")} />
+      {savedName !== null && <p role="status">Fictional submitted subscriber: {savedName}</p>}
     </section>
   );
 }

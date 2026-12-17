@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { usPersonFromVerification, applyLocked, businessTypeFor, irsFormOptionFor, lockedAnswers, IDENTITY_DOCS_KEY } from "@/lib/subscription-prefill";
+import { usPersonFromVerification, applyLocked, businessTypeFor, irsFormOptionFor, lockedAnswers, subscriberNameFor, IDENTITY_DOCS_KEY } from "@/lib/subscription-prefill";
 import { highRiskYes, stripHiddenAnswers, questionVisible, validateQuestionnaire, type Question } from "@/lib/investor-onboarding-model";
 import standard from "@/lib/standard-investor-questionnaire.json";
 
@@ -8,6 +8,27 @@ const FATF = "is_the_funding_bank_located_in_the_united_states_or_another_";
 const CUSTOMER = "if_the_subscriber_answered_yes_is_the_subscriber_a_customer_";
 
 describe("subscription prefill", () => {
+  const nameFacts = { profileType: "individual", profileLegalName: "Casey Jordan Example", verifiedName: null, personKycStatus: "approved", hasVerification: true };
+  it("fills an approved person's subscriber name from the exact selected profile when older ID text is missing", () => {
+    const name = subscriberNameFor(nameFacts);
+    expect(name).toBe("Casey Jordan Example");
+    const locks = lockedAnswers({ verifiedName: name, commitmentCents: 2_500_000, email: null, phone: null, profileType: "individual", taxFormType: "w9" });
+    expect(applyLocked({}, locks, ["name_of_subscriber"])["name_of_subscriber"]).toBe("Casey Jordan Example");
+  });
+  it("keeps extracted verified names ahead of the recorded profile name", () => {
+    expect(subscriberNameFor({ ...nameFacts, verifiedName: "Casey Verified Example" })).toBe("Casey Verified Example");
+  });
+  it("does not use an unverified person's recorded name as a verified answer", () => {
+    for (const personKycStatus of ["pending", "review", "declined", null]) {
+      expect(subscriberNameFor({ ...nameFacts, personKycStatus })).toBeNull();
+    }
+  });
+  it("does not replace joint or entity subscribers with an individual's fallback name", () => {
+    expect(subscriberNameFor({ ...nameFacts, profileType: "joint" })).toBeNull();
+    expect(subscriberNameFor({ ...nameFacts, profileType: "trust", profileLegalName: "Example Trust", verifiedName: "Casey Example" })).toBe("Example Trust");
+    expect(subscriberNameFor({ ...nameFacts, profileType: "trust", hasVerification: false })).toBeNull();
+    expect(subscriberNameFor({ ...nameFacts, profileLegalName: "  " })).toBeNull();
+  });
   it("maps profile type to business type", () => {
     expect(businessTypeFor("individual")).toBe("Single Individual (one signatory required)");
     expect(businessTypeFor("llc")).toBe("Limited Liability Company");

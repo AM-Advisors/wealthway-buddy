@@ -1110,11 +1110,11 @@ export async function latestDiditSessionFor(personId: string | null): Promise<st
 
 /** Answers fixed by verified records, plus Verification-satisfied document questions. */
 export async function subscriptionLocks(row: any, questions: Question[]) {
-  const { lockedAnswers, suppliedInvestorAnswers, IDENTITY_DOCS_KEY } = await import("@/lib/subscription-prefill");
+  const { lockedAnswers, suppliedInvestorAnswers, subscriberNameFor, IDENTITY_DOCS_KEY } = await import("@/lib/subscription-prefill");
   const { resolveTaxForm } = await import("@/lib/onboarding-compliance-model");
   const { usPersonFrom } = await import("@/lib/onboarding-compliance.server");
   const [{ data: person }, { data: acct }, { data: profile }, { data: tax }] = await Promise.all([
-    row.person_id ? db().from("persons").select("id, email, phone, date_of_birth, address_line1, address_line2, city, region, postal_code, country, mailing_address, tax_residency_country, residence_country, citizenship_country").eq("id", row.person_id).maybeSingle() : Promise.resolve({ data: null }),
+    row.person_id ? db().from("persons").select("id, kyc_status, email, phone, date_of_birth, address_line1, address_line2, city, region, postal_code, country, mailing_address, tax_residency_country, residence_country, citizenship_country").eq("id", row.person_id).maybeSingle() : Promise.resolve({ data: null }),
     db().from("profiles").select("email, phone").eq("user_id", row.investor_user_id).maybeSingle(),
     row.investment_profile_id ? db().from("investment_profiles").select("profile_type, legal_name, country, address_line1, address_line2, city, region, postal_code, phone, details").eq("id", row.investment_profile_id).maybeSingle() : Promise.resolve({ data: null }),
     row.investment_profile_id ? db().from("investor_tax_profiles").select("*").eq("investment_profile_id", row.investment_profile_id).order("created_at", { ascending: false }).limit(1).maybeSingle() : Promise.resolve({ data: null }),
@@ -1135,7 +1135,13 @@ export async function subscriptionLocks(row: any, questions: Question[]) {
   }
   const profileType = (profile?.profile_type ?? null) as string | null;
   const isIndividual = profileType === "individual" || profileType === "joint";
-  const verifiedName = isIndividual ? (k?.verified_full_name ?? null) : k ? (profile?.legal_name ?? null) : null;
+  const verifiedName = subscriberNameFor({
+    profileType,
+    profileLegalName: profile?.legal_name ?? null,
+    verifiedName: k?.verified_full_name ?? null,
+    personKycStatus: person?.kyc_status ?? null,
+    hasVerification: Boolean(k),
+  });
   const { usPersonFromVerification } = await import("@/lib/subscription-prefill");
   const usPerson = k ? (usPersonFromVerification({ isIndividual, citizenshipCountry: person?.citizenship_country, documentCountry: k.document_issuing_country, entityCountry: profile?.country }) ?? usPersonFrom(tax, person)) : null;
   const routing = resolveTaxForm({ profileType, usPerson });
