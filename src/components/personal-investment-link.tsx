@@ -101,7 +101,13 @@ export function InviteInvestorButton({ onboardingId, compact = false }: { onboar
   if (!data) return null;
   if (!data.link && data.hasAccount) return <p className="text-sm text-muted-foreground">{personalLinkStatus(null, data).label}. No invitation is needed.</p>;
   if (data.link?.state === "claimed") return <p className="text-sm text-muted-foreground">Invite accepted. No new invite is needed.</p>;
-  if (!data.hasEmail) return compact ? null : <p className="text-sm text-muted-foreground">Add the investor's email to send an invite.</p>;
+  if (!data.hasEmail) {
+    const noteId = `invite-needs-email-${onboardingId}`;
+    return <div className="space-y-1">
+      <Button size={compact ? "sm" : "lg"} variant={compact ? "outline" : "default"} className={compact ? "whitespace-nowrap" : "w-full justify-start text-base sm:w-auto"} disabled aria-describedby={noteId}>Invite investor</Button>
+      <p id={noteId} className={compact ? "text-xs text-muted-foreground" : "text-sm text-muted-foreground"}>Add an email first</p>
+    </div>;
+  }
   if (!data.link && !data.canCreate) return null;
   return <div className="space-y-1">
     <Button size={compact ? "sm" : "lg"} variant={compact ? "outline" : "default"} className={compact ? "whitespace-nowrap" : "w-full justify-start text-base sm:w-auto"} disabled={busy} onClick={async () => {
