@@ -1,6 +1,7 @@
 import { MutationCache, QueryClient } from "@tanstack/react-query";
 import { createRouter } from "@tanstack/react-router";
 import { routeTree } from "./routeTree.gen";
+import { installApprovalQueryRefresh } from "./lib/approval-query-refresh";
 
 /** Any fund-related query refreshes after any successful save, so a value entered on one tab shows on Fund Setup and Readiness too. */
 const isFundKey = (k: unknown) => typeof k === "string" && /fund|readiness|launch|setup|offering/i.test(k);
@@ -17,6 +18,8 @@ export const getRouter = () => {
       onSuccess: () => { void queryClient.invalidateQueries({ predicate: (q) => isFundKey(q.queryKey[0]) }); },
     }),
   });
+
+  installApprovalQueryRefresh(queryClient);
 
   const router = createRouter({
     routeTree,

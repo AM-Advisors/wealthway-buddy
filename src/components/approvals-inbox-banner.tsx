@@ -5,11 +5,12 @@ import { ArrowRight } from "lucide-react";
 
 import { getApprovalsInbox } from "@/lib/ops-work-queue.functions";
 import { getApprovalQueue } from "@/lib/application-approval.functions";
+import { APPROVAL_QUERY_POLICY } from "@/lib/approval-query-refresh";
 
 /** Shared query so the menu count, home banner and inbox page agree. */
 export function useApprovalsInbox(enabled = true) {
   const load = useServerFn(getApprovalsInbox);
-  return useQuery({ queryKey: ["approvals-inbox"], queryFn: () => load(), enabled, refetchInterval: 60_000, staleTime: 30_000, retry: false });
+  return useQuery({ ...APPROVAL_QUERY_POLICY, queryKey: ["approvals-inbox"], queryFn: () => load(), enabled });
 }
 
 function Banner({ count, stalled, to, label }: { count: number; stalled: number; to: string; label: string }) {
@@ -34,7 +35,7 @@ export function StaffApprovalsBanner() {
 
 export function ManagerApprovalsBanner() {
   const load = useServerFn(getApprovalQueue);
-  const q = useQuery({ queryKey: ["manager-approval-queue-count"], queryFn: () => load(), refetchInterval: 60_000, retry: false });
+  const q = useQuery({ ...APPROVAL_QUERY_POLICY, queryKey: ["manager-approval-queue-count"], queryFn: () => load() });
   const waiting = (q.data?.applications ?? []).filter((a) => a.manager_review_status === "pending" && a.readyForApproval);
   const stalled = waiting.filter((a) => Date.now() - new Date(a.created_at).getTime() >= 3 * 86_400_000).length;
   return <Banner count={waiting.length} stalled={stalled} to="/manager/approvals" label={waiting.length === 1 ? "1 investor ready for your approval" : `${waiting.length} investors ready for your approval`} />;

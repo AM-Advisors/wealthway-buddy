@@ -1,5 +1,11 @@
 # Roadmap
 
+## Event-driven approval counts
+- [x] Remove minute-by-minute polling for staff and manager counts, preserving initial loading and stale focus/reconnect recovery.
+- [x] Coalesce successful saves and existing source invalidations into one per-client count refresh; retain authorization and existing approval engines.
+- [x] Seventeen approval/count regressions pass, including ten idle minutes, successful/failed saves, batched source updates, inactive-count recovery, navigation reuse, stale-focus recovery and separate-client isolation; preview typecheck passes.
+- Production load reduction and signed-in real approval saves remain unverified. No instance resize or publishing authorized.
+
 ## Platform-wide responsiveness
 - [x] Add short cache and hover-preload boundaries without delaying mutation-driven refreshes.
 - [x] Group routine activity writes and reduce diagnostic replay uploads while preserving immediate error, hide and sign-out flushes.
