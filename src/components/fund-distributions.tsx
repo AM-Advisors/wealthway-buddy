@@ -22,6 +22,8 @@ import { buildDistributionSheetPdf, buildInvestorStatementsZip, type SheetExtra 
 import { completeSaleFigures, enrichDistributionRows } from "@/lib/distributions-inkind-model";
 import { deliverFile } from "@/lib/deliver-file";
 import { DISTRIBUTION_TYPES, DISTRIBUTION_TYPE_LABELS, type DistributionType } from "@/lib/distributions-model";
+import { PayoutTimingCard, PayoutTimingFields, timingValueError, type PayoutTimingValue } from "@/components/payout-timing";
+import { isPayoutTiming, payoutTimingSummary } from "@/lib/distribution-payout-timing";
 
 const usd = (c: number | null | undefined) => c == null ? "-" : (c / 100).toLocaleString("en-US", { style: "currency", currency: "USD" });
 const toCents = (s: string) => { const n = Number(s.replace(/[$,\s]/g, "")); return Number.isFinite(n) && n > 0 ? Math.round(n * 100) : null; };
@@ -37,7 +39,7 @@ export function FundDistributions({ fundId, mode }: { fundId: string; mode: "cli
   const [selected, setSelected] = useState<string | null>(null);
   if (q.isPending) return <p className="text-sm text-muted-foreground">Loading distributions…</p>;
   if (q.isError) return <p className="text-sm" role="alert">{(q.error as Error).message}</p>;
-  const { batches, isStaff } = q.data;
+  const { batches, isStaff, lastTiming } = q.data;
   return (
     <div className="space-y-4">
       <Card>
@@ -54,7 +56,7 @@ export function FundDistributions({ fundId, mode }: { fundId: string; mode: "cli
               <TableHeader><TableRow><TableHead>Distribution</TableHead><TableHead>Type</TableHead><TableHead>Amount</TableHead><TableHead>Status</TableHead><TableHead>Fee</TableHead><TableHead /></TableRow></TableHeader>
               <TableBody>{batches.map((b) => (
                 <TableRow key={b.id}>
-                  <TableCell>{b.title ?? "Distribution"}<div className="text-xs text-muted-foreground">Prepared: {b.preparedAt ? new Date(b.preparedAt).toLocaleDateString() : "Not recorded"}</div><div className="text-xs text-muted-foreground">Planned distribution: {b.paymentDate ?? "To be confirmed with fund manager"}</div></TableCell>
+                  <TableCell>{b.title ?? "Distribution"}<div className="text-xs text-muted-foreground">Prepared: {b.preparedAt ? new Date(b.preparedAt).toLocaleDateString() : "Not recorded"}</div><div className="text-xs text-muted-foreground">Payment timing: {payoutTimingSummary({ timing: b.payoutTiming, dates: b.payoutDates, note: b.payoutTimingNote, plannedDate: b.paymentDate })}</div></TableCell>
                   <TableCell>{DISTRIBUTION_KIND_LABELS[b.kind as DistributionKind] ?? b.kind}</TableCell>
                   <TableCell>{b.kind === "shares" ? `${b.shareCount?.toLocaleString()} sh ${b.shareIssuer ?? ""}` : usd(b.declaredCents)}{b.kind === "cash_and_shares" && <div className="text-xs text-muted-foreground">+ {b.shareCount?.toLocaleString()} sh {b.shareIssuer}</div>}</TableCell>
                   <TableCell><Badge variant="secondary" className="capitalize">{b.status.replaceAll("_", " ")}</Badge></TableCell>
@@ -66,25 +68,30 @@ export function FundDistributions({ fundId, mode }: { fundId: string; mode: "cli
         </CardContent>
       </Card>
       {selected && <DistributionDetail batchId={selected} fundId={fundId} mode={mode} isStaff={isStaff} onClose={() => setSelected(null)} />}
-      <NewDistributionDialog fundId={fundId} open={open} onOpenChange={setOpen} onCreated={(id) => { setSelected(id); q.refetch(); }} />
+      <NewDistributionDialog key={lastTiming?.timing ?? "none"} lastTiming={lastTiming} fundId={fundId} open={open} onOpenChange={setOpen} onCreated={(id) => { setSelected(id); q.refetch(); }} />
     </div>
   );
 }
 
-function NewDistributionDialog({ fundId, open, onOpenChange, onCreated }: { fundId: string; open: boolean; onOpenChange: (o: boolean) => void; onCreated: (id: string) => void }) {
+function NewDistributionDialog({ fundId, open, onOpenChange, onCreated, lastTiming }: { lastTiming: { timing: string; note: string | null } | null; fundId: string; open: boolean; onOpenChange: (o: boolean) => void; onCreated: (id: string) => void }) {
   const setup = useServerFn(setupDistributionFn);
   const [kind, setKind] = useState<DistributionKind>("cash");
   const [type, setType] = useState<DistributionType>("ordinary");
-  const [f, setF] = useState({ title: "", paymentDate: "", cash: "", issuer: "", cls: "", count: "", price: "", isPublic: "private", custodian: "", fee: "", custodianCost: "", feeNote: "", feePaid: false, feePaidOn: "", saleShares: "", salePrice: "" });
+  const [f, setF] = useState({ title: "", cash: "", issuer: "", cls: "", count: "", price: "", isPublic: "private", custodian: "", fee: "", custodianCost: "", feeNote: "", feePaid: false, feePaidOn: "", saleShares: "", salePrice: "" });
+  // Starts from the choice this fund made last time; dates are always picked fresh.
+  const [timing, setTiming] = useState<PayoutTimingValue>({ timing: isPayoutTiming(lastTiming?.timing) ? lastTiming.timing : null, dates: [], note: lastTiming?.timing === "other" ? lastTiming.note ?? "" : "" });
+  const timingProblem = timingValueError(timing);
   const [busy, setBusy] = useState(false);
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setF({ ...f, [k]: e.target.value });
   const shares = kind !== "cash";
   const shareValue = shares ? (Number(f.count) || 0) * (toCents(f.price) ?? 0) : 0;
   async function submit() {
+    if (timingProblem) { toast.error(timingProblem); return; }
     setBusy(true);
     try {
       const r = await setup({ data: {
-        offeringId: fundId, kind, distributionType: type, title: f.title || null, paymentDate: f.paymentDate || null,
+        offeringId: fundId, kind, distributionType: type, title: f.title || null, paymentDate: null,
+        payoutTiming: timing.timing, payoutDates: timing.dates, payoutTimingNote: timing.note || null,
         cashCents: kind === "shares" ? null : toCents(f.cash),
         shareIssuer: shares ? f.issuer : null, shareClass: shares ? f.cls || null : null,
         shareCount: shares && Number(f.count) > 0 ? Math.floor(Number(f.count)) : null,
@@ -112,10 +119,8 @@ function NewDistributionDialog({ fundId, open, onOpenChange, onCreated }: { fund
               <Select value={type} onValueChange={(v) => setType(v as DistributionType)}><SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>{DISTRIBUTION_TYPES.map((t) => <SelectItem key={t} value={t}>{DISTRIBUTION_TYPE_LABELS[t]}</SelectItem>)}</SelectContent></Select></div>
           </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div><Label>Title</Label><Input value={f.title} onChange={set("title")} placeholder="Q3 proceeds" /></div>
-            <div><Label>Planned distribution date</Label><Input type="date" value={f.paymentDate} onChange={set("paymentDate")} /></div>
-          </div>
+          <div><Label>Title</Label><Input value={f.title} onChange={set("title")} placeholder="Q3 proceeds" /></div>
+          <div className="rounded-md border p-3"><PayoutTimingFields value={timing} onChange={setTiming} idPrefix="new-distribution" /></div>
           {kind !== "shares" && <div><Label>Cash to distribute (USD)</Label><Input inputMode="decimal" value={f.cash} onChange={set("cash")} placeholder="250,000" /></div>}
           {kind !== "shares" && <SaleFields shares={f.saleShares} price={f.salePrice} onChange={(saleShares, salePrice) => setF({ ...f, saleShares, salePrice })} />}
           {shares && <>
@@ -231,10 +236,15 @@ function DistributionDetail({ batchId, fundId, mode, isStaff, onClose }: { batch
       <CardContent className="space-y-4">
         <dl className="grid gap-3 rounded-md border p-3 text-sm sm:grid-cols-3">
           <div><dt className="text-muted-foreground">Prepared date</dt><dd>{b.preparedAt ? new Date(b.preparedAt).toLocaleDateString() : "Not recorded"}</dd></div>
-          <div><dt className="text-muted-foreground">Planned distribution date</dt><dd>{b.paymentDate ?? "To be confirmed with fund manager"}</dd></div>
+          <div><dt className="text-muted-foreground">Planned distribution date(s)</dt><dd>{payoutTimingSummary({ timing: b.payoutTiming, dates: b.payoutDates, note: b.payoutTimingNote, plannedDate: b.paymentDate })}</dd></div>
           <div><dt className="text-muted-foreground">Actual distribution date(s)</dt><dd>{b.actualSentDates.length ? b.actualSentDates.join(", ") : "Not recorded"}</dd></div>
         </dl>
         <p className="text-sm text-muted-foreground">The prepared date is when the calculation was created. Actual dates come from recorded investor bank transfers, not approval, sale or fee-payment dates. Different investors may be paid on different dates.</p>
+        <PayoutTimingCard
+          batch={b} approved={approved} canEdit={q.data.canSetTiming} onSaved={refresh}
+          names={Object.fromEntries(rows.map((r) => [r.lineId, r.investor]))}
+          lines={rows.map((r) => ({ id: r.lineId, netCents: r.cashCents > 0 ? r.netCents : 0, bankReady: r.destinationVerified, paid: r.actualSentDates.length > 0 || ["submitted", "confirmed"].includes(r.paymentState) }))}
+        />
         {isStaff && !approved && (b.kind === "cash"
           ? <DeductionsEditor batchId={batchId} cashCents={b.cashCents} deductions={deductions} feeCents={b.harmoniousFeeCents} feePaidOn={b.feePaidOn} saleShareCount={b.saleShareCount} salePricePerShare={b.salePricePerShare} onSaved={refresh} />
           : <FeeEditor batchId={batchId} feeCents={b.harmoniousFeeCents} paidOn={b.feePaidOn} saleShareCount={b.saleShareCount} salePricePerShare={b.salePricePerShare} showSale={hasCash} onSaved={refresh} />)}

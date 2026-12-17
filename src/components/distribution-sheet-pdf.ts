@@ -9,10 +9,17 @@ const MUTED: [number, number, number] = [110, 116, 128];
 const usd = (c: number | null | undefined) => ((c ?? 0) / 100).toLocaleString("en-US", { style: "currency", currency: "USD" });
 const perShare = (p: number) => p.toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 4 });
 const longDate = (d: string | null | undefined) => (d ? new Date(d.length === 10 ? `${d}T12:00:00` : d).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }) : "Not set");
+/** Planned timing for the sheet: every chosen date, never the manager's internal note. */
+const plannedText = (b: { paymentDate: string | null; payoutTiming?: string | null; payoutDates?: string[] }, tbc: string) =>
+  b.payoutTiming === "as_ready" ? "As each investor's bank details are confirmed"
+    : b.payoutTiming === "set_dates" && b.payoutDates?.length ? b.payoutDates.map(longDate).join(", ")
+      : b.payoutTiming === "other" ? tbc
+        : b.paymentDate ? longDate(b.paymentDate) : tbc;
 const pct = (p: number | null) => (p == null ? "-" : `${p.toFixed(1)}%`);
 const slug = (s: string) => s.replace(/[^\w-]+/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "").toLowerCase();
 
 type Batch = {
+  payoutTiming?: string | null; payoutDates?: string[];
   id: string; title: string | null; kind: string; paymentDate: string | null; cashCents: number; status: string;
   shareIssuer?: string | null; shareClass?: string | null; shareCount?: number | null;
   harmoniousFeeCents: number; custodianCostCents: number; feePaidOn?: string | null;
@@ -170,7 +177,7 @@ export async function buildDistributionSheetPdf(b: Batch, rows: Row[], o: { hasC
 
   const totalNet = rows.reduce((s, r) => s + r.netCents, 0);
   const cards: [string, string][] = [
-    ["Planned distribution", b.paymentDate ? longDate(b.paymentDate) : TBC],
+    ["Planned distribution", plannedText(b, TBC)],
     [o.hasCash ? (paid ? "To investors" : "Proposed to investors") : "Shares", o.hasCash ? usd(totalNet) : (b.shareCount ?? 0).toLocaleString()],
     ["Investors", String(rows.length)],
   ];
@@ -191,7 +198,7 @@ export async function buildDistributionSheetPdf(b: Batch, rows: Row[], o: { hasC
 
   let y = ledger(c, cardsY + cardHeight + 22, "Distribution dates", [
     ["Prepared date", longDate(b.preparedAt)],
-    ["Planned distribution", b.paymentDate ? longDate(b.paymentDate) : TBC],
+    ["Planned distribution", plannedText(b, TBC)],
     ["Actual distribution date(s)", b.actualSentDates?.length ? b.actualSentDates.map(longDate).join(", ") : "Not recorded"],
   ]);
   const sl = saleLine(b);
@@ -416,7 +423,7 @@ async function investorStatement(b: Batch, r: Row, deductions: DeductionItem[], 
     ...(r.withholdingCents ? [["Tax withheld", `(${usd(r.withholdingCents)})`] as [string, string]] : []),
     [paid ? "Amount to you" : "Proposed amount to you", usd(r.netCents), true],
     ["Prepared date", longDate(b.preparedAt)],
-    ["Planned distribution date", b.paymentDate ? longDate(b.paymentDate) : TBC],
+    ["Planned distribution date", plannedText(b, TBC)],
     ["Actual distribution date(s)", r.actualSentDates?.length ? r.actualSentDates.map(longDate).join(", ") : "Not recorded"],
     ["Paid to", r.destination ?? "Bank details to be confirmed"],
   ]);

@@ -6,8 +6,10 @@
 import { csvSafeCell } from "@/lib/csv-safe";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import {
-  proposeDistribution, distributionAuthority, distributionRole, destinationFromRow, distributionBatchRow,
+  proposeDistribution, distributionAuthority, distributionRole, destinationFromRow, distributionBatchRow, recordDistributionEvent,
 } from "@/lib/distributions.server";
+import { canActOnDistribution } from "@/lib/distributions-model";
+import { isPayoutTiming, payoutTimingError, payoutTimingLockedReason, payoutTimingValues } from "@/lib/distribution-payout-timing";
 import { allocateShares, distributionFee, validateSetup, sheetApprovalSteps, type DistributionKind } from "@/lib/distributions-inkind-model";
 import type { DistributionType } from "@/lib/distributions-model";
 
@@ -33,12 +35,22 @@ export type InKindSetup = {
   feePaidOn?: string | null | undefined;
   saleShareCount?: number | null | undefined;
   salePricePerShare?: number | null | undefined;
+  payoutTiming?: string | null | undefined;
+  payoutDates?: string[] | null | undefined;
+  payoutTimingNote?: string | null | undefined;
 };
 
 export async function setupDistribution(userId: string, input: InKindSetup) {
   await distributionAuthority(userId, input.offeringId, "prepare");
   const problems = validateSetup({ kind: input.kind, cashCents: input.cashCents, shareCount: input.shareCount, sharePriceCents: input.sharePriceCents, issuer: input.shareIssuer, custodian: input.shareCustodian });
   if (problems.length) fail(problems.join(" "));
+  // The manager's timing choice is optional here so older callers keep working; when given it must be complete.
+  let timing: ReturnType<typeof payoutTimingValues> | null = null;
+  if (input.payoutTiming) {
+    const timingError = payoutTimingError({ timing: input.payoutTiming, dates: input.payoutDates, note: input.payoutTimingNote });
+    if (timingError) fail(timingError);
+    if (isPayoutTiming(input.payoutTiming)) timing = payoutTimingValues({ timing: input.payoutTiming, dates: input.payoutDates, note: input.payoutTimingNote });
+  }
   const shareValue = input.kind === "cash" ? 0 : Math.round(Number(input.shareCount) * Number(input.sharePriceCents));
   const declared = input.kind === "shares" ? shareValue : Math.round(Number(input.cashCents));
   const fee = distributionFee(input.kind, input);
@@ -49,7 +61,7 @@ export async function setupDistribution(userId: string, input: InKindSetup) {
     distributionType: input.distributionType,
     declaredAmountCents: declared,
     title: input.title ?? null,
-    paymentDate: input.paymentDate ?? null,
+    paymentDate: timing?.plannedDate ?? input.paymentDate ?? null,
   });
   const batchId = String(res.batchId);
 
@@ -71,8 +83,13 @@ export async function setupDistribution(userId: string, input: InKindSetup) {
     fee_paid_recorded_by: input.feePaidOn ? userId : null,
     sale_share_count: input.saleShareCount ?? null,
     sale_price_per_share: input.salePricePerShare ?? null,
+    ...(timing ? { payout_timing: timing.timing, payout_dates: timing.dates, payout_timing_note: timing.note } : {}),
   }).eq("id", batchId);
   if (be) fail("Could not save the distribution details.");
+  if (timing) await recordDistributionEvent({
+    offeringId: input.offeringId, batchId, event: "distribution_payout_timing_set",
+    detail: { timing: timing.timing, dates: timing.dates, note: timing.note }, actorUserId: userId, actorRole: "preparer",
+  });
   // Only an already-paid fee is recorded as a deduction line (shown, never taken out); an unpaid fee is not deducted from payments here.
   if (fee.harmoniousFeeCents > 0 && input.feePaidOn) await db().from("distribution_deductions").insert({
     batch_id: batchId, kind: "harmonious_fee", label: "Harmonious distribution fee", amount_cents: fee.harmoniousFeeCents,
@@ -95,6 +112,34 @@ export async function setupDistribution(userId: string, input: InKindSetup) {
     }).eq("id", l.id);
   }
   return { batchId, recipients: list.length, unallocatedShares: shares.unallocated };
+}
+
+/**
+ * Record when the fund wants payments to go out. A schedule only: it never approves,
+ * sends or schedules money, and each recorded payment still passes every existing check.
+ */
+export async function setDistributionPayoutTiming(userId: string, input: { batchId: string; timing: string; dates?: string[] | null | undefined; note?: string | null | undefined }) {
+  const batch = await distributionBatchRow(input.batchId);
+  const { role } = await distributionAuthority(userId, String(batch.offering_id), "prepare");
+  const locked = payoutTimingLockedReason(String(batch.status));
+  if (locked) fail(locked);
+  const problem = payoutTimingError(input);
+  if (problem) fail(problem);
+  if (!isPayoutTiming(input.timing)) return fail("Choose when payments should go out.");
+  const next = payoutTimingValues({ timing: input.timing, dates: input.dates, note: input.note });
+  const before = { timing: (batch.payout_timing as string | null) ?? null, dates: ((batch.payout_dates as string[] | null) ?? []), note: (batch.payout_timing_note as string | null) ?? null };
+  if (before.timing === next.timing && before.note === next.note && before.dates.join() === next.dates.join()) return { ok: true, unchanged: true };
+  const { error } = await db().from("distribution_batches").update({
+    payout_timing: next.timing, payout_dates: next.dates, payout_timing_note: next.note,
+    // Keep the single planned date older screens read in step with the earliest chosen date.
+    ...(next.timing === "set_dates" ? { payment_date: next.plannedDate } : {}),
+  }).eq("id", input.batchId);
+  if (error) fail("Could not save the payment timing.");
+  await recordDistributionEvent({
+    offeringId: String(batch.offering_id), batchId: input.batchId, event: "distribution_payout_timing_changed",
+    detail: { from: before, to: { timing: next.timing, dates: next.dates, note: next.note } }, actorUserId: userId, actorRole: role,
+  });
+  return { ok: true, unchanged: false };
 }
 
 const FEE_APPROVER_ROLES = ["super_admin", "executive", "cro"];
@@ -227,6 +272,8 @@ export async function distributionSheet(userId: string, batchId: string) {
     batch: {
       id: String(batch.id), title: batch.title ?? null, status: String(batch.status), kind: String(batch.distribution_kind ?? "cash"),
       preparedAt: (batch.prepared_at as string | null) ?? null, actualSentDates: sentDates(),
+      payoutTiming: (batch.payout_timing as string | null) ?? null, payoutDates: ((batch.payout_dates as string[] | null) ?? []),
+      payoutTimingNote: (batch.payout_timing_note as string | null) ?? null,
       paymentDate: batch.payment_date ?? null, cashCents: Number(batch.cash_amount_cents ?? batch.declared_amount_cents ?? 0),
       shareIssuer: batch.share_issuer, shareClass: batch.share_class, shareCount: batch.share_count == null ? null : Number(batch.share_count),
       sharePriceCents: batch.share_price_cents == null ? null : Number(batch.share_price_cents), shareIsPublic: batch.share_is_public,
@@ -243,6 +290,8 @@ export async function distributionSheet(userId: string, batchId: string) {
       feeApproved: Boolean(batch.fee_approved_at), managerApproved: Boolean(batch.manager_approved_at), finalApproved: Boolean(batch.final_approved_at),
     },
     canApproveFee: role === "harmonious",
+    // Same people who may prepare a distribution; refused once payments are all recorded.
+    canSetTiming: canActOnDistribution(role, "prepare").allowed && !payoutTimingLockedReason(String(batch.status)),
     isStaff: role === "harmonious",
     rows: list.map((l) => {
       const i = l.payment_instruction_id ? instrById.get(String(l.payment_instruction_id)) : null;
@@ -319,9 +368,12 @@ export async function recordShareTransfer(userId: string, input: { lineId: strin
 export async function fundDistributions(userId: string, offeringId: string) {
   const { role } = await distributionRole(userId, offeringId);
   if (role === "investor") fail("Not available for this fund.");
-  const { data } = await db().from("distribution_batches").select("id, title, status, distribution_kind, declared_amount_cents, share_count, share_issuer, payment_date, prepared_at, created_at, harmonious_fee_cents, fee_approved_at, fee_paid_on")
+  const { data } = await db().from("distribution_batches").select("id, title, status, distribution_kind, declared_amount_cents, share_count, share_issuer, payment_date, prepared_at, created_at, harmonious_fee_cents, fee_approved_at, fee_paid_on, payout_timing, payout_dates, payout_timing_note")
     .eq("offering_id", offeringId).order("created_at", { ascending: false });
-  return { isStaff: role === "harmonious", batches: ((data ?? []) as any[]).map((b) => ({
+  // A new distribution starts from the choice this fund made last time (dates are never carried over).
+  const last = ((data ?? []) as any[]).find((b) => b.payout_timing);
+  return { isStaff: role === "harmonious", lastTiming: last ? { timing: String(last.payout_timing), note: (last.payout_timing_note as string | null) ?? null } : null, batches: ((data ?? []) as any[]).map((b) => ({
+    payoutTiming: (b.payout_timing as string | null) ?? null, payoutDates: ((b.payout_dates as string[] | null) ?? []), payoutTimingNote: (b.payout_timing_note as string | null) ?? null,
     id: String(b.id), title: b.title ?? null, status: String(b.status), kind: String(b.distribution_kind ?? "cash"),
     declaredCents: Number(b.declared_amount_cents ?? 0), shareCount: b.share_count == null ? null : Number(b.share_count),
     preparedAt: (b.prepared_at as string | null) ?? null,

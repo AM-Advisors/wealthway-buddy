@@ -14719,6 +14719,9 @@ export type Database = {
           opening_balance_cents: number | null
           payment_date: string | null
           payment_status: string
+          payout_dates: string[]
+          payout_timing: string | null
+          payout_timing_note: string | null
           prepared_at: string | null
           prepared_by: string | null
           purpose: string | null
@@ -14807,6 +14810,9 @@ export type Database = {
           opening_balance_cents?: number | null
           payment_date?: string | null
           payment_status?: string
+          payout_dates?: string[]
+          payout_timing?: string | null
+          payout_timing_note?: string | null
           prepared_at?: string | null
           prepared_by?: string | null
           purpose?: string | null
@@ -14894,6 +14900,9 @@ export type Database = {
           opening_balance_cents?: number | null
           payment_date?: string | null
           payment_status?: string
+          payout_dates?: string[]
+          payout_timing?: string | null
+          payout_timing_note?: string | null
           prepared_at?: string | null
           prepared_by?: string | null
           purpose?: string | null

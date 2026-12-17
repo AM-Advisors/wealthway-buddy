@@ -92,7 +92,7 @@ export function InvestorDistributions() {
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-medium">{money(l.netCents)} {l.status === "Completed" ? "paid to you" : "net to you"}</span>
                   <Badge variant="outline">{STATUS_LABEL[l.status] ?? l.status}</Badge>
-                  {l.paymentDate ? <Badge variant="outline">{l.paymentDate}</Badge> : null}
+                  {l.status !== "Completed" && l.status !== "Sent" && l.timingLabel ? <Badge variant="outline">{l.timingLabel}</Badge> : l.paymentDate ? <Badge variant="outline">{l.paymentDate}</Badge> : null}
                 </div>
                 <p className="mt-1 text-sm text-muted-foreground">
                   {money(l.grossCents)} gross · {money(l.withholdingCents)} tax withheld ·{" "}

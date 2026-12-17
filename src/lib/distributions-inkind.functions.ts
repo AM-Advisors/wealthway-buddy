@@ -3,8 +3,10 @@ import { z } from "zod";
 // Money, banking and account changes need a fully cleared identity check (not "limited" review access).
 import { requireFullyVerifiedAuth as requireSupabaseAuth } from "@/lib/require-auth";
 import { DISTRIBUTION_TYPES } from "@/lib/distributions-model";
+import { MAX_PAYOUT_DATES, PAYOUT_TIMINGS } from "@/lib/distribution-payout-timing";
 
 const cents = z.number().int().nonnegative().nullish();
+const isoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 
 export const setupDistributionFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
   .validator(z.object({
@@ -26,8 +28,15 @@ export const setupDistributionFn = createServerFn({ method: "POST" }).middleware
     feePaidOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullish(),
     saleShareCount: z.number().int().positive().nullish(),
     salePricePerShare: z.number().positive().max(1e12).nullish(),
+    payoutTiming: z.enum(PAYOUT_TIMINGS).nullish(),
+    payoutDates: z.array(isoDay).max(MAX_PAYOUT_DATES).nullish(),
+    payoutTimingNote: z.string().max(500).nullish(),
   }).parse)
   .handler(async ({ data, context }) => (await import("@/lib/distributions-inkind.server")).setupDistribution(context.userId, data));
+
+export const setDistributionPayoutTimingFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
+  .validator(z.object({ batchId: z.string().uuid(), timing: z.enum(PAYOUT_TIMINGS), dates: z.array(isoDay).max(MAX_PAYOUT_DATES).nullish(), note: z.string().max(500).nullish() }).parse)
+  .handler(async ({ data, context }) => (await import("@/lib/distributions-inkind.server")).setDistributionPayoutTiming(context.userId, data));
 
 export const fundDistributionsFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
   .validator(z.object({ offeringId: z.string().uuid() }).parse)

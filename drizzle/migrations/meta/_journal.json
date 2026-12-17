@@ -3417,6 +3417,13 @@
       "when": 1797457349052,
       "tag": "0487_asset_documents",
       "breakpoints": true
+    },
+    {
+      "idx": 488,
+      "version": "7",
+      "when": 1797542032430,
+      "tag": "0488_distribution_payout_timing",
+      "breakpoints": true
     }
   ]
 }

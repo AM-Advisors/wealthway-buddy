@@ -16,6 +16,7 @@
  * confirmation correlates, the bank activity reconciles and the journal posts.
  * Not when a screen says so, and never on a provider callback alone.
  */
+import { investorTimingLabel } from "@/lib/distribution-payout-timing";
 import { basisStaleness, staleBasisOverrideError, payoutSentDateError, periodRefusesDate, payoutDestinationBlockers } from "@/lib/distributions-model";
 import { evaluateWithholding, withholdingDecisionError, type PolicyRule } from "@/lib/withholding-policy";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
@@ -2766,6 +2767,13 @@ export async function myDistributions(userId: string, filter?: { investmentProfi
         batchNumber: Number(batch?.batch_number ?? 0),
         title: batch?.title ?? null,
         paymentDate: batch?.payment_date ?? null,
+        // Plain timing wording only; the manager's written instruction stays with the fund team.
+        timingLabel: investorTimingLabel({
+          timing: batch?.payout_timing ?? null,
+          dates: (batch?.payout_dates as string[] | null) ?? [],
+          today: today(),
+          plannedDate: batch?.payment_date ?? null,
+        }),
         // Completed strictly requires bank evidence, approved reconciliation and a posted journal.
         status: (() => {
           const pay = latestPayment.get(String(l.id));
@@ -3067,7 +3075,7 @@ export async function assertStaffForProviderIntake(userId: string) {
 }
 
 // Shared with distributions-inkind.server.ts (same authority, same destination reading).
-export { assertCan as distributionAuthority, roleForOffering as distributionRole, destinationFromRow, batchRow as distributionBatchRow };
+export { assertCan as distributionAuthority, roleForOffering as distributionRole, destinationFromRow, batchRow as distributionBatchRow, recordEvent as recordDistributionEvent };
 
 
 /** Refuse an economic date that falls in a closed or locked accounting period of this fund's book. */
