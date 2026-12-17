@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { CopyDialog } from "@/components/fund-tabs/financial-share";
 import { fmtDate } from "@/components/fund-tabs/shared";
+import { periodLabel } from "@/lib/fund-statements-model";
 import { myFinancialSharesFn } from "@/lib/fund-shares.functions";
 
 function useMyCopies() {
@@ -76,7 +77,7 @@ export function SharedFinancialsPage({ openId }: { openId?: string | undefined }
                   <div className="min-w-0">
                     <p className="truncate text-base font-medium">{s.fundName}</p>
                     <p className="text-sm text-muted-foreground">
-                      {s.what} · {fmtDate(s.start)} to {fmtDate(s.end)}
+                      {s.what} · {periodLabel(s.start, s.end)}
                       {s.approvedAt ? ` · shared ${fmtDate(s.approvedAt)}` : ""}
                     </p>
                     {s.note ? (

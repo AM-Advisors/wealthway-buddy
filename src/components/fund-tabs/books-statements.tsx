@@ -24,7 +24,7 @@ import {
   settleLiabilityFn,
 } from "@/lib/fund-books.functions";
 import type { LedgerAccount } from "@/lib/fund-ledger-model";
-import type { FinancialSnapshot } from "@/lib/fund-statements-model";
+import { isAllTime, periodLabel, type FinancialSnapshot } from "@/lib/fund-statements-model";
 import { CentsBarChart, CentsDonut } from "./charts";
 import { ShareFinancialsButton, SharedCopies } from "./financial-share";
 import {
@@ -90,7 +90,7 @@ export function BooksStatements({
   const v = f?.view;
   const empty = !f || !f.entryCount;
   const fundName = f?.fundName ?? "Fund";
-  const periodText = `${fmtDate(start)} to ${fmtDate(end)}`;
+  const periodText = periodLabel(start, end);
   const entries = (category: string) => (
     <CategoryEntries fundId={fundId} period={range} category={category} />
   );
@@ -162,7 +162,12 @@ export function BooksStatements({
                     <Button
                       variant="outline"
                       size="sm"
-                      disabled={sm.isPending}
+                      disabled={sm.isPending || isAllTime(start)}
+                      title={
+                        isAllTime(start)
+                          ? "Choose a period with dates before saving a draft package."
+                          : undefined
+                      }
                       onClick={() => sm.mutate()}
                     >
                       Save as draft package
@@ -180,7 +185,7 @@ export function BooksStatements({
                 <StatementTable
                   rows={v.balanceSheet}
                   currentLabel={fmtDate(end)}
-                  priorLabel={fmtDate(v.prior.end)}
+                  priorLabel={v.prior ? fmtDate(v.prior.end) : "Earlier period"}
                 />
               </TabsContent>
               <TabsContent value="income" className="mx-auto max-w-3xl space-y-3 pt-3">
@@ -247,8 +252,11 @@ export function BooksStatements({
                 </div>
               </TabsContent>
               <p className="mx-auto max-w-3xl pt-2 text-sm text-muted-foreground">
-                Earlier period: {fmtDate(v.prior.start)} to {fmtDate(v.prior.end)}. Investment
-                values are kept as of today only, so earlier investment figures show as n/a.
+                {v.prior
+                  ? `Earlier period: ${fmtDate(v.prior.start)} to ${fmtDate(v.prior.end)}. `
+                  : "This period covers every entry in the fund's books, so there is no earlier period. "}
+                Investment values are kept as of today only, so earlier investment figures show as
+                n/a.
               </p>
             </Tabs>
           )}

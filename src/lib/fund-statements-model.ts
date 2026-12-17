@@ -11,9 +11,30 @@ import type { LedgerAccount, LedgerAccountKind, LedgerLine } from "@/lib/fund-le
 const DAY = 86_400_000;
 const iso = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 const at = (d: string) => Date.parse(`${d}T00:00:00Z`);
+const shortDate = (d: string) =>
+  new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "UTC",
+  });
 
-/** The period to compare with: the year before for a full calendar year, the same whole months before for whole months, otherwise the same number of days just before. */
-export function priorPeriod(start: string, end: string): { start: string; end: string } {
+/** A period start before any fund was created: the general ledger's "All time" choice. */
+export const ALL_TIME_START = "0001-01-01";
+
+/** True when a period covers every entry the fund has ever recorded. */
+export function isAllTime(start: string): boolean {
+  return start === ALL_TIME_START;
+}
+
+/** How a period is written to a person: "All time", or "Jan 1, 2026 to Dec 17, 2026". */
+export function periodLabel(start: string, end: string): string {
+  return isAllTime(start) ? "All time" : `${shortDate(start)} to ${shortDate(end)}`;
+}
+
+/** The period to compare with: the year before for a full calendar year, the same whole months before for whole months, otherwise the same number of days just before. Null for an all-time period, which has nothing before it. */
+export function priorPeriod(start: string, end: string): { start: string; end: string } | null {
+  if (isAllTime(start)) return null;
   if (
     start.slice(5) === "01-01" &&
     end.slice(5) === "12-31" &&
@@ -57,7 +78,8 @@ export type StatementRow = {
 export type StatementView = {
   start: string;
   end: string;
-  prior: { start: string; end: string };
+  /** Null for an all-time period, which has no earlier period to compare with. */
+  prior: { start: string; end: string } | null;
   balanceSheet: StatementRow[];
   incomeStatement: StatementRow[];
   changesInCapital: StatementRow[];
@@ -114,16 +136,16 @@ export function statementView(i: {
 }): StatementView {
   const prior = priorPeriod(i.start, i.end);
   const now = buildStatements(i.entries, i.start, i.end, i.assets, i.liabilitiesCents);
-  const before = buildStatements(
-    i.entries,
-    prior.start,
-    prior.end,
-    i.assets,
-    i.priorLiabilitiesCents,
-  );
+  // An all-time period has nothing before it. The earlier period is then built from no entries and
+  // every comparison cell is blanked below.
+  const before = prior
+    ? buildStatements(i.entries, prior.start, prior.end, i.assets, i.priorLiabilitiesCents)
+    : buildStatements([], i.start, i.end, [], 0);
   const lines = (match: (c: string) => boolean, dir: "in" | "out", prefix: string) => {
     const cur = byCategory(i.entries, i.start, i.end, match, dir);
-    const old = byCategory(i.entries, prior.start, prior.end, match, dir);
+    const old = prior
+      ? byCategory(i.entries, prior.start, prior.end, match, dir)
+      : new Map<string, number>();
     return [...new Set([...cur.keys(), ...old.keys()])]
       .sort((a, b) => a.localeCompare(b))
       .map((c) => row(`${prefix}:${c}`, c, cur.get(c) ?? 0, old.get(c) ?? 0, "line", c));
@@ -131,7 +153,7 @@ export function statementView(i: {
   const bs = now.balanceSheet;
   const is = now.incomeStatement;
   const cc = now.changesInCapital;
-  return {
+  const view: StatementView = {
     start: i.start,
     end: i.end,
     prior,
@@ -203,6 +225,18 @@ export function statementView(i: {
       row("closing", "Closing capital", cc.closingCents, null, "total"),
     ],
     capitalDifferenceCents: cc.closingCents - bs.partnersCapitalCents,
+  };
+  return prior ? view : blankPrior(view);
+}
+
+/** Every comparison cell empty, for a period with no earlier period. */
+function blankPrior(v: StatementView): StatementView {
+  const empty = (rows: StatementRow[]) => rows.map((r) => ({ ...r, priorCents: null }));
+  return {
+    ...v,
+    balanceSheet: empty(v.balanceSheet),
+    incomeStatement: empty(v.incomeStatement),
+    changesInCapital: empty(v.changesInCapital),
   };
 }
 

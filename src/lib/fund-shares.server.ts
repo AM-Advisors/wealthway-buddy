@@ -13,6 +13,7 @@ import {
   OUTSIDE_LINK_DAYS,
   codeCheckError,
   outsideLinkError,
+  periodLabel,
   shareOpenError,
   shareRequestError,
   snapshotForAudience,
@@ -93,14 +94,6 @@ const whatLabel = (s: { include_statements: boolean; include_ledger: boolean }) 
     : s.include_ledger
       ? "General ledger"
       : "Financial statements";
-const fmt = (d: string) =>
-  new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    timeZone: "UTC",
-  });
-
 /** Freeze the fund's statements and/or ledger for a period, exactly as the books stand now. */
 export async function prepareFinancialShare(
   uid: string,
@@ -345,7 +338,7 @@ export async function approveFinancialShare(uid: string, shareId: string) {
           recipientName: p.name || "there",
           fundName: snapshot.fundName,
           what,
-          periodLabel: `${fmt(String(share.period_start))} to ${fmt(String(share.period_end))}`,
+          periodLabel: periodLabel(String(share.period_start), String(share.period_end)),
           note: share.note ?? undefined,
           ctaUrl: p.token
             ? `${APP_ORIGIN}/financial-link/${p.token}`

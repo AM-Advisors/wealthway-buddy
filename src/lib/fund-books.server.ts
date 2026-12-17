@@ -356,7 +356,7 @@ export async function booksFigures(uid: string, fundId: string, i: { start: stri
     // Laid out for reading: sections, category lines and the earlier period beside each figure.
     view: await (async () => {
       const { statementView, priorPeriod } = await import("@/lib/fund-statements-model");
-      return statementView({ entries, start: i.start, end: i.end, assets: marked, liabilitiesCents: liabCents, priorLiabilitiesCents: liabilitiesAt(liabs, priorPeriod(i.start, i.end).end) });
+      return statementView({ entries, start: i.start, end: i.end, assets: marked, liabilitiesCents: liabCents, priorLiabilitiesCents: liabilitiesAt(liabs, priorPeriod(i.start, i.end)?.end ?? i.end) });
     })(),
   };
 }

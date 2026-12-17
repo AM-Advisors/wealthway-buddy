@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { FinancialSnapshot } from "@/lib/fund-statements-model";
+import { periodLabel } from "@/lib/fund-statements-model";
 import { LedgerGroups, LedgerSummary, StatementHeader, StatementTable } from "./financial-tables";
 import { fmtDate } from "./shared";
 
@@ -19,7 +20,7 @@ export function FinancialCopyView({
 }) {
   const [busy, setBusy] = useState(false);
   const v = snapshot.statements;
-  const range = `${fmtDate(snapshot.start)} to ${fmtDate(snapshot.end)}`;
+  const range = periodLabel(snapshot.start, snapshot.end);
   const tabs = [
     ...(v ? (["balance", "income", "capital"] as const) : []),
     ...(snapshot.ledger ? (["ledger"] as const) : []),
@@ -65,7 +66,7 @@ export function FinancialCopyView({
               <StatementTable
                 rows={v.balanceSheet}
                 currentLabel={fmtDate(v.end)}
-                priorLabel={fmtDate(v.prior.end)}
+                priorLabel={v.prior ? fmtDate(v.prior.end) : "Earlier period"}
               />
             </TabsContent>
             <TabsContent value="income" className="space-y-3">
@@ -121,8 +122,10 @@ export function FinancialCopyView({
       </Tabs>
       {v ? (
         <p className="text-sm text-muted-foreground">
-          Earlier period: {fmtDate(v.prior.start)} to {fmtDate(v.prior.end)}. Investment values are
-          kept as of today only, so earlier investment figures show as n/a.
+          {v.prior
+            ? `Earlier period: ${fmtDate(v.prior.start)} to ${fmtDate(v.prior.end)}. `
+            : "This copy covers every entry in the fund's books, so there is no earlier period. "}
+          Investment values are kept as of today only, so earlier investment figures show as n/a.
         </p>
       ) : null}
     </div>

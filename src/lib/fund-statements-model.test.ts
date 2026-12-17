@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { buildLedger, type LedgerEntry } from "./fund-ledger-model";
 import {
+  ALL_TIME_START,
   codeCheckError,
   filterLedgerLines,
   groupLedger,
+  isAllTime,
   outsideLinkError,
+  periodLabel,
   priorPeriod,
   redactLedgerForAudience,
   seesFullLedger,
@@ -67,6 +70,39 @@ describe("comparison period", () => {
       start: "2026-03-31",
       end: "2026-04-09",
     });
+  });
+});
+
+describe("all time", () => {
+  it("has no earlier period to compare with", () => {
+    expect(isAllTime(ALL_TIME_START)).toBe(true);
+    expect(isAllTime("2026-01-01")).toBe(false);
+    expect(priorPeriod(ALL_TIME_START, "2026-12-17")).toBeNull();
+  });
+  it("writes the period as All time", () => {
+    expect(periodLabel(ALL_TIME_START, "2026-12-17")).toBe("All time");
+    expect(periodLabel("2026-01-01", "2026-12-31")).toBe("Jan 1, 2026 to Dec 31, 2026");
+  });
+  it("leaves every comparison cell blank for an all-time statement", () => {
+    const v = statementView({
+      entries: entries.filter((x) => !x.voided),
+      start: ALL_TIME_START,
+      end: "2026-12-17",
+      assets: [{ costCents: 0, valueCents: 0 }],
+      liabilitiesCents: 0,
+      priorLiabilitiesCents: 0,
+    });
+    expect(v.prior).toBeNull();
+    expect(v.balanceSheet.every((r) => r.priorCents === null)).toBe(true);
+    expect(v.incomeStatement.every((r) => r.priorCents === null)).toBe(true);
+    expect(v.changesInCapital.every((r) => r.priorCents === null)).toBe(true);
+    expect(v.incomeStatement.find((r) => r.key === "expense:Legal fees")!.cents).toBe(14000);
+  });
+  it("starts an all-time ledger with no opening balance", () => {
+    const { accounts } = buildLedger(entries, ALL_TIME_START, "2026-12-17");
+    const cash = accounts.find((a) => a.key === "cash")!;
+    expect(cash.openingCents).toBe(0);
+    expect(cash.closingCents).toBe(117000);
   });
 });
 

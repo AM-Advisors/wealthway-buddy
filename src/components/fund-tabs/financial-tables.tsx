@@ -8,8 +8,10 @@ import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 import { LEDGER_KIND_LABELS, type LedgerAccount } from "@/lib/fund-ledger-model";
 import {
+  ALL_TIME_START,
   filterLedgerLines,
   groupLedger,
+  isAllTime,
   statementMoney,
   type StatementRow,
 } from "@/lib/fund-statements-model";
@@ -34,17 +36,21 @@ export function periodPresets(now = new Date()) {
 
 export type Period = { start: string; end: string };
 
-/** One period control for statements and the ledger: four quick choices or custom dates. */
+/** One period control for statements and the ledger: quick choices, optional all time, or custom dates. */
 export function PeriodBar({
   value,
   onChange,
   idPrefix,
+  showAllTime = false,
 }: {
   value: Period;
   onChange: (p: Period) => void;
   idPrefix: string;
+  /** Adds an "All time" choice covering every entry the fund has recorded. */
+  showAllTime?: boolean;
 }) {
   const options = periodPresets();
+  const allTime = isAllTime(value.start);
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-end gap-3">
@@ -59,16 +65,34 @@ export function PeriodBar({
               {o.label}
             </Button>
           ))}
+          {showAllTime ? (
+            <Button
+              size="sm"
+              variant={allTime ? "default" : "outline"}
+              onClick={() => onChange({ start: ALL_TIME_START, end: isoDay(new Date()) })}
+            >
+              All time
+            </Button>
+          ) : null}
         </div>
-        <div className="space-y-1">
-          <Label htmlFor={`${idPrefix}-from`}>From</Label>
-          <Input
-            id={`${idPrefix}-from`}
-            type="date"
-            value={value.start}
-            onChange={(e) => onChange({ ...value, start: e.target.value })}
-          />
-        </div>
+        {allTime ? (
+          <div className="space-y-1">
+            <Label>From</Label>
+            <p className="flex h-9 w-40 items-center rounded-md border bg-muted px-3 text-sm text-muted-foreground">
+              All time
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-1">
+            <Label htmlFor={`${idPrefix}-from`}>From</Label>
+            <Input
+              id={`${idPrefix}-from`}
+              type="date"
+              value={value.start}
+              onChange={(e) => onChange({ ...value, start: e.target.value })}
+            />
+          </div>
+        )}
         <div className="space-y-1">
           <Label htmlFor={`${idPrefix}-to`}>To</Label>
           <Input

@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { fundLedgerFn } from "@/lib/fund-books.functions";
 import { ledgerCsv, type LedgerAccount } from "@/lib/fund-ledger-model";
-import { LEDGER_GROUPS, type FinancialSnapshot } from "@/lib/fund-statements-model";
+import { isAllTime, LEDGER_GROUPS, type FinancialSnapshot } from "@/lib/fund-statements-model";
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -59,7 +59,9 @@ export function GeneralLedger({
     );
     const a = document.createElement("a");
     a.href = url;
-    a.download = `general-ledger-${period.start}-to-${period.end}.csv`;
+    a.download = isAllTime(period.start)
+      ? "general-ledger-all-time.csv"
+      : `general-ledger-${period.start}-to-${period.end}.csv`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
@@ -168,7 +170,7 @@ export function GeneralLedger({
           ) : null}
         </CardHeader>
         <CardContent className="space-y-5">
-          <PeriodBar value={period} onChange={setPeriod} idPrefix="gl" />
+          <PeriodBar value={period} onChange={setPeriod} idPrefix="gl" showAllTime />
           {period.start > period.end ? null : q.isLoading ? (
             <p className="text-base text-muted-foreground">Loading the ledger…</p>
           ) : q.error || !d ? (

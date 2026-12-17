@@ -25,6 +25,7 @@ import {
   stopFinancialShareFn,
 } from "@/lib/fund-shares.functions";
 import {
+  periodLabel,
   SHARE_AUDIENCE_LABELS,
   SHARE_STATUS_LABELS,
   shareRequestError,
@@ -166,7 +167,7 @@ export function ShareFinancialsButton({
           <DialogHeader>
             <DialogTitle>Share financials</DialogTitle>
             <DialogDescription>
-              A fixed copy for {fmtDate(period.start)} to {fmtDate(period.end)} is made now. Later
+              A fixed copy for {periodLabel(period.start, period.end)} is made now. Later
               bookkeeping changes never alter it.
             </DialogDescription>
           </DialogHeader>
@@ -345,7 +346,7 @@ export function SharedCopies({ fundId }: { fundId: string }) {
                 <div className="min-w-0">
                   <p className="text-base font-medium">{s.what}</p>
                   <p className="text-sm text-muted-foreground">
-                    {fmtDate(s.start)} to {fmtDate(s.end)} · prepared {fmtDate(s.preparedAt)}
+                    {periodLabel(s.start, s.end)} · prepared {fmtDate(s.preparedAt)}
                     {s.preparedBy ? ` by ${s.preparedBy}` : ""}
                   </p>
                   {s.approvedAt ? (
@@ -469,7 +470,7 @@ export function CopyDialog({ shareId, onClose }: { shareId: string | null; onClo
         <DialogHeader>
           <DialogTitle>{q.data?.what ?? "Shared copy"}</DialogTitle>
           <DialogDescription>
-            {q.data ? `${fmtDate(q.data.start)} to ${fmtDate(q.data.end)}` : "Loading the copy…"}
+            {q.data ? periodLabel(q.data.start, q.data.end) : "Loading the copy…"}
           </DialogDescription>
         </DialogHeader>
         {q.error ? (

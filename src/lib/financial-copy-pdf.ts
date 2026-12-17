@@ -2,6 +2,7 @@
 import type { LedgerAccount } from "@/lib/fund-ledger-model";
 import {
   groupLedger,
+  isAllTime,
   statementMoney,
   type FinancialSnapshot,
   type StatementRow,
@@ -14,6 +15,10 @@ const longDate = (d: string) =>
     year: "numeric",
     timeZone: "UTC",
   });
+
+/** "All time", or the two dates written out. */
+const periodText = (start: string, end: string) =>
+  isAllTime(start) ? "All time" : `${longDate(start)} to ${longDate(end)}`;
 
 export async function downloadFinancialPdf(s: FinancialSnapshot, status: string) {
   const { jsPDF } = await import("jspdf");
@@ -98,15 +103,15 @@ export async function downloadFinancialPdf(s: FinancialSnapshot, status: string)
   };
   if (s.statements) {
     const v = s.statements;
-    const range = `${longDate(v.start)} to ${longDate(v.end)}`;
-    const priorRange = `${longDate(v.prior.start)} to ${longDate(v.prior.end)}`;
+    const range = periodText(v.start, v.end);
+    const priorRange = v.prior ? `${longDate(v.prior.start)} to ${longDate(v.prior.end)}` : null;
     page();
     statement(
       "Balance sheet",
       `As of ${longDate(v.end)}`,
       v.balanceSheet,
       longDate(v.end),
-      longDate(v.prior.end),
+      v.prior ? longDate(v.prior.end) : "Earlier period",
     );
     page();
     statement("Income statement", range, v.incomeStatement, "This period", "Earlier period");
@@ -120,18 +125,14 @@ export async function downloadFinancialPdf(s: FinancialSnapshot, status: string)
     );
     doc.setFont("helvetica", "normal").setFontSize(8.5).setTextColor(90, 100, 115);
     room(30);
-    doc.text(
-      doc.splitTextToSize(
-        `Earlier period: ${priorRange}. Investment values are kept as of today only, so earlier investment figures are not available.`,
-        W - 2 * M,
-      ),
-      M,
-      y + 8,
-    );
+    const note = priorRange
+      ? `Earlier period: ${priorRange}. Investment values are kept as of today only, so earlier investment figures are not available.`
+      : "This period covers every entry in the fund's books, so there is no earlier period to compare with. Investment values are kept as of today only.";
+    doc.text(doc.splitTextToSize(note, W - 2 * M), M, y + 8);
   }
   if (s.ledger) {
     page();
-    header("General ledger", `${longDate(s.start)} to ${longDate(s.end)}`);
+    header("General ledger", periodText(s.start, s.end));
     const cols = { date: M, text: M + 62, inn: W - M - 180, out: W - M - 90, bal: W - M };
     const account = (a: LedgerAccount) => {
       room(46);
@@ -215,5 +216,6 @@ export async function downloadFinancialPdf(s: FinancialSnapshot, status: string)
     .replace(/[^\w]+/g, "-")
     .replace(/^-|-$/g, "")
     .toLowerCase();
-  doc.save(`${slug}-financials-${s.start}-to-${s.end}.pdf`);
+  const span = isAllTime(s.start) ? "all-time" : `${s.start}-to-${s.end}`;
+  doc.save(`${slug}-financials-${span}.pdf`);
 }
