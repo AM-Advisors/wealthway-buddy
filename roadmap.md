@@ -1749,6 +1749,6 @@
 ## Emailed demo (2026-12-16)
 - [x] Public demo page (/demo) and clickable fictional demo fund (/demo/fund), same stops as the guided tour; clicked through at desktop and phone width
 - [x] Sales: Send demo and Copy demo link on a contact in Outreach; "See how it works" link in fund welcome emails (no demo email sent yet)
-- [ ] Short video: storyboard and music approved; narration ready, final video rendering. Add the finished video, captions and transcript to the demo page and check playback.
+- [x] Short video: approved 90-second 1080p video with narration and selected music, burned-in captions, optional English track and transcript on /demo. All eight scenes inspected; desktop/phone playback, captions, transcript and no-overflow checks pass; 40 related tests pass. No publishing or email sends.
 - [ ] One test email to a Harmonious address after publishing (the link opens the live site)
 

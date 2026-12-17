@@ -1,6 +1,10 @@
 import { Link, createFileRoute } from "@tanstack/react-router";
 
+import demoVideo from "@/assets/videos/harmonious-fund-manager-demo.mp4.asset.json";
+import demoPoster from "@/assets/videos/harmonious-fund-manager-demo-poster.png.asset.json";
+import demoCaptions from "@/assets/videos/harmonious-fund-manager-demo.en.vtt.asset.json";
 import { DemoScreen } from "@/components/demo/demo-fund";
+import { DemoVideo } from "@/components/demo/demo-video";
 import { CtaLink } from "@/components/marketing/cta-link";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
@@ -65,6 +69,8 @@ function DemoPage() {
             </div>
           </div>
         </section>
+
+        <DemoVideo src={demoVideo.url} poster={demoPoster.url} captions={demoCaptions.url} />
 
         <section className="mx-auto max-w-5xl px-4 py-14">
           <Link

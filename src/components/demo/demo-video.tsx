@@ -51,6 +51,9 @@ export function DemoVideo({
         </a>
         <p className="text-muted-foreground">All names and figures in the demo are fictional.</p>
       </div>
+      <p className="mt-2 text-sm text-muted-foreground">
+        Captions are included in the picture, so you can watch without sound.
+      </p>
       <details className="mt-5 rounded-xl border bg-card p-5">
         <summary className="cursor-pointer text-base font-medium">
           Read the video transcript
