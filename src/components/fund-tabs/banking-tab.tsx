@@ -62,14 +62,14 @@ export function BankTransactionsSection({ fundId, staff, readOnly = false }: { f
   if (q.error || !d) return booksProblem(q);
   return (
     <div className="space-y-5">
-      <Transactions fundId={fundId} d={d} readOnly={readOnly} />
+      <Transactions fundId={fundId} d={d} readOnly={readOnly} staff={staff} />
       <RepeatCosts d={d} />
       {staff && !readOnly && <ManualTransactionForm fundId={fundId} investors={d.investors ?? []} />}
     </div>
   );
 }
 
-export function Transactions({ fundId, d, readOnly = false }: { fundId: string; d: any; readOnly?: boolean }) {
+export function Transactions({ fundId, d, readOnly = false, staff = false }: { fundId: string; d: any; readOnly?: boolean; staff?: boolean }) {
   const qc = useQueryClient();
   const [show, setShow] = useState<"all" | "unmatched" | "investor" | "asset" | "uncategorized">("all");
   const [cat, setCat] = useState<string>("all");
@@ -84,13 +84,31 @@ export function Transactions({ fundId, d, readOnly = false }: { fundId: string; 
   const tag = useServerFn(tagTransactionFn);
   const m = useMutation({
     mutationFn: (v: { id: string; onboardingId: string | null; assetLabel: string | null }) => tag({ data: { fundId, bankTransactionId: v.id, onboardingId: v.onboardingId, assetLabel: v.assetLabel } }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["fund-books", fundId] }), onError: (e: Error) => toast.error(e.message),
+    onSuccess: (r: any) => {
+      if (r?.funding === "funded") toast.success("Wire counted. This investor is now funded.");
+      else if (r?.funding === "counted") toast.success("Wire counted toward this investor. The amount doesn't equal their commitment yet.");
+      else if (r?.funding === "not_counted") toast.error(`Investor saved on this line, but the wire was not counted toward funding. ${r.note ?? ""}`.trim());
+      void qc.invalidateQueries({ queryKey: ["fund-books", fundId] });
+      if (r?.funding === "funded" || r?.funding === "counted") {
+        void invalidateFund(qc, fundId);
+        void qc.invalidateQueries({ predicate: (x) => ["onboarding-review", "onboarding-queue", "fund-investor", "fund-investor-records", "investor-record", "investment-readiness", "onboarding"].includes(String(x.queryKey[0])) });
+      }
+    },
+    onError: (e: Error) => toast.error(e.message),
   });
+  const nameOf = (id: string) => d.investors.find((i: any) => i.id === id)?.name ?? "this investor";
+  const pickInvestor = (t: any, v: string) => {
+    const onboardingId = v === NONE ? null : v;
+    // Harmonious picking the investor on an incoming wire counts it toward their funding, so ask first.
+    if (staff && onboardingId && t.direction !== "out" && Number(t.amount_cents) > 0 && !t.countedOnboardingId
+      && !window.confirm(`Count this ${usd(Math.abs(Number(t.amount_cents)))} wire toward ${nameOf(onboardingId)}'s funding? This can't be undone here.`)) return;
+    m.mutate({ id: t.id, onboardingId, assetLabel: t.tag?.asset_label ?? null });
+  };
   return (
     <Card>
       <CardHeader>
         <CardTitle className="text-base">Bank activity</CardTitle>
-        <CardDescription>{readOnly ? "Recorded bank activity, categories and investor or asset matches. These records cannot be changed here." : "Give each line a category (wire fee, Harmonious fees, insurance, legal and more) so it shows in the books. Assign incoming wires to the investor they came from and payments to the asset they were for. Harmonious still counts each investor wire toward funding with Match wire on the investor's page."}</CardDescription>
+        <CardDescription>{readOnly ? "Recorded bank activity, categories and investor or asset matches. These records cannot be changed here." : `Give each line a category (wire fee, Harmonious fees, insurance, legal and more) so it shows in the books. Assign incoming wires to the investor they came from and payments to the asset they were for. ${staff ? "Picking the investor on an incoming wire counts it toward their funding right away." : "Harmonious confirms each investor wire before it counts toward funding."}`}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
         {d.transactions.length > 0 && (
@@ -126,10 +144,11 @@ export function Transactions({ fundId, d, readOnly = false }: { fundId: string; 
                       </>}
                     </td>
                     <td className="w-48">
-                      {readOnly ? (d.investors.find((i: any) => i.id === t.tag?.onboarding_id)?.name ?? <span className="text-muted-foreground">Not matched</span>) : <Select value={t.tag?.onboarding_id ?? NONE} onValueChange={(v) => m.mutate({ id: t.id, onboardingId: v === NONE ? null : v, assetLabel: t.tag?.asset_label ?? null })}>
-                        <SelectTrigger className="h-8"><SelectValue /></SelectTrigger>
+                      {readOnly ? (d.investors.find((i: any) => i.id === (t.countedOnboardingId ?? t.tag?.onboarding_id))?.name ?? <span className="text-muted-foreground">Not matched</span>) : t.countedOnboardingId ? <span className="font-medium">{nameOf(t.countedOnboardingId)}</span> : <Select value={t.tag?.onboarding_id ?? NONE} disabled={m.isPending} onValueChange={(v) => pickInvestor(t, v)}>
+                        <SelectTrigger className="h-8" aria-label="Investor"><SelectValue /></SelectTrigger>
                         <SelectContent><SelectItem value={NONE}>None</SelectItem>{d.investors.map((i: any) => <SelectItem key={i.id} value={i.id}>{i.name}</SelectItem>)}</SelectContent>
                       </Select>}
+                      {t.countedOnboardingId ? <Badge className="mt-1">Counted toward funding</Badge> : staff && !readOnly && t.tag?.onboarding_id && t.direction !== "out" ? <button type="button" className="mt-1 text-xs text-primary underline" disabled={m.isPending} onClick={() => pickInvestor(t, t.tag.onboarding_id)}>Not counted yet. Count toward funding</button> : null}
                     </td>
                     <td className="w-48">
                       {readOnly ? (t.tag?.asset_label ?? <span className="text-muted-foreground">Not matched</span>) : <Select value={t.tag?.asset_label ?? NONE} onValueChange={(v) => m.mutate({ id: t.id, onboardingId: t.tag?.onboarding_id ?? null, assetLabel: v === NONE ? null : v })}>

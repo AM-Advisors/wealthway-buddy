@@ -401,7 +401,11 @@ export async function books(fundId: string) {
   for (const e of live) if (e.bank_transaction_id) catByTx.set(String(e.bank_transaction_id), { id: String(e.id), category: String(e.category) });
   const { bankTxDirection } = await import("@/lib/fund-accounting-model");
   const { findRepeatCosts } = await import("@/lib/recurring-costs");
-  const transactions = ((txns ?? []) as any[]).map((t) => ({ ...t, direction: bankTxDirection(t), tag: tagMap.get(t.id) ?? null, books: catByTx.get(String(t.id)) ?? null }));
+  // Which investment each wire already counts toward (canonical receipt events), so the list can say so.
+  const txIds = ((txns ?? []) as any[]).map((t) => String(t.id));
+  const { data: countedRows } = txIds.length ? await d.from("investor_onboarding_events").select("subject_id, onboarding_id").eq("event", "bank_transaction_matched").in("subject_id", txIds) : { data: [] as any[] };
+  const countedByTx = new Map(((countedRows ?? []) as any[]).map((c) => [String(c.subject_id), String(c.onboarding_id)]));
+  const transactions = ((txns ?? []) as any[]).map((t) => ({ ...t, direction: bankTxDirection(t), tag: tagMap.get(t.id) ?? null, books: catByTx.get(String(t.id)) ?? null, countedOnboardingId: countedByTx.get(String(t.id)) ?? null }));
   return {
     transactions,
     repeatCosts: findRepeatCosts(transactions.map((t) => ({ ...t, category: t.books?.category ?? null }))),
@@ -433,14 +437,39 @@ export async function categorizeTransaction(uid: string, fundId: string, bankTra
 
 export async function tagTransaction(uid: string, fundId: string, t: { bankTransactionId: string; onboardingId: string | null; assetLabel: string | null }) {
   const d = await db();
-  const { data: tx } = await d.from("bank_transactions").select("id").eq("id", t.bankTransactionId).eq("offering_id", fundId).maybeSingle();
+  const { data: tx } = await d.from("bank_transactions").select("id, amount_cents, name, description, direction").eq("id", t.bankTransactionId).eq("offering_id", fundId).maybeSingle();
   if (!tx) throw new Error("That bank transaction is not in this fund.");
   if (t.onboardingId) {
     const { data: o } = await d.from("investor_onboardings").select("id").eq("id", t.onboardingId).eq("offering_id", fundId).maybeSingle();
     if (!o) throw new Error("That investor is not in this fund.");
   }
+  // A wire that already counts toward an investor keeps that investor: the label and the funding record must agree.
+  const { data: counted, error: countedError } = await d.from("investor_onboarding_events").select("onboarding_id").eq("event", "bank_transaction_matched").eq("subject_id", t.bankTransactionId).limit(1);
+  if (countedError) throw new Error("Couldn't check whether this wire already counts toward an investor. Try again.");
+  const { bankTxDirection } = await import("@/lib/fund-accounting-model");
+  const { investorPickAction } = await import("@/lib/bank-activity-funding");
+  const action = investorPickAction({
+    staff: await isStaff(uid),
+    incoming: Number((tx as any).amount_cents) > 0 && bankTxDirection(tx as any) === "in",
+    pickedOnboardingId: t.onboardingId,
+    countedOnboardingId: (counted as any[] | null)?.[0]?.onboarding_id ? String((counted as any[])[0].onboarding_id) : null,
+  });
+  if (action === "refuse_counted_elsewhere") throw new Error("This wire already counts toward an investor's funding, so the investor can't be changed here.");
   await d.from("fund_transaction_tags").upsert({ bank_transaction_id: t.bankTransactionId, offering_id: fundId, onboarding_id: t.onboardingId, asset_label: t.assetLabel, tagged_by: uid, updated_at: new Date().toISOString() });
-  return { ok: true };
+  if (action !== "count" || !t.onboardingId) return { ok: true, funding: action === "already_counted" ? "already_counted" as const : "label_only" as const, note: null as string | null };
+  // Harmonious picking the investor on an incoming wire counts it through the one receipt path, the
+  // same as Match wire on the investor's page. If that path refuses, the label stays and the reason is shown.
+  try {
+    const engine = await import("@/lib/investor-onboarding.server");
+    const out: any = await engine.applyBankActivity(uid, { bankTransactionId: t.bankTransactionId, onboardingId: t.onboardingId });
+    const { data: ob } = await d.from("investor_onboardings").select("application_id").eq("id", t.onboardingId).maybeSingle();
+    await d.from("bank_transactions").update({ matched_application_id: (ob as any)?.application_id ?? null, matched_by: uid, matched_at: new Date().toISOString() }).eq("id", t.bankTransactionId);
+    await engine.reconcileInvestmentReadiness(t.onboardingId, { actorUserId: uid, trigger: "bank_activity_investor_pick" });
+    return { ok: true, funding: out?.fundingStatus === "funded" ? "funded" as const : "counted" as const, note: null as string | null };
+  } catch (e) {
+    const message = e instanceof Error ? e.message.replace(/^Forbidden:\s*/, "") : "";
+    return { ok: true, funding: "not_counted" as const, note: message || "This wire could not be counted toward the investor." };
+  }
 }
 
 export async function addEntry(uid: string, fundId: string, e: { entryDate: string; description: string; category: string; direction: "in" | "out"; amountCents: number; bankTransactionId: string | null }) {
