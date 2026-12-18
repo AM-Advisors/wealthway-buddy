@@ -359,11 +359,13 @@ export type InvestorDirectoryRow = InvestorListRow & {
   hasLogin: boolean;
   /** Marked as a test/demo person or login. */
   isTestDemo: boolean;
+  /** This directory row contains test investments, kept out of the Active list. */
+  isTestInvestorGroup: boolean;
 };
 
 type DirPerson = { id: string; user_id: string | null; legal_first_name: string | null; legal_last_name: string | null; preferred_name: string | null; email: string | null; is_test_demo?: boolean | null };
 type DirLogin = { user_id: string; legal_name: string | null; email: string | null; investor_type: string | null; is_test_demo?: boolean | null };
-type DirOnboarding = { id: string; person_id: string | null; investor_user_id: string | null; offering_id: string | null; investment_profile_id: string | null; stage: string | null };
+type DirOnboarding = { id: string; person_id: string | null; investor_user_id: string | null; offering_id: string | null; investment_profile_id: string | null; stage: string | null; is_test_investor?: boolean | null };
 type DirProfile = { id: string; person_id: string | null; owner_user_id: string | null; legal_name: string | null; display_label: string | null; profile_type: string | null };
 
 const ENTITY_TYPE_SHORT: Record<string, string> = {
@@ -375,7 +377,8 @@ const ENTITY_TYPE_SHORT: Record<string, string> = {
  * Every investor across all funds, from canonical records: one row per person
  * with a live investment (removed/merged onboardings excluded), whether or not
  * they have a login, plus login accounts that own an investing party but have
- * no investment yet. Harmonious staff emails never appear. Pure and read-only.
+ * no investment yet. Test investments and employee test accounts are separate
+ * display groups, never part of Active. Pure and read-only.
  */
 export function buildInvestorDirectory(input: {
   persons: DirPerson[];
@@ -427,45 +430,61 @@ export function buildInvestorDirectory(input: {
     const login = a.userId ? loginById.get(a.userId) : undefined;
     const personName = a.person ? [a.person.legal_first_name, a.person.legal_last_name].filter(Boolean).join(" ").trim() || a.person.preferred_name?.trim() || "" : "";
     const email = a.person?.email || login?.email || null;
-    if (input.isStaffEmail(email) || (login && input.isStaffEmail(login.email))) continue;
-    const partyRows = [...a.profileIds].map((id) => profileById.get(id)).filter(Boolean) as DirProfile[];
-    const parties = [...new Set(partyRows.map((p) => (p.legal_name || p.display_label || "").trim()).filter(Boolean))].sort((x, y) => x.localeCompare(y));
-    const title = personName || login?.legal_name || parties[0] || email || "Unnamed person";
+    const accountIsTest = !!(a.person?.is_test_demo || login?.is_test_demo || input.isStaffEmail(email) || (login && input.isStaffEmail(login.email)));
+    // A person with real and test investments gets one row in each view. Their
+    // real investments never disappear just because they also have a test.
+    const groups = a.onboardings.length
+      ? [
+          { test: false, onboardings: a.onboardings.filter((o) => !accountIsTest && o.is_test_investor !== true) },
+          { test: true, onboardings: a.onboardings.filter((o) => accountIsTest || o.is_test_investor === true) },
+        ]
+      : [{ test: accountIsTest, onboardings: [] as DirOnboarding[] }];
 
-    const funds = new Map<string, InvestorFundLink>();
-    let bestStage: string | null = null;
-    let bestOnboarding: DirOnboarding | null = null;
-    for (const o of a.onboardings) {
-      const offering = offeringById.get(o.offering_id!)!;
-      if (!funds.has(offering.id)) {
-        funds.set(offering.id, { fundId: offering.id, fundName: offering.name, clientId: offering.client_id, clientName: offering.client_id ? (clientById.get(offering.client_id) ?? null) : null });
+    for (const group of groups) {
+      if (!group.onboardings.length && a.onboardings.length) continue;
+      const profileIds = group.onboardings.length
+        ? new Set(group.onboardings.map((o) => o.investment_profile_id).filter(Boolean) as string[])
+        : a.profileIds;
+      const partyRows = [...profileIds].map((id) => profileById.get(id)).filter(Boolean) as DirProfile[];
+      const parties = [...new Set(partyRows.map((p) => (p.legal_name || p.display_label || "").trim()).filter(Boolean))].sort((x, y) => x.localeCompare(y));
+      const title = personName || login?.legal_name || parties[0] || email || "Unnamed person";
+
+      const funds = new Map<string, InvestorFundLink>();
+      let bestStage: string | null = null;
+      let bestOnboarding: DirOnboarding | null = null;
+      for (const o of group.onboardings) {
+        const offering = offeringById.get(o.offering_id!)!;
+        if (!funds.has(offering.id)) {
+          funds.set(offering.id, { fundId: offering.id, fundName: offering.name, clientId: offering.client_id, clientName: offering.client_id ? (clientById.get(offering.client_id) ?? null) : null });
+        }
+        const rank = STAGE_RANK[o.stage ?? ""] ?? 0;
+        if (!bestOnboarding || rank > (STAGE_RANK[bestStage ?? ""] ?? -1)) { bestStage = o.stage; bestOnboarding = o; }
       }
-      const rank = STAGE_RANK[o.stage ?? ""] ?? 0;
-      if (!bestOnboarding || rank > (STAGE_RANK[bestStage ?? ""] ?? -1)) { bestStage = o.stage; bestOnboarding = o; }
-    }
-    const fundList = [...funds.values()].sort((x, y) => x.fundName.localeCompare(y.fundName));
-    const clientMap = new Map<string, string>();
-    for (const f of fundList) if (f.clientId && f.clientName) clientMap.set(f.clientId, f.clientName);
-    const types = [...new Set(partyRows.map((p) => ENTITY_TYPE_SHORT[p.profile_type ?? ""] ?? null).filter(Boolean))] as string[];
+      const fundList = [...funds.values()].sort((x, y) => x.fundName.localeCompare(y.fundName));
+      const clientMap = new Map<string, string>();
+      for (const f of fundList) if (f.clientId && f.clientName) clientMap.set(f.clientId, f.clientName);
+      const types = [...new Set(partyRows.map((p) => ENTITY_TYPE_SHORT[p.profile_type ?? ""] ?? null).filter(Boolean))] as string[];
 
-    const openPath = a.userId
-      ? `/ops/investors/${encodeURIComponent(a.userId)}`
-      : bestOnboarding
-        ? `/ops/fund/${encodeURIComponent(bestOnboarding.offering_id!)}/investor/${encodeURIComponent(bestOnboarding.id)}`
-        : "/ops/investors";
-    out.push({
-      id: a.userId ?? a.key,
-      title,
-      subtitle: email,
-      status: login?.investor_type || types.join(", ") || null,
-      stage: bestStage ? (STAGE_LABEL[bestStage] ?? bestStage) : null,
-      clients: [...clientMap.entries()].map(([id, name]) => ({ id, name })).sort((x, y) => x.name.localeCompare(y.name)),
-      funds: fundList,
-      openPath,
-      parties: parties.filter((n) => n.toLowerCase() !== title.toLowerCase()),
-      hasLogin: !!a.userId,
-      isTestDemo: !!(a.person?.is_test_demo || login?.is_test_demo),
-    });
+      const openPath = a.userId
+        ? `/ops/investors/${encodeURIComponent(a.userId)}`
+        : bestOnboarding
+          ? `/ops/fund/${encodeURIComponent(bestOnboarding.offering_id!)}/investor/${encodeURIComponent(bestOnboarding.id)}`
+          : "/ops/investors";
+      out.push({
+        id: a.userId ?? a.key,
+        title,
+        subtitle: email,
+        status: login?.investor_type || types.join(", ") || null,
+        stage: bestStage ? (STAGE_LABEL[bestStage] ?? bestStage) : null,
+        clients: [...clientMap.entries()].map(([id, name]) => ({ id, name })).sort((x, y) => x.name.localeCompare(y.name)),
+        funds: fundList,
+        openPath,
+        parties: parties.filter((n) => n.toLowerCase() !== title.toLowerCase()),
+        hasLogin: !!a.userId,
+        isTestDemo: accountIsTest,
+        isTestInvestorGroup: group.test,
+      });
+    }
   }
   // Group by fund so every investor in a fund sits together: sort by the
   // investor's first (alphabetical) fund, investors with no fund last, then
@@ -547,7 +566,9 @@ export function collapseSamePersonRows<T extends InvestorListRow>(rows: T[], gro
   const base = new Map<string, string | null>();
   const lead = new Map<string, T & { otherAccounts?: string[] }>();
   for (const r of rows) {
-    const g = groupOf.get(r.id);
+    const group = groupOf.get(r.id);
+    const category = (r as Partial<InvestorDirectoryRow>).isTestInvestorGroup ? "test" : "active";
+    const g = group ? `${group}:${category}` : undefined;
     const first = g ? lead.get(g) : undefined;
     if (!first) { const row = { ...r, funds: [...r.funds], clients: [...r.clients] }; if (g) { lead.set(g, row); base.set(g, r.subtitle); } out.push(row); continue; }
     for (const f of r.funds) if (!first.funds.some((x) => x.fundId === f.fundId)) first.funds.push(f);

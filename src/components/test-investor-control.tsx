@@ -2,7 +2,8 @@ import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
-import { Badge } from "@/components/ui/badge";
+import { badgeVariants } from "@/components/ui/badge";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
@@ -10,7 +11,7 @@ import { setTestInvestorFn } from "@/lib/test-investor.functions";
 import { isEmployeeEmail } from "@/lib/test-investor";
 
 export function TestInvestorBadge({ className }: { className?: string }) {
-  return <Badge variant="outline" className={className ?? "border-accent text-foreground"} title="Goes through every step but is never counted in fund totals, cap tables, filings or tax reports.">Test investor</Badge>;
+  return <span className={cn(badgeVariants({ variant: "outline" }), className ?? "border-accent text-foreground")} title="Goes through every step but is never counted in fund totals, cap tables, filings or tax reports.">Test investor</span>;
 }
 
 /** Badge for everyone; staff may mark or unmark (Harmonious emails always stay test investors). */
@@ -25,7 +26,7 @@ export function TestInvestorControl({ onboardingId, isTest, email, canChange }: 
     setBusy(true);
     try {
       await save({ data: { onboardingId, isTest: !isTest, reason } });
-      toast.success(isTest ? "Now counted as a real investor." : "Marked as a test investor. They're no longer counted in fund totals.");
+      toast.success(isTest ? "Now counted as a real investor and shown in Active investors." : "Marked as a test investor. Find them under Test investors; they are not counted in fund totals.");
       setOpen(false); setReason("");
       await qc.invalidateQueries();
     } catch (e) { toast.error((e as Error).message); } finally { setBusy(false); }

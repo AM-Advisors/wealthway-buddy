@@ -113,7 +113,7 @@ export async function listRecords(context: any, data: { type: OpsRecordType; sea
     const onboardings = await allPages(() =>
       s
         .from("investor_onboardings")
-        .select("id, person_id, investor_user_id, offering_id, investment_profile_id, stage")
+        .select("id, person_id, investor_user_id, offering_id, investment_profile_id, stage, is_test_investor")
         .is("removed_at", null)
         .is("merged_into_onboarding_id", null),
     );

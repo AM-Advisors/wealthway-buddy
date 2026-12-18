@@ -505,9 +505,9 @@ function InvestorListTable({ records: all }: { records: (InvestorListRow & Parti
   const access = useAccessStatus(emails);
   const [show, setShow] = useState<"current" | "archived" | "test">("current");
   const acc = (r: InvestorListRow & Partial<InvestorDirectoryRow>) => (r.hasLogin !== false && r.subtitle ? access.data?.[r.subtitle.toLowerCase()] : undefined);
-  const isTest = (r: InvestorListRow & Partial<InvestorDirectoryRow>) => !!(r.isTestDemo || acc(r)?.isTestDemo);
+  const isTest = (r: InvestorListRow & Partial<InvestorDirectoryRow>) => !!(r.isTestInvestorGroup || r.isTestDemo || acc(r)?.isTestDemo);
   const records = all.filter((r) => show === "archived" ? acc(r)?.status === "archived" : show === "test" ? isTest(r) : acc(r)?.status !== "archived" && !isTest(r));
-  const tabs = <div className="mb-3 flex flex-wrap items-center gap-3"><InvestorSectionTabs label="Which investors to show" value={show} onChange={setShow} tabs={[{ value: "current", label: "Current" }, { value: "archived", label: "Archived" }, { value: "test", label: "Test/Demo" }]} /><span className="text-sm text-muted-foreground">{records.length} {records.length === 1 ? "investor" : "investors"}</span></div>;
+  const tabs = <div className="mb-3 flex flex-wrap items-center gap-3"><InvestorSectionTabs label="Which investors to show" value={show} onChange={setShow} tabs={[{ value: "current", label: "Active" }, { value: "archived", label: "Archived" }, { value: "test", label: "Test investors" }]} /><span className="text-sm text-muted-foreground">{records.length} {records.length === 1 ? "investor" : "investors"}</span></div>;
   if (!records.length) {
     return <div>{tabs}<p className="text-sm text-muted-foreground">No investors match.</p></div>;
   }
@@ -539,6 +539,7 @@ function InvestorListTable({ records: all }: { records: (InvestorListRow & Parti
                     {row.subtitle ? <div className="text-xs text-muted-foreground">{row.subtitle}</div> : null}
                     <span className="inline-flex flex-wrap gap-1">
                       {row.hasLogin === false ? <Badge variant="outline">No login yet</Badge> : null}
+                      {row.isTestInvestorGroup && !row.isTestDemo ? <Badge variant="secondary">Test investor</Badge> : null}
                       {row.isTestDemo && !acc(row) ? <Badge variant="secondary">Test/Demo</Badge> : null}
                       <AccessBadge info={acc(row)} />
                     </span>

@@ -1,27 +1,36 @@
 import { useState } from "react";
 
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { TestInvestorBadge } from "@/components/test-investor-control";
 import { InvestorFacts, InvestorNameCell, InvestorSectionTabs, InvestorStepProgress, InvestorsPageHeader, InvestorAvatar } from "@/components/investor-ui";
 
 const ROWS = [
   { name: "Rowan Fablewood", sub: "Individual", amount: "$50,000", status: "In progress", next: "Investor: sign the subscription agreement", done: 3, total: 6 },
   { name: "Fablewood Holdings LLC", sub: "Company · Not signed in yet", amount: "$250,000", status: "Ready", next: "No action needed", done: 6, total: 6 },
 ];
+const TEST_ROW = { name: "Fictional Test Investor", sub: "Individual · Test walkthrough", amount: "$10,000", status: "In progress", next: "Investor: review the subscription agreement", done: 2, total: 6 };
 type Tab = "overview" | "details" | "documents";
 
 /** Fictional check: the shared investor heading, facts, tabs and list rows that fund managers and Harmonious both see. No server calls. */
 export function QaInvestorScreens() {
   const [tab, setTab] = useState<Tab>("overview");
+  const [showTests, setShowTests] = useState(false);
+  const rows = showTests ? [TEST_ROW] : ROWS;
   return (
     <section aria-label="Investor screens check" className="space-y-5">
       <p className="text-sm text-muted-foreground">Fictional check: the shared look used on the Investors page, a fund's investor list and one investor's page.</p>
-      <InvestorsPageHeader title="Investors" description="Every investor in your funds. Open a name to see their details, documents and next step." />
+      <InvestorsPageHeader title={showTests ? "Test investors" : "Investors"} description={showTests ? "Fictional test investments stay separate from active totals." : "Active investors in your funds. Open a name to see their details, documents and next step."} />
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-3">
+        <p className="text-sm text-muted-foreground">{showTests ? "1 test investment, never included in active totals." : "2 active investors. Test investments are hidden."}</p>
+        <Button variant={showTests ? "default" : "outline"} aria-pressed={showTests} onClick={() => setShowTests((value) => !value)}>{showTests ? "Back to active investors" : "Test investors (1)"}</Button>
+      </div>
       <ul className="divide-y overflow-hidden rounded-xl border bg-card">
-        {ROWS.map((r) => (
+        {rows.map((r) => (
           <li key={r.name} className="grid gap-1 p-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,2fr)] sm:items-center sm:gap-4">
-            <InvestorNameCell name={r.name}><p className="truncate text-xs text-muted-foreground">{r.sub}</p></InvestorNameCell>
+            <InvestorNameCell name={r.name} badges={showTests ? <TestInvestorBadge className="ml-2 border-accent text-foreground" /> : null}><p className="truncate text-xs text-muted-foreground">{r.sub}</p></InvestorNameCell>
             <p className="text-base font-medium">{r.amount}</p>
-            <div className="min-w-0"><Badge variant={r.status === "Ready" ? "default" : "outline"}>{r.status}</Badge><p className="mt-1 truncate text-sm text-muted-foreground">{r.next}</p><InvestorStepProgress done={r.done} total={r.total} /></div>
+            <div className="min-w-0"><Badge variant={r.status === "Ready" ? "default" : "outline"}>{r.status}</Badge><p className="mt-1 truncate text-sm text-muted-foreground">{r.next}</p><InvestorStepProgress done={r.done} total={r.total} />{showTests && <Button className="mt-2" size="sm" variant="outline">Test walkthrough</Button>}</div>
           </li>
         ))}
       </ul>

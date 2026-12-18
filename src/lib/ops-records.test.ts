@@ -127,7 +127,7 @@ describe("buildInvestorDirectory", () => {
     expect(rows[0]!.stage).toBe("Closed / admitted");
   });
 
-  it("leaves out Harmonious staff and logins with no investing party or investment", async () => {
+  it("keeps Harmonious employee tests out of Active and leaves out logins with no investing party or investment", async () => {
     const { buildInvestorDirectory } = await import("@/lib/ops-records");
     const rows = buildInvestorDirectory({
       ...base,
@@ -139,7 +139,10 @@ describe("buildInvestorDirectory", () => {
       onboardings: [{ id: "o4", person_id: "p3", investor_user_id: "u3", offering_id: "f1", investment_profile_id: null, stage: "started" }],
       profiles: [],
     });
-    expect(rows).toEqual([]);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.title).toBe("Staff Person");
+    expect(rows[0]!.isTestInvestorGroup).toBe(true);
+    expect(rows.some((r) => !r.isTestInvestorGroup)).toBe(false);
   });
 
   it("groups investors by fund, then by name, with fundless investors last", async () => {
@@ -176,5 +179,49 @@ describe("buildInvestorDirectory", () => {
       profiles: [{ id: "ip1", person_id: "p1", owner_user_id: null, legal_name: "The Buckman Family Trust", display_label: null, profile_type: "trust" }],
     });
     expect(investorListMatches(row!, "family trust")).toBe(true);
+  });
+
+  it("keeps test investments out of Active and splits mixed real and test investments", async () => {
+    const { buildInvestorDirectory } = await import("@/lib/ops-records");
+    const rows = buildInvestorDirectory({
+      ...base,
+      persons: [
+        { id: "p1", user_id: null, legal_first_name: "Test", legal_last_name: "Only", preferred_name: null, email: "test@example.com" },
+        { id: "p2", user_id: null, legal_first_name: "Mixed", legal_last_name: "Investor", preferred_name: null, email: "mixed@example.com" },
+      ],
+      logins: [],
+      onboardings: [
+        { id: "test-only", person_id: "p1", investor_user_id: null, offering_id: "f1", investment_profile_id: null, stage: "signature", is_test_investor: true },
+        { id: "real", person_id: "p2", investor_user_id: null, offering_id: "f1", investment_profile_id: null, stage: "funded", is_test_investor: false },
+        { id: "test", person_id: "p2", investor_user_id: null, offering_id: "f2", investment_profile_id: null, stage: "started", is_test_investor: true },
+      ],
+      profiles: [],
+    });
+    expect(rows).toHaveLength(3);
+    const active = rows.filter((r) => !r.isTestInvestorGroup);
+    const tests = rows.filter((r) => r.isTestInvestorGroup);
+    expect(active.map((r) => r.title)).toEqual(["Mixed Investor"]);
+    expect(active[0]!.funds.map((f) => f.fundId)).toEqual(["f1"]);
+    expect(active[0]!.openPath).toBe("/ops/fund/f1/investor/real");
+    expect(tests.map((r) => r.title).sort()).toEqual(["Mixed Investor", "Test Only"]);
+    expect(tests.find((r) => r.title === "Mixed Investor")!.funds.map((f) => f.fundId)).toEqual(["f2"]);
+    expect(tests.find((r) => r.title === "Mixed Investor")!.openPath).toBe("/ops/fund/f2/investor/test");
+  });
+
+  it("keeps grouped accounts in separate Active and Test investor rows", async () => {
+    const { buildInvestorDirectory, collapseSamePersonRows } = await import("@/lib/ops-records");
+    const rows = buildInvestorDirectory({
+      ...base,
+      persons: [{ id: "p1", user_id: "u1", legal_first_name: "Mixed", legal_last_name: "Investor", preferred_name: null, email: "mixed@example.com" }],
+      logins: [{ user_id: "u1", legal_name: "Mixed Investor", email: "mixed@example.com", investor_type: null }],
+      onboardings: [
+        { id: "real", person_id: "p1", investor_user_id: "u1", offering_id: "f1", investment_profile_id: null, stage: "funded", is_test_investor: false },
+        { id: "test", person_id: "p1", investor_user_id: "u1", offering_id: "f2", investment_profile_id: null, stage: "started", is_test_investor: true },
+      ],
+      profiles: [],
+    });
+    const collapsed = collapseSamePersonRows(rows, new Map([["u1", "same-person"]]));
+    expect(collapsed).toHaveLength(2);
+    expect(collapsed.map((r) => r.isTestInvestorGroup).sort()).toEqual([false, true]);
   });
 });

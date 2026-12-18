@@ -63,6 +63,7 @@ export function ManagerFundInvestors({ fundId, moreSections }: { fundId: string;
   const applicationTo = useApplicationRoute();
   const [chooser, setChooser] = useState(false);
   const [filter, setFilter] = useState<RosterFilter>("all");
+  const [showTests, setShowTests] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const qc = useQueryClient();
   const loadRecords = useServerFn(fundInvestorRecordsFn);
@@ -110,6 +111,8 @@ export function ManagerFundInvestors({ fundId, moreSections }: { fundId: string;
   const readinessRows = ((readiness.data as any)?.rows ?? []) as any[];
   const readinessById = useMemo(() => new Map(readinessRows.map((r) => [r.onboardingId, r])), [readinessRows]);
   const items = records.data?.items ?? [];
+  const activeItems = items.filter((r) => !r.isTestInvestor);
+  const testItems = items.filter((r) => r.isTestInvestor);
   const linkedRecords = linkedInvestorRecords(fundId, items);
   // Invitations: onboarding invites not yet opened + fund-access invitees who haven't started. Never shown as investments.
   // Display-only de-duplication: the same person can appear as an investment, an earlier application and an invitation.
@@ -125,7 +128,7 @@ export function ManagerFundInvestors({ fundId, moreSections }: { fundId: string;
   const pendingOnboard = (((board.data as any)?.items ?? []) as any[]).filter((i) => String(i.id).startsWith("invite:")).filter((i) => !known(i.investorName, i.email ?? i.investorEmail, knownNames, knownEmails));
   const pendingAccess = (actions.data?.pending ?? []).filter((p: any) => !known(p.name, p.email, knownNames, knownEmails));
   const countsLoading = readiness.isLoading || (manageable && (board.isLoading || actions.isLoading || home.isLoading));
-  const summary = fundInvestorsSummary(items.map((i) => i.onboardingId), readinessRows, pendingOnboard.length + pendingAccess.length);
+  const summary = fundInvestorsSummary(activeItems.map((i) => i.onboardingId), readinessRows, pendingOnboard.length + pendingAccess.length);
 
   const term = search.trim().toLowerCase();
   const drillMatch = (onboardingId: string) => {
@@ -135,8 +138,8 @@ export function ManagerFundInvestors({ fundId, moreSections }: { fundId: string;
     const fact = { onboardingId, offeringId: fundId, fundingStatus: null, intendedCents: null, readiness: rr.readiness };
     return (!drill.stage || funnelStageOf(fact) === drill.stage) && (!drill.bucket || managerBucketOf(fact) === drill.bucket);
   };
-  const shown = items.filter((r) => drillMatch(r.onboardingId)).filter((r) => rosterFilterMatches(filter, readinessById.get(r.onboardingId))).filter((r) => !term || r.name.toLowerCase().includes(term) || (r.profileLabel ?? "").toLowerCase().includes(term) || (r.entityName ?? "").toLowerCase().includes(term) || (r.contacts ?? []).some((c) => c.name.toLowerCase().includes(term)));
-  const shownLegacy = legacy.filter(() => !drill.stage && !drill.bucket && filter === "all").filter((a) => !term || String(a.name ?? "").toLowerCase().includes(term));
+  const shown = (showTests ? testItems : activeItems).filter((r) => drillMatch(r.onboardingId)).filter((r) => showTests || rosterFilterMatches(filter, readinessById.get(r.onboardingId))).filter((r) => !term || r.name.toLowerCase().includes(term) || (r.profileLabel ?? "").toLowerCase().includes(term) || (r.entityName ?? "").toLowerCase().includes(term) || (r.contacts ?? []).some((c) => c.name.toLowerCase().includes(term)));
+  const shownLegacy = showTests ? [] : legacy.filter(() => !drill.stage && !drill.bucket && filter === "all").filter((a) => !term || String(a.name ?? "").toLowerCase().includes(term));
 
   if (records.isLoading) return <p className="text-sm text-muted-foreground">Loading investors…</p>;
   if (records.error) return <p className="text-sm text-destructive">{(records.error as Error).message}</p>;
@@ -184,7 +187,7 @@ export function ManagerFundInvestors({ fundId, moreSections }: { fundId: string;
   const progressBar = (id: string) => { const p = rosterProgress(readinessById.get(id)); return p ? <InvestorStepProgress done={p.done} total={p.total} /> : null; };
   const nextLine = (rc: ReturnType<typeof readinessCell>) => rc.owner && rc.owner !== "-" && rc.next !== "No action needed" ? `${rc.owner}: ${rc.next}` : rc.next;
   const pendingCount = pendingOnboard.length + pendingAccess.length;
-  const showInvites = !drill.stage && !drill.bucket && (filter === "all" || filter === "investor");
+  const showInvites = !showTests && !drill.stage && !drill.bucket && (filter === "all" || filter === "investor");
   const shownInvites = showInvites ? pendingCount : 0;
   const addOptions: { p: Panel; title: string; body: string; staff?: boolean }[] = [
     { p: "create", title: "Add one investor", body: "Enter their name and email, or upload their documents to fill it in. We check for an existing record and email them a personal invitation." },
@@ -198,7 +201,7 @@ export function ManagerFundInvestors({ fundId, moreSections }: { fundId: string;
   return (
     <section className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div><h2 className="text-xl">Investors</h2><p className="mt-1 text-sm text-muted-foreground">{teamMember ? "Everyone investing in this fund. You can add and invite investors; the fund manager changes their details." : readOnly ? "Everyone investing in this fund. You can view this list; the fund manager adds and changes investors." : "Everyone investing in this fund. Click a name to see everything about that investor."}</p></div>
+        <div><h2 className="text-xl">{showTests ? "Test investors" : "Investors"}</h2><p className="mt-1 text-sm text-muted-foreground">{showTests ? "Test investments stay separate from active totals. Open a record or use Test walkthrough to review the investor steps." : teamMember ? "Active investors in this fund. You can add and invite investors; the fund manager changes their details." : readOnly ? "Active investors in this fund. You can view this list; the fund manager adds and changes investors." : "Active investors in this fund. Click a name to see everything about that investor."}</p></div>
         {canAdd && <div className="flex w-full flex-wrap gap-2 sm:w-auto">
           <Button className="flex-1 sm:flex-none" onClick={() => setChooser(true)}><Plus className="mr-1 h-4 w-4" />Add investor</Button>
           <Button variant="outline" data-view-safe onClick={copyLink} disabled={copying}><LinkIcon className="mr-1 h-4 w-4" />Copy link</Button>
@@ -235,30 +238,35 @@ export function ManagerFundInvestors({ fundId, moreSections }: { fundId: string;
         </CardContent>
       </Card>}
 
-      <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border bg-border sm:grid-cols-4" role="group" aria-label="Filter investors">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-3">
+        <p className="text-sm text-muted-foreground">{showTests ? `${testItems.length} test ${testItems.length === 1 ? "investment" : "investments"}, never included in active totals.` : `${activeItems.length} active ${activeItems.length === 1 ? "investor" : "investors"}. Test investments are hidden.`}</p>
+        <Button variant={showTests ? "default" : "outline"} aria-pressed={showTests} onClick={() => setShowTests((value) => !value)}>{showTests ? "Back to active investors" : `Test investors (${testItems.length})`}</Button>
+      </div>
+
+      {!showTests && <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border bg-border sm:grid-cols-4" role="group" aria-label="Filter investors">
         {([["all", "Investors", summary.total + legacy.length + pendingCount], ["investor", "Waiting on investor", summary.needsInvestor + summary.invited], ["harmonious", "Waiting on Harmonious", summary.needsHarmonious], ["done", "Ready or funded", summary.ready + summary.funded]] as const).map(([k, l, v]) => (
           <button key={k} type="button" aria-pressed={filter === k} onClick={() => setFilter(filter === k && k !== "all" ? "all" : k)} className={`p-3 text-left transition-colors ${filter === k ? "bg-primary text-primary-foreground" : "bg-card hover:bg-muted"}`}>
             <p className={`text-xs ${filter === k ? "" : "text-muted-foreground"}`}>{l}</p><p className="font-heading text-xl font-semibold">{countsLoading ? "…" : v}</p>
           </button>
         ))}
-      </div>
+      </div>}
 
         <div className="space-y-3">
           <div className="flex flex-wrap items-center gap-2">
             <Input className="sm:w-64" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search investors" aria-label="Search investors" />
             {drill.stage || drill.bucket ? <p className="text-sm">Showing: <b>{drill.stage ? (FUNNEL_LABELS as any)[drill.stage] ?? drill.stage : (MANAGER_BUCKET_LABELS as any)[drill.bucket!] ?? drill.bucket}</b> · <Link to="/manager/fund/$fundId/investors" params={{ fundId }} className="underline">Show all</Link></p> : null}
           </div>
-          {shown.length === 0 && shownLegacy.length === 0 && shownInvites === 0 ? <p className="rounded-md border py-8 text-center text-sm text-muted-foreground">{term ? "No investors match your search." : canAdd ? "No investors yet. Use Add investor to begin." : "No investors yet."}</p> :
+          {shown.length === 0 && shownLegacy.length === 0 && shownInvites === 0 ? <p className="rounded-md border py-8 text-center text-sm text-muted-foreground">{term ? "No investors match your search." : showTests ? "No test investors in this fund. Harmonious can mark one from the investor's account." : canAdd ? "No active investors yet. Use Add investor to begin." : "No active investors yet."}</p> :
             <div className="overflow-hidden rounded-xl border bg-card">
             <ul className="divide-y">
               {shown.map((r) => { const s = oneStatus(r); const body = (<>
-                    <InvestorNameCell name={r.entityName ?? r.name} badges={readinessById.get(r.onboardingId)?.isTestInvestor ? <TestInvestorBadge className="ml-2 border-accent text-foreground" /> : null}>
+                    <InvestorNameCell name={r.entityName ?? r.name} badges={r.isTestInvestor ? <TestInvestorBadge className="ml-2 border-accent text-foreground" /> : null}>
                       {r.entityName ? <EntityContacts r={r} /> : <p className="truncate text-xs text-muted-foreground">{r.nameMissing && r.profileLabel && r.profileLabel === r.name ? "Contact name needed" : (r.profileLabel ?? r.profileType ?? "Profile needed")}{r.claimState === "prepared" ? (r.invited ? " · Invited, not signed in yet" : " · Not signed in yet") : ""}</p>}</InvestorNameCell>
                     <p className="text-base font-medium">{r.amountCents ? money(r.amountCents) : <span className="text-sm font-normal text-muted-foreground">No amount yet</span>}</p>
                     <div className="min-w-0"><Badge variant={s.tone}>{s.label}</Badge><p className="mt-1 truncate text-sm text-muted-foreground">{nextLine(s.rc)}</p>{progressBar(r.onboardingId)}{stageChips(r.onboardingId)}</div>
                   </>); const rowClass = "grid min-w-0 basis-full flex-1 gap-1 sm:basis-auto sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,2fr)] sm:items-center sm:gap-4"; return (
                 <li key={r.onboardingId} className="flex flex-wrap items-center gap-3 p-3 hover:bg-muted/30 sm:flex-nowrap">
-                  {readOnly ? <><div className={rowClass}>{body}</div>{records.data?.canViewPerspective && <InvestorPerspectiveButton onboardingId={r.onboardingId} />}{teamMember && !r.hasAccount ? <InviteInvestorButton onboardingId={r.onboardingId} compact /> : null}</> : <><Link to={recordTo} params={{ fundId, onboardingId: r.onboardingId }} className={rowClass}>{body}</Link><FillForInvestorButton onboardingId={r.onboardingId} name={r.name} /><InvestorPerspectiveButton onboardingId={r.onboardingId} />{rowMenu(r)}</>}
+                  {readOnly ? <><div className={rowClass}>{body}</div>{records.data?.canViewPerspective && <InvestorPerspectiveButton onboardingId={r.onboardingId} label={r.isTestInvestor ? "Test walkthrough" : "View client perspective"} />}{teamMember && !r.hasAccount ? <InviteInvestorButton onboardingId={r.onboardingId} compact /> : null}</> : <><Link to={recordTo} params={{ fundId, onboardingId: r.onboardingId }} className={rowClass}>{body}</Link><FillForInvestorButton onboardingId={r.onboardingId} name={r.name} /><InvestorPerspectiveButton onboardingId={r.onboardingId} label={r.isTestInvestor ? "Test walkthrough" : "View client perspective"} />{rowMenu(r)}</>}
                 </li>); })}
               {shownLegacy.map((row: any) => { const s = managerRowFromApplication(row); const linked = linkedRecords.get(row.applicationId); return (
                 <li key={row.applicationId} className="flex items-center gap-3 p-3 hover:bg-muted/30">

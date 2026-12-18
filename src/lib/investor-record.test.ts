@@ -696,6 +696,15 @@ describe("roster presentation", () => {
     expect((await s.investorRecordDetail(MGR_A, r.onboardingId)).contactEditMode).toBe("suggest");
     expect((await s.investorRecordDetail(STAFF, r.onboardingId)).contactEditMode).toBe("direct");
   });
+  it("returns the test label so the shared roster can keep test investments out of Active", async () => {
+    const s = await srv();
+    const r = await s.createInvestor(STAFF, jane());
+    tables["investor_onboardings"]![0]!.is_test_investor = true;
+    const list = await s.fundInvestorRecords(MGR_A, FUND_A);
+    expect(list.items).toHaveLength(1);
+    expect(list.items[0]!.onboardingId).toBe(r.onboardingId);
+    expect(list.items[0]!.isTestInvestor).toBe(true);
+  });
   it("summary counts only this fund's investments; invitations separate; readiness distinct from record status", async () => {
     const { fundInvestorsSummary, rosterReadiness } = await import("@/lib/investor-record-model");
     const rd = [
