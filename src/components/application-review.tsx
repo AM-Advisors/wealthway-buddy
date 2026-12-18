@@ -184,10 +184,12 @@ export function ApplicationReview({ applicationId, backTo, backLabel }: Applicat
   const wireMutation = useMutation({
     mutationFn: (vars: { confirmationId: string; outcome: "approved" | "rejected"; notes: string }) =>
       wireDecision({ data: { applicationId, ...vars } }),
-    onSuccess: (_r, vars) => {
+    onSuccess: (r, vars) => {
       setWireNotes((prev) => ({ ...prev, [vars.confirmationId]: "" }));
       toast.success(
-        vars.outcome === "approved" ? "Wire approved: subscription funded" : "Wire confirmation rejected",
+        vars.outcome !== "approved" ? "Wire confirmation rejected"
+          : r.fundingMarked ? "Wire approved: subscription funded"
+          : `Wire confirmation approved. ${r.note ?? "Funding is not marked received yet."}`,
       );
       invalidate();
     },

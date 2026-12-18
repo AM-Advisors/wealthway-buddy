@@ -817,6 +817,32 @@ export async function advanceReconciliationJournal(
       .update({ status: "posted", posted_at: new Date().toISOString(), updated_at: new Date().toISOString() })
       .eq("id", rec.id)
       .neq("status", "posted");
+    // A posted investor receipt also counts toward that investor's funding, through the
+    // one receipt process. A refusal is recorded and listed on the funding mismatch report.
+    if (rec.matched_application_id && rec.bank_transaction_id && ["investor_contribution", "subscription_receipt"].includes(String(rec.transaction_type))) {
+      let fundingAction = "investor funding counted";
+      let fundingDetail: string | null = null;
+      try {
+        const receipt = await (await import("@/lib/receipt-sync.server")).countReceipt(userId, {
+          applicationId: String(rec.matched_application_id),
+          bankTransactionId: String(rec.bank_transaction_id),
+        });
+        if (receipt.route === "legacy_record") fundingAction = "investor funding not linked to an investment";
+        else if (receipt.route === "needs_harmonious_match") fundingAction = "investor funding needs a bank match";
+      } catch (e) {
+        fundingAction = "investor funding needs a bank match";
+        fundingDetail = e instanceof Error ? e.message : null;
+      }
+      await recordEvent({
+        reconciliationId: rec.id,
+        bankTransactionId: rec.bank_transaction_id,
+        actorUserId: userId,
+        actorRole: "harmonious",
+        action: fundingAction,
+        toStatus: "posted",
+        next: { application_id: rec.matched_application_id, detail: fundingDetail },
+      });
+    }
   }
   await recordEvent({
     reconciliationId: rec.id,

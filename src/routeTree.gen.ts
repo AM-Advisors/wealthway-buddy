@@ -283,6 +283,7 @@ import { Route as AuthenticatedOpsFinancialReviewsRouteImport } from './routes/_
 import { Route as AuthenticatedOpsFinancialsRouteImport } from './routes/_authenticated/ops.financials'
 import { Route as AuthenticatedOpsFormationReferenceRouteImport } from './routes/_authenticated/ops.formation-reference'
 import { Route as AuthenticatedOpsFundMigrationRouteImport } from './routes/_authenticated/ops.fund-migration'
+import { Route as AuthenticatedOpsFundingMismatchesRouteImport } from './routes/_authenticated/ops.funding-mismatches'
 import { Route as AuthenticatedOpsHubspotDealsRouteImport } from './routes/_authenticated/ops.hubspot-deals'
 import { Route as AuthenticatedOpsHubspotTicketsRouteImport } from './routes/_authenticated/ops.hubspot-tickets'
 import { Route as AuthenticatedOpsInvestorProgressRouteImport } from './routes/_authenticated/ops.investor-progress'
@@ -2056,6 +2057,12 @@ const AuthenticatedOpsFundMigrationRoute =
     path: '/ops/fund-migration',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedOpsFundingMismatchesRoute =
+  AuthenticatedOpsFundingMismatchesRouteImport.update({
+    id: '/ops/funding-mismatches',
+    path: '/ops/funding-mismatches',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedOpsHubspotDealsRoute =
   AuthenticatedOpsHubspotDealsRouteImport.update({
     id: '/ops/hubspot-deals',
@@ -3683,6 +3690,7 @@ export interface FileRoutesByFullPath {
   '/ops/financials': typeof AuthenticatedOpsFinancialsRoute
   '/ops/formation-reference': typeof AuthenticatedOpsFormationReferenceRoute
   '/ops/fund-migration': typeof AuthenticatedOpsFundMigrationRoute
+  '/ops/funding-mismatches': typeof AuthenticatedOpsFundingMismatchesRoute
   '/ops/hubspot-deals': typeof AuthenticatedOpsHubspotDealsRoute
   '/ops/hubspot-tickets': typeof AuthenticatedOpsHubspotTicketsRoute
   '/ops/investor-progress': typeof AuthenticatedOpsInvestorProgressRoute
@@ -4185,6 +4193,7 @@ export interface FileRoutesByTo {
   '/ops/financials': typeof AuthenticatedOpsFinancialsRoute
   '/ops/formation-reference': typeof AuthenticatedOpsFormationReferenceRoute
   '/ops/fund-migration': typeof AuthenticatedOpsFundMigrationRoute
+  '/ops/funding-mismatches': typeof AuthenticatedOpsFundingMismatchesRoute
   '/ops/hubspot-deals': typeof AuthenticatedOpsHubspotDealsRoute
   '/ops/hubspot-tickets': typeof AuthenticatedOpsHubspotTicketsRoute
   '/ops/investor-progress': typeof AuthenticatedOpsInvestorProgressRoute
@@ -4695,6 +4704,7 @@ export interface FileRoutesById {
   '/_authenticated/ops/financials': typeof AuthenticatedOpsFinancialsRoute
   '/_authenticated/ops/formation-reference': typeof AuthenticatedOpsFormationReferenceRoute
   '/_authenticated/ops/fund-migration': typeof AuthenticatedOpsFundMigrationRoute
+  '/_authenticated/ops/funding-mismatches': typeof AuthenticatedOpsFundingMismatchesRoute
   '/_authenticated/ops/hubspot-deals': typeof AuthenticatedOpsHubspotDealsRoute
   '/_authenticated/ops/hubspot-tickets': typeof AuthenticatedOpsHubspotTicketsRoute
   '/_authenticated/ops/investor-progress': typeof AuthenticatedOpsInvestorProgressRoute
@@ -5206,6 +5216,7 @@ export interface FileRouteTypes {
     | '/ops/financials'
     | '/ops/formation-reference'
     | '/ops/fund-migration'
+    | '/ops/funding-mismatches'
     | '/ops/hubspot-deals'
     | '/ops/hubspot-tickets'
     | '/ops/investor-progress'
@@ -5708,6 +5719,7 @@ export interface FileRouteTypes {
     | '/ops/financials'
     | '/ops/formation-reference'
     | '/ops/fund-migration'
+    | '/ops/funding-mismatches'
     | '/ops/hubspot-deals'
     | '/ops/hubspot-tickets'
     | '/ops/investor-progress'
@@ -6217,6 +6229,7 @@ export interface FileRouteTypes {
     | '/_authenticated/ops/financials'
     | '/_authenticated/ops/formation-reference'
     | '/_authenticated/ops/fund-migration'
+    | '/_authenticated/ops/funding-mismatches'
     | '/_authenticated/ops/hubspot-deals'
     | '/_authenticated/ops/hubspot-tickets'
     | '/_authenticated/ops/investor-progress'
@@ -8477,6 +8490,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedOpsFundMigrationRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/ops/funding-mismatches': {
+      id: '/_authenticated/ops/funding-mismatches'
+      path: '/ops/funding-mismatches'
+      fullPath: '/ops/funding-mismatches'
+      preLoaderRoute: typeof AuthenticatedOpsFundingMismatchesRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/ops/hubspot-deals': {
       id: '/_authenticated/ops/hubspot-deals'
       path: '/ops/hubspot-deals'
@@ -10601,6 +10621,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedOpsFinancialsRoute: typeof AuthenticatedOpsFinancialsRoute
   AuthenticatedOpsFormationReferenceRoute: typeof AuthenticatedOpsFormationReferenceRoute
   AuthenticatedOpsFundMigrationRoute: typeof AuthenticatedOpsFundMigrationRoute
+  AuthenticatedOpsFundingMismatchesRoute: typeof AuthenticatedOpsFundingMismatchesRoute
   AuthenticatedOpsHubspotDealsRoute: typeof AuthenticatedOpsHubspotDealsRoute
   AuthenticatedOpsHubspotTicketsRoute: typeof AuthenticatedOpsHubspotTicketsRoute
   AuthenticatedOpsInvestorProgressRoute: typeof AuthenticatedOpsInvestorProgressRoute
@@ -10965,6 +10986,8 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedOpsFormationReferenceRoute:
     AuthenticatedOpsFormationReferenceRoute,
   AuthenticatedOpsFundMigrationRoute: AuthenticatedOpsFundMigrationRoute,
+  AuthenticatedOpsFundingMismatchesRoute:
+    AuthenticatedOpsFundingMismatchesRoute,
   AuthenticatedOpsHubspotDealsRoute: AuthenticatedOpsHubspotDealsRoute,
   AuthenticatedOpsHubspotTicketsRoute: AuthenticatedOpsHubspotTicketsRoute,
   AuthenticatedOpsInvestorProgressRoute: AuthenticatedOpsInvestorProgressRoute,

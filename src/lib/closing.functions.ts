@@ -197,6 +197,12 @@ export const confirmClosing = createServerFn({ method: "POST" })
       );
     }
 
+    // Closing records capital as received, so the investment's own receipt record must agree first.
+    const closeGate = await (await import("@/lib/receipt-sync.server")).receiptContext(userId, { applicationId: app.id });
+    if (closeGate.onboardingId && !closeGate.investmentFunded) {
+      throw new Error("Money received is not recorded on this investment yet. Once Harmonious matches the bank deposit, you can close this investor here.");
+    }
+
     const note = data.note?.trim() ? data.note.trim() : null;
     const { data: saved, error } = await supabase
       .from("application_closings")

@@ -208,6 +208,17 @@ export async function matchWireArrivals(
     ((payments ?? []) as any[]).map((p) => [String(p.application_id), p]),
   );
 
+  // Applications linked to an investment are funded only through its one receipt process.
+  const receipts = await import("@/lib/receipt-sync.server");
+  const { automaticInvestorMatch } = await import("@/lib/receipt-gate");
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { data: linkedRows } = appIds.length
+    ? await (supabaseAdmin as any).from("investor_onboardings").select("application_id")
+        .in("application_id", appIds).is("removed_at", null).is("merged_into_onboarding_id", null)
+    : { data: [] as any[] };
+  const linkedApps = new Set(((linkedRows ?? []) as any[]).map((r) => String(r.application_id)));
+  const runnerIsStaff = linkedApps.size > 0 ? await receipts.actorIsStaff(userId) : false;
+
   const now = new Date().toISOString();
   const usedApps = new Set<string>();
   const usedRequests = new Set<string>();
@@ -230,10 +241,26 @@ export async function matchWireArrivals(
       const ref = String(paymentByApp.get(String(a.id))?.reference_code ?? "").trim();
       return ref.length >= 4 && text.includes(normalise(ref));
     });
-    // Without a reference we only settle when exactly one investor owes that amount.
-    const investorHit = byReference ?? (candidates.length === 1 ? candidates[0] : null);
+    // Only the investor's own reference settles a wire automatically. An amount that
+    // happens to agree is left for a person to match.
+    const investorHit = byReference ?? null;
 
     if (investorHit) {
+      const plan = automaticInvestorMatch({
+        referenceMatched: true,
+        hasInvestment: linkedApps.has(String(investorHit.id)),
+        actorIsStaff: runnerIsStaff,
+      });
+      if (plan === "leave_for_person") continue;
+      let mayFund = true;
+      if (plan === "count") {
+        try {
+          const receipt = await receipts.countReceipt(userId, { applicationId: String(investorHit.id), bankTransactionId: String(line.id) });
+          mayFund = receipt.applicationMayBeFunded;
+        } catch {
+          continue; // The receipt process refused it: leave the deposit for a person.
+        }
+      }
       const { error: lineError } = await supabase
         .from("bank_transactions")
         .update({
@@ -246,16 +273,18 @@ export async function matchWireArrivals(
         .is("matched_application_id", null);
       if (!lineError) {
         const payment = paymentByApp.get(String(investorHit.id));
-        if (payment) {
+        if (mayFund && payment) {
           await supabase
             .from("payments")
             .update({ status: "settled", confirmed_at: now, failure_reason: null, updated_at: now })
             .eq("id", payment.id);
         }
-        await supabase
-          .from("investor_applications")
-          .update({ funding_status: "settled", status: "funded", updated_at: now })
-          .eq("id", investorHit.id);
+        if (mayFund) {
+          await supabase
+            .from("investor_applications")
+            .update({ funding_status: "settled", status: "funded", updated_at: now })
+            .eq("id", investorHit.id);
+        }
 
         usedApps.add(String(investorHit.id));
         investors += 1;
@@ -267,10 +296,11 @@ export async function matchWireArrivals(
           offeringId,
           previous: { funding_status: investorHit.funding_status ?? null },
           next: {
-            funding_status: "settled",
+            funding_status: mayFund ? "settled" : (investorHit.funding_status ?? null),
             posted_on: line.posted_on,
             bank_amount_cents: amount,
-            matched_on: byReference ? "reference" : "amount",
+            matched_on: "reference",
+            counted_through: plan === "count" ? "investment receipt" : "application record",
           },
         });
       }

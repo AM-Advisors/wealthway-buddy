@@ -79,11 +79,11 @@ export function ManagerWireBoard({ fundId }: { fundId?: string } = {}) {
       outcome: "approved" | "rejected";
       notes?: string;
     }) => decide({ data: input }),
-    onSuccess: (_result, input) => {
+    onSuccess: (result, input) => {
       toast.success(
-        input.outcome === "approved"
-          ? "Approved: the investor's funding is marked received."
-          : "Sent back to the investor with your note.",
+        input.outcome !== "approved" ? "Sent back to the investor with your note."
+          : result.fundingMarked ? "Approved: the investor's funding is marked received."
+          : `Approved. ${result.note ?? "Funding is not marked received yet."}`,
       );
       setNotes((prev) => ({ ...prev, [input.confirmationId]: "" }));
       void queryClient.invalidateQueries({ queryKey: ["manager-wire-board"] });

@@ -682,7 +682,14 @@ export const decideWireAsReviewer = createServerFn({ method: "POST" })
       .eq("id", data.confirmationId);
     if (error) throw new Error(error.message);
 
-    if (confirmation.payment_id) {
+    // One receipt process: see receipt-sync.server.ts.
+    const receiptSync = await import("@/lib/receipt-sync.server");
+    const receipt = data.outcome === "approved"
+      ? await receiptSync.countReceipt(userId, { applicationId: data.applicationId })
+      : await receiptSync.receiptContext(userId, { applicationId: data.applicationId });
+    const writeFunding = data.outcome === "approved" ? receipt.applicationMayBeFunded : !receipt.investmentFunded;
+
+    if (writeFunding && confirmation.payment_id) {
       const paymentUpdate =
         data.outcome === "approved"
           ? {
@@ -706,15 +713,17 @@ export const decideWireAsReviewer = createServerFn({ method: "POST" })
       if (payError) throw new Error(payError.message);
     }
 
-    const { error: updateError } = await privileged
-      .from("investor_applications")
-      .update({
-        funding_status: data.outcome === "approved" ? "settled" : "awaiting_wire",
-        status: data.outcome === "approved" ? "funded" : "submitted",
-        updated_at: now,
-      })
-      .eq("id", data.applicationId);
-    if (updateError) throw new Error(updateError.message);
+    if (writeFunding) {
+      const { error: updateError } = await privileged
+        .from("investor_applications")
+        .update({
+          funding_status: data.outcome === "approved" ? "settled" : "awaiting_wire",
+          status: data.outcome === "approved" ? "funded" : "submitted",
+          updated_at: now,
+        })
+        .eq("id", data.applicationId);
+      if (updateError) throw new Error(updateError.message);
+    }
 
     await (await import("@/lib/reviewer-activity.server")).logReviewerActivity(supabase, {
       actorId: userId,
@@ -725,22 +734,19 @@ export const decideWireAsReviewer = createServerFn({ method: "POST" })
       outcome: data.outcome === "approved" ? "approved" : "declined",
       summary:
         data.outcome === "approved"
-          ? "Wire confirmation approved and funding marked received"
+          ? (writeFunding ? "Wire confirmation approved and funding marked received" : "Wire confirmation approved; funding waits for the bank deposit to be matched")
           : "Wire confirmation sent back to the investor",
       note: data.notes || null,
     });
 
-    if (data.outcome === "approved") {
-      await (await import("@/lib/receipt-sync.server")).syncReceiptToInvestment(userId, { applicationId: data.applicationId });
-    }
     void (await import("@/lib/manager-alerts.server")).drainManagerAlerts().catch(() => {});
-    if (data.outcome === "approved") {
+    if (data.outcome === "approved" && writeFunding) {
       await (await import("@/lib/ownership-email.server")).notifyOwnershipChange(
         application.offering_id as string,
         "A wire was confirmed for this fund, so the ownership split has been recalculated.",
       );
     }
-    return { ok: true };
+    return { ok: true, fundingMarked: data.outcome === "approved" && writeFunding, note: data.outcome === "approved" ? receipt.note : null };
   });
 
 

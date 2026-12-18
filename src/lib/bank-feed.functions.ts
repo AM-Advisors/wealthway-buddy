@@ -285,7 +285,7 @@ export const matchBankTransaction = createServerFn({ method: "POST" })
 
     const { data: row, error: readError } = await supabase
       .from("bank_transactions")
-      .select("id, offering_id, amount_cents, posted_on, name")
+      .select("id, offering_id, amount_cents, posted_on, name, matched_application_id")
       .eq("id", data.transactionId)
       .maybeSingle();
     if (readError) throw new Error(readError.message);
@@ -294,13 +294,65 @@ export const matchBankTransaction = createServerFn({ method: "POST" })
 
     const now = new Date().toISOString();
 
+    const receipts = await import("@/lib/receipt-sync.server");
+
     if (!data.applicationId) {
+      // Undo reverses every part of the match, or refuses: never half of it.
+      const priorId = (row.matched_application_id ?? null) as string | null;
+      let reopen = false;
+      let priorDb: any = null;
+      if (priorId) {
+        const { undoMatchDecision } = await import("@/lib/receipt-gate");
+        priorDb = (await (await import("@/lib/reviewer-authz.server")).authorizeApplication(userId, priorId)).db;
+        const [counted, investment, { data: priorApp }, { data: closing }, { data: otherLines }, { data: wires }] = await Promise.all([
+          receipts.bankLineCounted(data.transactionId),
+          receipts.linkedInvestment(priorId),
+          priorDb.from("investor_applications").select("status").eq("id", priorId).maybeSingle(),
+          priorDb.from("application_closings").select("id").eq("application_id", priorId).limit(1),
+          priorDb.from("bank_transactions").select("id").eq("matched_application_id", priorId).neq("id", data.transactionId).limit(1),
+          priorDb.from("wire_confirmations").select("id").eq("application_id", priorId).eq("status", "approved").limit(1),
+        ]);
+        const decision = undoMatchDecision({
+          lineCounted: counted,
+          hasInvestment: Boolean(investment),
+          applicationClosed: String(priorApp?.status ?? "") === "closed" || ((closing ?? []) as unknown[]).length > 0,
+          otherFundingEvidence: ((otherLines ?? []) as unknown[]).length > 0 || ((wires ?? []) as unknown[]).length > 0,
+        });
+        if (decision === "refuse_counted") {
+          throw new Error("This deposit is already counted toward the investor's funding, so the match stays. Ask Harmonious to correct the receipt on the investment.");
+        }
+        if (decision === "refuse_closed") {
+          throw new Error("This investor is already closed, so the match stays as recorded.");
+        }
+        reopen = decision === "clear_and_reopen_funding" && String(priorApp?.status ?? "") === "funded";
+      }
       const { error } = await supabase
         .from("bank_transactions")
         .update({ matched_application_id: null, matched_by: null, matched_at: null })
         .eq("id", data.transactionId);
       if (error) throw new Error(error.message);
-      return { ok: true, message: "Match removed." };
+      if (priorId && reopen && priorDb) {
+        const { error: payError } = await priorDb.from("payments")
+          .update({ status: "awaiting_wire", confirmed_at: null, updated_at: now })
+          .eq("application_id", priorId).eq("status", "settled");
+        const { error: appError } = await priorDb.from("investor_applications")
+          .update({ funding_status: "awaiting_wire", status: "submitted", updated_at: now })
+          .eq("id", priorId).eq("status", "funded");
+        if (payError || appError) throw new Error("The match was removed, but the investor's funding status could not be reset. Try Undo again.");
+      }
+      if (priorId) {
+        await (await import("@/lib/reviewer-activity.server")).logReviewerActivity(supabase, {
+          actorId: userId,
+          applicationId: priorId,
+          offeringId: row.offering_id as string,
+          action: "bank_match_removed",
+          area: "wire",
+          outcome: "declined",
+          summary: `Bank deposit of ${money(row.amount_cents as number)} on ${row.posted_on} unmatched${reopen ? "; funding set back to awaiting wire" : ""}`,
+          note: row.name as string,
+        });
+      }
+      return { ok: true, message: reopen ? "Match removed. The investor is waiting on their wire again." : "Match removed." };
     }
 
     const { data: application } = await supabase
@@ -311,6 +363,10 @@ export const matchBankTransaction = createServerFn({ method: "POST" })
     if (!application || application.offering_id !== row.offering_id) {
       throw new Error("That investor is not part of this fund.");
     }
+
+    // Count the money first, through the investment's one receipt process. A refusal
+    // stops here, so the deposit is never shown as matched without being counted.
+    const receipt = await receipts.countReceipt(userId, { applicationId: data.applicationId, bankTransactionId: data.transactionId });
 
     const { error } = await supabase
       .from("bank_transactions")
@@ -334,17 +390,19 @@ export const matchBankTransaction = createServerFn({ method: "POST" })
       .select("id")
       .eq("application_id", data.applicationId)
       .maybeSingle();
-    if (payment) {
-      await db
-        .from("payments")
-        .update({ status: "settled", confirmed_at: now, failure_reason: null, updated_at: now })
-        .eq("id", payment.id);
-    }
+    if (receipt.applicationMayBeFunded) {
+      if (payment) {
+        await db
+          .from("payments")
+          .update({ status: "settled", confirmed_at: now, failure_reason: null, updated_at: now })
+          .eq("id", payment.id);
+      }
 
-    await db
-      .from("investor_applications")
-      .update({ funding_status: "settled", status: "funded", updated_at: now })
-      .eq("id", data.applicationId);
+      await db
+        .from("investor_applications")
+        .update({ funding_status: "settled", status: "funded", updated_at: now })
+        .eq("id", data.applicationId);
+    }
 
     await (await import("@/lib/reviewer-activity.server")).logReviewerActivity(supabase, {
       actorId: userId,
@@ -352,14 +410,13 @@ export const matchBankTransaction = createServerFn({ method: "POST" })
       offeringId: row.offering_id as string,
       action: "bank_match",
       area: "wire",
-      outcome: "approved",
-      summary: `Bank deposit of ${money(row.amount_cents as number)} on ${row.posted_on} matched to this investor`,
+      outcome: receipt.applicationMayBeFunded ? "approved" : "completed",
+      summary: `Bank deposit of ${money(row.amount_cents as number)} on ${row.posted_on} matched to this investor${receipt.applicationMayBeFunded ? "" : " (funding not yet marked received)"}`,
       note: row.name as string,
     });
 
-    const sync = await (await import("@/lib/receipt-sync.server")).syncReceiptToInvestment(userId, { applicationId: data.applicationId, bankTransactionId: data.transactionId });
     void (await import("@/lib/manager-alerts.server")).drainManagerAlerts().catch(() => {});
-    return { ok: true, message: sync.note ? `Deposit matched. ${sync.note}` : "Deposit matched and funding marked received." };
+    return { ok: true, message: receipt.note ? `Deposit matched. ${receipt.note}` : "Deposit matched and funding marked received." };
   });
 
 /** Removes the bank connection for this fund. */
