@@ -3,7 +3,7 @@ import { bankTxDirection } from "./fund-accounting-model";
 // Records history only - never moves money, never files anything.
 import { assertFund, db, isStaff } from "@/lib/fund-tabs.server";
 import { assertFundBankingRead } from "@/lib/fund-team-read.server";
-import { STATEMENT_CATEGORIES, statementLineBooksAction, balanceTie, dedupeKey, ruleCategory, type Entry } from "@/lib/fund-books-model";
+import { STATEMENT_CATEGORIES, statementLineBooksAction, statementLineError, balanceTie, dedupeKey, fundLineKey, statementLineKeys, ruleCategory, type Entry } from "@/lib/fund-books-model";
 
 const BUCKET = "manager-uploads";
 const MODEL = "google/gemini-2.5-flash";
@@ -159,14 +159,21 @@ export async function applyStatement(uid: string, fundId: string, uploadId: stri
   let applied = 0;
   const receiptNotes: string[] = [];
   const staffActor = await isStaff(uid);
+  // Identical lines on one statement (two wire fees on the same day) each get their own identity; a repeat of an already recorded line is still refused.
+  const lineKeys = statementLineKeys(fundId, lines.map((l) => ({ id: String(l.id), line_no: Number(l.line_no), posted_on: String(l.posted_on), amount_cents: Number(l.amount_cents), direction: String(l.direction), description: String(l.description ?? "") })));
   for (const l of todo) {
     const category = l.confirmed_category ?? l.suggested_category;
+    const ids = lineKeys.get(String(l.id));
+    if (!ids) throw new Error(statementLineError(l, "bank", "The statement line identity could not be created. Upload the statement again."));
+    const already = `"${String(l.description).slice(0, 80)}" on ${l.posted_on} is already in the books. Mark that line as Skip, then apply again.`;
+    const { data: recorded } = await d.from("bank_transactions").select("id").eq("offering_id", fundId).in("dedupe_key", [ids.key, ...(ids.legacyKey ? [ids.legacyKey] : [])]).limit(1);
+    if ((recorded ?? []).length) throw new Error(already);
     const { data: tx, error } = await d.from("bank_transactions").insert({
       offering_id: fundId, plaid_transaction_id: `stmt:${l.id}`, posted_on: l.posted_on, amount_cents: l.direction === "in" ? Math.abs(Number(l.amount_cents)) : -Math.abs(Number(l.amount_cents)), // platform convention: inflow positive
       name: l.description, description: `From statement ${(u as any).file_name}`, direction: l.direction, currency: "USD",
-      dedupe_key: dedupeKey(l.posted_on, Number(l.amount_cents), l.direction, l.description), reference: `statement:${uploadId}`,
+      dedupe_key: ids.key, reference: `statement:${uploadId}`,
     }).select("id").single();
-    if (error) throw new Error("Couldn't record a bank line.");
+    if (error || !tx) throw new Error(error?.code === "23505" ? already : statementLineError(l, "bank", error?.message));
     if (l.matched_onboarding_id || l.matched_asset_id || l.matched_vendor) {
       const assetName = l.matched_asset_id ? assetNames.get(l.matched_asset_id) ?? null : null;
       await d.from("fund_transaction_tags").upsert({ bank_transaction_id: tx.id, offering_id: fundId, onboarding_id: l.matched_onboarding_id ?? null, portfolio_asset_id: l.matched_asset_id ?? null, vendor_name: l.matched_vendor ?? null, asset_label: assetName ?? l.matched_vendor ?? null, tagged_by: uid, updated_at: new Date().toISOString() });
@@ -177,7 +184,7 @@ export async function applyStatement(uid: string, fundId: string, uploadId: stri
     const alreadyBooked = [...(linkedRows ?? []), ...(linkedInv ?? []), ...(linkedSet ?? [])].length > 0;
     if (statementLineBooksAction({ category, alreadyBooked }) === "ledger") {
       const e = await d.from("fund_ledger_entries").insert({ offering_id: fundId, entry_date: l.posted_on, description: l.description, category, direction: l.direction, amount_cents: Number(l.amount_cents), bank_transaction_id: tx.id, created_by: uid });
-      if (e.error) throw new Error("Couldn't record a books entry.");
+      if (e.error) throw new Error(statementLineError(l, "ledger", e.error.message));
     }
     await d.from("bank_statement_lines").update({ applied_tx_id: tx.id, confirmed_category: category }).eq("id", l.id);
     // Investor deposits on a statement connect into Banking the same way a bank-feed match does.
@@ -501,9 +508,10 @@ export async function addManualTransaction(uid: string, fundId: string, t: { pos
   if (t.category && !STATEMENT_CATEGORIES.includes(t.category)) throw new Error("Pick a category from the list.");
   const d = await db();
   if (t.onboardingId) { const { data } = await d.from("investor_onboardings").select("id").eq("id", t.onboardingId).eq("offering_id", fundId).maybeSingle(); if (!data) throw new Error("That investor is not in this fund."); }
-  const key = dedupeKey(t.postedOn, t.amountCents, t.direction, t.description);
-  const { data: dup } = await d.from("bank_transactions").select("id").eq("offering_id", fundId).eq("dedupe_key", key).maybeSingle();
-  if (dup) throw new Error("DUPLICATE - REVIEW REQUIRED: this bank line is already recorded.");
+  const legacyKey = dedupeKey(t.postedOn, t.amountCents, t.direction, t.description);
+  const key = fundLineKey(fundId, legacyKey); // fund-scoped, so the same fee in two funds never collides
+  const { data: dups } = await d.from("bank_transactions").select("id").eq("offering_id", fundId).in("dedupe_key", [key, legacyKey]).limit(1);
+  if ((dups ?? []).length) throw new Error("DUPLICATE - REVIEW REQUIRED: this bank line is already recorded.");
   const { data: tx, error } = await d.from("bank_transactions").insert({
     offering_id: fundId, plaid_transaction_id: `manual:${crypto.randomUUID()}`, posted_on: t.postedOn,
     amount_cents: t.direction === "in" ? t.amountCents : -t.amountCents, name: t.description.trim().slice(0, 500), description: "Entered by Harmonious",

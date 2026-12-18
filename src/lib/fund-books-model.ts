@@ -17,6 +17,37 @@ export type Entry = { entry_date: string; category: string; direction: "in" | "o
 export const normDesc = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim().slice(0, 40);
 export const dedupeKey = (date: string, cents: number, dir: string, desc: string) => `${date}|${cents}|${dir}|${normDesc(desc)}`;
 
+/** Saved identity of a bank line: scoped to its fund, and numbered when the same line legitimately repeats (two identical wire fees on one day). */
+export const fundLineKey = (fundId: string, base: string, occurrence = 1) => `${fundId}|${base}${occurrence > 1 ? `|#${occurrence}` : ""}`;
+export type StatementLineIdentity = { id: string; line_no: number; posted_on: string; amount_cents: number; direction: string; description: string };
+/**
+ * One key per statement line. Identical lines on the same statement are counted in statement order, so each
+ * saves separately, while the same statement applied twice produces the same keys and is still refused.
+ * `legacyKey` is the unscoped key older records carry; only the first occurrence can match one.
+ */
+export function statementLineKeys(fundId: string, lines: StatementLineIdentity[]) {
+  const counts = new Map<string, number>();
+  const out = new Map<string, { key: string; legacyKey: string | null }>();
+  for (const l of [...lines].sort((a, b) => a.line_no - b.line_no)) {
+    const base = dedupeKey(l.posted_on, Math.abs(Number(l.amount_cents)), l.direction, l.description);
+    const n = (counts.get(base) ?? 0) + 1;
+    counts.set(base, n);
+    out.set(l.id, { key: fundLineKey(fundId, base, n), legacyKey: n === 1 ? base : null });
+  }
+  return out;
+}
+
+/** A statement save failure names the exact line and the reason returned by the database. */
+export function statementLineError(
+  line: { line_no: number; posted_on: string; description: string },
+  step: "bank" | "ledger",
+  reason: string | null | undefined,
+) {
+  const description = line.description.replace(/\s+/g, " ").trim().slice(0, 80) || "No description";
+  const detail = reason?.trim() || "The database returned no error description.";
+  return `Couldn't record line ${line.line_no} ("${description}" on ${line.posted_on}) in ${step === "bank" ? "Banking" : "Bookkeeping"}: ${detail}`;
+}
+
 /** Simple rules first; the AI suggestion fills in when no rule fires. */
 export function ruleCategory(desc: string, dir: "in" | "out"): string | null {
   const d = desc.toLowerCase();

@@ -162,6 +162,14 @@ export async function logActivity(
 
 const countBy = (rows: any[], key: string) => rows.reduce<Record<string, number>>((m, r) => { const k = String(r[key] ?? "unknown").replace(/_/g, " "); m[k] = (m[k] ?? 0) + 1; return m; }, {});
 
+/** Match /ops/close-requests: retain sent requests, including their review history. */
+export async function countSentCloseRequests(db: any): Promise<number> {
+  const { count, error } = await db.from("fund_close_requests")
+    .select("id", { count: "exact", head: true }).neq("status", "draft");
+  if (error) throw new Error("Unable to load the close request count.");
+  return count ?? 0;
+}
+
 export async function teamDashboard(viewer: string, team: TeamKey) {
   const db = await admin();
   const roles = await rolesOf(db, viewer);
@@ -190,10 +198,11 @@ export async function teamDashboard(viewer: string, team: TeamKey) {
   };
   const plain = (rows: any[], f: (r: any) => { label: string; sub?: string }) => rows.slice(0, 50).map((r) => ({ ...f(r), fundId: null as string | null }));
   const ops = async () => {
-    const [setups, onb, closes] = await Promise.all([
+    const [setups, onb, closes, closeCount] = await Promise.all([
       q("fund_setups", "id, offering_id, display_name, launched_at, created_at, client_id"),
       q("investor_onboardings", "id, stage, closed_at, removed_at, investor_user_id, person_id", (b) => b.is("removed_at", null).is("closed_at", null)),
-      q("fund_close_requests", "id, status, client_id"),
+      q("fund_close_requests", "id, status, client_id", (b) => b.neq("status", "draft")),
+      countSentCloseRequests(db),
     ]);
     const inSetup = setups.filter((s) => !s.launched_at);
     const stuck = inSetup.filter((s) => Date.now() - Date.parse(s.created_at) > 21 * 864e5);
@@ -202,7 +211,7 @@ export async function teamDashboard(viewer: string, team: TeamKey) {
         { label: "Funds in setup", value: inSetup.length, to: "/ops/funds", items: await fundItems(inSetup) },
         { label: "Stuck over 21 days", value: stuck.length, to: "/ops/funds", items: await fundItems(stuck) },
         { label: "Open investor onboardings", value: onb.length, to: "/admin/investor-onboarding" },
-        { label: "Close requests", value: closes.length, to: "/ops/close-requests", items: plain(closes, (r) => ({ label: clientNames.get(r.client_id) ?? "Close request", sub: String(r.status).replace(/_/g, " ") })) },
+        { label: "Close requests", value: closeCount, to: "/ops/close-requests", items: plain(closes, (r) => ({ label: clientNames.get(r.client_id) ?? "Close request", sub: String(r.status).replace(/_/g, " ") })) },
       ],
       charts: [{ title: "Investor onboardings by stage", data: countBy(onb, "stage") }, { title: "Close requests by status", data: countBy(closes, "status") }],
     };
@@ -228,11 +237,11 @@ export async function teamDashboard(viewer: string, team: TeamKey) {
     };
   };
   const compliance = async () => {
-    const [kyc, holds, filings, closes] = await Promise.all([
+    const [kyc, holds, filings, closeCount] = await Promise.all([
       q("account_identity_checks", "id, status, user_id"),
       q("compliance_holds", "id, status, client_id, scope, reason"),
       q("fund_regulatory_filings", "id, filing_type, created_at", (b) => b.is("removed_at", null).gte("created_at", new Date(Date.now() - 30 * 864e5).toISOString())),
-      q("fund_close_requests", "id, status, client_id"),
+      countSentCloseRequests(db),
     ]);
     const openHolds = holds.filter((h) => !["released", "resolved", "closed", "cleared"].includes(String(h.status)));
     return {
@@ -240,7 +249,7 @@ export async function teamDashboard(viewer: string, team: TeamKey) {
         { label: "Identity checks needing review", value: kyc.filter((k) => !["verified", "approved", "cleared"].includes(String(k.status))).length, to: "/admin/investor-onboarding" },
         { label: "Compliance holds", value: openHolds.length, to: "/ops/compliance", items: plain(openHolds, (h) => ({ label: `${clientNames.get(h.client_id) ?? "Hold"} · ${String(h.scope ?? "").replace(/_/g, " ")}`, sub: h.reason ?? String(h.status) })) },
         { label: "Filings recorded (30 days)", value: filings.length, to: "/ops/compliance" },
-        { label: "Close requests", value: closes.length, to: "/ops/close-requests" },
+        { label: "Close requests", value: closeCount, to: "/ops/close-requests" },
       ],
       charts: [{ title: "Identity checks by status", data: countBy(kyc, "status") }, { title: "Holds by status", data: countBy(holds, "status") }, { title: "Recent filings by type", data: countBy(filings, "filing_type") }],
     };
