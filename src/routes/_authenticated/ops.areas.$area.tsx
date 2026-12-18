@@ -127,7 +127,7 @@ function WorkAreaPage() {
               </div>
             </CardHeader>
             <CardContent className="space-y-2">
-              <PartialResultsNotice partial={queue.data?.partial} failedAreas={queue.data?.failedAreas} />
+              <PartialResultsNotice partial={queue.data?.partial} failedAreas={queue.data?.failedAreas} failedSources={queue.data?.failedSources} truncatedSources={queue.data?.truncatedSources} />
               {queue.isLoading ? (
                 <p className="text-sm text-muted-foreground">Loading…</p>
               ) : queue.isError ? (

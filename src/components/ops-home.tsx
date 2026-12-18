@@ -116,7 +116,7 @@ export function OperationsWorkHome() {
 
       {data && (
         <>
-          <div className="mt-4"><PartialResultsNotice partial={data.partial} failedAreas={data.failedAreas} /></div>
+          <div className="mt-4"><PartialResultsNotice partial={data.partial} failedAreas={data.failedAreas} failedSources={data.failedSources} truncatedSources={data.truncatedSources} /></div>
           {/* Counts are only useful because each one opens the work behind it. */}
           <div className="mt-6 flex flex-wrap gap-2">
             <button

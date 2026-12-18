@@ -82,7 +82,7 @@ function ApprovalsInbox() {
           </button>
         ))}
       </div>
-      <PartialResultsNotice partial={q.data?.partial} failedAreas={q.data?.failedAreas} />
+      <PartialResultsNotice partial={q.data?.partial} failedAreas={q.data?.failedAreas} failedSources={q.data?.failedSources} truncatedSources={q.data?.truncatedSources} total={q.data?.total} shown={q.data?.shown} noun="approvals" />
       {q.isLoading ? <p className="text-muted-foreground">Loading…</p> :
        q.error ? <LoadError error={q.error} what="Approvals" onRetry={() => q.refetch()} /> :
        shown.length === 0 ? <Card><CardContent className="py-8 text-center text-base text-muted-foreground">{items.length ? "Nothing matches these filters." : q.data?.partial ? "No approvals found in what loaded." : "Nothing is waiting for approval."}</CardContent></Card> :
