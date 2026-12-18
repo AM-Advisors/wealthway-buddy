@@ -5,8 +5,6 @@ import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 
 import {
-  acceptSubscriptionFn,
-  closeInvestmentFn,
   raiseExceptionFn,
   resolveExceptionFn,
   reviewDetailFn,
@@ -24,7 +22,6 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 const money = (cents: number | null | undefined) =>
@@ -64,15 +61,11 @@ export function InvestorOnboardingOps({
   const qc = useQueryClient();
   const queueFn = useServerFn(reviewQueueFn);
   const detailFn = useServerFn(reviewDetailFn);
-  const acceptFn = useServerFn(acceptSubscriptionFn);
-  const closeFn = useServerFn(closeInvestmentFn);
   const raiseFn = useServerFn(raiseExceptionFn);
   const resolveFn = useServerFn(resolveExceptionFn);
 
   // A link to one investor (?onboarding=) opens that investor's review directly.
   const [selected, setSelected] = useState<string | null>(initialOnboardingId);
-  const [signer, setSigner] = useState("");
-  const [capacity, setCapacity] = useState("");
   const reviewRef = useRef<HTMLDivElement>(null);
 
   const queue = useQuery({ queryKey: ["onboarding-queue"], queryFn: () => queueFn({ data: {} }) });
@@ -121,8 +114,6 @@ export function InvestorOnboardingOps({
 
   const choose = (id: string) => {
     setSelected(id);
-    setSigner("");
-    setCapacity("");
     // On narrow screens the review sits below the list; bring it into view so it is clear it opened.
     requestAnimationFrame(() => reviewRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
   };
@@ -225,7 +216,7 @@ export function InvestorOnboardingOps({
         <CardHeader>
           <CardTitle>Investment review</CardTitle>
           <CardDescription>
-            Approval, acceptance and closing stay with Harmonious.
+            Review outstanding checks and documents here. The fund manager’s countersignature is the approval and acceptance, subject to completed requirements and reconciled funding.
           </CardDescription>
           {current ? (
             <div className="mt-2 rounded-md border border-primary/40 bg-primary/5 p-3 text-sm">
@@ -262,7 +253,7 @@ export function InvestorOnboardingOps({
               </div>
 
               <div className="flex flex-wrap gap-2">
-                {d.onboarding?.stage === "harmonious_review" && <p className="text-sm text-muted-foreground">Awaiting the fund manager’s subscription approval.</p>}
+                {d.onboarding?.stage === "harmonious_review" && <p className="text-sm text-muted-foreground">The fund manager countersigns the Subscription Agreement after the required checks are complete.</p>}
                 <Button
                   variant="outline"
                   onClick={() =>
@@ -275,33 +266,11 @@ export function InvestorOnboardingOps({
                 </Button>
               </div>
 
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div>
-                  <Label htmlFor="signer">Accepting signer</Label>
-                  <Input id="signer" value={signer} onChange={(e) => setSigner(e.target.value)} />
-                </div>
-                <div>
-                  <Label htmlFor="cap">Capacity</Label>
-                  <Input id="cap" value={capacity} onChange={(e) => setCapacity(e.target.value)} />
-                </div>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  disabled={signer.trim().length < 2 || capacity.trim().length < 2}
-                  onClick={async () => {
-                    try {
-                      if (!d.onboarding?.accepted_at) await acceptFn({ data: { onboardingId: selected, signerName: signer.trim(), capacity: capacity.trim() } });
-                      await closeFn({ data: { onboardingId: selected } });
-                      toast.success("Accepted and admitted.");
-                    } catch (e: any) {
-                      toast.error(String(e?.message ?? e).replace(/^Forbidden:\s*/, ""));
-                    }
-                    refresh();
-                  }}
-                >
-                  Accept & admit
-                </Button>
-              </div>
+              <p className="rounded-md border bg-muted/30 p-3 text-sm text-muted-foreground">
+                No separate acceptance is needed here. Admission follows the fund manager’s countersignature
+                once funding is reconciled and all required checks and documents are complete.
+                Outstanding requirements and open issues must still be resolved.
+              </p>
 
               {(d.exceptions ?? []).filter((e: any) => e.status === "open").length > 0 ? (
                 <div className="space-y-2">

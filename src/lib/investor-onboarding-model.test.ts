@@ -365,7 +365,7 @@ describe("operations queue", () => {
     ).toBe("ready_for_approval");
     expect(
       queueBucket({ stage: "funded", fundingStatus: "funded", requirements: req(), exceptionTypes: [] }),
-    ).toBe("ready_to_accept");
+    ).toBe("funded");
     expect(
       queueBucket({
         stage: "awaiting_funds",
@@ -374,6 +374,27 @@ describe("operations queue", () => {
         exceptionTypes: [],
       }),
     ).toBe("funding_exception");
+  });
+
+  it("shows accreditation review even after all money is received", () => {
+    const rows = req().map((r) => r.key === "accreditation" ? { ...r, state: "review_required" as const } : r);
+    expect(queueBucket({ stage: "funded", fundingStatus: "funded", requirements: rows, exceptionTypes: [] })).toBe("accreditation_review");
+  });
+
+  it("shows missing tax forms and classification for funded investors", () => {
+    for (const key of ["tax_documentation", "tax_classification"]) {
+      const rows = req().map((r) => r.key === key ? { ...r, state: "missing" as const } : r);
+      expect(queueBucket({ stage: "funded", fundingStatus: "funded", requirements: rows, exceptionTypes: [] })).toBe("tax_issue");
+    }
+  });
+
+  it("does not call a funded investment ready when a signature is missing", () => {
+    const rows = req().map((r) => r.key === "signature" ? { ...r, state: "missing" as const } : r);
+    expect(queueBucket({ stage: "funded", fundingStatus: "funded", requirements: rows, exceptionTypes: [] })).toBe("signature_required");
+  });
+
+  it("preserves recorded acceptance", () => {
+    expect(queueBucket({ stage: "funded", fundingStatus: "funded", requirements: req(), exceptionTypes: [], acceptedAt: NOW })).toBe("accepted");
   });
 
   it("keeps investor-owned steps out of the Harmonious review view", () => {

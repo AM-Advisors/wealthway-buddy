@@ -10,7 +10,7 @@ export const Route = createFileRoute("/_authenticated/admin/investor-onboarding"
       {
         name: "description",
         content:
-          "Review each investor's checks, approve them to fund, accept their subscription and admit them to the fund.",
+          "Review outstanding investor checks and documents. Fund countersignatures and reconciled funding determine admission.",
       },
       { property: "og:title", content: "Investor onboarding review | Harmonious admin" },
       {

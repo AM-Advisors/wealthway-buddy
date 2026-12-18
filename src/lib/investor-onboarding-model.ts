@@ -51,7 +51,7 @@ export const STAGE_LABELS: Record<OnboardingStage, string> = {
   harmonious_review: "Fund manager review",
   approved_to_fund: "Approved to fund",
   awaiting_funds: "Awaiting funds",
-  funded: "Funded",
+  funded: "Funded · admission pending",
   accepted: "Subscription accepted",
   closed: "Closed / admitted",
   declined: "Declined",
@@ -615,7 +615,7 @@ export const FUNDING_STATUS_LABELS: Record<FundingStatus, string> = {
   bank_transaction_detected: "Bank activity detected",
   reconciliation_pending: "Confirming with the bank",
   partially_funded: "Partly funded",
-  funded: "Funded",
+  funded: "Funded · admission pending",
   overfunded: "Overfunded",
   funding_exception: "Funding exception",
   returned: "Returned",
@@ -1036,12 +1036,12 @@ export const QUEUE_BUCKET_LABELS: Record<QueueBucket, string> = {
   tax_issue: "Tax issue",
   document_review: "Document review",
   signature_required: "Signature required",
-  ready_for_approval: "Ready for approval",
+  ready_for_approval: "Requirements complete",
   approved_to_fund: "Approved to fund",
   awaiting_funds: "Awaiting funds",
   funding_exception: "Funding exception",
-  funded: "Funded",
-  ready_to_accept: "Ready to accept",
+  funded: "Funded · admission pending",
+  ready_to_accept: "Funded · admission pending",
   accepted: "Accepted",
   ready_to_close: "Ready to close",
   closed: "Closed",
@@ -1084,7 +1084,7 @@ export function queueBucket(input: {
 
   if (input.stage === "closed") return "closed";
   if (input.stage === "accepted") return "ready_to_close";
-  if (input.stage === "funded") return input.acceptedAt ? "accepted" : "ready_to_accept";
+  if (input.stage === "funded" && input.acceptedAt) return "accepted";
   if (input.fundingStatus === "funding_exception") return "funding_exception";
   if (input.stage === "awaiting_funds") return "awaiting_funds";
   if (input.stage === "approved_to_fund") return "approved_to_fund";
@@ -1097,6 +1097,10 @@ export function queueBucket(input: {
   if (state("identity_verification") === "review_required" || state("entity_verification") === "review_required") {
     return "compliance_review";
   }
+  if (["tax_documentation", "tax_classification"].some((key) => {
+    const r = input.requirements.find((item) => item.key === key);
+    return r && r.state !== "valid" && r.state !== "not_applicable";
+  })) return "tax_issue";
   if (input.stage === "harmonious_review") {
     return outstandingRequirements(input.requirements).length === 0 ? "ready_for_approval" : "document_review";
   }
@@ -1106,6 +1110,9 @@ export function queueBucket(input: {
   if (input.stage === "started") return "new";
   if (outstandingRequirements(input.requirements).some((r) => r.state === "missing")) {
     return "waiting_on_investor";
+  }
+  if (input.stage === "funded") {
+    return outstandingRequirements(input.requirements).length > 0 ? "document_review" : "funded";
   }
   return "in_progress";
 }

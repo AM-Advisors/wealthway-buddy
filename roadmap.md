@@ -1,5 +1,11 @@
 # Roadmap
 
+## Jay review screen alignment
+- [x] Remove legacy acceptance inputs and action; preserve review and issue resolution.
+- [x] Show outstanding accreditation, tax and signature requirements before funded admission status.
+- [x] All 51 focused queue/status/search regressions pass; preview compilation is clean.
+- Signed-in screen verification stops at identity verification for this draft’s example account; no gate was bypassed, records changed or publishing performed.
+
 ## Event-driven approval counts
 - [x] Remove minute-by-minute polling for staff and manager counts, preserving initial loading and stale focus/reconnect recovery.
 - [x] Coalesce successful saves and existing source invalidations into one per-client count refresh; retain authorization and existing approval engines.
