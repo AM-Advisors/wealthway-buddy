@@ -1,3 +1,4 @@
+import { createQaStatements, qaStatementList } from "./statements-fixture";
 /**
  * Client-side mock for the fictional QA sandbox (/qa-sandbox).
  *
@@ -65,6 +66,7 @@ import { createQaSignatures, handleQaSignatureCall, QA_SIGNATURE_FNS, type QaSig
 export type QaRole = "staff" | "manager";
 
 export type QaState = {
+  statements?: ReturnType<typeof createQaStatements>;
   role: QaRole;
   wire: Record<string, string>;
   createdInvestors: { onboardingId: string; name: string; email: string; amountCents: number }[];
@@ -113,6 +115,7 @@ const KNOWN_FNS = [
   ...QA_FUND_SUBMISSION_FNS,
   ...QA_POA_FNS,
   ...QA_SIGNATURE_FNS,
+  "listStatementsFn", "removeStatementFn", "applyStatementFn",
 ] as const;
 
 /** Map a server-function URL to the export name it was built from. Ids are base64 JSON: { file, export }. */
@@ -145,6 +148,22 @@ export function handleQaServerCall(fnName: string, data: any, state: QaState): u
   if ((QA_POA_FNS as readonly string[]).includes(fnName)) return handleQaPowerOfAttorneyCall(fnName, data, (state.powerOfAttorney ??= createQaPowerOfAttorney()));
   if ((QA_SIGNATURE_FNS as readonly string[]).includes(fnName)) return handleQaSignatureCall(fnName, data, state.role, (state.signatures ??= createQaSignatures()));
   switch (fnName) {
+    case "listStatementsFn": return qaStatementList(state.statements ??= createQaStatements());
+    case "removeStatementFn": {
+      const rows = state.statements ??= createQaStatements();
+      const row = rows.find((u) => u.id === data.uploadId);
+      if (!row || row.lines.some((l) => l.applied_tx_id)) throw new Error("That statement cannot be removed.");
+      state.statements = rows.filter((u) => u.id !== data.uploadId);
+      return { ok: true };
+    }
+    case "applyStatementFn": {
+      const rows = state.statements ??= createQaStatements();
+      const row = rows.find((u) => u.id === data.uploadId);
+      if (!row || row.status === "applied") throw new Error("Statement already applied.");
+      row.status = "applied";
+      return { applied: row.lines.length, receiptNotes: [] };
+    }
+
     case "investorComplianceFn": {
       if (data?.onboardingId === "qa-financial-investment") return {
         aml: { state: state.financialReview === "review_required" ? "review_required" : state.financialReview ? "valid" : "missing", answers: state.financialAnswers ?? { occupation: "Engineer" }, fields: amlFields({}, { profileType: "individual", commitmentCents: 25000000, known: { citizenship: "US", residence: "US" }, answers: state.financialAnswers as any }) },

@@ -37,6 +37,27 @@ export function statementLineKeys(fundId: string, lines: StatementLineIdentity[]
   return out;
 }
 
+export type StatementCopyIdentity = {
+  id: string; file_name: string; status: string; account_mask: string | null;
+  period_start: string | null; period_end: string | null;
+  opening_balance_cents: number | string | null; closing_balance_cents: number | string | null;
+};
+
+/** Dates alone are a warning, never proof that an unchecked upload is safe to discard. */
+export function statementCopyOf(upload: StatementCopyIdentity, applied: StatementCopyIdentity[]): { kind: "exact" | "same_period"; fileName: string } | null {
+  if (upload.status === "applied" || !upload.period_start || !upload.period_end) return null;
+  const matches = applied.filter((a) => a.id !== upload.id && a.status === "applied"
+    && a.period_start === upload.period_start && a.period_end === upload.period_end
+    && !(a.account_mask && upload.account_mask && a.account_mask !== upload.account_mask));
+  const exact = matches.find((a) => a.account_mask && upload.account_mask
+    && a.opening_balance_cents != null && upload.opening_balance_cents != null
+    && a.closing_balance_cents != null && upload.closing_balance_cents != null
+    && Number(a.opening_balance_cents) === Number(upload.opening_balance_cents)
+    && Number(a.closing_balance_cents) === Number(upload.closing_balance_cents));
+  const match = exact ?? matches[0];
+  return match ? { kind: exact ? "exact" : "same_period", fileName: match.file_name } : null;
+}
+
 /** A statement save failure names the exact line and the reason returned by the database. */
 export function statementLineError(
   line: { line_no: number; posted_on: string; description: string },

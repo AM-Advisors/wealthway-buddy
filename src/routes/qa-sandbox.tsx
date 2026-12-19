@@ -42,6 +42,8 @@ import { QaAccreditationPage, QaFundDocumentsPage, QaInvestorHomePage, QaInvesto
 import { QaCloseComparison } from "@/components/qa-close-comparison";
 import { QaLedgerPeriodCheck } from "@/components/qa-ledger-period";
 import { QaFundingMismatchCheck } from "@/components/qa-funding-mismatch";
+import { createQaStatements, qaStatementList } from "@/lib/qa-sandbox/statements-fixture";
+import { StatementUpload } from "@/components/fund-tabs/statement-upload";
 import { QaInvestorScreens } from "@/components/qa-investor-screens";
 
 export const Route = createFileRoute("/qa-sandbox")({
@@ -163,7 +165,7 @@ function SandboxShell({ children }: { children: React.ReactNode }) {
 
 function SandboxHome() {
   const { state, role } = useQa();
-  const [tab, setTab] = useState<"investor" | "wire" | "billing" | "guide" | "commercial" | "documents" | "fund" | "tax" | "questionnaire" | "portfolio" | "signin" | "journey" | "foundation" | "shared" | "custom" | "poa" | "signatures" | "closes" | "ledger" | "investorScreens" | "fundingCheck">("investor");
+  const [tab, setTab] = useState<"investor" | "wire" | "billing" | "guide" | "commercial" | "documents" | "fund" | "tax" | "questionnaire" | "portfolio" | "signin" | "journey" | "foundation" | "shared" | "custom" | "poa" | "signatures" | "closes" | "ledger" | "investorScreens" | "fundingCheck" | "statements">("investor");
   const [formKey, setFormKey] = useState(0);
   return (
     <>
@@ -198,9 +200,10 @@ function SandboxHome() {
             <Button size="sm" variant={tab === "ledger" ? "default" : "outline"} onClick={() => setTab("ledger")}>Ledger period</Button>
             <Button size="sm" variant={tab === "investorScreens" ? "default" : "outline"} onClick={() => setTab("investorScreens")}>Investor screens</Button>
             <Button size="sm" variant={tab === "fundingCheck" ? "default" : "outline"} onClick={() => setTab("fundingCheck")}>Funding check</Button>
+            <Button size="sm" variant={tab === "statements" ? "default" : "outline"} onClick={() => setTab("statements")}>Statement review</Button>
             <Button size="sm" variant="ghost" onClick={() => setFormKey((k) => k + 1)}>Reset form</Button>
           </div>
-          {tab === "investorScreens" ? <QaInvestorScreens /> : tab === "fundingCheck" ? <QaFundingMismatchCheck /> : tab === "ledger" ? <QaLedgerPeriodCheck /> : tab === "closes" ? <QaCloseComparison /> : tab === "investor" ? (
+          {tab === "statements" ? <QaStatementReview staff={role === "staff"} /> : tab === "investorScreens" ? <QaInvestorScreens /> : tab === "fundingCheck" ? <QaFundingMismatchCheck /> : tab === "ledger" ? <QaLedgerPeriodCheck /> : tab === "closes" ? <QaCloseComparison /> : tab === "investor" ? (
             <CreateInvestor key={formKey} fundId={QA_FUND_ID} isStaff={role === "staff"} />
           ) : tab === "signatures" ? <section aria-label="Signatures"><p className="mb-3 text-sm text-muted-foreground">Fictional fund manager Dana Rowe: side letters, subscription agreements and an operating agreement on invented funds. Switch to Harmonious staff to see every fund.</p><SignatureCenter key={state.role} surface={state.role === "staff" ? "ops" : "client"} everything={state.role === "staff"} /></section> : tab === "custom" ? <QaCustomServicesArea /> : tab === "foundation" ? <QaFoundationArea /> : tab === "shared" ? <QaSharedFundReview key={formKey} /> : tab === "journey" ? <QaInvestorJourneyLauncher /> : tab === "signin" ? <QaSignInCheck key={formKey} /> : tab === "portfolio" ? <section aria-label="Consolidated portfolio"><p className="mb-3 text-sm text-muted-foreground">Fictional owner John Smith: a family trust that owns 40% of a holding company, one platform fund and one outside venture fund.</p><Suspense fallback={<p>Loading…</p>}><WealthPortfolio /></Suspense></section> : tab === "poa" ? <section aria-label="Power of attorney"><p className="mb-3 text-sm text-muted-foreground">Fictional investor John Smith: four invented powers of attorney, one person waiting to accept, one active, one with no account yet, and one still needing review.</p><PowerOfAttorneyCard subject={{ kind: "investment_profile", id: QA_POA_PROFILE }} /></section> : tab === "questionnaire" ? <section aria-label="Investor questionnaire"><h2 className="text-lg font-semibold">Investor questionnaire</h2><FinancialBackgroundPanel onboardingId="qa-financial-investment" done={() => {}} /></section> : tab === "tax" ? <TaxSignPanel onboardingId="qa-tax-investment" done={() => {}} /> : tab === "fund" ? <QaSelfServeFund key={formKey} /> : tab === "documents" ? <QaFundDocuments key={`${formKey}-${role}`} /> : tab === "commercial" ? <QaCommercialWorkflow key={formKey} /> : tab === "billing" ? <QaBillingReadback key={formKey} /> : tab === "guide" ? <InvestorOnboardingGuide /> : (
             <Card>
@@ -340,4 +343,18 @@ function QaFoundationArea() {
       {added.length > 0 && <ul aria-label="Fictional quote lines" className="space-y-1 text-sm">{added.map((l, i) => <li key={i}>{l.label} · ${(l.unitCents / 100).toLocaleString()} · {l.billing}</li>)}</ul>}
     </section>
   );
+}
+
+/** Seed the real list from invented rows; no live reads are needed for this screen check. */
+function QaStatementReview({ staff }: { staff: boolean }) {
+  const qc = useQueryClient();
+  const [ready, setReady] = useState(false);
+  const fundId = "11111111-1111-4111-8111-111111111111";
+  useEffect(() => {
+    const key = ["bank-statements", fundId];
+    qc.setQueryDefaults(key, { staleTime: Infinity });
+    qc.setQueryData(key, qaStatementList(createQaStatements()));
+    setReady(true);
+  }, [qc]);
+  return ready ? <StatementUpload fundId={fundId} investors={[]} canEnter={staff} /> : <p>Loading fictional statements…</p>;
 }

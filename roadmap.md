@@ -1792,3 +1792,7 @@
 ## ROAS client billing screens removed
 - [x] Removed the "ROAS client billing" sidebar section, both screens, their server functions, components, support libraries and tests.
 - [x] Signed-in check that the Operations sidebar no longer shows the section, and publishing, wait on the user.
+
+## Statement review follow-up
+- [x] Flag exact duplicate statements and warn on same dates with different balances, without changing saved records.
+- [x] Separate Amount and What it is columns; real screen checked with fictional data at desktop and phone widths; 26 focused tests pass.

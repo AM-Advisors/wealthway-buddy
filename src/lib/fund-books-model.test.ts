@@ -47,3 +47,36 @@ describe("statement application never double-books", () => {
     expect(canTransitionJournal("voided", "posted")).toBe(false);
   });
 });
+
+import { statementCopyOf, type StatementCopyIdentity } from "./fund-books-model";
+
+describe("statement copy warning", () => {
+  const applied: StatementCopyIdentity = { id: "original", file_name: "January original.pdf", status: "applied", account_mask: "1234", period_start: "2025-01-01", period_end: "2025-01-31", opening_balance_cents: 0, closing_balance_cents: 1500000 };
+  const upload = { ...applied, id: "copy", status: "parsed" };
+  it("flags an exact same-account copy", () => {
+    expect(statementCopyOf(upload, [applied])).toEqual({ kind: "exact", fileName: applied.file_name });
+  });
+  it("leaves a different balance available for review", () => {
+    expect(statementCopyOf({ ...upload, closing_balance_cents: 1600000 }, [applied])?.kind).toBe("same_period");
+  });
+  it("does not flag another account", () => {
+    expect(statementCopyOf({ ...upload, account_mask: "5678" }, [applied])).toBeNull();
+  });
+  it("does not flag the applied original itself", () => {
+    expect(statementCopyOf(applied, [applied])).toBeNull();
+  });
+  it("requires both dates", () => {
+    expect(statementCopyOf({ ...upload, period_end: null }, [applied])).toBeNull();
+  });
+  it("does not treat unknown balances or accounts as proof of a copy", () => {
+    expect(statementCopyOf({ ...upload, opening_balance_cents: null }, [applied])?.kind).toBe("same_period");
+    expect(statementCopyOf({ ...upload, account_mask: null }, [applied])?.kind).toBe("same_period");
+  });
+  it("prefers an exact match over a same-period warning", () => {
+    expect(statementCopyOf(upload, [{ ...applied, closing_balance_cents: 5 }, applied])?.kind).toBe("exact");
+  });
+  it("ignores unapplied uploads and different periods", () => {
+    expect(statementCopyOf(upload, [{ ...applied, status: "parsed" }])).toBeNull();
+    expect(statementCopyOf({ ...upload, period_start: "2025-02-01" }, [applied])).toBeNull();
+  });
+});

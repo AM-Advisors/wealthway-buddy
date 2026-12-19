@@ -69,23 +69,26 @@ export function StatementUpload({ fundId, investors, canEnter = false }: { fundI
           const open = u.status !== "applied";
           return (
             <div key={u.id} className="space-y-2 rounded-md border p-3 text-sm">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div><p className="font-medium">{u.file_name}{u.entered_manually ? <span className="ml-2 text-xs font-normal text-muted-foreground">Typed by hand</span> : null}</p><p className="text-xs text-muted-foreground">{[u.bank_name, u.account_mask ? `••••${u.account_mask}` : null, u.period_start ? `${fmtDate(u.period_start)} to ${fmtDate(u.period_end)}` : null].filter(Boolean).join(" · ")}</p></div>
+              <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
+                <div><p className="font-medium break-all">{u.file_name}{u.entered_manually ? <span className="ml-2 text-xs font-normal text-muted-foreground">Typed by hand</span> : null}</p><p className="text-xs text-muted-foreground">{[u.bank_name, u.account_mask ? `••••${u.account_mask}` : null, u.period_start ? `${fmtDate(u.period_start)} to ${fmtDate(u.period_end)}` : null].filter(Boolean).join(" · ")}</p></div>
                 <div className="flex items-center gap-2">
                   {u.tie.known && <Badge variant={u.tie.ties ? "default" : "destructive"}>{u.tie.ties ? "Balances tie" : `Off by ${usd(Math.abs(u.tie.gapCents))}`}</Badge>}
-                  <Badge variant="outline">{u.status === "applied" ? "Applied" : "Needs review"}</Badge>
+                  <Badge variant="outline">{u.status === "applied" ? "Applied" : u.copyOf?.kind === "exact" ? "Already applied" : "Needs review"}</Badge>
                   {canEnter && open && !(u.lines ?? []).some((l: any) => l.applied_tx_id) && <RemoveStatement fundId={fundId} uploadId={u.id} fileName={u.file_name} onDone={refresh} />}
                 </div>
               </div>
+              {u.copyOf && <p className="text-sm break-words">{u.copyOf.kind === "exact"
+                ? `This covers ${fmtDate(u.period_start)} to ${fmtDate(u.period_end)}, which was already applied from ${u.copyOf.fileName}. ${canEnter && !(u.lines ?? []).some((l: any) => l.applied_tx_id) ? "Delete this copy." : "Ask Harmonious to review this copy."}`
+                : "Another statement for these dates is already applied. Check before applying."}</p>}
               {u.tie.known && <p className="text-xs text-muted-foreground">Opening {usd(Number(u.opening_balance_cents))} · Closing {usd(Number(u.closing_balance_cents))}</p>}
               <div className="overflow-x-auto">
                 <table className="w-full text-xs">
-                  <thead className="text-left text-muted-foreground"><tr><th className="py-1">Date</th><th>Description</th><th className="text-right">Amount</th><th>What it is</th><th>Assigned to</th><th>Skip</th>{open && u.entered_manually && canEnter ? <th /> : null}</tr></thead>
+                  <thead className="text-left text-muted-foreground"><tr><th className="py-1">Date</th><th>Description</th><th className="text-right pr-4">Amount</th><th>What it is</th><th>Assigned to</th><th>Skip</th>{open && u.entered_manually && canEnter ? <th /> : null}</tr></thead>
                   <tbody>{u.lines.map((l: any) => (
                     <tr key={l.id} className={`border-t ${l.skip ? "opacity-50" : ""}`}>
                       <td className="py-1 whitespace-nowrap">{fmtDate(l.posted_on)}</td>
                       <td className="max-w-56 truncate" title={l.description}>{l.description}{l.duplicate_of && <span className="ml-1 text-muted-foreground">(already in books)</span>}</td>
-                      <td className="text-right whitespace-nowrap">{l.direction === "in" ? "+" : "−"}{usd(Number(l.amount_cents))}</td>
+                      <td className="text-right whitespace-nowrap pr-4">{l.direction === "in" ? "+" : "−"}{usd(Number(l.amount_cents))}</td>
                       <td className="min-w-44">{open && !l.applied_tx_id ? (
                         <Select value={l.confirmed_category ?? l.suggested_category ?? ""} onValueChange={(v) => lineM.mutate({ lineId: l.id, category: v, ...keep(l), skip: l.skip })}>
                           <SelectTrigger className="h-8"><SelectValue placeholder="Pick one" /></SelectTrigger>
@@ -116,7 +119,7 @@ export function StatementUpload({ fundId, investors, canEnter = false }: { fundI
               </div>
               {open && u.entered_manually && canEnter && <ManualLineForm fundId={fundId} uploadId={u.id} />}
               {!u.lines.length && <p className="text-xs text-muted-foreground">No lines yet.</p>}
-              {open && <Button size="sm" disabled={applyM.isPending || (u.tie.known && !u.tie.ties)} onClick={() => applyM.mutate(u.id)}>Apply to books</Button>}
+              {open && u.copyOf?.kind !== "exact" && <Button size="sm" disabled={applyM.isPending || (u.tie.known && !u.tie.ties)} onClick={() => applyM.mutate(u.id)}>Apply to books</Button>}
             </div>
           );
         })}

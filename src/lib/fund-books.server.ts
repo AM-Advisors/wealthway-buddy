@@ -3,7 +3,7 @@ import { bankTxDirection } from "./fund-accounting-model";
 // Records history only - never moves money, never files anything.
 import { assertFund, db, isStaff } from "@/lib/fund-tabs.server";
 import { assertFundBankingRead } from "@/lib/fund-team-read.server";
-import { STATEMENT_CATEGORIES, statementLineBooksAction, statementLineError, balanceTie, dedupeKey, fundLineKey, statementLineKeys, ruleCategory, type Entry } from "@/lib/fund-books-model";
+import { STATEMENT_CATEGORIES, statementCopyOf, type StatementCopyIdentity, statementLineBooksAction, statementLineError, balanceTie, dedupeKey, fundLineKey, statementLineKeys, ruleCategory, type Entry } from "@/lib/fund-books-model";
 
 const BUCKET = "manager-uploads";
 const MODEL = "google/gemini-2.5-flash";
@@ -110,6 +110,22 @@ export async function listStatements(uid: string, fundId: string) {
   await assertFundBankingRead(await db(), uid, fundId);
   const d = await db();
   const { data: ups } = await d.from("bank_statement_uploads").select("*").eq("offering_id", fundId).order("created_at", { ascending: false }).limit(20);
+  // Only candidate periods on this screen, paginated so older applied copies are not hidden by the API cap.
+  const periods = [...new Set(((ups ?? []) as any[]).filter((u) => u.status !== "applied" && u.period_start).map((u) => String(u.period_start)))];
+  const applied: StatementCopyIdentity[] = [];
+  if (periods.length) {
+    let offset = 0;
+    for (;;) {
+      const { data: page, error } = await d.from("bank_statement_uploads")
+        .select("id, file_name, status, account_mask, period_start, period_end, opening_balance_cents, closing_balance_cents")
+        .eq("offering_id", fundId).eq("status", "applied").in("period_start", periods)
+        .order("id").range(offset, offset + 199);
+      if (error) throw new Error("Couldn't check for statements already applied. Try again.");
+      if (!page?.length) break;
+      applied.push(...page as StatementCopyIdentity[]);
+      offset += page.length;
+    }
+  }
   const ids = ((ups ?? []) as any[]).map((u) => u.id);
   const { data: lines } = ids.length ? await d.from("bank_statement_lines").select("*").in("upload_id", ids).order("line_no") : { data: [] };
   const [{ data: assets }, { data: vend }] = await Promise.all([
@@ -120,7 +136,7 @@ export async function listStatements(uid: string, fundId: string) {
   const vendors = [...new Set([...((vend ?? []) as any[]).map((v) => String(v.vendor ?? "").trim()), ...((lines ?? []) as any[]).map((l) => String(l.matched_vendor ?? "").trim())].filter(Boolean))].sort();
   return ((ups ?? []) as any[]).map((u) => {
     const ls = ((lines ?? []) as any[]).filter((l) => l.upload_id === u.id);
-    return { ...u, lines: ls, investments, vendors, tie: balanceTie(u.opening_balance_cents == null ? null : Number(u.opening_balance_cents), u.closing_balance_cents == null ? null : Number(u.closing_balance_cents), ls.map((l) => ({ amount_cents: Number(l.amount_cents), direction: l.direction }))) };
+    return { ...u, copyOf: statementCopyOf(u, applied), lines: ls, investments, vendors, tie: balanceTie(u.opening_balance_cents == null ? null : Number(u.opening_balance_cents), u.closing_balance_cents == null ? null : Number(u.closing_balance_cents), ls.map((l) => ({ amount_cents: Number(l.amount_cents), direction: l.direction }))) };
   });
 }
 
