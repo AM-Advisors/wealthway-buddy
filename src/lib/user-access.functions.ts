@@ -40,6 +40,10 @@ export const resendAccountConfirmation = createServerFn({ method: "POST" }).midd
   .validator((d) => z.object({ userId: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => (await srv()).resendConfirmation(context.userId, data.userId));
 
+export const issueAccountConfirmationCode = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
+  .validator((d) => z.object({ userId: z.string().uuid() }).parse(d))
+  .handler(async ({ data, context }) => (await import("@/lib/account-phone-confirmation.server")).issuePhoneCode(context.userId, data.userId));
+
 export const createInviteLink = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
   .validator((d) => z.object({ userId: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => (await srv()).copyInviteLink(context.userId, data.userId));

@@ -107,6 +107,14 @@ describe("QA sandbox mock server", () => {
     expect(() => handleQaServerCall("resendAccountConfirmation", { userId: "qa-unconfirmed-user" }, state)).toThrow(QaBlockedError);
   });
 
+  it("gives only a fictional phone confirmation code, to fictional staff", () => {
+    const state = createQaState("staff");
+    expect(handleQaServerCall("issueAccountConfirmationCode", { userId: "qa-unconfirmed-user" }, state)).toMatchObject({ code: "QATEST22" });
+    expect(() => handleQaServerCall("issueAccountConfirmationCode", { userId: "real-user" }, state)).toThrow(QaBlockedError);
+    state.role = "manager";
+    expect(() => handleQaServerCall("issueAccountConfirmationCode", { userId: "qa-unconfirmed-user" }, state)).toThrow(QaBlockedError);
+  });
+
   it("blocks any server function the sandbox does not model", () => {
     const state = createQaState();
     expect(() => handleQaServerCall("someRealServerFunction", {}, state)).toThrow(QaBlockedError);

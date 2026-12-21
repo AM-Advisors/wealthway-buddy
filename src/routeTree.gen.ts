@@ -87,6 +87,7 @@ import { Route as AuthenticatedWireRouteImport } from './routes/_authenticated/w
 import { Route as AuthenticatedWireConfirmationRouteImport } from './routes/_authenticated/wire-confirmation'
 import { Route as AcceptTokenRouteImport } from './routes/accept.$token'
 import { Route as AuthIndexRouteImport } from './routes/auth.index'
+import { Route as AuthConfirmCodeRouteImport } from './routes/auth.confirm-code'
 import { Route as AuthForgotRouteImport } from './routes/auth.forgot'
 import { Route as AuthRegisterRouteImport } from './routes/auth.register'
 import { Route as CapClaimTokenRouteImport } from './routes/cap-claim.$token'
@@ -921,6 +922,11 @@ const AcceptTokenRoute = AcceptTokenRouteImport.update({
 const AuthIndexRoute = AuthIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => AuthRoute,
+} as any)
+const AuthConfirmCodeRoute = AuthConfirmCodeRouteImport.update({
+  id: '/confirm-code',
+  path: '/confirm-code',
   getParentRoute: () => AuthRoute,
 } as any)
 const AuthForgotRoute = AuthForgotRouteImport.update({
@@ -3507,6 +3513,7 @@ export interface FileRoutesByFullPath {
   '/wire': typeof AuthenticatedWireRoute
   '/wire-confirmation': typeof AuthenticatedWireConfirmationRoute
   '/accept/$token': typeof AcceptTokenRoute
+  '/auth/confirm-code': typeof AuthConfirmCodeRoute
   '/auth/forgot': typeof AuthForgotRoute
   '/auth/register': typeof AuthRegisterRoute
   '/cap-claim/$token': typeof CapClaimTokenRoute
@@ -4014,6 +4021,7 @@ export interface FileRoutesByTo {
   '/wire': typeof AuthenticatedWireRoute
   '/wire-confirmation': typeof AuthenticatedWireConfirmationRoute
   '/accept/$token': typeof AcceptTokenRoute
+  '/auth/confirm-code': typeof AuthConfirmCodeRoute
   '/auth/forgot': typeof AuthForgotRoute
   '/auth/register': typeof AuthRegisterRoute
   '/cap-claim/$token': typeof CapClaimTokenRoute
@@ -4523,6 +4531,7 @@ export interface FileRoutesById {
   '/_authenticated/wire': typeof AuthenticatedWireRoute
   '/_authenticated/wire-confirmation': typeof AuthenticatedWireConfirmationRoute
   '/accept/$token': typeof AcceptTokenRoute
+  '/auth/confirm-code': typeof AuthConfirmCodeRoute
   '/auth/forgot': typeof AuthForgotRoute
   '/auth/register': typeof AuthRegisterRoute
   '/cap-claim/$token': typeof CapClaimTokenRoute
@@ -5036,6 +5045,7 @@ export interface FileRouteTypes {
     | '/wire'
     | '/wire-confirmation'
     | '/accept/$token'
+    | '/auth/confirm-code'
     | '/auth/forgot'
     | '/auth/register'
     | '/cap-claim/$token'
@@ -5543,6 +5553,7 @@ export interface FileRouteTypes {
     | '/wire'
     | '/wire-confirmation'
     | '/accept/$token'
+    | '/auth/confirm-code'
     | '/auth/forgot'
     | '/auth/register'
     | '/cap-claim/$token'
@@ -6051,6 +6062,7 @@ export interface FileRouteTypes {
     | '/_authenticated/wire'
     | '/_authenticated/wire-confirmation'
     | '/accept/$token'
+    | '/auth/confirm-code'
     | '/auth/forgot'
     | '/auth/register'
     | '/cap-claim/$token'
@@ -7129,6 +7141,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/auth/'
       preLoaderRoute: typeof AuthIndexRouteImport
+      parentRoute: typeof AuthRoute
+    }
+    '/auth/confirm-code': {
+      id: '/auth/confirm-code'
+      path: '/confirm-code'
+      fullPath: '/auth/confirm-code'
+      preLoaderRoute: typeof AuthConfirmCodeRouteImport
       parentRoute: typeof AuthRoute
     }
     '/auth/forgot': {
@@ -11194,12 +11213,14 @@ const AuthenticatedRouteRouteWithChildren =
   AuthenticatedRouteRoute._addFileChildren(AuthenticatedRouteRouteChildren)
 
 interface AuthRouteChildren {
+  AuthConfirmCodeRoute: typeof AuthConfirmCodeRoute
   AuthForgotRoute: typeof AuthForgotRoute
   AuthRegisterRoute: typeof AuthRegisterRoute
   AuthIndexRoute: typeof AuthIndexRoute
 }
 
 const AuthRouteChildren: AuthRouteChildren = {
+  AuthConfirmCodeRoute: AuthConfirmCodeRoute,
   AuthForgotRoute: AuthForgotRoute,
   AuthRegisterRoute: AuthRegisterRoute,
   AuthIndexRoute: AuthIndexRoute,

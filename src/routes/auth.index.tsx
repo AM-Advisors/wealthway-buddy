@@ -196,6 +196,11 @@ function SignInPage() {
       </p> : null}
 
       {!staff ? <p className="mt-2 text-sm text-muted-foreground">
+        Have a code from Harmonious?{" "}
+        <Link to="/auth/confirm-code" className="font-medium text-foreground hover:underline">Confirm your account</Link>
+      </p> : null}
+
+      {!staff ? <p className="mt-2 text-sm text-muted-foreground">
         Trouble signing in?{" "}
         <Link to="/guides/sign-in" search={{ for: investorEntry ? "investor" : "client" }} className="font-medium text-foreground hover:underline">
           Read the sign-in guide

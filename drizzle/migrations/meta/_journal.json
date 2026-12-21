@@ -3459,6 +3459,20 @@
       "when": 1797892647105,
       "tag": "0493_relationship_starts_verified",
       "breakpoints": true
+    },
+    {
+      "idx": 494,
+      "version": "7",
+      "when": 1797894370496,
+      "tag": "0494_account_confirmation_codes",
+      "breakpoints": true
+    },
+    {
+      "idx": 495,
+      "version": "7",
+      "when": 1797894584223,
+      "tag": "0495_account_confirmation_codes_private",
+      "breakpoints": true
     }
   ]
 }

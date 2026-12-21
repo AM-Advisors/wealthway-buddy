@@ -1,0 +1,1 @@
+REVOKE ALL ON public.account_confirmation_codes FROM PUBLIC, anon, authenticated;

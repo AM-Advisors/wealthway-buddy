@@ -317,6 +317,46 @@ export type Database = {
         }
         Relationships: []
       }
+      account_confirmation_codes: {
+        Row: {
+          attempts: number
+          code_hash: string
+          created_at: string
+          email: string
+          expires_at: string
+          id: string
+          issued_by: string
+          revoked_at: string | null
+          used_at: string | null
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          attempts?: number
+          code_hash: string
+          created_at?: string
+          email: string
+          expires_at: string
+          id?: string
+          issued_by: string
+          revoked_at?: string | null
+          used_at?: string | null
+          user_id: string
+        }
+        Update: {
+          attempts?: number
+          code_hash?: string
+          created_at?: string
+          email?: string
+          expires_at?: string
+          id?: string
+          issued_by?: string
+          revoked_at?: string | null
+          used_at?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
       account_identity_check_events: {
         Row: {
           actor_user_id: string | null
@@ -55403,6 +55443,14 @@ export type Database = {
       cap_holder_can_view: {
         Args: { _stakeholder_id: string }
         Returns: boolean
+      }
+      claim_account_confirmation_attempt: {
+        Args: { p_email: string }
+        Returns: {
+          code_hash: string
+          id: string
+          user_id: string
+        }[]
       }
       claim_client_welcome: {
         Args: { _client_id: string; _email: string }
