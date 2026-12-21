@@ -60,7 +60,9 @@ import { generatedDocumentReviewError } from "@/lib/fund-document-generation-pol
 import { IRS_FORM_REVISIONS } from "@/lib/onboarding-compliance-model";
 import { taxReviewDetails } from "@/lib/investor-step-prefill";
 import { amlFields, evaluateAml } from "@/lib/onboarding-intake-model";
-import { createQaPortfolio, handleQaPortfolioCall, QA_PORTFOLIO_FNS, type QaPortfolio } from "./portfolio-fixture";
+import { createQaPortfolio, handleQaPortfolioCall, qaOwnerFamilyData, QA_PORTFOLIO_FNS, type QaPortfolio } from "./portfolio-fixture";
+import { createQaFamily, handleQaFamilyCall, QA_FAMILY_FNS, type QaFamilyState } from "./family-fixture";
+import { listMyFamilies, createWealthFamily, addWealthFamilyMember, respondToFamilyInvitation, setMyFamilySharing, removeWealthFamilyMember, changeWealthFamilyLead, getWealthFamilyView, saveHoldingForFamilyMember } from "@/lib/family-portfolio.functions";
 import { createQaJourney, handleQaJourneyCall, QA_JOURNEY_FNS, type QaJourney } from "./investor-journey-fixture";
 import { createQaFoundation, handleQaFoundationCall, QA_FOUNDATION_FNS, type QaFoundation } from "./foundation-fixture";
 import { createQaCustomServices, handleQaCustomServiceCall, QA_CUSTOM_SERVICE_FNS, type QaCustomServices } from "./custom-services-fixture";
@@ -87,6 +89,7 @@ export type QaState = {
   financialAnswers?: Record<string, string>;
   financialReview?: string;
   portfolio?: QaPortfolio;
+  family?: QaFamilyState;
   journey?: QaJourney;
   foundation?: QaFoundation;
   customServices?: QaCustomServices;
@@ -115,6 +118,7 @@ const KNOWN_FNS = [
   "getFundSetupOverview", "saveFundSetupFieldsFn",
   "investorComplianceFn", "previewTaxFormFn", "certifyTaxFormFn", "myTaxDocumentUrlFn", "submitAmlFn",
   ...QA_PORTFOLIO_FNS,
+  ...QA_FAMILY_FNS,
   ...QA_JOURNEY_FNS,
   ...QA_FOUNDATION_FNS,
   ...QA_CUSTOM_SERVICE_FNS,
@@ -127,7 +131,7 @@ const KNOWN_FNS = [
 
 /** Map a server-function URL to the export name it was built from. Ids are base64 JSON: { file, export }. */
 function resolveFnName(url: string): string | null {
-  for (const [name, fn] of Object.entries({ reviewDetailFn, taggedDepositsFn, applyBankActivityFn, getWealthPortfolioView, listWealthPortfolioSubjects, saveWealthPortfolioRecord, previewWealthImport, commitWealthImport, listWealthReports, getWealthReportSnapshot, publishWealthReport, getWealthAuditTrail, getWealthFinancialRecords, saveWealthFinancialRecord, saveWealthHolding })) {
+  for (const [name, fn] of Object.entries({ reviewDetailFn, taggedDepositsFn, applyBankActivityFn, getWealthPortfolioView, listWealthPortfolioSubjects, saveWealthPortfolioRecord, previewWealthImport, commitWealthImport, listWealthReports, getWealthReportSnapshot, publishWealthReport, getWealthAuditTrail, getWealthFinancialRecords, saveWealthFinancialRecord, saveWealthHolding, listMyFamilies, createWealthFamily, addWealthFamilyMember, respondToFamilyInvitation, setMyFamilySharing, removeWealthFamilyMember, changeWealthFamilyLead, getWealthFamilyView, saveHoldingForFamilyMember })) {
     if (url.split("?")[0]?.endsWith(fn.url.split("?")[0] ?? fn.url)) return name;
   }
   const match = (text: string) => KNOWN_FNS.find((name) => text.includes(name)) ?? null;
@@ -150,6 +154,7 @@ export class QaBlockedError extends Error {}
 
 /** Pure handler for one mocked server-function call. Throws Error with a user-facing message on failure. */
 export function handleQaServerCall(fnName: string, data: any, state: QaState): unknown {
+  if ((QA_FAMILY_FNS as readonly string[]).includes(fnName)) return handleQaFamilyCall(fnName, data, (state.family ??= createQaFamily()), qaOwnerFamilyData((state.portfolio ??= createQaPortfolio())));
   if ((QA_PORTFOLIO_FNS as readonly string[]).includes(fnName)) return handleQaPortfolioCall(fnName, data, (state.portfolio ??= createQaPortfolio()));
   if ((QA_JOURNEY_FNS as readonly string[]).includes(fnName)) return handleQaJourneyCall(fnName, data, (state.journey ??= createQaJourney()));
   if ((QA_FOUNDATION_FNS as readonly string[]).includes(fnName)) return handleQaFoundationCall(fnName, data, (state.foundation ??= createQaFoundation()));

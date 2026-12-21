@@ -54519,6 +54519,127 @@ export type Database = {
         }
         Relationships: []
       }
+      wealth_families: {
+        Row: {
+          archived_at: string | null
+          created_at: string
+          created_by: string
+          id: string
+          lead_user_id: string
+          name: string
+        }
+        ComputedFields: never
+        Insert: {
+          archived_at?: string | null
+          created_at?: string
+          created_by: string
+          id?: string
+          lead_user_id: string
+          name: string
+        }
+        Update: {
+          archived_at?: string | null
+          created_at?: string
+          created_by?: string
+          id?: string
+          lead_user_id?: string
+          name?: string
+        }
+        Relationships: []
+      }
+      wealth_family_events: {
+        Row: {
+          action: string
+          actor_user_id: string
+          created_at: string
+          detail: NonNullable<Json>
+          family_id: string
+          id: string
+          member_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          action: string
+          actor_user_id: string
+          created_at?: string
+          detail?: NonNullable<Json>
+          family_id: string
+          id?: string
+          member_id?: string | null
+        }
+        Update: {
+          action?: string
+          actor_user_id?: string
+          created_at?: string
+          detail?: NonNullable<Json>
+          family_id?: string
+          id?: string
+          member_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "wealth_family_events_family_id_fkey"
+            columns: ["family_id"]
+            isOneToOne: false
+            referencedRelation: "wealth_families"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      wealth_family_members: {
+        Row: {
+          added_by: string
+          created_at: string
+          display_name: string
+          email: string | null
+          family_id: string
+          id: string
+          lead_may_edit: boolean
+          relationship: string
+          sharing: string
+          status: string
+          updated_at: string
+          user_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          added_by: string
+          created_at?: string
+          display_name: string
+          email?: string | null
+          family_id: string
+          id?: string
+          lead_may_edit?: boolean
+          relationship: string
+          sharing?: string
+          status: string
+          updated_at?: string
+          user_id?: string | null
+        }
+        Update: {
+          added_by?: string
+          created_at?: string
+          display_name?: string
+          email?: string | null
+          family_id?: string
+          id?: string
+          lead_may_edit?: boolean
+          relationship?: string
+          sharing?: string
+          status?: string
+          updated_at?: string
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "wealth_family_members_family_id_fkey"
+            columns: ["family_id"]
+            isOneToOne: false
+            referencedRelation: "wealth_families"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       wealth_import_batches: {
         Row: {
           created_at: string

@@ -1820,7 +1820,7 @@
 
 ## Portfolio for individuals and families (approved Dec 21)
 - [x] Step 1: one "What I own" page (net worth, own, owe, committed, coming up), plain "Add something" choices with five new kinds, service picker moved to its own screen. Fictional click-through passes at desktop and phone width; real page not viewed signed in.
-- [ ] Step 2: families. Anyone with Portfolio may start one; nothing shared until each adult switches it on; lead edits for adults who allow it.
+- [x] Step 2: families. Start a family, add members (invited by email or listed without a login), join or decline, each adult's own sharing choice (starts at nothing), whole family, one person and held-by views, lead change, leave, and the lead adding items for adults who allow it. Fictional click-through passes; not tried signed in with real people. No invitation email is sent yet (the invitation shows on the person's own page), the lead can add items but not correct or add debts for others, and items cannot yet be held in a child's name.
 - [ ] Step 3: fuller asset records with a document shelf, document reading, debts linked to assets.
 - [ ] Step 4: outside investment timelines, Coming up list, optional reminders.
 - [ ] Step 5: view-only trusted people, net worth statement, year-over-year change.

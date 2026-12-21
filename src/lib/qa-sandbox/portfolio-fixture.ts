@@ -61,6 +61,13 @@ function view(p: QaPortfolio, asOf: string, periodStart: string) {
 }
 function log(p: QaPortfolio, action: string, summary: string | null) { p.audit.unshift({ id: `qa-audit-${p.seq++}`, action, createdAt: new Date().toISOString(), summary }); }
 
+/** The fictional owner's own figures in the shape the family view reads. */
+export function qaOwnerFamilyData(p: QaPortfolio): import('@/lib/family-portfolio').MemberData {
+  const v = view(p, today(), quarterOf(today()).start);
+  const replaced = new Set(p.debts.map(d => d.supersedes_id));
+  return { totals: v.totals.map(t => ({ currency: t.currency, valueCents: t.valueCents, missingValues: t.missingValues })), debts: p.debts.filter(d => !replaced.has(d.id) && d.kind === 'liability').map(d => ({ name: d.name, currency: d.currency, amount_cents: d.amount_cents })), lines: v.lines.map(l => ({ key: l.key, name: l.name, holder: l.holder, assetClass: l.assetClass, currency: l.currency, valueCents: l.valueCents, counted: l.counted })) };
+}
+
 /** Returns undefined when the call is not a portfolio call. */
 export function handleQaPortfolioCall(fnName: string, data: any, p: QaPortfolio): unknown {
   switch (fnName) {

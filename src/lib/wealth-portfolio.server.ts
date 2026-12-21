@@ -221,6 +221,20 @@ async function loadConnected(db: any, ownerId: string) {
   return { live: true, accounts: latest.map((s: any) => ({ id: `${s.connection_id}:${s.provider_account_id}`, name: s.account_name, currency: s.currency, balanceCents: s.current_balance_cents, accountType: s.account_type, observedAt: s.observed_at })) };
 }
 
+/**
+ * One owner's computed view with no access decision. Callers must have verified the reader first:
+ * portfolioView (owner, delegate, staff) or the family reader (the owner's own sharing choice).
+ */
+export async function ownerPortfolioLines(ownerId: string, asOf: string, periodStart: string) {
+  const db = await admin();
+  const [records, holdings, fund, connected] = await Promise.all([loadRecords(db, ownerId), loadHoldings(db, ownerId, asOf), loadFunds(db, ownerId, asOf), loadConnected(db, ownerId)]);
+  const view = buildPortfolio({ asOf, periodStart, excludedAfterPeriod: holdings.excludedAfterPeriod, entities: records.entities, links: records.links, holdings: holdings.holdings, funds: fund.funds, commitments: records.commitments, privateFlows: records.flows, projected: fund.projected, personalCash: [], connected: connected.accounts, connectedLive: connected.live });
+  const debtRows = (checked<any[]>(await db.from('personal_wealth_financial_records').select('*').eq('owner_user_id', ownerId), 'Debt records')) ?? [];
+  const { currentFinancialRecords } = await import('./wealth-dashboard');
+  const debts = currentFinancialRecords(debtRows, ownerId, asOf).filter(r => r.kind === 'liability').map(r => ({ name: r.name, currency: r.currency, amount_cents: Number(r.amount_cents) }));
+  return { totals: view.totals, lines: view.lines, debts };
+}
+
 export async function portfolioView(actorId: string, ownerId: string, asOf: string, periodStart: string) {
   const access = await resolvePortfolioAccess(actorId, ownerId);
   const db = await admin();
