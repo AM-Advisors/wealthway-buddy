@@ -34,7 +34,7 @@ export function OpsDashboard() {
     { label: "Waiting on Investor", n: d.attention.waitingInvestor, go: () => toQueue("investor") },
     { label: "Waiting on Fund Manager", n: d.attention.waitingFundManager, go: () => toQueue("fund_manager") },
     { label: "Agreement Follow-Up", n: d.attention.agreementFollowUp, go: () => toFunds("agreement_follow_up") },
-    { label: "Identity / Entity Review", n: d.attention.identityReview, go: () => navigate({ to: "/ops/verifications" }) },
+    { label: "Identity / Entity Review", n: d.attention.identityReview, go: () => navigate({ to: "/admin/investor-onboarding", search: { view: "harmonious" } }) },
     { label: "Related Person Review", n: d.attention.relatedPersonReview, go: () => navigate({ to: "/ops/funds", hash: "related-person-reviews" }) },
     { label: "Document / Signature Review", n: d.attention.documentReview, go: () => toQueue("harmonious") },
     { label: "Funding / Reconciliation", n: d.attention.fundingReconciliation, go: () => toQueue("harmonious") },
