@@ -108,7 +108,8 @@ describe("close readiness waits for earlier stages", () => {
     const unfunded = computeReadiness(input({ approvedToFundAt: NOW, fundingStatus: "not_funded" }));
     expect(stage(unfunded, "funding")).not.toBe("complete");
     expect(stage(unfunded, "close_readiness")).toBe("not_started");
-    expect(readinessView(unfunded, "manager").stages.find((s: any) => s.stage === "close_readiness").safeLabel).not.toBe("Ready to close");
+    expect(stage(readinessView(unfunded, "manager"), "close_readiness")).toBe("not_started");
+    expect((readinessView(unfunded, "manager").stages as any[]).find((s) => s.stage === "close_readiness")?.safeLabel).not.toBe("Ready to close");
   });
   it("is complete once every earlier stage is finished", () => {
     const res = computeReadiness(input({ approvedToFundAt: NOW, fundingStatus: "funded" }));
