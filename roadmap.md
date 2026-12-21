@@ -1806,3 +1806,10 @@
 - [x] Keep the separate Test investors roster toggle unchanged.
 - [x] Exclude tests from normal non-staff investor reviews, document approvals, accreditation, side-letter needs, progress/readiness and bank investor pickers; retain staff visibility.
 - [x] 32 focused checks pass; fictional preview confirms manager exclusion, staff visibility and the retained toggle. Signed-in fund screens and production verification remain unchecked.
+
+## 1836 HC1 record fixes (requested Dec 21)
+- [x] Connect the fund to the client "1836" and Kyle Hoedebecke's team entry to his login.
+- [x] Set aside exact repeat agreement files (same file and date); the two versions stay.
+- [x] Accepted 90 waiting file suggestions (36 investment dates, matching phones, same-address updates, 5 mailing addresses); 43 stay open for review, including different addresses for Gregory Echt and Silvia Sofia Ramirez Ríos.
+- [x] Statement copies kept at the user's request; 12 blank commitments set to the requested amount (Dan Di Lella has no requested amount and stays blank).
+- [ ] Money and record disagreements per investor, unlabelled Refund wires, missing fund files and 2024/2026 statements wait on facts from the fund.
