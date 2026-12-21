@@ -1,4 +1,5 @@
 import { investmentAmountCents } from "@/lib/investment-amounts";
+import { onboardingSigningLabel } from "@/lib/investment-lifecycle";
 import { isEntityProfile } from "./investor-perspective";
 import { profileTaxIdType, type ProfileTaxIdType } from "./trust-tax-id";
 /**
@@ -999,12 +1000,19 @@ export async function investorRecordDetail(userId: string, onboardingId: string)
     db().from("offerings").select("id, name").eq("id", row.offering_id).maybeSingle(),
   ]);
   // Independent reads run together instead of one after another.
-  const [{ result }, reviewSet, directEdits, questionnaireDef] = await Promise.all([
+  const [{ result }, reviewSet, directEdits, questionnaireDef, outsideStates] = await Promise.all([
     computeReadinessFor(row),
     (async () => (await import("@/lib/related-person.server")).relationshipsUnderReview(((rel ?? []) as any[]).map((r) => r.id)))(),
     staff ? Promise.resolve(true) : investorEditWindow(row),
     (async () => (await import("@/lib/investor-onboarding.server")).publishedQuestionnaire(row.offering_id, row.created_at ?? null))(),
+    (async () => (await import("@/lib/prior-signed-documents.server")).outsideSubscriptionStates(db(), [row.id]))(),
   ]);
+  const signingLabel = onboardingSigningLabel(row.stage, Boolean(row.executed_snapshot), {
+    outsideSigned: outsideStates.get(row.id)?.complete === true,
+    approvedToFund: Boolean(row.approved_to_fund_at),
+    countersignPending: (result.items ?? []).some(i => i.key === "signature" && i.status === "needs_fund_manager"),
+    nextAction: result.nextAction?.label ?? null,
+  });
   const readiness = {
     ready: Boolean((result as any).closeReady), label: (result as any).closeReady ? "Ready to Close" : "Not Ready to Close",
     nextAction: (result as any).nextAction?.label ?? null,
@@ -1030,7 +1038,7 @@ export async function investorRecordDetail(userId: string, onboardingId: string)
   } : null;
   return {
     viewer: role, fund: offering,
-    overview: { name: personName(person) ?? profile?.display_label ?? profile?.legal_name ?? "Investor", stage: row.stage, enteredBy: row.entry_source, investorConfirmedAt: row.investor_confirmed_at, removed: Boolean(row.removed_at), investorUserId: actor.isStaff ? row.investor_user_id ?? null : null },
+    overview: { name: personName(person) ?? profile?.display_label ?? profile?.legal_name ?? "Investor", stage: row.stage, signingLabel, enteredBy: row.entry_source, investorConfirmedAt: row.investor_confirmed_at, removed: Boolean(row.removed_at), investorUserId: actor.isStaff ? row.investor_user_id ?? null : null },
     person: safePerson,
     profile: profile ? { phone: profile.phone ?? null, addressLine1: profile.address_line1 ?? null, addressLine2: profile.address_line2 ?? null, city: profile.city ?? null, region: profile.region ?? null, postalCode: profile.postal_code ?? null, country: profile.country ?? null, id: profile.id, type: formProfileType(profile.profile_type), typeLabel: PROFILE_TYPE_LABELS[formProfileType(profile.profile_type)], label: profile.display_label, legalName: profile.legal_name, details: profile.details ?? {}, taxIdLast4: profile.tax_id_last4 ?? null, taxIdType: profile.tax_id_type ?? null } : null,
     related: ((rel ?? []) as any[]).map((r) => ({ underReview: reviewSet.has(r.id), id: r.id, personId: r.person_id ?? null, name: `${r.persons?.legal_first_name ?? ""} ${r.persons?.legal_last_name ?? ""}`.trim(), role: r.role, ownershipPercent: r.ownership_percent, signer: r.is_authorized_signer, status: r.status,

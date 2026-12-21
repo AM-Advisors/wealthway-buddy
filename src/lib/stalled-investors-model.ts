@@ -12,8 +12,8 @@ export const STAGE_LABEL: Record<string, string> = {
   verification: "Waiting on ID or background check",
   tax: "Waiting on tax details",
   signature: "Waiting on investor signature",
-  signature_signed: "Investor signed: awaiting fund countersignature",
-  harmonious_review: "Investor signed: awaiting fund countersignature",
+  signature_signed: "Investor signed: subscription review pending",
+  harmonious_review: "Subscription review pending",
   approved_to_fund: "Approved, waiting on money",
   awaiting_funds: "Waiting on money",
 };

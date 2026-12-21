@@ -16,8 +16,17 @@ vi.mock("@/integrations/supabase/client.server", () => ({ supabaseAdmin: {
   },
   storage: { from: (bucket: string) => ({ createSignedUrl: async (path: string) => { mock.urls(bucket, path); return { data: { signedUrl: `https://synthetic.test/${bucket}/${path}` } }; } }) },
 } }));
-import { investorDetail, investorGrid, listFiles, saveGenerated } from "./fund-tabs.server";
+import { docStatus, investorDetail, investorGrid, listFiles, saveGenerated } from "./fund-tabs.server";
 import { einComplete } from "./fund-setup-complete";
+
+describe("outside subscription status", () => {
+  it("keeps a completed outside copy ahead of the legacy review stage", () => {
+    expect(docStatus({ stage: "harmonious_review", executed_snapshot: {} }, { marked: true, complete: true })).toBe("Signed (outside platform)");
+  });
+  it("does not turn an incomplete copy into a completed one", () => {
+    expect(docStatus({ stage: "signature" }, { marked: true, complete: false })).toBe("Signed outside: copy pending");
+  });
+});
 
 it("denies manager starter-document generation before a fund file can be inserted", async () => {
   mock.tables = { user_roles: [{ user_id: "manager", role: "fund_manager" }], fund_files: [] };

@@ -25,15 +25,24 @@ export function signingTurn(p: SigningPhase): Turn {
 }
 
 /**
- * Operations wording for an onboarding at the signing or fund-review stage,
- * using the same signed fact as the fund manager's lists (an executed
- * snapshot means the investor signed). Null for other stages.
+ * Shared signing/review wording. A stage alone never establishes a missing
+ * signature; exact-investment evidence and the current next action take
+ * precedence. An outside copy is not a certification of both signatures.
  */
-export function onboardingSigningLabel(stage: string | null | undefined, investorSigned: boolean): string | null {
+export function onboardingSigningLabel(stage: string | null | undefined, investorSigned: boolean, evidence?: {
+  outsideSigned?: boolean; approvedToFund?: boolean; countersignPending?: boolean; nextAction?: string | null;
+}): string | null {
   const s = String(stage ?? "");
-  if (s === "harmonious_review") return SIGNING_PHASE_LABEL.awaiting_countersign;
-  if (s !== "signature") return null;
-  return SIGNING_PHASE_LABEL[investorSigned ? "awaiting_countersign" : "investor_to_sign"];
+  if (s !== "signature" && s !== "harmonious_review") return null;
+  const nextAction = evidence?.nextAction === "Fund manager: approve subscription"
+    ? "Awaiting fund manager approval to send funds" : evidence?.nextAction;
+  if (evidence?.outsideSigned) {
+    return `Signed copy on file${nextAction ? ` · ${nextAction}` : evidence.approvedToFund ? " · Funding approval recorded" : ""}`;
+  }
+  if (evidence?.countersignPending) return SIGNING_PHASE_LABEL.awaiting_countersign;
+  if (nextAction) return nextAction;
+  if (investorSigned) return "Investor signed: subscription review pending";
+  return s === "harmonious_review" ? "Subscription review pending" : SIGNING_PHASE_LABEL.investor_to_sign;
 }
 
 /**

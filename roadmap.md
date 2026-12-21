@@ -1,5 +1,10 @@
 # Roadmap
 
+## Signed-copy status clarity
+- [x] Distinguish recorded outside copies from funding approval and genuine pending countersignature; preserve all approval and signature rules.
+- [x] All 35 focused checks and the fictional preview comparison pass; preview compilation is clean.
+- This investor’s published record and original signatures remain unverified; nothing published.
+
 ## Jay review screen alignment
 - [x] Remove legacy acceptance inputs and action; preserve review and issue resolution.
 - [x] Show outstanding accreditation, tax and signature requirements before funded admission status.

@@ -30,7 +30,6 @@ import { CLAIM_STATE_LABELS, SOURCE_LABELS, entrySourceLabel, type EntrySource }
 import { money, prettyStatus, statusTone } from "@/lib/status";
 import { InvestorAvatar, InvestorFacts, InvestorSectionTabs } from "@/components/investor-ui";
 import { formatSuggestionValue, humanizeKey, pendingApprovalRequestId } from "@/lib/locked-edit-format";
-import { onboardingSigningLabel } from "@/lib/investment-lifecycle";
 import { verificationLabel } from "@/lib/verification-status";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -171,7 +170,7 @@ export function InvestorRecordPage({ fundId, onboardingId, initial }: { fundId: 
             <InvestorAvatar name={data.overview.name} large />
             <div className="min-w-0">
               <h2 className="font-heading text-2xl font-semibold sm:text-3xl">{data.overview.name}</h2>
-              <p className="mt-1 text-base text-muted-foreground">{data.profile?.legalName || data.profile?.label || "No investing profile yet"} · {onboardingSigningLabel(data.overview.stage, Boolean((data.overview as any).executedSnapshot ?? (data.overview as any).investorSigned)) ?? prettyStatus(data.overview.stage)} · Entered by {entrySourceLabel(data.overview.enteredBy)}{data.overview.investorConfirmedAt ? " · confirmed by investor" : ""}</p>
+              <p className="mt-1 text-base text-muted-foreground">{data.profile?.legalName || data.profile?.label || "No investing profile yet"} · {data.overview.signingLabel ?? prettyStatus(data.overview.stage)} · Entered by {entrySourceLabel(data.overview.enteredBy)}{data.overview.investorConfirmedAt ? " · confirmed by investor" : ""}</p>
               <div className="mt-2 flex flex-wrap gap-2">
                 {data.overview.removed ? <Badge variant="destructive">Removed from Fund</Badge> : null}
                 {data.claimState === "prepared" ? <Badge variant="outline">{CLAIM_STATE_LABELS[data.claimState]}</Badge> : null}

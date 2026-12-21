@@ -6,6 +6,7 @@ import { TestInvestorBadge } from "@/components/test-investor-control";
 import { InvestorFacts, InvestorNameCell, InvestorSectionTabs, InvestorStepProgress, InvestorsPageHeader, InvestorAvatar } from "@/components/investor-ui";
 import { InvestmentChecklist } from "@/components/investment-readiness";
 import { rosterProgress } from "@/lib/investor-record-model";
+import { onboardingSigningLabel } from "@/lib/investment-lifecycle";
 
 const ROWS = [
   { name: "Rowan Fablewood", sub: "Individual", amount: "$50,000", status: "In progress", next: "Investor: sign the subscription agreement", done: 3, total: 6 },
@@ -48,6 +49,12 @@ export function QaInvestorScreens() {
       </div>
       <InvestorSectionTabs label="Investor sections" value={tab} onChange={setTab} tabs={[{ value: "overview", label: "Overview" }, { value: "details", label: "Details" }, { value: "documents", label: "Documents" }]} />
       <p role="status">Open section: {tab}</p>
+      <section aria-label="Signed copy status check" className="space-y-3">
+        <h2 className="text-xl font-semibold">Signed copy and next action</h2>
+        <p>{onboardingSigningLabel("harmonious_review", false, { outsideSigned: true, nextAction: "Fund manager: approve subscription" })}</p>
+        <p>Agreement status: signed copy on file. This does not confirm both parties signed.</p>
+        <p>{onboardingSigningLabel("signature", true, { countersignPending: true })}</p>
+      </section>
       <section aria-label="Matching progress counts check" className="space-y-3">
         <h2 className="text-xl font-semibold">Matching progress counts</h2>
         <p>Fictional closed investment: both views use the same required-item totals.</p>

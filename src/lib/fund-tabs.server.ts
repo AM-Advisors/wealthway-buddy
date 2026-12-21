@@ -36,9 +36,10 @@ const personName = (p: any) => (p ? p.preferred_name || [p.legal_first_name, p.l
 
 export function docStatus(o: any, outside?: { marked: boolean; complete: boolean } | null) {
   if (SIGNED_STAGES.has(o.stage) && o.stage !== "harmonious_review") return "Signed";
+  // Recorded outside completion wins over a legacy review-stage assumption.
+  if (outside?.complete) return "Signed (outside platform)";
   // Investor signed, fund countersignature still to come (shared lifecycle wording).
   if (o.executed_snapshot || o.stage === "harmonious_review") return SIGNING_PHASE_LABEL.awaiting_countersign;
-  if (outside?.complete) return "Signed (outside platform)";
   if (outside?.marked) return "Signed outside: copy pending";
   if (o.stage === "signature") return "Out for signature";
   return "Not started";
