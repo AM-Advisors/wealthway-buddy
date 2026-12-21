@@ -118,7 +118,7 @@ describe("batch readiness equals single readiness", () => {
     // Two fund-level reads validate questionnaire answers, independent of investor count.
     // Three more shared reads cover signers and sign-back timing for every investor at once.
     // One additional shared profile read verifies the account and full W-9 fingerprint.
-    expect(four).toBeLessThanOrEqual(45);
+    expect(four).toBeLessThanOrEqual(46); // one more shared read: listed owners' own identity results
   });
 
   it("an investor waiting on the fund's signature costs no extra reads per investor", async () => {

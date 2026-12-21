@@ -29,3 +29,21 @@ describe("trust verified through one signer", () => {
     expect(trustSignerVerified("llc", [{ signer: true, kycStatus: "approved" }], now)).toBe(false);
   });
 });
+
+import { relatedPersonKycStatus } from "@/lib/investor-onboarding-model";
+describe("a listed trustee who already passed their own identity check", () => {
+  const now = "2026-12-21T00:00:00Z";
+  it("counts as verified even when listed after the approval", () => {
+    const status = relatedPersonKycStatus("not_started", { kyc_status: "approved", aml_status: "approved" });
+    expect(status).toBe("approved");
+    expect(trustSignerVerified("trust", [{ signer: true, kycStatus: status }, { signer: true, kycStatus: "not_started" }], now)).toBe(true);
+  });
+  it("still waits when screening has not cleared", () => {
+    expect(relatedPersonKycStatus("not_started", { kyc_status: "approved", aml_status: "pending" })).toBe("not_started");
+  });
+  it("still waits for a person with no check of their own or a set-aside duplicate", () => {
+    expect(relatedPersonKycStatus("not_started", { kyc_status: "not_started", aml_status: "not_started" })).toBe("not_started");
+    expect(relatedPersonKycStatus("not_started", { kyc_status: "approved", aml_status: "approved", merged_into_person_id: "x" })).toBe("not_started");
+    expect(relatedPersonKycStatus("not_started", null)).toBe("not_started");
+  });
+});

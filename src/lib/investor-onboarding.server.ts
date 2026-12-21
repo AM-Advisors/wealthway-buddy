@@ -71,6 +71,7 @@ import {
   type OnboardingStage,
   type Question,
   type RequirementResult,
+  relatedPersonKycStatus,
 } from "@/lib/investor-onboarding-model";
 import {
   ENTITY_PROFILE_TYPES,
@@ -398,7 +399,9 @@ export async function loadReadinessInputs(rows: any[]) {
   // Profile accreditations and uploaded profile documents, read once for every row.
   const DOC_COLS = "id, file_name, doc_kind, uploaded_at, review_status, review_note, investment_profile_id, onboarding_id, user_id, prepared_for_person_id";
   const personIds = [...new Set([...pById, ...pByUser].map((p: any) => String(p.id)))];
-  const [profAccs, docsByProfile, legacyDocs, kycRows, completionQuestions, signers, timingChanges, firstSigned] = await Promise.all([
+  const [relPersons, profAccs, docsByProfile, legacyDocs, kycRows, completionQuestions, signers, timingChanges, firstSigned] = await Promise.all([
+    // A listed owner or trustee who already passed their own check counts, even when listed afterwards.
+    readIn(rels.map((r: any) => r.person_id), (c) => d.from("persons").select("id, kyc_status, aml_status, merged_into_person_id").in("id", c)),
     readIn(profIds, (c) => d.from("profile_accreditations").select("profile_id, status, verification_method, verified_at, expires_at, offering_id").in("profile_id", c)),
     readIn(profIds, (c) => d.from("investor_documents").select(DOC_COLS).in("investment_profile_id", c)),
     readIn(rows.filter((r) => r.investment_profile_id && r.investor_user_id).map((r) => r.id), (c) => d.from("investor_documents").select(DOC_COLS).is("investment_profile_id", null).in("onboarding_id", c)),
@@ -429,6 +432,7 @@ export async function loadReadinessInputs(rows: any[]) {
     profiles: new Map(profiles.map((p) => [String(p.id), p])),
     entities: groupBy(evs, "profile_id"),
     related: groupBy(rels, "profile_id"),
+    relatedPersons: new Map(relPersons.map((p: any) => [String(p.id), p])),
     accreditations: groupBy(accs, "application_id"),
     taxProfiles: groupBy(taxes, "investment_profile_id"),
     signatures: [...sigs.values()],
@@ -594,7 +598,7 @@ async function gatherFacts(row: any, inputs?: ReadinessInputs) {
     .map((r) => ({
       role: String(r.role),
       personId: r.person_id as string | null,
-      kycStatus: String(r.verification_status ?? ""),
+      kycStatus: relatedPersonKycStatus(r.verification_status, r.person_id ? I.relatedPersons.get(String(r.person_id)) : null),
       signer: Boolean(r.is_authorized_signer),
     }));
 

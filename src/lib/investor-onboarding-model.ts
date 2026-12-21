@@ -284,6 +284,19 @@ export interface ProfileFacts {
   jurisdiction?: string | null;
 }
 
+/**
+ * The identity result for a listed owner, trustee or signer. Their own approved identity check and
+ * screening count even when they were listed after the approval, so the entry never asks again.
+ */
+export function relatedPersonKycStatus(
+  entryStatus: unknown,
+  person: { kyc_status?: string | null; aml_status?: string | null; merged_into_person_id?: string | null } | null | undefined,
+): string {
+  const own = String(entryStatus ?? "");
+  if (own.toLowerCase() === "approved" || !person || person.merged_into_person_id) return own;
+  return String(person.kyc_status ?? "").toLowerCase() === "approved" && String(person.aml_status ?? "").toLowerCase() === "approved" ? "approved" : own;
+}
+
 /** A trust is verified through one verified authorized signer; other trustees need no check of their own. */
 export function trustSignerVerified(profileType: unknown, people: { kycStatus?: string | null; signer?: boolean }[], nowIso: string): boolean {
   return profileType === "trust" && people.some((p) => p.signer && reuseState(p.kycStatus, null, nowIso) === "valid");
