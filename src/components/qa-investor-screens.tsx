@@ -1,3 +1,4 @@
+import { AcceptCloseCard } from "@/components/accept-close-card";
 import { useState } from "react";
 
 import { Badge } from "@/components/ui/badge";
@@ -28,6 +29,7 @@ export function QaInvestorScreens() {
   return (
     <section aria-label="Investor screens check" className="space-y-5">
       <p className="text-sm text-muted-foreground">Fictional check: the shared look used on the Investors page, a fund's investor list and one investor's page.</p>
+      <section aria-label="Additional wire check"><h2 className="text-xl font-semibold">Additional wire check</h2><p>Fictional receipts only. No records or money are changed.</p><AcceptCloseCard onboardingId="qa-additional-wire" /></section>
       <InvestorsPageHeader title={showTests ? "Test investors" : "Investors"} description={showTests ? "Fictional test investments stay separate from active totals." : "Active investors in your funds. Open a name to see their details, documents and next step."} />
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-3">
         <p className="text-sm text-muted-foreground">{showTests ? "1 test investment, never included in active totals." : "2 active investors. Test investments are hidden."}</p>

@@ -1813,3 +1813,7 @@
 - [x] Accepted 90 waiting file suggestions (36 investment dates, matching phones, same-address updates, 5 mailing addresses); 43 stay open for review, including different addresses for Gregory Echt and Silvia Sofia Ramirez Ríos.
 - [x] Statement copies kept at the user's request; 12 blank commitments set to the requested amount (Dan Di Lella has no requested amount and stays blank).
 - [ ] Money and record disagreements per investor, unlabelled Refund wires, missing fund files and 2024/2026 statements wait on facts from the fund.
+
+## Additional wire alongside historical receipts
+- [x] Staff-only reviewed additional deposit, stale-state safeguard and retained historical receipts.
+- [x] 78 focused checks pass; fictional real-screen cancel, confirmation, $175,000 total and counted-once checks pass. Production records untouched; production verification pending.

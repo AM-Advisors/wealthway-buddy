@@ -24,3 +24,16 @@ export function unmatchedImportedReceipt(
   const confirmed = new Set(matches.map((m) => m.confirmsManualReceiptId).filter(Boolean));
   return receipts.some((r) => r.source === "wix_import" && r.amountCents > 0 && !confirmed.has(r.id));
 }
+
+/** Exact state reviewed by staff; changes to any receipt or received total require a new confirmation. */
+export type AdditionalDepositReview = { receiptKey: string; currentCents: number; depositCents: number; historicalCents: number; totalCents: number };
+export function additionalDepositReview(receipts: (ManualReceiptEvent & { source: string | null })[], matches: BankMatchEvent[], currentCents: number, depositCents: number): AdditionalDepositReview | null {
+  if (manualReceiptToConfirm(receipts, matches, depositCents)) return null;
+  const confirmed = new Set(matches.map((m) => m.confirmsManualReceiptId).filter(Boolean));
+  const historical = receipts.filter((r) => r.source === "wix_import" && r.amountCents > 0 && !confirmed.has(r.id));
+  if (!historical.length) return null;
+  return { receiptKey: JSON.stringify(historical.map((r) => [r.id, r.amountCents]).sort((a, b) => String(a[0]).localeCompare(String(b[0])))), currentCents, depositCents, historicalCents: historical.reduce((sum, r) => sum + r.amountCents, 0), totalCents: currentCents + depositCents };
+}
+export function additionalDepositConfirmed(review: AdditionalDepositReview, confirmation?: { receiptKey: string; currentCents: number; depositCents: number } | null): boolean {
+  return Boolean(confirmation && confirmation.receiptKey === review.receiptKey && confirmation.currentCents === review.currentCents && confirmation.depositCents === review.depositCents);
+}

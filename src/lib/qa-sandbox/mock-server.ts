@@ -1,3 +1,5 @@
+import { reviewDetailFn, taggedDepositsFn, applyBankActivityFn } from "@/lib/investor-onboarding.functions";
+import { additionalDepositReview, additionalDepositConfirmed } from "@/lib/manual-receipt-match";
 import { createQaStatements, qaStatementList } from "./statements-fixture";
 /**
  * Client-side mock for the fictional QA sandbox (/qa-sandbox).
@@ -66,6 +68,7 @@ import { createQaSignatures, handleQaSignatureCall, QA_SIGNATURE_FNS, type QaSig
 export type QaRole = "staff" | "manager";
 
 export type QaState = {
+  additionalWireCounted?: boolean;
   statements?: ReturnType<typeof createQaStatements>;
   role: QaRole;
   wire: Record<string, string>;
@@ -115,11 +118,15 @@ const KNOWN_FNS = [
   ...QA_FUND_SUBMISSION_FNS,
   ...QA_POA_FNS,
   ...QA_SIGNATURE_FNS,
+  "reviewDetailFn", "taggedDepositsFn", "applyBankActivityFn",
   "listStatementsFn", "removeStatementFn", "applyStatementFn",
 ] as const;
 
 /** Map a server-function URL to the export name it was built from. Ids are base64 JSON: { file, export }. */
 function resolveFnName(url: string): string | null {
+  for (const [name, fn] of Object.entries({ reviewDetailFn, taggedDepositsFn, applyBankActivityFn })) {
+    if (url.split("?")[0]?.endsWith(fn.url.split("?")[0] ?? fn.url)) return name;
+  }
   const match = (text: string) => KNOWN_FNS.find((name) => text.includes(name)) ?? null;
   const direct = match(url);
   if (direct) return direct;
@@ -147,6 +154,16 @@ export function handleQaServerCall(fnName: string, data: any, state: QaState): u
   if ((QA_FUND_SUBMISSION_FNS as readonly string[]).includes(fnName)) return handleQaFundSubmissionCall(fnName, data, (state.fundSubmissions ??= createQaFundSubmissions()));
   if ((QA_POA_FNS as readonly string[]).includes(fnName)) return handleQaPowerOfAttorneyCall(fnName, data, (state.powerOfAttorney ??= createQaPowerOfAttorney()));
   if ((QA_SIGNATURE_FNS as readonly string[]).includes(fnName)) return handleQaSignatureCall(fnName, data, state.role, (state.signatures ??= createQaSignatures()));
+  if (["reviewDetailFn", "taggedDepositsFn", "applyBankActivityFn"].includes(fnName)) {
+    if (data?.onboardingId !== "qa-additional-wire" || state.role !== "staff") throw new QaBlockedError("Only the fictional staff receipt check is available.");
+    if (fnName === "reviewDetailFn") return { onboarding: { funded_amount_cents: state.additionalWireCounted ? 17500000 : 10000000, accepted_amount_cents: 17500000, funding_status: state.additionalWireCounted ? "funded" : "partially_funded", stage: "awaiting_funds" }, canAdmit: false };
+    if (fnName === "taggedDepositsFn") return { deposits: [{ bankTransactionId: "qa-additional-deposit", amountCents: 7500000, postedOn: "2026-12-21", description: "Fictional additional deposit", source: "Example", matched: Boolean(state.additionalWireCounted), matchedHere: Boolean(state.additionalWireCounted) }] };
+    if (data.bankTransactionId !== "qa-additional-deposit" || state.additionalWireCounted) throw new QaBlockedError("Deposit unavailable or already counted.");
+    const historicalReview = additionalDepositReview([{ id: "qa-historical", amountCents: 10000000, source: "wix_import" }], [], 10000000, 7500000)!;
+    if (!additionalDepositConfirmed(historicalReview, data.additionalDepositConfirmation)) return { matched: false, needsHistoricalConfirmation: true, historicalReview, bankTransactionId: data.bankTransactionId };
+    state.additionalWireCounted = true;
+    return { matched: true, fundingStatus: "funded", fundedAmountCents: 17500000 };
+  }
   switch (fnName) {
     case "listStatementsFn": return qaStatementList(state.statements ??= createQaStatements());
     case "removeStatementFn": {

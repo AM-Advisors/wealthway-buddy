@@ -2453,7 +2453,7 @@ export async function listOpenExceptions(userId: string, onboardingId: string) {
  */
 export async function applyBankActivity(
   userId: string,
-  input: { bankTransactionId: string; onboardingId?: string | null },
+  input: { bankTransactionId: string; onboardingId?: string | null; requestHistoricalReview?: boolean; additionalDepositConfirmation?: { receiptKey: string; currentCents: number; depositCents: number } | null },
 ) {
   const actor = await assertStaff(userId);
   const { data: txn } = await db()
@@ -2508,6 +2508,7 @@ export async function applyBankActivity(
   }
 
   const row = await onboardingRow(onboardingId);
+  if (row.offering_id !== txn.offering_id || row.removed_at || row.merged_into_onboarding_id) fail("This deposit must belong to this investment’s fund and an active investment record.");
   const expected = Number(row.accepted_amount_cents ?? row.commitment_amount_cents ?? row.requested_amount_cents ?? 0);
   // Money already recorded by hand for this investment (same amount, not yet confirmed by a bank
   // line) is confirmed by this deposit instead of being counted a second time.
@@ -2520,16 +2521,22 @@ export async function applyBankActivity(
   // A receipt removed as a mistake no longer counts, so it never confirms a later deposit.
   const { liveManualReceipts } = await import("@/lib/receipt-removal");
   const liveMoney = [...liveManualReceipts((priorMoney ?? []) as any[]), ...((priorMoney ?? []) as any[]).filter((e) => e.event === "bank_transaction_matched")];
-  const { manualReceiptToConfirm, unmatchedImportedReceipt } = await import("@/lib/manual-receipt-match");
+  const { manualReceiptToConfirm, additionalDepositReview, additionalDepositConfirmed } = await import("@/lib/manual-receipt-match");
   const confirmsManualReceiptId = manualReceiptToConfirm(
     liveMoney.filter((e) => e.event === "manual_receipt_recorded").map((e) => ({ id: String(e.id), amountCents: Number(e.detail?.amountCents ?? 0) })),
     liveMoney.filter((e) => e.event === "bank_transaction_matched").map((e) => ({ confirmsManualReceiptId: e.detail?.confirmsManualReceiptId ? String(e.detail.confirmsManualReceiptId) : null })),
     Number(txn.amount_cents),
   );
-  if (!confirmsManualReceiptId && unmatchedImportedReceipt(
+  const historicalReview = additionalDepositReview(
     liveMoney.filter((e) => e.event === "manual_receipt_recorded").map((e) => ({ id: String(e.id), amountCents: Number(e.detail?.amountCents ?? 0), source: e.detail?.source ?? null })),
     liveMoney.filter((e) => e.event === "bank_transaction_matched").map((e) => ({ confirmsManualReceiptId: e.detail?.confirmsManualReceiptId ?? null })),
-  )) fail("This investment has imported historical receipts. Review how this deposit relates to those receipts before adding money again.");
+    Number(row.funded_amount_cents ?? 0), Number(txn.amount_cents),
+  );
+  if (historicalReview && !additionalDepositConfirmed(historicalReview, input.additionalDepositConfirmation)) {
+    if (input.requestHistoricalReview && input.onboardingId) return { matched: false, needsHistoricalConfirmation: true, historicalReview, bankTransactionId: String(txn.id), onboardingId: row.id };
+    fail("This investment has imported historical receipts. Open the investor’s Funding & admission section and review this wire as an additional deposit before adding money again.");
+  }
+  if (historicalReview) reasons = [...reasons, "Staff confirmed this wire is additional to imported historical receipts"];
   if (confirmsManualReceiptId) reasons = [...reasons, "Confirms money already recorded by hand; not counted again"];
   const funded = Number(row.funded_amount_cents ?? 0) + (confirmsManualReceiptId ? 0 : Number(txn.amount_cents));
   const status: FundingStatus = deriveFundingStatus({
@@ -2549,7 +2556,7 @@ export async function applyBankActivity(
     subjectTable: "bank_transactions",
     subjectId: txn.id,
     toStatus: status,
-    detail: { amountCents: txn.amount_cents, reasons, confirmsManualReceiptId },
+    detail: { amountCents: txn.amount_cents, reasons, confirmsManualReceiptId, ...(historicalReview ? { additionalDepositConfirmation: historicalReview } : {}) },
     actorUserId: actor.userId,
     actorRole: "harmonious",
   });

@@ -435,3 +435,43 @@ describe("invitations and launch gate", () => {
     ).rejects.toThrow(/different fund/);
   });
 });
+
+describe("staff review of additional historical deposits", () => {
+  async function historicalCase(run: () => Promise<void>) {
+    const row = tables["investor_onboardings"]!.find((r) => r.id === OB1B)!;
+    const txn = tables["bank_transactions"]!.find((r) => r.id === TXN)!;
+    const original = { received: row.funded_amount_cents, accepted: row.accepted_amount_cents, amount: txn.amount_cents };
+    row.funded_amount_cents = 10_000_000; row.accepted_amount_cents = 17_500_000; txn.amount_cents = 7_500_000;
+    tables["investor_onboarding_events"]!.push({ id: "historical", onboarding_id: OB1B, event: "manual_receipt_recorded", detail: { source: "wix_import", amountCents: 10_000_000 } });
+    try { await run(); } finally {
+      row.funded_amount_cents = original.received; row.accepted_amount_cents = original.accepted; txn.amount_cents = original.amount;
+      tables["investor_onboarding_events"]!.pop();
+    }
+  }
+  it("does not write before confirmation, then records $175,000 and the review evidence", async () => historicalCase(async () => {
+    const input = { bankTransactionId: TXN, onboardingId: OB1B, requestHistoricalReview: true };
+    const preview: any = await server.applyBankActivity(STAFF, input);
+    expect(preview.needsHistoricalConfirmation).toBe(true);
+    expect(writes).toHaveLength(0);
+    const result: any = await server.applyBankActivity(STAFF, { ...input, additionalDepositConfirmation: preview.historicalReview });
+    expect(result.fundedAmountCents).toBe(17_500_000);
+    expect(result.fundingStatus).toBe("funded");
+    expect(inserts("investor_onboarding_events").find((w) => w.payload.event === "bank_transaction_matched")?.payload.detail.additionalDepositConfirmation.totalCents).toBe(17_500_000);
+  }));
+  it("blocks unattended counting and non-staff confirmation", async () => historicalCase(async () => {
+    await expect(server.applyBankActivity(STAFF, { bankTransactionId: TXN, onboardingId: OB1B })).rejects.toThrow(/additional deposit/);
+    await expect(server.applyBankActivity(MANAGER_A, { bankTransactionId: TXN, onboardingId: OB1B, requestHistoricalReview: true })).rejects.toThrow(/Forbidden/);
+    expect(writes).toHaveLength(0);
+  }));
+  it("returns a fresh review rather than counting a stale confirmation", async () => historicalCase(async () => {
+    const input = { bankTransactionId: TXN, onboardingId: OB1B, requestHistoricalReview: true };
+    const preview: any = await server.applyBankActivity(STAFF, input);
+    const result: any = await server.applyBankActivity(STAFF, { ...input, additionalDepositConfirmation: { ...preview.historicalReview, currentCents: 1 } });
+    expect(result.needsHistoricalConfirmation).toBe(true);
+    expect(writes).toHaveLength(0);
+  }));
+  it("refuses a deposit from another fund", async () => {
+    await expect(server.applyBankActivity(STAFF, { bankTransactionId: TXN, onboardingId: OB2, requestHistoricalReview: true })).rejects.toThrow(/investment.*fund/);
+    expect(writes).toHaveLength(0);
+  });
+});
