@@ -75,11 +75,18 @@ export function OnboardingUploadsCard({ onboardingId }: { onboardingId: string }
                 {r.received ? <Button variant="outline" size="sm" disabled={up.isPending} onClick={() => setUpdating(updating === kind ? null : kind)}>{updating === kind ? "Cancel" : "Update"}</Button> : null}
               </div>
             </div>
-            {latest ? <p className="break-words text-xs text-muted-foreground">{latest.fileName} · {fmtDate(latest.uploadedAt)} · {STATUS[latest.status] ?? latest.status}{latest.note ? ` · ${latest.note}` : ""}</p> : null}
-            {open ? <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+            <div className="grid min-w-0 gap-3 lg:grid-cols-2">
+            {latest ? <div className="min-w-0 space-y-1 rounded-md border bg-muted/30 p-3" aria-label="Current file">
+              <p className="text-xs font-medium text-muted-foreground">Current file</p>
+              <p className="break-words text-sm font-medium">{latest.fileName}</p>
+              <p className="text-xs text-muted-foreground">Uploaded {fmtDate(latest.uploadedAt)}</p>
+              <p className="break-words text-xs text-muted-foreground">{STATUS[latest.status] ?? latest.status}{latest.note ? ` · ${latest.note}` : ""}</p>
+            </div> : null}
+            {open ? <div className={`flex min-w-0 flex-col gap-2 sm:flex-row sm:items-end${latest ? "" : " lg:col-span-2"}`}>
               <div className="min-w-0 flex-1 space-y-1"><Label htmlFor={`profile-file-${kind}`}>File (up to 50 MB)</Label><Input key={`${kind}-${latest?.id ?? "none"}`} id={`profile-file-${kind}`} type="file" disabled={up.isPending} onChange={(e) => setFiles((prev) => ({ ...prev, [kind]: e.target.files?.[0] }))} /></div>
               <Button disabled={!files[kind] || up.isPending} onClick={() => up.mutate(kind)}>{up.isPending && up.variables === kind ? "Uploading…" : r.received ? "Save update" : "Upload"}</Button>
             </div> : null}
+            </div>
           </section>;
         })}
       </CardContent>
