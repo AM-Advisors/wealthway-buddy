@@ -15,7 +15,10 @@ export async function listPending(userId: string, offeringId: string) {
   const d = await db();
   await assertManager(d, userId, offeringId);
   const { data: apps } = await d.from("investor_applications").select("id, user_id").eq("offering_id", offeringId).eq("accreditation_status", "review");
-  const rows = (apps ?? []) as any[];
+  const { fundAccessFor } = await import("@/lib/fund-access.server");
+  const access = await fundAccessFor(d, userId, offeringId, "manager");
+  const hidden = access.staff ? new Set<string>() : await (await import("./test-investor-visibility.server")).testApplicationIds(d, offeringId);
+  const rows = ((apps ?? []) as any[]).filter((a) => !hidden.has(a.id));
   if (!rows.length) return [];
   const ids = rows.map((a) => a.id);
   const [{ data: recs }, { data: docs }, { data: people }] = await Promise.all([

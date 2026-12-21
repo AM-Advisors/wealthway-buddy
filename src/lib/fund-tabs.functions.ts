@@ -8,7 +8,7 @@ const uuid = z.string().uuid();
 
 const __auto = async <T,>(r: T, ref: { offeringId?: string; feeId?: string; documentId?: string }) => { await (await import("@/lib/fund-setup-extras.server")).autoCompleteAfterSave(ref); return r; };
 export const investorGridFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth]).validator(fund.parse)
-  .handler(async ({ data, context }) => { const s = await srv(); await s.assertFund(context.userId, data.fundId); return s.investorGrid(data.fundId); });
+  .handler(async ({ data, context }) => { const s = await srv(); const access = await s.assertFund(context.userId, data.fundId); return s.investorGrid(data.fundId, undefined, access.staff); });
 
 export const investorDetailFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth]).validator(fund.extend({ onboardingId: uuid }).parse)
   .handler(async ({ data, context }) => {
@@ -136,8 +136,8 @@ export const fundBooksFn = createServerFn({ method: "POST" }).middleware([requir
   .handler(async ({ data, context }) => {
     const s = await srv();
     const { assertFundBankingRead } = await import("@/lib/fund-team-read.server");
-    await assertFundBankingRead(await s.db(), context.userId, data.fundId);
-    return s.books(data.fundId);
+    const access = await assertFundBankingRead(await s.db(), context.userId, data.fundId);
+    return s.books(data.fundId, access.staff);
   });
 
 export const tagTransactionFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])

@@ -1801,3 +1801,8 @@
 ## Statement review follow-up
 - [x] Flag exact duplicate statements and warn on same dates with different balances, without changing saved records.
 - [x] Separate Amount and What it is columns; real screen checked with fictional data at desktop and phone widths; 26 focused tests pass.
+
+## Test investors in manager views
+- [x] Keep the separate Test investors roster toggle unchanged.
+- [x] Exclude tests from normal non-staff investor reviews, document approvals, accreditation, side-letter needs, progress/readiness and bank investor pickers; retain staff visibility.
+- [x] 32 focused checks pass; fictional preview confirms manager exclusion, staff visibility and the retained toggle. Signed-in fund screens and production verification remain unchecked.

@@ -52,7 +52,7 @@ export async function anyInvestorSigned(fundId: string) {
 
 /* ---------------- Investors ---------------- */
 
-export async function investorGrid(fundId: string, onlyOnboardingId?: string) {
+export async function investorGrid(fundId: string, onlyOnboardingId?: string, includeTests = true) {
   const { data: fund, error: fundError } = await (await db()).from("offerings").select("has_multiple_classes").eq("id", fundId).maybeSingle();
   if (fundError) throw new Error("Fund class settings could not be loaded. Please try again.");
   const classApplicable = fund?.has_multiple_classes === true;
@@ -62,6 +62,7 @@ export async function investorGrid(fundId: string, onlyOnboardingId?: string) {
     .eq("offering_id", fundId).is("removed_at", null);
   // A single investor's detail reads only that row, not the whole fund.
   if (onlyOnboardingId) gridQuery = gridQuery.eq("id", onlyOnboardingId);
+  if (!includeTests) gridQuery = gridQuery.or("is_test_investor.is.null,is_test_investor.eq.false");
   const { data } = await gridQuery.order("created_at");
   // No foreign key from investor_onboardings.person_id, so persons are loaded separately.
   const ids = [...new Set(((data ?? []) as any[]).map((o) => o.person_id).filter(Boolean))];
@@ -379,13 +380,13 @@ export async function saveGenerated(uid: string, fundId: string, g: { templateKe
 
 /* ---------------- Banking & books ---------------- */
 
-export async function books(fundId: string) {
+export async function books(fundId: string, includeTests = true) {
   const d = await db();
   const [{ data: txns }, { data: tags }, { data: entries }, grid, { data: assets }, { data: proposed }] = await Promise.all([
     d.from("bank_transactions").select("id, posted_on, amount_cents, name, description, direction").eq("offering_id", fundId).order("posted_on", { ascending: false }).limit(300),
     d.from("fund_transaction_tags").select("*").eq("offering_id", fundId),
     d.from("fund_ledger_entries").select("*").eq("offering_id", fundId).order("entry_date", { ascending: false }).limit(1000),
-    investorGrid(fundId),
+    investorGrid(fundId, undefined, includeTests),
     d.from("portfolio_assets").select("asset_name").eq("offering_id", fundId),
     d.from("fund_proposed_assets").select("asset_name").eq("offering_id", fundId),
   ]);

@@ -55,11 +55,14 @@ async function managerEntryAdmitsSigning(db: any, ob: any): Promise<boolean> {
 export async function listDocumentReviews(userId: string, offeringId: string) {
   await assertManager(userId, offeringId);
   const db = await admin();
+  const { fundAccessFor } = await import("@/lib/fund-access.server");
+  const access = await fundAccessFor(db, userId, offeringId, "manager");
+  const { visibleInNormalInvestorView } = await import("@/lib/test-investor");
   const [{ data: obs }, { data: docs }] = await Promise.all([
-    db.from("investor_onboardings").select("id, application_id, person_id, investor_user_id, stage, entry_source, created_by").eq("offering_id", offeringId).is("removed_at", null),
+    db.from("investor_onboardings").select("id, is_test_investor, application_id, person_id, investor_user_id, stage, entry_source, created_by").eq("offering_id", offeringId).is("removed_at", null),
     db.from("offering_documents").select("id, title, doc_type, active_version, requires_signature").eq("offering_id", offeringId).eq("requires_signature", true).order("sort_order"),
   ]);
-  const rows = (obs ?? []) as any[];
+  const rows = ((obs ?? []) as any[]).filter((r) => visibleInNormalInvestorView(r.is_test_investor, access.staff));
   const creatorIds = [...new Set(rows.filter((r) => r.entry_source === "fund_manager").map((r) => r.created_by).filter(Boolean))];
   const { fundMembershipAllows } = await import("@/lib/fund-access.server");
   const stillManaging = await Promise.all(creatorIds.map((id) => fundMembershipAllows(db, id as string, offeringId, "manager")))

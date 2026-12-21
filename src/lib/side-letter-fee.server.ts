@@ -150,8 +150,11 @@ export async function listSideLetterNeeds(userId: string, offeringId: string) {
   const { data: o } = await d.from("offerings").select("min_investment_cents").eq("id", offeringId).maybeSingle();
   const min = Number(o?.min_investment_cents ?? 0);
   if (!min) return { minimumCents: 0, feeCents: SIDE_LETTER_FEE_CENTS, investors: [] };
-  const { data: obs } = await d.from("investor_onboardings").select("id, person_id, investment_profile_id, requested_amount_cents, commitment_amount_cents, accepted_amount_cents").eq("offering_id", offeringId).is("removed_at", null);
-  const below = ((obs ?? []) as any[]).filter((r) => sideLetterRequired(Number(r.accepted_amount_cents ?? r.commitment_amount_cents ?? r.requested_amount_cents ?? 0), min));
+  const { fundAccessFor } = await import("@/lib/fund-access.server");
+  const access = await fundAccessFor(d, userId, offeringId, "manager");
+  const { visibleInNormalInvestorView } = await import("@/lib/test-investor");
+  const { data: obs } = await d.from("investor_onboardings").select("id, is_test_investor, person_id, investment_profile_id, requested_amount_cents, commitment_amount_cents, accepted_amount_cents").eq("offering_id", offeringId).is("removed_at", null);
+  const below = ((obs ?? []) as any[]).filter((r) => visibleInNormalInvestorView(r.is_test_investor, access.staff) && sideLetterRequired(Number(r.accepted_amount_cents ?? r.commitment_amount_cents ?? r.requested_amount_cents ?? 0), min));
   const { data: letters } = below.length ? await d.from("side_letters").select("id, onboarding_id, status, document_reference").in("onboarding_id", below.map((r) => r.id)) : { data: [] };
   const investors = [];
   for (const r of below) {

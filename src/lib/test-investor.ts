@@ -5,6 +5,11 @@
  */
 export const EMPLOYEE_EMAIL_DOMAIN = "harmonious.co";
 
+/** Normal work lists omit tests; staff and the separate test roster retain them. */
+export function visibleInNormalInvestorView(isTestInvestor: boolean | null | undefined, staff: boolean): boolean {
+  return staff || isTestInvestor !== true;
+}
+
 export function isEmployeeEmail(email: string | null | undefined): boolean {
   const e = String(email ?? "").trim().toLowerCase();
   return e.endsWith(`@${EMPLOYEE_EMAIL_DOMAIN}`);

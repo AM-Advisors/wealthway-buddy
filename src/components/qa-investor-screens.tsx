@@ -7,6 +7,7 @@ import { InvestorFacts, InvestorNameCell, InvestorSectionTabs, InvestorStepProgr
 import { InvestmentChecklist } from "@/components/investment-readiness";
 import { rosterProgress } from "@/lib/investor-record-model";
 import { onboardingSigningLabel } from "@/lib/investment-lifecycle";
+import { visibleInNormalInvestorView } from "@/lib/test-investor";
 
 const ROWS = [
   { name: "Rowan Fablewood", sub: "Individual", amount: "$50,000", status: "In progress", next: "Investor: sign the subscription agreement", done: 3, total: 6 },
@@ -19,6 +20,7 @@ type Tab = "overview" | "details" | "documents";
 export function QaInvestorScreens() {
   const [tab, setTab] = useState<Tab>("overview");
   const [showTests, setShowTests] = useState(false);
+  const [staffReviews, setStaffReviews] = useState(false);
   const [fundingScenario, setFundingScenario] = useState<"unfunded" | "funded" | "ready" | "closed">("unfunded");
   const rows = showTests ? [TEST_ROW] : ROWS;
   const progressReadiness = { completeCount: 18, requiredCount: 18, percentComplete: 100, terminal: "closed", closeReady: false, nextAction: null, closeBlockers: [], stages: [], ruleVersion: "fictional", items: [...Array.from({ length: 19 }, (_, n) => ({ key: `complete-${n}`, label: `Tracked item ${n + 1}`, status: "complete", required: n < 18 })), ...Array.from({ length: 3 }, (_, n) => ({ key: `unused-${n}`, label: `Not applicable ${n + 1}`, status: "not_applicable", required: false }))] };
@@ -40,6 +42,14 @@ export function QaInvestorScreens() {
           </li>
         ))}
       </ul>
+      <section aria-label="Normal investor reviews check" className="space-y-3 rounded-xl border p-4">
+        <h2 className="text-xl font-semibold">Normal investor reviews</h2>
+        <Button variant="outline" onClick={() => setStaffReviews((value) => !value)}>{staffReviews ? "Show manager reviews" : "Show staff reviews"}</Button>
+        <p>{staffReviews ? "Staff reviews include test investments." : "Manager reviews exclude test investments."}</p>
+        <ul>{[{ name: "Fictional real investment", test: false }, { name: "Fictional test review", test: true }]
+          .filter((row) => visibleInNormalInvestorView(row.test, staffReviews))
+          .map((row) => <li key={row.name}>{row.name}</li>)}</ul>
+      </section>
       <div className="space-y-4 rounded-xl border bg-card p-4 sm:p-6">
         <div className="flex min-w-0 items-start gap-4">
           <InvestorAvatar name="Rowan Fablewood" large />

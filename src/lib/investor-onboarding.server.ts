@@ -2945,7 +2945,8 @@ export async function managerOnboardingBoard(userId: string, offeringId?: string
   let query = db().from("investor_onboardings").select("*").order("last_activity_at", { ascending: false });
   if (allowed) query = query.in("offering_id", allowed);
   const { data } = await query;
-  const rows = (data ?? []) as any[];
+  const { visibleInNormalInvestorView } = await import("@/lib/test-investor");
+  const rows = ((data ?? []) as any[]).filter((r) => visibleInNormalInvestorView(r.is_test_investor, actor.isStaff));
 
   const investorIds = [...new Set(rows.map((r) => r.investor_user_id).filter(Boolean))];
   const personIds = [...new Set(rows.filter((r) => !r.investor_user_id && r.person_id).map((r) => r.person_id))];
@@ -3796,7 +3797,8 @@ export async function fundReadiness(userId: string, offeringId: string, viewerOv
   // Staff may render the narrower manager view (View As preview); never the reverse.
   const viewer = viewerOverride === "manager" || !actor.isStaff ? "manager" : "staff";
   const { data } = await db().from("investor_onboardings").select("*").eq("offering_id", offeringId).not("stage", "in", "(declined,cancelled)");
-  const rows = ((data ?? []) as any[]).filter(isLiveInvestment);
+  const { visibleInNormalInvestorView } = await import("@/lib/test-investor");
+  const rows = ((data ?? []) as any[]).filter(isLiveInvestment).filter((r) => visibleInNormalInvestorView(r.is_test_investor, viewer === "staff"));
   const ids = [...new Set(rows.map((r) => r.investor_user_id))];
   const { data: people } = ids.length ? await db().from("profiles").select("user_id, legal_name").in("user_id", ids) : { data: [] as any[] };
   const names = new Map(((people ?? []) as any[]).map((p) => [p.user_id, p.legal_name]));
