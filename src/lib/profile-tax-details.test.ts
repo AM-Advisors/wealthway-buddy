@@ -4,7 +4,8 @@ import { currentProfileTaxDetails } from "./profile-tax-details.server";
 function database(rows: any[], error: unknown = null) {
   const q: any = {
     select: () => q, in: () => q, eq: () => q, is: () => q,
-    order: async () => ({ data: rows, error }),
+    order: () => q,
+    then: (resolve: any) => Promise.resolve({ data: rows.map(r => ({ status: "certified", ...r })), error }).then(resolve),
   };
   return { from: () => q };
 }

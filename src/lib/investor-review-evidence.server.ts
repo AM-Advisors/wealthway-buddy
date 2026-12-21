@@ -1,3 +1,4 @@
+import { taxFormsForProfiles } from "./w9-reuse.server";
 import standardQuestions from "./standard-investor-questionnaire.json";
 import { SENSITIVE_TITLE } from "./didit-questionnaire";
 import { questionVisible, type Question } from "./investor-onboarding-model";
@@ -18,11 +19,7 @@ export async function investorReviewEvidence(db: any, userId: string, fundId: st
     row.executed_snapshot && row.application_id ? submittedSignedDocuments(db, row.application_id) : Promise.resolve([]),
     db.from("investment_document_acknowledgments").select("id, offering_document_id, version, acknowledged_at").eq("onboarding_id", onboardingId),
     row.questionnaire_version ? db.from("offering_questionnaires").select("questions").eq("offering_id", fundId).eq("version", row.questionnaire_version) : Promise.resolve({ data: [], error: null }),
-    row.investment_profile_id
-      ? db.from("investor_tax_forms").select("id, form_type, certified_at, expires_on, document_path")
-        .eq("investment_profile_id", row.investment_profile_id).eq("status", "certified").is("superseded_by", null)
-        .order("certified_at", { ascending: false })
-      : Promise.resolve({ data: [], error: null }),
+    taxFormsForProfiles(db, row.investment_profile_id ? [row.investment_profile_id] : []).then(data => ({ data: data.filter(f => f.status === "certified" && !f.superseded_by), error: null })),
   ]);
   if (taxResult.error) throw new Error("Signed tax forms could not be loaded.");
   if (ackResult.error || questionResult.error) throw new Error("Investor questionnaire and acknowledgments could not be loaded.");

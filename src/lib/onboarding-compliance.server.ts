@@ -3,6 +3,7 @@
  * immutable, versioned records. Only called from authenticated server
  * functions after the caller's access to the onboarding is checked.
  */
+import { taxFormsForProfiles } from "./w9-reuse.server";
 import { usPersonFromVerification } from "@/lib/subscription-prefill";
 import { citizenshipToRecord, financialBackgroundKnown } from "@/lib/investor-financial-background";
 import { taxIntakeDefaults, taxReviewDetails } from "@/lib/investor-step-prefill";
@@ -153,7 +154,7 @@ export async function loadStage2Inputs(obs: Stage2Input["onboarding"][]): Promis
     readIn(offIds, (c) => d.from("offerings").select("id, reg_type").in("id", c)),
     readIn(offIds, (c) => d.from("fund_setups").select("id, offering_id").in("offering_id", c)),
     readIn(profIds, (c) => d.from("investor_tax_facts").select("id, answers, created_at, investment_profile_id").in("investment_profile_id", c).is("superseded_by", null).order("created_at", { ascending: false })),
-    readIn(profIds, (c) => d.from("investor_tax_forms").select("id, investment_profile_id, form_type, classification, status, tin_fingerprint, legal_name, expires_on, certified_at, superseded_by").in("investment_profile_id", c)),
+    taxFormsForProfiles(d, profIds.filter((id): id is string => Boolean(id))).catch((error: unknown) => { console.error("Readiness tax reuse read failed (treated as no rows)", error); return []; }),
     readIn(obIds, (c) => d.from("compliance_questionnaire_responses").select("id, onboarding_id, kind, review_status, superseded_by, created_at").in("onboarding_id", c).in("kind", ["bad_actor", "bsa_aml"]).is("superseded_by", null).order("created_at", { ascending: false })),
     readIn(obIds, (c) => d.from("investor_certifications").select("onboarding_id, certification_key, certification_version, evidence, created_at").in("onboarding_id", c).order("created_at", { ascending: true })),
     readIn(obIds, (c) => d.from("investor_onboardings").select("id, requested_amount_cents, commitment_amount_cents, accepted_amount_cents").in("id", c)),
@@ -451,8 +452,9 @@ export async function onboardingPreflight(onboardingId: string, opts: { signatur
     const fill = await buildFill(ob, profile ?? {}, person, r.routing, { legalName: profile?.legal_name ?? "x", certifiedName: "x" }, "");
     // TIN is supplied by the investor at signing; do not block W-9/W-8 on it here.
     missingFacts = missingTaxFormFacts(r.routing.formType, { ...fill, tin: r.routing.formType === "w8eci" ? null : fill.tin }).filter((m) => !m.startsWith("Legal name"));
-    const signed = await d.from("investor_tax_forms").select("id").eq("investment_profile_id", ob.investment_profile_id).eq("form_type", r.routing.formType).neq("status", "superseded").limit(1);
-    if (signed.data?.length) missingFacts = [];
+    const formType = r.routing.formType;
+    const signed = await taxFormsForProfiles(d, [ob.investment_profile_id]);
+    if (signed.some(f => f.form_type === formType && f.status === "certified" && !f.superseded_by)) missingFacts = [];
   }
   return productionPreflight({
     badActorApplies: r.badActorApplies,
@@ -475,13 +477,9 @@ export async function investorComplianceView(userId: string, onboardingId: strin
   const r = await resolveStage2({
     onboarding: ob, profileType: profile.profile_type, tax, person, nowIso: new Date().toISOString(), taxRequired: true,
   });
-  const { data: current } = await d
-    .from("investor_tax_forms")
-    .select("form_type, irs_revision, tin_last4, certified_at, status, expires_on")
-    .eq("investment_profile_id", ob.investment_profile_id)
-    .neq("status", "superseded")
-    .order("certified_at", { ascending: false })
-    .limit(1);
+  const current = (await taxFormsForProfiles(d, [ob.investment_profile_id]))
+    .filter(f => f.status !== "superseded" && !f.superseded_by)
+    .sort((a, b) => String(b.certified_at ?? "").localeCompare(String(a.certified_at ?? ""))).slice(0, 1);
   const policy = await amlPolicy(ob.offering_id);
   const wording = await wordingMap();
   const preflight = await onboardingPreflight(ob.id);
@@ -730,6 +728,7 @@ export async function certifyTaxForm(
     .select("id")
     .single();
   if (error) fail(error.message);
+  if (input.tin) await (await import("./account-connect.server")).recordProfileTin(ob.investment_profile_id, input.tin, { offeringId: ob.offering_id, onboardingId: ob.id });
   if (input.tin && FULL_TIN_RETAINED) {
     const enc = await encryptTin(input.tin);
     const { error: vErr } = await d.rpc("store_tax_identifier", { _form: inserted.id, _profile: ob.investment_profile_id, _ciphertext: enc.ciphertext, _iv: enc.iv, _key_version: enc.keyVersion });
@@ -747,6 +746,10 @@ export async function certifyTaxForm(
   }).then(() => null, () => null);
   await (async () => { const { data: prof } = ob.investment_profile_id ? await d.from("investment_profiles").select("legal_name, display_label").eq("id", ob.investment_profile_id).maybeSingle() : { data: null as any }; const who = (prof?.legal_name || prof?.display_label || "").trim() || "Investor"; return (await import("@/lib/ops-slack-notify.server")).notifySubmission({ kind: "tax_form_certified", title: `${who} completed their ${routing.formType} tax form`, offeringId: ob.offering_id, submittedBy: userId, ref: inserted.id, path: ob.offering_id ? `/ops/fund-setup/${ob.offering_id}` : null, completed: true }); })().catch(() => null);
   await (await import("./investor-onboarding.server")).reconcileReadinessForSubjects({ investmentProfileId: ob.investment_profile_id }, "profile_tax_form_updated");
+  if (routing.formType === "w9" && fp) {
+    const peers = await d.from("investment_profiles").select("id").eq("owner_user_id", userId).eq("tin_fingerprint", fp).neq("id", ob.investment_profile_id);
+    for (const peer of peers.data ?? []) await (await import("./investor-onboarding.server")).reconcileReadinessForSubjects({ investmentProfileId: peer.id }, "shared_w9_updated");
+  }
   return { ok: true };
 }
 
@@ -883,8 +886,10 @@ export async function staffTaxEvidence(userId: string, input: { taxFormId: strin
 /** Investor opens their own signed form. */
 export async function investorTaxDocumentUrl(userId: string, onboardingId: string) {
   const { d, ob } = await loadOwnOnboarding(userId, onboardingId);
-  const { data } = await d.from("investor_tax_forms").select("document_path").eq("investment_profile_id", ob.investment_profile_id).eq("investor_user_id", userId).neq("status", "superseded").order("certified_at", { ascending: false }).limit(1);
-  const path = data?.[0]?.document_path;
+  const forms = await taxFormsForProfiles(d, [ob.investment_profile_id]);
+  const form = forms.filter(f => f.investor_user_id === userId && f.status === "certified" && !f.superseded_by && (!f.expires_on || f.expires_on >= new Date().toISOString().slice(0, 10)))
+    .sort((a, b) => String(b.certified_at ?? "").localeCompare(String(a.certified_at ?? "")))[0];
+  const path = form?.document_path;
   if (!path) fail("No signed tax form yet.");
   const { data: signed } = await d.storage.from("tax-forms").createSignedUrl(path, 60);
   return { url: signed?.signedUrl ?? null };

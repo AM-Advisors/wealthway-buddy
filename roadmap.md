@@ -1824,3 +1824,8 @@
 - [ ] Step 3: fuller asset records with a document shelf, document reading, debts linked to assets.
 - [ ] Step 4: outside investment timelines, Coming up list, optional reminders.
 - [ ] Step 5: view-only trusted people, net worth statement, year-over-year change.
+
+## Signed W-9 reuse across funds (Dec 21)
+- [x] Reuse the private signed original for the same account and exact tax-ID fingerprint; preserve party, applicability, review and signature history.
+- [x] Connect investor readiness, current tax form, signed-copy opening, manager evidence and staff signing progress. Focused tests pass.
+- [ ] Real signed-in multi-fund check and publishing wait on the user; no real signatures or records changed for testing.

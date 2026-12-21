@@ -1,3 +1,4 @@
+import { taxFormsForProfiles } from "./w9-reuse.server";
 /** Staff-only, read-only view of each open investment's questionnaire, tax form and signature status. */
 import { requireOperations } from "@/lib/ops-access.functions";
 import { signatureConfirmed } from "@/lib/signature-confirmed";
@@ -42,7 +43,7 @@ export async function signingProgress(context: any): Promise<{ rows: SigningProg
   const [offerings, persons, taxForms, sigs, profiles, readiness, checkEvents] = await Promise.all([
     read("offerings", "id, name", "id", ids("offering_id")),
     read("persons", "id, legal_first_name, legal_last_name, preferred_name, email", "id", ids("person_id")),
-    read("investor_tax_forms", "investment_profile_id, form_type, status, certified_at", "investment_profile_id", ids("investment_profile_id")),
+    taxFormsForProfiles(d, ids("investment_profile_id")),
     read("document_signatures", "investment_profile_id, signed_at, provider, provider_status, provider_completed_at, cancelled_at", "investment_profile_id", ids("investment_profile_id")),
     read("investment_profiles", "id, profile_type", "id", ids("investment_profile_id")),
     read("onboarding_readiness_summaries", "onboarding_id, blocked, next_owner", "onboarding_id", rows.map((r) => r.id)),
