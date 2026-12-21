@@ -50,7 +50,7 @@ function Kv({ label, value, strong }: { label: string; value: React.ReactNode; s
   return (
     <div className="min-w-0">
       <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
-      <p className={cn("truncate", strong ? "font-heading text-base font-semibold" : "text-sm")}>{value}</p>
+      <p className={cn(strong ? "break-words font-heading text-base font-semibold" : "truncate text-sm")}>{value}</p>
     </div>
   );
 }
@@ -76,8 +76,8 @@ function ReadinessHeader({ r, title, subtitle, action }: { r: any; title: string
         {!r.terminal ? <p className="text-sm text-muted-foreground">{n ? `${n} item${n === 1 ? "" : "s"} still need${n === 1 ? "s" : ""} attention` : ready ? "All required items are complete" : "No action needed right now"}</p> : null}
       </div>
       <div className="grid grid-cols-2 gap-4 border-t pt-4 sm:grid-cols-4">
-        <Kv label="Next Action" value={r.nextAction?.label ?? (ready ? "Ready to close" : "Nothing outstanding")} strong />
-        <Kv label="Owner" value={ownerText(r.nextAction?.owner)} strong />
+        <Kv label="Next Action" value={r.terminal ? "Nothing outstanding" : r.nextAction?.label ?? (r.closeReady ? "Ready to close" : "Nothing outstanding")} strong />
+        <Kv label="Owner" value={ownerText(r.terminal ? null : r.nextAction?.owner)} strong />
         <Kv label="Progress" value={`${r.percentComplete}% · ${r.completeCount} of ${r.requiredCount}`} />
         <Kv label="Target Close" value={fmtDate(r.requestedCloseDate)} />
       </div>

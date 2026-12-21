@@ -17,7 +17,7 @@ type Tab = "overview" | "details" | "documents";
 export function QaInvestorScreens() {
   const [tab, setTab] = useState<Tab>("overview");
   const [showTests, setShowTests] = useState(false);
-  const [fundingScenario, setFundingScenario] = useState<"unfunded" | "funded" | "ready">("unfunded");
+  const [fundingScenario, setFundingScenario] = useState<"unfunded" | "funded" | "ready" | "closed">("unfunded");
   const rows = showTests ? [TEST_ROW] : ROWS;
   return (
     <section aria-label="Investor screens check" className="space-y-5">
@@ -51,12 +51,13 @@ export function QaInvestorScreens() {
           <Button variant="outline" onClick={() => setFundingScenario("unfunded")}>Unfunded example</Button>
           <Button variant="outline" onClick={() => setFundingScenario("funded")}>Funded example</Button>
           <Button variant="outline" onClick={() => setFundingScenario("ready")}>Ready to Close example</Button>
+          <Button variant="outline" onClick={() => setFundingScenario("closed")}>Closed example</Button>
         </div>
         <InvestmentChecklist onboardingId="fictional-funding-visibility" providedData={{ viewer: "staff", fundName: "Fictional fund", profileLabel: "Fictional investor", readiness: {
-          closeReady: fundingScenario === "ready", terminal: null, items: [
+          closeReady: fundingScenario === "ready", terminal: fundingScenario === "closed" ? "closed" : null, items: [
             { key: "funding", label: "Capital received and reconciled", status: fundingScenario === "unfunded" ? "not_started" : "complete", required: true },
-            { key: "approved_to_fund", label: "Subscription approval", status: fundingScenario === "ready" ? "complete" : "needs_fund_manager", owner: "fund_manager", required: true },
-          ], stages: [], percentComplete: fundingScenario === "ready" ? 100 : 50, completeCount: fundingScenario === "ready" ? 2 : 1, requiredCount: 2, nextAction: null, closeBlockers: [], ruleVersion: "fictional",
+            { key: "approved_to_fund", label: "Subscription approval", status: fundingScenario === "ready" || fundingScenario === "closed" ? "complete" : "needs_fund_manager", owner: "fund_manager", required: true },
+          ], stages: [], percentComplete: fundingScenario === "ready" || fundingScenario === "closed" ? 100 : 50, completeCount: fundingScenario === "ready" || fundingScenario === "closed" ? 2 : 1, requiredCount: 2, nextAction: null, closeBlockers: [], ruleVersion: "fictional",
         } }} fundingApprovalNotice={<h3>Approve investor to send funds</h3>} fundingApprovalAction={<Button>Approve to send funds</Button>} />
       </section>
     </section>

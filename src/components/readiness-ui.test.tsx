@@ -28,6 +28,23 @@ describe("readiness summary header", () => {
     for (const t of ["Next Action", "Sign subscription documents", "Owner", "Investor", "Progress", "75%", "Target Close", "Not scheduled"]) expect(h).toContain(t);
     expect(closeHeadline({ terminal: "closed" })).toBe("Closed");
   });
+  it.each(["staff", "manager"] as const)("shows no outstanding next action for a closed investment to %s", (viewer) => {
+    const h = html(<ReadinessSurface r={{ ...clean, closeReady: false, terminal: "closed" }} viewer={viewer} title="Jane Smith" subtitle="Fictional investment" />);
+    expect(h).toContain("Closed");
+    expect(h).toContain("Nothing outstanding");
+    expect(h).not.toContain("Ready to close");
+  });
+  it("keeps ready to close for an investment still awaiting closing", () => {
+    const h = html(<ReadinessSurface r={clean} viewer="staff" title="Jane Smith" subtitle="Fictional investment" />);
+    expect(h).toContain("Ready to close");
+    expect(h).not.toContain("Nothing outstanding");
+  });
+  it.each(["closed", "declined", "cancelled"])("does not show a stale next action after %s", (terminal) => {
+    const h = html(<ReadinessSurface r={{ ...clean, terminal, nextAction: { label: "Ready to close", owner: "fund_manager" } }} viewer="staff" title="Jane Smith" subtitle="Fictional investment" />);
+    expect(h).toContain("Nothing outstanding");
+    expect(h).not.toContain("Ready to close");
+    expect(h).not.toContain("Fund manager");
+  });
 });
 
 describe("Attention Needed", () => {
