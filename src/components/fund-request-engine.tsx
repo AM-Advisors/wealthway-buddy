@@ -508,7 +508,7 @@ export function FundRequestEngine({ clientId: id, draft, mode = "client", client
 
             {step === "services" && (
               <div className="space-y-4">
-                <Button asChild variant="outline" size="sm"><Link to="/wealth">Portfolio & Report Card service preferences</Link></Button>
+                <Button asChild variant="outline" size="sm"><Link to="/wealth/services">Portfolio & Report Card service preferences</Link></Button>
                 {(["core", "addon"] as const).map((group) => {
                   const core = autoServices(r);
                   const list = (catalogue.data?.services ?? []).filter((s: any) =>

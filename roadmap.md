@@ -1817,3 +1817,10 @@
 ## Additional wire alongside historical receipts
 - [x] Staff-only reviewed additional deposit, stale-state safeguard and retained historical receipts.
 - [x] 78 focused checks pass; fictional real-screen cancel, confirmation, $175,000 total and counted-once checks pass. Production records untouched; production verification pending.
+
+## Portfolio for individuals and families (approved Dec 21)
+- [x] Step 1: one "What I own" page (net worth, own, owe, committed, coming up), plain "Add something" choices with five new kinds, service picker moved to its own screen. Fictional click-through passes at desktop and phone width; real page not viewed signed in.
+- [ ] Step 2: families. Anyone with Portfolio may start one; nothing shared until each adult switches it on; lead edits for adults who allow it.
+- [ ] Step 3: fuller asset records with a document shelf, document reading, debts linked to assets.
+- [ ] Step 4: outside investment timelines, Coming up list, optional reminders.
+- [ ] Step 5: view-only trusted people, net worth statement, year-over-year change.

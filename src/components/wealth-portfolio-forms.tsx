@@ -27,13 +27,13 @@ function EntitySelect({ value, onChange, entities, selfLabel = 'You directly', n
 
 export type HoldingEdit = { observationId: string; name: string; assetClass: string; currency: string; valueCents: number | null; costCents: number | null; sector: string; geography: string; holderEntityId: string | null; representsEntityId: string | null; sourceNote?: string };
 
-export function HoldingDialog({ open, onOpenChange, editing, entities, onDone }: { open: boolean; onOpenChange: (o: boolean) => void; editing: HoldingEdit | null; entities: Entities; onDone: Done }) {
+export function HoldingDialog({ open, onOpenChange, editing, entities, onDone, presetClass, presetTitle }: { open: boolean; onOpenChange: (o: boolean) => void; editing: HoldingEdit | null; entities: Entities; onDone: Done; presetClass?: string | undefined; presetTitle?: string | undefined }) {
   const save = useServerFn(saveWealthHolding);
-  const init = () => ({ name: editing?.name ?? '', assetClass: editing?.assetClass ?? 'cash', currency: editing?.currency ?? 'USD', value: editing?.valueCents == null ? '' : String(editing.valueCents / 100), cost: editing?.costCents == null ? '' : String(editing.costCents / 100), asOf: today(), sector: editing && editing.sector !== 'Not recorded' ? editing.sector : '', geography: editing && editing.geography !== 'Not recorded' ? editing.geography : '', holder: editing?.holderEntityId ?? NONE, represents: editing?.representsEntityId ?? NONE, sourceNote: '', archived: false });
+  const init = () => ({ name: editing?.name ?? '', assetClass: editing?.assetClass ?? presetClass ?? 'cash', currency: editing?.currency ?? 'USD', value: editing?.valueCents == null ? '' : String(editing.valueCents / 100), cost: editing?.costCents == null ? '' : String(editing.costCents / 100), asOf: today(), sector: editing && editing.sector !== 'Not recorded' ? editing.sector : '', geography: editing && editing.geography !== 'Not recorded' ? editing.geography : '', holder: editing?.holderEntityId ?? NONE, represents: editing?.representsEntityId ?? NONE, sourceNote: '', archived: false });
   const [f, setF] = useState(init);
   const [busy, setBusy] = useState(false);
   const [key, setKey] = useState<string | null>(null);
-  const k = `${open}:${editing?.observationId ?? 'new'}`;
+  const k = `${open}:${editing?.observationId ?? 'new'}:${presetClass ?? ''}`;
   if (k !== key) { setKey(k); setF(init()); }
   const submit = async (archived = false) => {
     setBusy(true);
@@ -43,7 +43,7 @@ export function HoldingDialog({ open, onOpenChange, editing, entities, onDone }:
       onOpenChange(false); await onDone();
     } catch (e) { toast.error((e as Error).message); } finally { setBusy(false); }
   };
-  return <Dialog open={open} onOpenChange={onOpenChange}><DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl"><DialogHeader><DialogTitle className="text-xl">{editing ? 'Update this holding' : 'Add a holding'}</DialogTitle><DialogDescription className="text-base">{editing ? 'Saving records a new dated value. The earlier entry stays in history.' : 'Enter what you hold and its value on a date.'}</DialogDescription></DialogHeader>
+  return <Dialog open={open} onOpenChange={onOpenChange}><DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl"><DialogHeader><DialogTitle className="text-xl">{editing ? 'Update this holding' : presetTitle ?? 'Add a holding'}</DialogTitle><DialogDescription className="text-base">{editing ? 'Saving records a new dated value. The earlier entry stays in history.' : 'Enter what you hold and its value on a date.'}</DialogDescription></DialogHeader>
     <form className="grid gap-4" onSubmit={e => { e.preventDefault(); void submit(); }}>
       <Field label="Name"><Input required maxLength={160} value={f.name} onChange={e => setF({ ...f, name: e.target.value })} /></Field>
       <div className="grid gap-4 sm:grid-cols-2">

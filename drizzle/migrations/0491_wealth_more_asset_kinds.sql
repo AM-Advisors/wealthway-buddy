@@ -1,0 +1,2 @@
+ALTER TABLE public.personal_wealth_observations DROP CONSTRAINT personal_wealth_class;
+ALTER TABLE public.personal_wealth_observations ADD CONSTRAINT personal_wealth_class CHECK (asset_class = ANY (ARRAY['cash'::text, 'public_equity'::text, 'fixed_income'::text, 'private_fund'::text, 'real_estate'::text, 'business'::text, 'retirement'::text, 'vehicle'::text, 'collectibles'::text, 'insurance'::text, 'receivable'::text, 'other'::text]));

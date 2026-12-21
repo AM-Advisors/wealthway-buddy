@@ -1,4 +1,7 @@
 import { reviewDetailFn, taggedDepositsFn, applyBankActivityFn } from "@/lib/investor-onboarding.functions";
+import { getWealthPortfolioView, listWealthPortfolioSubjects, saveWealthPortfolioRecord, previewWealthImport, commitWealthImport, listWealthReports, getWealthReportSnapshot, publishWealthReport, getWealthAuditTrail } from "@/lib/wealth-portfolio.functions";
+import { getWealthFinancialRecords, saveWealthFinancialRecord } from "@/lib/wealth-dashboard.functions";
+import { saveWealthHolding } from "@/lib/wealth-services.functions";
 import { additionalDepositReview, additionalDepositConfirmed } from "@/lib/manual-receipt-match";
 import { createQaStatements, qaStatementList } from "./statements-fixture";
 /**
@@ -124,7 +127,7 @@ const KNOWN_FNS = [
 
 /** Map a server-function URL to the export name it was built from. Ids are base64 JSON: { file, export }. */
 function resolveFnName(url: string): string | null {
-  for (const [name, fn] of Object.entries({ reviewDetailFn, taggedDepositsFn, applyBankActivityFn })) {
+  for (const [name, fn] of Object.entries({ reviewDetailFn, taggedDepositsFn, applyBankActivityFn, getWealthPortfolioView, listWealthPortfolioSubjects, saveWealthPortfolioRecord, previewWealthImport, commitWealthImport, listWealthReports, getWealthReportSnapshot, publishWealthReport, getWealthAuditTrail, getWealthFinancialRecords, saveWealthFinancialRecord, saveWealthHolding })) {
     if (url.split("?")[0]?.endsWith(fn.url.split("?")[0] ?? fn.url)) return name;
   }
   const match = (text: string) => KNOWN_FNS.find((name) => text.includes(name)) ?? null;

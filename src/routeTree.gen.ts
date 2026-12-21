@@ -354,6 +354,7 @@ import { Route as AuthenticatedSalesOutreachRouteImport } from './routes/_authen
 import { Route as AuthenticatedSalesQuotesRouteImport } from './routes/_authenticated/sales_.quotes'
 import { Route as AuthenticatedSalesTeamRouteImport } from './routes/_authenticated/sales_.team'
 import { Route as AuthenticatedSignSignatureIdRouteImport } from './routes/_authenticated/sign.$signatureId'
+import { Route as AuthenticatedWealthServicesRouteImport } from './routes/_authenticated/wealth_.services'
 import { Route as ApiPublicAccreditationUploadRouteImport } from './routes/api/public/accreditation-upload'
 import { Route as ApiPublicBrevoWebhookRouteImport } from './routes/api/public/brevo-webhook'
 import { Route as ApiPublicCapClaimRouteImport } from './routes/api/public/cap-claim'
@@ -2467,6 +2468,12 @@ const AuthenticatedSignSignatureIdRoute =
     path: '/sign/$signatureId',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedWealthServicesRoute =
+  AuthenticatedWealthServicesRouteImport.update({
+    id: '/wealth_/services',
+    path: '/wealth/services',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const ApiPublicAccreditationUploadRoute =
   ApiPublicAccreditationUploadRouteImport.update({
     id: '/api/public/accreditation-upload',
@@ -3760,6 +3767,7 @@ export interface FileRoutesByFullPath {
   '/sales/quotes': typeof AuthenticatedSalesQuotesRoute
   '/sales/team': typeof AuthenticatedSalesTeamRoute
   '/sign/$signatureId': typeof AuthenticatedSignSignatureIdRoute
+  '/wealth/services': typeof AuthenticatedWealthServicesRoute
   '/api/public/accreditation-upload': typeof ApiPublicAccreditationUploadRoute
   '/api/public/brevo-webhook': typeof ApiPublicBrevoWebhookRoute
   '/api/public/cap-claim': typeof ApiPublicCapClaimRoute
@@ -4263,6 +4271,7 @@ export interface FileRoutesByTo {
   '/sales/quotes': typeof AuthenticatedSalesQuotesRoute
   '/sales/team': typeof AuthenticatedSalesTeamRoute
   '/sign/$signatureId': typeof AuthenticatedSignSignatureIdRoute
+  '/wealth/services': typeof AuthenticatedWealthServicesRoute
   '/api/public/accreditation-upload': typeof ApiPublicAccreditationUploadRoute
   '/api/public/brevo-webhook': typeof ApiPublicBrevoWebhookRoute
   '/api/public/cap-claim': typeof ApiPublicCapClaimRoute
@@ -4774,6 +4783,7 @@ export interface FileRoutesById {
   '/_authenticated/sales_/quotes': typeof AuthenticatedSalesQuotesRoute
   '/_authenticated/sales_/team': typeof AuthenticatedSalesTeamRoute
   '/_authenticated/sign/$signatureId': typeof AuthenticatedSignSignatureIdRoute
+  '/_authenticated/wealth_/services': typeof AuthenticatedWealthServicesRoute
   '/api/public/accreditation-upload': typeof ApiPublicAccreditationUploadRoute
   '/api/public/brevo-webhook': typeof ApiPublicBrevoWebhookRoute
   '/api/public/cap-claim': typeof ApiPublicCapClaimRoute
@@ -5286,6 +5296,7 @@ export interface FileRouteTypes {
     | '/sales/quotes'
     | '/sales/team'
     | '/sign/$signatureId'
+    | '/wealth/services'
     | '/api/public/accreditation-upload'
     | '/api/public/brevo-webhook'
     | '/api/public/cap-claim'
@@ -5789,6 +5800,7 @@ export interface FileRouteTypes {
     | '/sales/quotes'
     | '/sales/team'
     | '/sign/$signatureId'
+    | '/wealth/services'
     | '/api/public/accreditation-upload'
     | '/api/public/brevo-webhook'
     | '/api/public/cap-claim'
@@ -6299,6 +6311,7 @@ export interface FileRouteTypes {
     | '/_authenticated/sales_/quotes'
     | '/_authenticated/sales_/team'
     | '/_authenticated/sign/$signatureId'
+    | '/_authenticated/wealth_/services'
     | '/api/public/accreditation-upload'
     | '/api/public/brevo-webhook'
     | '/api/public/cap-claim'
@@ -8987,6 +9000,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedSignSignatureIdRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/wealth_/services': {
+      id: '/_authenticated/wealth_/services'
+      path: '/wealth/services'
+      fullPath: '/wealth/services'
+      preLoaderRoute: typeof AuthenticatedWealthServicesRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/api/public/accreditation-upload': {
       id: '/api/public/accreditation-upload'
       path: '/api/public/accreditation-upload'
@@ -10677,6 +10697,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedSalesQuotesRoute: typeof AuthenticatedSalesQuotesRoute
   AuthenticatedSalesTeamRoute: typeof AuthenticatedSalesTeamRoute
   AuthenticatedSignSignatureIdRoute: typeof AuthenticatedSignSignatureIdRoute
+  AuthenticatedWealthServicesRoute: typeof AuthenticatedWealthServicesRoute
   AuthenticatedAdminIndexRoute: typeof AuthenticatedAdminIndexRoute
   AuthenticatedDiligenceIndexRoute: typeof AuthenticatedDiligenceIndexRoute
   AuthenticatedHelpIndexRoute: typeof AuthenticatedHelpIndexRoute
@@ -11047,6 +11068,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedSalesQuotesRoute: AuthenticatedSalesQuotesRoute,
   AuthenticatedSalesTeamRoute: AuthenticatedSalesTeamRoute,
   AuthenticatedSignSignatureIdRoute: AuthenticatedSignSignatureIdRoute,
+  AuthenticatedWealthServicesRoute: AuthenticatedWealthServicesRoute,
   AuthenticatedAdminIndexRoute: AuthenticatedAdminIndexRoute,
   AuthenticatedDiligenceIndexRoute: AuthenticatedDiligenceIndexRoute,
   AuthenticatedHelpIndexRoute: AuthenticatedHelpIndexRoute,

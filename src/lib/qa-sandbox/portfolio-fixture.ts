@@ -16,6 +16,7 @@ export type QaPortfolio = {
   commitments: PrivateCommitment[]; flows: PrivateCashFlow[]; projected: ProjectedItem[];
   reports: { id: string; periodLabel: string; periodStart: string; periodEnd: string; version: number; publishedAt: string; snapshot: unknown; supersedes: string | null }[];
   audit: { id: string; action: string; createdAt: string; summary: string | null }[];
+  debts: import('@/lib/wealth-dashboard').WealthFinancialRecord[];
   seq: number;
 };
 
@@ -49,6 +50,7 @@ export function createQaPortfolio(): QaPortfolio {
     ],
     projected: [{ id: 'qa-call', kind: 'capital_call', name: 'Fablewood Ventures I LP · fourth call', currency: 'USD', amountCents: 10_000_000, date: '2027-01-15', source: 'fund_records' }],
     reports: [], audit: [], seq: 1,
+    debts: [{ id: 'qa-debt-1', record_id: 'qa-debt-rec-1', owner_user_id: 'qa-owner', supersedes_id: null, kind: 'liability', name: 'Fictional home mortgage', currency: 'USD', amount_cents: 42_000_000, effective_date: '2026-11-30', source_note: 'Invented loan statement', archived: false, created_at: '2026-12-01T00:00:00Z' }],
   };
 }
 
@@ -131,7 +133,15 @@ export function handleQaPortfolioCall(fnName: string, data: any, p: QaPortfolio)
       return { id: r.id, periodLabel: r.periodLabel, version: r.version, publishedAt: r.publishedAt, sha256: 'f1c7f1c7f1c7f1c7fictional', integrity: 'verified', snapshot: r.snapshot };
     }
     case 'getWealthAuditTrail': return p.audit;
+    case 'getWealthFinancialRecords': return { ownerId: 'qa-owner', history: p.debts, cash: [] };
+    case 'saveWealthFinancialRecord': {
+      if (!data?.sourceNote || String(data.sourceNote).trim().length < 3) throw new Error('Your financial record could not be saved. Check the date and refresh before retrying.');
+      const prior = data.priorId ? p.debts.find(d => d.id === data.priorId) : undefined;
+      if (data.priorId && (!prior || prior.kind !== data.kind)) throw new Error('The prior record is not available.');
+      p.debts.unshift({ id: `qa-debt-${p.seq++}`, record_id: prior?.record_id ?? `qa-debt-rec-${p.seq++}`, owner_user_id: 'qa-owner', supersedes_id: data.priorId ?? null, kind: data.kind, name: data.name, currency: data.currency, amount_cents: data.amountCents, effective_date: data.effectiveDate, source_note: data.sourceNote, archived: false, created_at: new Date().toISOString() });
+      return { ok: true };
+    }
     default: return undefined;
   }
 }
-export const QA_PORTFOLIO_FNS = ['listWealthPortfolioSubjects', 'getWealthPortfolioView', 'saveWealthHolding', 'saveWealthPortfolioRecord', 'previewWealthImport', 'commitWealthImport', 'listWealthReports', 'publishWealthReport', 'getWealthReportSnapshot', 'getWealthAuditTrail'] as const;
+export const QA_PORTFOLIO_FNS = ['listWealthPortfolioSubjects', 'getWealthPortfolioView', 'saveWealthHolding', 'saveWealthPortfolioRecord', 'previewWealthImport', 'commitWealthImport', 'listWealthReports', 'publishWealthReport', 'getWealthReportSnapshot', 'getWealthAuditTrail', 'getWealthFinancialRecords', 'saveWealthFinancialRecord'] as const;

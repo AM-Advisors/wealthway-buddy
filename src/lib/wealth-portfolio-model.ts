@@ -31,7 +31,7 @@ export const SOURCE_LABELS: Record<DataSource, string> = {
 export const ENTITY_TYPES = ['trust', 'llc', 'partnership', 'corporation', 'ira', 'foundation', 'other'] as const;
 export type EntityType = (typeof ENTITY_TYPES)[number];
 export const ENTITY_TYPE_LABELS: Record<EntityType, string> = { trust: 'Trust', llc: 'LLC', partnership: 'Partnership', corporation: 'Corporation', ira: 'IRA', foundation: 'Foundation', other: 'Other entity' };
-export const ASSET_CLASS_LABELS: Record<string, string> = { cash: 'Cash', public_equity: 'Public equity', fixed_income: 'Fixed income', private_fund: 'Private fund', real_estate: 'Real estate', business: 'Private business', other: 'Other' };
+export const ASSET_CLASS_LABELS: Record<string, string> = { cash: 'Cash', public_equity: 'Public equity', fixed_income: 'Fixed income', private_fund: 'Private fund', real_estate: 'Real estate', business: 'Private business', retirement: 'Retirement account', vehicle: 'Vehicle', collectibles: 'Art and collectibles', insurance: 'Insurance policy', receivable: 'Money owed to me', other: 'Other' };
 export const NOT_RECORDED = 'Not recorded';
 
 export type PortfolioEntity = { recordId: string; name: string; entityType: EntityType; investmentProfileId: string | null; rowId?: string };
