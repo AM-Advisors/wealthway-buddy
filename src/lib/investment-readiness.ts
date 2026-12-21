@@ -9,7 +9,7 @@ import type { RequirementKey, RequirementResult, RequirementState, FundingStatus
 import { isReconciledFunding } from "@/lib/funding-status";
 import { blockedReason } from "@/lib/onboarding-exception-reason";
 
-export const READINESS_RULE_VERSION = "readiness-v2";
+export const READINESS_RULE_VERSION = "readiness-v3";
 
 export const READINESS_STAGES = [
   "investment_profile",
@@ -106,6 +106,7 @@ export const REQUIREMENT_SOURCE: Record<string, string> = {
   approved_to_fund: "Fund manager subscription approval",
   funding: "bank reconciliation",
   exceptions: "investor_onboarding_exceptions",
+  acceptance: "subscription acceptance",
   closed: "closing",
 };
 
@@ -334,6 +335,22 @@ export function computeReadiness(input: ReadinessInput): ReadinessResult {
       ? { status: "blocked" as const, reason: blockedReason(blockingEx), owner: exOwner(blockingEx[0]!.owner), action: exOwner(blockingEx[0]!.owner) === "fund_manager" ? "Resolve issue raised for the fund" : exOwner(blockingEx[0]!.owner) === "investor" ? "Resolve issue raised for the investor" : "Resolve open review issue" }
       : { status: "complete" as const, owner: null, action: null }),
   });
+  // Subscription accepted: automatic, never a manual step. It completes once reconciled money
+  // meets finished signatures and checks with no open blocking issue.
+  const funded = isReconciledFunding(String(input.fundingStatus ?? ""));
+  items.push({
+    ...cr,
+    key: "acceptance",
+    label: "Subscription accepted",
+    source: REQUIREMENT_SOURCE["acceptance"]!,
+    owner: null,
+    action: null,
+    ...((input.acceptedAt && (input.acceptedAmountCents ?? 0) > 0) || input.priorSubscription || (funded && preFundingDone && blockingEx.length === 0)
+      ? { status: "complete" as const }
+      : funded
+        ? { status: "not_started" as const, reason: blockingEx.length && preFundingDone ? "Open issues must be resolved first." : "Required signatures and checks must be complete first." }
+        : { status: "not_started" as const, reason: "Happens automatically once funds are received and reconciled." }),
+  });
   if (input.closeAmountCents != null) {
     const match = (input.acceptedAmountCents ?? 0) === input.closeAmountCents;
     items.push({
@@ -363,11 +380,6 @@ export function computeReadiness(input: ReadinessInput): ReadinessResult {
   const percentComplete = required.length ? Math.floor((done.length / required.length) * 100) : 0;
 
   const stages: StageSummary[] = READINESS_STAGES.map((stage) => ({ stage, title: STAGE_TITLES[stage], status: stageStatus(items.filter((i) => i.stage === stage)) }));
-  // Close Readiness has no finished state of its own: with nothing wrong inside it, it still
-  // waits on every earlier stage. An open issue or amount mismatch keeps its own status.
-  const closeStage = stages.find((x) => x.stage === "close_readiness");
-  const earlierDone = STAGE_DEPENDS.close_readiness.every((d) => ["complete", "not_applicable"].includes(stages.find((x) => x.stage === d)?.status ?? "not_started"));
-  if (closeStage && closeStage.status === "complete" && !earlierDone) closeStage.status = "not_started";
   const blockers = items.filter((i) => i.blocking && i.status !== "complete" && i.status !== "not_applicable");
   const closeReady = !terminal && blockers.length === 0;
   const done_ = (s: ReadinessStage) => ["complete", "not_applicable"].includes(stages.find((x) => x.stage === s)!.status);

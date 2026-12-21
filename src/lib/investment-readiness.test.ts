@@ -99,42 +99,50 @@ describe("investment readiness engine", () => {
   });
 });
 
-describe("close readiness waits for earlier stages", () => {
+describe("subscription accepted is automatic", () => {
   const stage = (res: any, k: string) => res.stages.find((s: any) => s.stage === k).status;
-  it("is not started while signing or funding is unfinished, even with no open issues", () => {
-    const unsigned = computeReadiness(input({}, reqs({ sig: false })));
-    expect(item(unsigned, "exceptions").status).toBe("complete");
-    expect(stage(unsigned, "close_readiness")).toBe("not_started");
-    const unfunded = computeReadiness(input({ approvedToFundAt: NOW, fundingStatus: "not_funded" }));
-    expect(stage(unfunded, "funding")).not.toBe("complete");
-    expect(stage(unfunded, "close_readiness")).toBe("not_started");
-    expect(stage(readinessView(unfunded, "manager"), "close_readiness")).toBe("not_started");
-    expect((readinessView(unfunded, "manager").stages as any[]).find((s) => s.stage === "close_readiness")?.safeLabel).not.toBe("Ready to close");
+  it("stays not started until funding is reconciled, keeping Close Readiness from completing", () => {
+    for (const fundingStatus of ["not_funded", "investor_reports_sent"]) {
+      const res = computeReadiness(input({ approvedToFundAt: NOW, fundingStatus }));
+      expect(item(res, "acceptance")).toMatchObject({ status: "not_started", owner: null, action: null });
+      expect(stage(res, "close_readiness")).not.toBe("complete");
+      expect(res.closeReady).toBe(false);
+      expect(res.closeBlockers).toContain("Subscription accepted");
+      expect((readinessView(res, "manager").stages as any[]).find((s) => s.stage === "close_readiness")?.safeLabel).not.toBe("Ready to close");
+    }
   });
-  it("is complete once every earlier stage is finished", () => {
+  it("completes by itself once funding is reconciled and signatures and checks are done", () => {
     const res = computeReadiness(input({ approvedToFundAt: NOW, fundingStatus: "funded" }));
-    expect(stage(res, "funding")).toBe("complete");
+    expect(item(res, "acceptance")).toMatchObject({ status: "complete", owner: null, action: null });
     expect(stage(res, "close_readiness")).toBe("complete");
     expect(res.closeReady).toBe(true);
   });
-  it("still shows an open blocking issue before earlier stages finish", () => {
-    const res = computeReadiness(input({ exceptions: [{ severity: "blocking", owner: "harmonious" }] }, reqs({ sig: false })));
+  it("waits for signatures and checks when funds arrive early", () => {
+    const res = computeReadiness(input({ fundingStatus: "funded" }, reqs({ sig: false })));
+    expect(item(res, "acceptance")).toMatchObject({ status: "not_started", reason: "Required signatures and checks must be complete first." });
+    expect(stage(res, "close_readiness")).not.toBe("complete");
+  });
+  it("waits while a blocking issue is open", () => {
+    const res = computeReadiness(input({ fundingStatus: "funded", exceptions: [{ severity: "blocking", owner: "harmonious" }] }));
+    expect(item(res, "acceptance").status).toBe("not_started");
     expect(stage(res, "close_readiness")).toBe("blocked");
+  });
+  it("never asks anyone to accept or admit, and never opens a task for it", () => {
+    for (const o of [{}, { fundingStatus: "funded" }, { approvedToFundAt: NOW, fundingStatus: "funded" }]) {
+      for (const requirements of [reqs(), reqs({ sig: false, kyc: "not_started", tax: "missing" })]) {
+        const res = computeReadiness(input(o, requirements));
+        expect(res.items.map((i) => i.key)).not.toContain("manager_approval");
+        expect(res.items.some((i) => /admit|accept subscription/i.test(i.action ?? ""))).toBe(false);
+        expect(res.nextAction?.label ?? "").not.toMatch(/admit|accept/i);
+        const plan = readinessTaskPlan(new Set(["manager_approval", "acceptance"]), res);
+        expect(plan.resolve).toEqual(["manager_approval", "acceptance"]);
+        expect(plan.create.map((t) => t.key)).not.toContain("acceptance");
+      }
+    }
   });
 });
 
 describe("audit and tasks", () => {
-  it("never generates legacy approval or acceptance milestones or tasks", () => {
-    for (const requirements of [reqs(), reqs({ sig: false, kyc: "not_started", tax: "missing" })]) {
-      const result = computeReadiness(input({ fundingStatus: "funded" }, requirements));
-      expect(result.items.map(i => i.key)).not.toContain("manager_approval");
-      expect(result.items.map(i => i.key)).not.toContain("acceptance");
-      const plan = readinessTaskPlan(new Set(["manager_approval", "acceptance"]), result);
-      expect(plan.resolve).toEqual(["manager_approval", "acceptance"]);
-      expect(plan.create.map(t => t.key)).not.toContain("manager_approval");
-      expect(plan.create.map(t => t.key)).not.toContain("acceptance");
-    }
-  });
   it("still blocks readiness for an unsigned agreement or missing tax form", () => {
     for (const requirements of [reqs({ sig: false }), reqs({ tax: "missing" })]) {
       expect(computeReadiness(input({ fundingStatus: "funded" }, requirements)).closeReady).toBe(false);
