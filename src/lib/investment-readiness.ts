@@ -363,6 +363,11 @@ export function computeReadiness(input: ReadinessInput): ReadinessResult {
   const percentComplete = required.length ? Math.floor((done.length / required.length) * 100) : 0;
 
   const stages: StageSummary[] = READINESS_STAGES.map((stage) => ({ stage, title: STAGE_TITLES[stage], status: stageStatus(items.filter((i) => i.stage === stage)) }));
+  // Close Readiness has no finished state of its own: with nothing wrong inside it, it still
+  // waits on every earlier stage. An open issue or amount mismatch keeps its own status.
+  const closeStage = stages.find((x) => x.stage === "close_readiness");
+  const earlierDone = STAGE_DEPENDS.close_readiness.every((d) => ["complete", "not_applicable"].includes(stages.find((x) => x.stage === d)?.status ?? "not_started"));
+  if (closeStage && closeStage.status === "complete" && !earlierDone) closeStage.status = "not_started";
   const blockers = items.filter((i) => i.blocking && i.status !== "complete" && i.status !== "not_applicable");
   const closeReady = !terminal && blockers.length === 0;
   const done_ = (s: ReadinessStage) => ["complete", "not_applicable"].includes(stages.find((x) => x.stage === s)!.status);

@@ -99,6 +99,29 @@ describe("investment readiness engine", () => {
   });
 });
 
+describe("close readiness waits for earlier stages", () => {
+  const stage = (res: any, k: string) => res.stages.find((s: any) => s.stage === k).status;
+  it("is not started while signing or funding is unfinished, even with no open issues", () => {
+    const unsigned = computeReadiness(input({}, reqs({ sig: false })));
+    expect(item(unsigned, "exceptions").status).toBe("complete");
+    expect(stage(unsigned, "close_readiness")).toBe("not_started");
+    const unfunded = computeReadiness(input({ approvedToFundAt: NOW, fundingStatus: "not_funded" }));
+    expect(stage(unfunded, "funding")).not.toBe("complete");
+    expect(stage(unfunded, "close_readiness")).toBe("not_started");
+    expect(readinessView(unfunded, "manager").stages.find((s: any) => s.stage === "close_readiness").safeLabel).not.toBe("Ready to close");
+  });
+  it("is complete once every earlier stage is finished", () => {
+    const res = computeReadiness(input({ approvedToFundAt: NOW, fundingStatus: "funded" }));
+    expect(stage(res, "funding")).toBe("complete");
+    expect(stage(res, "close_readiness")).toBe("complete");
+    expect(res.closeReady).toBe(true);
+  });
+  it("still shows an open blocking issue before earlier stages finish", () => {
+    const res = computeReadiness(input({ exceptions: [{ severity: "blocking", owner: "harmonious" }] }, reqs({ sig: false })));
+    expect(stage(res, "close_readiness")).toBe("blocked");
+  });
+});
+
 describe("audit and tasks", () => {
   it("never generates legacy approval or acceptance milestones or tasks", () => {
     for (const requirements of [reqs(), reqs({ sig: false, kyc: "not_started", tax: "missing" })]) {
