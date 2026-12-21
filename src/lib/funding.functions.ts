@@ -138,8 +138,9 @@ async function loadFundingApplication(supabase: any, userId: string, offeringId?
 async function assertFundable(
   supabase: any,
   app: {
-  offering_id?: string;
-  kyc_status?: string;
+    id?: string;
+    offering_id?: string;
+    kyc_status?: string;
   aml_status?: string;
   accreditation_status: string;
   documents_status: string;
@@ -162,6 +163,9 @@ async function assertFundable(
     throw new Error(
       "Your accredited investor status must be confirmed before the fund can accept capital.",
     );
+  }
+  if (app.id && app.offering_id) {
+    await (await import("@/lib/accreditation-review.server")).assertApplication506cProof(supabase, app.id, app.offering_id);
   }
   // Once signed and clear, funding is open; a pending manager review does not
   // block it. Only a declined file stops funding. Harmonious still confirms receipt.

@@ -43,6 +43,7 @@ describe("offering exemption drives requirements", () => {
     expect(req506b.accreditationRequired).toBe(false);
     expect(req506c.accreditationRequired).toBe(true);
     expect(req506c.accreditationMethod).not.toBe("self_certification");
+    expect(applyExemption({ ...base, accreditationMethod: "self_attested" }, "506c").accreditationMethod).toBe("verified");
     const selfCert = { profileId: "x", profileType: "individual", accreditationStatus: "verified", accreditationMethod: "self_certification" };
     const r = determineOnboardingRequirements({ offering: req506c, person, profile: selfCert, subscription: sub, nowIso: NOW });
     expect(r.find((x) => x.key === "accreditation")!.state).toBe("review_required");
@@ -91,7 +92,7 @@ describe("investment-specific compliance", () => {
   });
   it("one person, three investments, three independent progress tracks", () => {
     const fundA = determineOnboardingRequirements({ offering: req506b, person, profile: { profileId: "i", profileType: "individual" }, subscription: sub, nowIso: NOW });
-    const spvB = determineOnboardingRequirements({ offering: req506c, person, profile: { profileId: "l", profileType: "llc", kybStatus: "verified", entityAmlStatus: "clear", relatedPeople: [{ role: "control_person", kycStatus: "verified" }], accreditationStatus: "verified", accreditationMethod: "third_party_letter" }, subscription: sub, nowIso: NOW });
+    const spvB = determineOnboardingRequirements({ offering: req506c, person, profile: { profileId: "l", profileType: "llc", kybStatus: "verified", entityAmlStatus: "clear", relatedPeople: [{ role: "control_person", kycStatus: "verified" }], accreditationStatus: "verified", accreditationMethod: "third_party_letter", accreditationProofProvided: true }, subscription: sub, nowIso: NOW });
     const fundC = determineOnboardingRequirements({ offering: req506c, person, profile: { profileId: "t", profileType: "trust", kybStatus: null, relatedPeople: [] }, subscription: { requestedAmountCents: 100 }, nowIso: NOW });
     expect(verificationSummary(fundA)).toBe("complete");
     expect(verificationSummary(spvB)).toBe("complete");

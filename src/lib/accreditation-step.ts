@@ -38,6 +38,18 @@ export function selfCertificationAllowed(exemption: string | null | undefined): 
   return !String(exemption ?? "").toLowerCase().includes("506c") && !String(exemption ?? "").toLowerCase().includes("506(c)");
 }
 
+/** Independent verification always needs evidence; 506(c) resolves to a non-self-certification method. */
+export function accreditationProofRequired(method: string | null | undefined): boolean {
+  const value = String(method ?? "").trim().toLowerCase();
+  return Boolean(value) && !["self_certification", "self_attested", "self_attestation"].includes(value);
+}
+
+/** One guard for every staff or manager approval path. Review may be recorded without proof, approval may not. */
+export function accreditationApprovalError(input: { method: string | null | undefined; decision: "approved" | "rejected" | "review"; proofCount: number }): string | null {
+  if (input.decision !== "approved" || !accreditationProofRequired(input.method) || input.proofCount > 0) return null;
+  return "Accreditation proof is required before this can be marked verified. Attach proof or approve proof already uploaded.";
+}
+
 /** Accreditation that is already done (or under review) needs nothing from the investor. */
 export function accreditationStepDone(state: string | null | undefined): boolean {
   return state === "valid" || state === "not_applicable" || state === "review_required";

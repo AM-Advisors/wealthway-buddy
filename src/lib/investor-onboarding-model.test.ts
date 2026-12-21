@@ -49,6 +49,7 @@ function req(overrides: Partial<Parameters<typeof determineOnboardingRequirement
       profileType: "individual",
       accreditationStatus: "verified",
       accreditationMethod: "third_party",
+      accreditationProofProvided: true,
       accreditationExpiresAt: "2027-01-01T00:00:00.000Z",
       taxFormStatus: "verified",
       taxFormExpiresOn: "2027-01-01",

@@ -17,7 +17,7 @@ import {
   type InvestmentProfileType,
 } from "@/lib/identity-model";
 import { isReconciledFunding } from "@/lib/funding-status";
-import { ACCREDITATION_QUESTION_KEY } from "@/lib/accreditation-step";
+import { ACCREDITATION_QUESTION_KEY, accreditationProofRequired } from "@/lib/accreditation-step";
 
 // ------------------------------------------------------------------ stages
 
@@ -277,6 +277,8 @@ export interface ProfileFacts {
   accreditationStatus?: string | null;
   accreditationExpiresAt?: string | null;
   accreditationMethod?: string | null;
+  /** Proof scoped to this investment or its investing party, not an unattested status. */
+  accreditationProofProvided?: boolean;
   taxFormStatus?: string | null;
   taxFormExpiresOn?: string | null;
   taxClassification?: string | null;
@@ -478,12 +480,19 @@ export function determineOnboardingRequirements(input: DeterminationInput): Requ
       (method === "self_certification" || !method)
     ) {
       add("accreditation", "review_required", "This fund requires independent verification of your accreditation.");
+    } else if (
+      accreditationProofRequired(requiredMethod) &&
+      !profile.accreditationProofProvided &&
+      (state === "valid" || state === "review_required")
+    ) {
+      // A status without a document is not evidence. The investor still needs to supply proof.
+      add("accreditation", "missing", "Add accreditation proof so the fund can verify your accredited status.");
     } else {
       add("accreditation", state);
-      // Submitted paperwork under review lets the investor keep going (sign); funding and admission stay gated.
+      // Only submitted paperwork under review lets the investor keep going (sign); funding and admission stay gated.
       const st = String(profile.accreditationStatus ?? "").toLowerCase();
       const acc = out.find((r) => r.key === "accreditation");
-      if (acc && state === "review_required" && IN_REVIEW.has(st)) acc.signingAllowed = true;
+      if (acc && state === "review_required" && IN_REVIEW.has(st) && (!accreditationProofRequired(requiredMethod) || profile.accreditationProofProvided)) acc.signingAllowed = true;
     }
   }
 

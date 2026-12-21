@@ -13,6 +13,7 @@ import type {
   RequirementResult,
 } from "@/lib/investor-onboarding-model";
 import { isReconciledFunding } from "@/lib/funding-status";
+import { accreditationProofRequired } from "@/lib/accreditation-step";
 import { verificationAllowsSigning } from "@/lib/investor-onboarding-model";
 import { computeReadiness, type ReadinessResult } from "@/lib/investment-readiness";
 import { onboardingChecklist, stepFor, type ChecklistItem, type ChecklistStep } from "@/lib/onboarding-checklist";
@@ -304,7 +305,7 @@ export function applyExemption(
       ...req,
       exemption,
       accreditationRequired: true,
-      accreditationMethod: !method || method === "self_certification" ? "verified" : req.accreditationMethod ?? "verified",
+      accreditationMethod: !accreditationProofRequired(method) ? "verified" : req.accreditationMethod ?? "verified",
     };
   }
   return { ...req, exemption };

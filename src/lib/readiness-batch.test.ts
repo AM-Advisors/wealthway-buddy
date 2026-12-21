@@ -118,7 +118,7 @@ describe("batch readiness equals single readiness", () => {
     // Two fund-level reads validate questionnaire answers, independent of investor count.
     // Three more shared reads cover signers and sign-back timing for every investor at once.
     // One additional shared profile read verifies the account and full W-9 fingerprint.
-    expect(four).toBeLessThanOrEqual(46); // one more shared read: listed owners' own identity results
+    expect(four).toBeLessThanOrEqual(47); // one more shared read: scoped accreditation proof documents
   });
 
   it("an investor waiting on the fund's signature costs no extra reads per investor", async () => {
@@ -170,6 +170,17 @@ describe("batch readiness equals single readiness", () => {
     const [batch] = await readinessForMany([row]);
     expect(batch).toEqual(single);
     expect(single.result.items.find((i) => i.key === "subscription_questionnaire")?.status).not.toBe("complete");
+  });
+
+  it("506(c) accreditation needs a real proof document, not only an approved status", async () => {
+    tables["offerings"]![0]!.reg_type = "506c";
+    tables["accreditation_documents"] = [];
+    const { computeReadinessFor } = await import("@/lib/investor-onboarding.server");
+    const withoutProof = await computeReadinessFor(ROWS[0]);
+    expect(withoutProof.facts.requirements.find((x: any) => x.key === "accreditation")?.state).toBe("missing");
+    tables["accreditation_documents"] = [{ id: "proof-1", application_id: "app1" }];
+    const withProof = await computeReadinessFor(ROWS[0]);
+    expect(withProof.facts.requirements.find((x: any) => x.key === "accreditation")?.state).toBe("valid");
   });
 
   it("a failed read is logged and treated as no rows, never thrown", async () => {

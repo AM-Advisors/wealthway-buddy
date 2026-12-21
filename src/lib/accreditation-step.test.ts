@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { accreditationStepDone, basisFromAnswer, selfCertificationAllowed } from "@/lib/accreditation-step";
+import { accreditationApprovalError, accreditationProofRequired, accreditationStepDone, basisFromAnswer, selfCertificationAllowed } from "@/lib/accreditation-step";
 
 describe("accreditation step", () => {
   it("maps net worth and income answers", () => {
@@ -18,6 +18,18 @@ describe("accreditation step", () => {
   it("skips the step when accreditation is already verified", () => {
     expect(accreditationStepDone("valid")).toBe(true);
     expect(accreditationStepDone("missing")).toBe(false);
+  });
+  it("requires proof for independent verification but not self-certification", () => {
+    expect(accreditationProofRequired("verified")).toBe(true);
+    expect(accreditationProofRequired("reasonable_steps_verification")).toBe(true);
+    expect(accreditationProofRequired("self_certification")).toBe(false);
+    expect(accreditationProofRequired("self_attested")).toBe(false);
+  });
+  it("blocks every verified decision without proof and allows reviewed evidence", () => {
+    expect(accreditationApprovalError({ method: "verified", decision: "approved", proofCount: 0 })).toMatch(/proof is required/i);
+    expect(accreditationApprovalError({ method: "verified", decision: "approved", proofCount: 1 })).toBeNull();
+    expect(accreditationApprovalError({ method: "verified", decision: "review", proofCount: 0 })).toBeNull();
+    expect(accreditationApprovalError({ method: "self_certification", decision: "approved", proofCount: 0 })).toBeNull();
   });
 });
 

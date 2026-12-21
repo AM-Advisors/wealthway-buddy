@@ -399,10 +399,12 @@ export async function loadReadinessInputs(rows: any[]) {
   // Profile accreditations and uploaded profile documents, read once for every row.
   const DOC_COLS = "id, file_name, doc_kind, uploaded_at, review_status, review_note, investment_profile_id, onboarding_id, user_id, prepared_for_person_id";
   const personIds = [...new Set([...pById, ...pByUser].map((p: any) => String(p.id)))];
-  const [relPersons, profAccs, docsByProfile, legacyDocs, kycRows, completionQuestions, signers, timingChanges, firstSigned] = await Promise.all([
+  const [relPersons, profAccs, accProofs, docsByProfile, legacyDocs, kycRows, completionQuestions, signers, timingChanges, firstSigned] = await Promise.all([
     // A listed owner or trustee who already passed their own check counts, even when listed afterwards.
     readIn(rels.map((r: any) => r.person_id), (c) => d.from("persons").select("id, kyc_status, aml_status, merged_into_person_id").in("id", c)),
     readIn(profIds, (c) => d.from("profile_accreditations").select("profile_id, status, verification_method, verified_at, expires_at, offering_id").in("profile_id", c)),
+    // Legacy accreditation evidence, read once for the whole batch rather than once per investor.
+    readIn(appIds, (c) => d.from("accreditation_documents").select("id, application_id").in("application_id", c)),
     readIn(profIds, (c) => d.from("investor_documents").select(DOC_COLS).in("investment_profile_id", c)),
     readIn(rows.filter((r) => r.investment_profile_id && r.investor_user_id).map((r) => r.id), (c) => d.from("investor_documents").select(DOC_COLS).is("investment_profile_id", null).in("onboarding_id", c)),
     readIn(personIds, (c) => d.from("kyc_verifications").select("person_id, provider_decision, liveness_status, face_match_status, verified_full_name, completed_at, harmonious_decision_reason").in("person_id", c)),
@@ -450,6 +452,7 @@ export async function loadReadinessInputs(rows: any[]) {
     outside: await (await import("@/lib/prior-signed-documents.server")).outsideSubscriptionStates(d, obIds),
     stage2,
     profileAccreditations: groupBy(profAccs, "profile_id"),
+    accreditationDocuments: groupBy(accProofs, "application_id"),
     profileDocuments: [...docsByProfile, ...legacyDocs],
     completionQuestions,
     kycByPerson: groupBy(kycRows, "person_id"),
@@ -614,6 +617,15 @@ async function gatherFacts(row: any, inputs?: ReadinessInputs) {
       }, I.stage2)
     : null;
 
+  const scopedUploads = selectProfileDocumentEvidence(I.profileDocuments, row);
+  const proofUploads = scopedUploads.filter((u: any) => u.doc_kind === "accreditation_proof");
+  const submittedProof = proofUploads.some((u: any) => !["rejected", "needs_followup"].includes(String(u.review_status ?? "new")));
+  const acceptedProof = proofUploads.some((u: any) => ["accepted", "approved"].includes(String(u.review_status ?? "")));
+  const legacyProof = row.application_id && ((I as any).accreditationDocuments?.get(String(row.application_id)) ?? []).length > 0;
+  const accreditationApproved = ["approved", "verified", "valid"].includes(String(accreditation?.status ?? "").toLowerCase());
+  // Approved profile evidence must be reviewed; a pending submission may permit signing only.
+  const accreditationProofProvided = Boolean(legacyProof || acceptedProof || (!accreditationApproved && submittedProof));
+
   const requirements = outsideSignedRequirements(determineOnboardingRequirements({
     compliance: stage2
       ? {
@@ -647,11 +659,11 @@ async function gatherFacts(row: any, inputs?: ReadinessInputs) {
           noOwnersOver25: (profile as any).details?.kyc?.no_owners_over_25 === true,
           // An uploaded proof not yet reviewed waits on staff, not the investor.
           accreditationStatus: accreditation?.status
-            ?? (selectProfileDocumentEvidence(I.profileDocuments, row).some((u: any) =>
-              u.doc_kind === "accreditation_proof" && ["new", "pending", "submitted", "in_review", null, undefined].includes(u.review_status))
+            ?? (proofUploads.some((u: any) => ["new", "pending", "submitted", "in_review", null, undefined].includes(u.review_status))
               ? "pending_review" : null),
           accreditationExpiresAt: accreditation?.expires_at ?? null,
           accreditationMethod: accreditation?.method ?? null,
+          accreditationProofProvided,
           taxFormStatus: tax?.documentation_status ?? null,
           taxFormExpiresOn: tax?.documentation_expires_on ?? null,
           taxClassification: tax?.classification ?? null,
@@ -671,7 +683,7 @@ async function gatherFacts(row: any, inputs?: ReadinessInputs) {
   }), I.outside?.get(String(row.id)));
 
   const { investorDocumentRank } = await import("@/lib/offering-document-model");
-  const uploads = selectProfileDocumentEvidence(I.profileDocuments, row);
+  const uploads = scopedUploads;
   const { businessDocumentEvidence, withBusinessDocuments } = await import("@/lib/business-documents");
   // Business/trust papers: same combined reader as the verification page (profile Documents + verification uploads).
   const bizEntity = row.investment_profile_id ? (I.entities.get(String(row.investment_profile_id)) ?? [])[0] : null;

@@ -61,6 +61,18 @@ export async function fileUrl(userId: string, documentId: string) {
   return { url: data.signedUrl as string };
 }
 
+/** Older application and funding screens use the same 506(c) evidence floor. Callers authorize first or act on their own application. */
+export async function assertApplication506cProof(d: any, applicationId: string, offeringId: string) {
+  const { data: offering, error: offeringError } = await d.from("offerings").select("reg_type").eq("id", offeringId).maybeSingle();
+  if (offeringError) throw new Error("The fund's accreditation requirement could not be checked. Please try again.");
+  if (String(offering?.reg_type ?? "").toLowerCase() !== "506c") return;
+  const { data: proofs, error } = await d.from("accreditation_documents").select("id").eq("application_id", applicationId).limit(1);
+  if (error) throw new Error("Accreditation proof could not be checked. Please try again.");
+  const { accreditationApprovalError } = await import("@/lib/accreditation-step");
+  const proofError = accreditationApprovalError({ method: "verified", decision: "approved", proofCount: (proofs ?? []).length });
+  if (proofError) throw new Error(proofError);
+}
+
 export async function decide(userId: string, input: { applicationId: string; decision: "approved" | "rejected"; notes: string }) {
   const d = await db();
   const { data: app } = await d.from("investor_applications").select("id, offering_id, user_id, accreditation_status").eq("id", input.applicationId).maybeSingle();
@@ -69,6 +81,17 @@ export async function decide(userId: string, input: { applicationId: string; dec
   if (app.user_id === userId) throw new Error("You can't verify your own accreditation.");
   if (app.accreditation_status !== "review") throw new Error("This accreditation isn't waiting for review.");
   if (input.decision === "rejected" && input.notes.length < 3) throw new Error("Give a reason so the investor knows what to fix.");
+  const { currentOfferingRequirements } = await import("@/lib/investor-onboarding.server");
+  const { requirements } = await currentOfferingRequirements(app.offering_id);
+  const { accreditationApprovalError } = await import("@/lib/accreditation-step");
+  let proofCount = 0;
+  if (input.decision === "approved") {
+    const { data: proofs, error } = await d.from("accreditation_documents").select("id").eq("application_id", app.id).limit(1);
+    if (error) throw new Error("Accreditation proof could not be checked. Please try again.");
+    proofCount = (proofs ?? []).length;
+  }
+  const proofError = accreditationApprovalError({ method: requirements.accreditationMethod, decision: input.decision, proofCount });
+  if (proofError) throw new Error(proofError);
   const now = new Date().toISOString();
   await d.from("accreditation_records").update({ status: input.decision, reviewer_id: userId, review_notes: input.notes || null, verified_at: input.decision === "approved" ? now : null, updated_at: now }).eq("application_id", app.id);
   const up = await d.from("investor_applications").update({ accreditation_status: input.decision, updated_at: now }).eq("id", app.id);
@@ -238,7 +261,7 @@ export async function setStatus(userId: string, input: { onboardingId: string; c
   if (ob.investor_user_id === userId) throw new Error("You can't set your own accreditation.");
   const category = input.category.trim();
   if (category.length < 2) throw new Error("Choose the accredited-investor category first.");
-  const { ACCREDITATION_QUESTION_KEY, basisFromAnswer, accreditationSetGuard } = await import("@/lib/accreditation-step");
+  const { ACCREDITATION_QUESTION_KEY, basisFromAnswer, accreditationSetGuard, accreditationApprovalError, accreditationProofRequired } = await import("@/lib/accreditation-step");
   const basis = basisFromAnswer(category);
   if (!basis) throw new Error("That category doesn't map to an accreditation basis.");
   const { currentOfferingRequirements } = await import("@/lib/investor-onboarding.server");
@@ -259,6 +282,20 @@ export async function setStatus(userId: string, input: { onboardingId: string; c
     const ok = ((proofs ?? []) as any[]).filter((p) => p.onboarding_id === ob.id && p.doc_kind === "accreditation_proof" && p.uploaded_by === userId && (p.review_status ?? "new") === "new");
     if (ok.length !== proofIds.length) throw new Error("One of the attached proof files isn't part of this investment. Nothing was saved.");
   }
+  let proofCount = proofIds.length;
+  if (input.decision === "approved" && accreditationProofRequired(requirements.accreditationMethod) && proofCount === 0) {
+    // Existing reviewed proof counts too; staff never need to upload a duplicate just to set the category.
+    const [onboardingProofs, applicationProofs] = await Promise.all([
+      d.from("investor_documents").select("id").eq("onboarding_id", ob.id).eq("doc_kind", "accreditation_proof").in("review_status", ["accepted", "approved"]).limit(1),
+      ob.application_id
+        ? d.from("accreditation_documents").select("id").eq("application_id", ob.application_id).limit(1)
+        : Promise.resolve({ data: [], error: null }),
+    ]);
+    if (onboardingProofs.error || applicationProofs.error) throw new Error("Accreditation proof could not be checked. Please try again.");
+    proofCount = (onboardingProofs.data ?? []).length + (applicationProofs.data ?? []).length;
+  }
+  const proofError = accreditationApprovalError({ method: requirements.accreditationMethod, decision: input.decision, proofCount });
+  if (proofError) throw new Error(proofError);
   const now = new Date().toISOString();
   const status = input.decision === "approved" ? "approved" : "review";
   const previous = (ob.questionnaire_responses ?? {})[ACCREDITATION_QUESTION_KEY] ?? null;

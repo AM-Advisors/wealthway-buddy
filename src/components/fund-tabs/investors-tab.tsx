@@ -597,7 +597,7 @@ function SetAccreditationStatus({ onboardingId, onChanged }: { onboardingId: str
   return (
     <div className="mt-3 space-y-2 rounded-md border bg-muted/30 p-3">
       <p className="text-sm font-medium">Set accreditation status</p>
-      <p className="text-xs text-muted-foreground">Records the accredited-investor category, its status and any proof you attach for this investor. The person who set it and any note are saved with the record, and an investor attestation is never fabricated.</p>
+      <p className="text-xs text-muted-foreground">Records the accredited-investor category, its status and any proof you attach for this investor. A 506(c) investment cannot be marked verified without proof. The person who set it and any note are saved with the record, and an investor attestation is never fabricated.</p>
       <div className="grid gap-2 sm:grid-cols-2">
         <select aria-label="Accreditation category" className="min-h-10 rounded-md border bg-background px-3 text-sm" value={category} onChange={(e) => setCategory(e.target.value)}>
           <option value="">Choose category</option>
@@ -609,11 +609,11 @@ function SetAccreditationStatus({ onboardingId, onChanged }: { onboardingId: str
         </select>
       </div>
       <div className="space-y-1">
-        <label className="block text-sm font-medium" htmlFor={`accreditation-proof-${onboardingId}`}>Proof of accreditation (optional)</label>
+        <label className="block text-sm font-medium" htmlFor={`accreditation-proof-${onboardingId}`}>Proof of accreditation</label>
         <input key={fileInputKey} id={`accreditation-proof-${onboardingId}`} type="file" multiple accept=".pdf,.png,.jpg,.jpeg,.heic,.doc,.docx"
           className="block w-full text-sm file:mr-3 file:rounded-md file:border file:bg-background file:px-3 file:py-1.5 file:text-sm"
           onChange={(e) => setFiles(Array.from(e.target.files ?? []).slice(0, 10))} />
-        <p className="text-xs text-muted-foreground">For example a CPA, attorney or adviser letter, tax returns, or bank and brokerage statements. Up to 10 files, 50 MB each. {decision === "approved" ? "Saving as Verified keeps these as the proof for this decision." : "Files stay awaiting review with the rest of this investor's proof."}</p>
+        <p className="text-xs text-muted-foreground">For example a CPA, attorney or adviser letter, tax returns, or bank and brokerage statements. Required for 506(c) verification; proof already approved on this investment also counts. Up to 10 files, 50 MB each. {decision === "approved" ? "Saving as Verified keeps these as the proof for this decision." : "Files stay awaiting review with the rest of this investor's proof."}</p>
         {files.length > 0 && <ul className="text-xs">{files.map((f) => <li key={f.name + f.size} className="break-all">{f.name}</li>)}</ul>}
       </div>
       <Input aria-label="Note for the record" placeholder="Note for the record (optional)" value={notes} maxLength={600} onChange={(e) => setNotes(e.target.value)} />

@@ -159,6 +159,7 @@ export const decideApplicationApproval = createServerFn({ method: "POST" })
       if (missing.length) {
         throw new Error(`Complete the ${missing.join(", ")} before approving this investor.`);
       }
+      await (await import("@/lib/accreditation-review.server")).assertApplication506cProof(supabase, app.id, app.offering_id);
     }
 
     const { db } = await (await import("@/lib/reviewer-authz.server")).authorizeApplication(
