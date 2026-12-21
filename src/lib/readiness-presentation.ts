@@ -32,6 +32,12 @@ export function closeHeadline(r: any) {
   return r.closeReady ? "Ready to Close" : "Not Ready to Close";
 }
 
+/** Display only: do not ask an already-funded or close-ready investor to send funds. */
+export function showFundingApproval(r: { closeReady?: boolean; terminal?: string | null; items?: { key: string; status: string }[] } | null | undefined): boolean {
+  return !!r && !r.closeReady && !r.terminal
+    && !(r.items ?? []).some(i => i.key === "funding" && i.status === "complete");
+}
+
 export type Bucket = "all" | "ready" | "needs_investor" | "needs_fund_manager" | "needs_harmonious" | "blocked";
 export function bucketOf(row: any): Bucket {
   const r = row.readiness;

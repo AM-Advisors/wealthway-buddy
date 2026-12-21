@@ -4,6 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { TestInvestorBadge } from "@/components/test-investor-control";
 import { InvestorFacts, InvestorNameCell, InvestorSectionTabs, InvestorStepProgress, InvestorsPageHeader, InvestorAvatar } from "@/components/investor-ui";
+import { InvestmentChecklist } from "@/components/investment-readiness";
 
 const ROWS = [
   { name: "Rowan Fablewood", sub: "Individual", amount: "$50,000", status: "In progress", next: "Investor: sign the subscription agreement", done: 3, total: 6 },
@@ -16,6 +17,7 @@ type Tab = "overview" | "details" | "documents";
 export function QaInvestorScreens() {
   const [tab, setTab] = useState<Tab>("overview");
   const [showTests, setShowTests] = useState(false);
+  const [fundingScenario, setFundingScenario] = useState<"unfunded" | "funded" | "ready">("unfunded");
   const rows = showTests ? [TEST_ROW] : ROWS;
   return (
     <section aria-label="Investor screens check" className="space-y-5">
@@ -43,6 +45,20 @@ export function QaInvestorScreens() {
       </div>
       <InvestorSectionTabs label="Investor sections" value={tab} onChange={setTab} tabs={[{ value: "overview", label: "Overview" }, { value: "details", label: "Details" }, { value: "documents", label: "Documents" }]} />
       <p role="status">Open section: {tab}</p>
+      <section aria-label="Funding approval visibility check" className="space-y-3">
+        <h2 className="text-xl font-semibold">Funding approval visibility</h2>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" onClick={() => setFundingScenario("unfunded")}>Unfunded example</Button>
+          <Button variant="outline" onClick={() => setFundingScenario("funded")}>Funded example</Button>
+          <Button variant="outline" onClick={() => setFundingScenario("ready")}>Ready to Close example</Button>
+        </div>
+        <InvestmentChecklist onboardingId="fictional-funding-visibility" providedData={{ viewer: "staff", fundName: "Fictional fund", profileLabel: "Fictional investor", readiness: {
+          closeReady: fundingScenario === "ready", terminal: null, items: [
+            { key: "funding", label: "Capital received and reconciled", status: fundingScenario === "unfunded" ? "not_started" : "complete", required: true },
+            { key: "approved_to_fund", label: "Subscription approval", status: fundingScenario === "ready" ? "complete" : "needs_fund_manager", owner: "fund_manager", required: true },
+          ], stages: [], percentComplete: fundingScenario === "ready" ? 100 : 50, completeCount: fundingScenario === "ready" ? 2 : 1, requiredCount: 2, nextAction: null, closeBlockers: [], ruleVersion: "fictional",
+        } }} fundingApprovalNotice={<h3>Approve investor to send funds</h3>} fundingApprovalAction={<Button>Approve to send funds</Button>} />
+      </section>
     </section>
   );
 }

@@ -20,7 +20,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
-import { ACTIVE, blockersOf, bucketOf, closeHeadline, isAging, plainStatus, actionText, waitingDetail, toggleStage, waitingLabel, type Bucket, type Viewer } from "@/lib/readiness-presentation";
+import { ACTIVE, blockersOf, bucketOf, closeHeadline, isAging, plainStatus, actionText, waitingDetail, toggleStage, waitingLabel, showFundingApproval, type Bucket, type Viewer } from "@/lib/readiness-presentation";
 
 const money = (c: number | null | undefined) => (c ? `$${(c / 100).toLocaleString("en-US")}` : "-");
 const ownerText = (o: string | null | undefined) => (o ? OWNER_LABELS[o as keyof typeof OWNER_LABELS] : "-");
@@ -227,7 +227,7 @@ function Empty({ title, body, icon }: { title: string; body: string; icon?: Reac
 }
 
 /** Investor / manager / staff view of one Investment's canonical checklist. */
-export function InvestmentChecklist({ onboardingId, viewAs = false, onOpenItem, onOpenAccreditation, providedData, fundingApprovalAction }: { onboardingId: string; viewAs?: boolean; onOpenItem?: ((key: string, owner?: string | null) => void) | undefined; onOpenAccreditation?: () => void; providedData?: { readiness: any; viewer: "staff"; fundName: string; profileLabel: string | null }; fundingApprovalAction?: React.ReactNode }) {
+export function InvestmentChecklist({ onboardingId, viewAs = false, onOpenItem, onOpenAccreditation, providedData, fundingApprovalAction, fundingApprovalNotice }: { onboardingId: string; viewAs?: boolean; onOpenItem?: ((key: string, owner?: string | null) => void) | undefined; onOpenAccreditation?: () => void; providedData?: { readiness: any; viewer: "staff"; fundName: string; profileLabel: string | null }; fundingApprovalAction?: React.ReactNode; fundingApprovalNotice?: React.ReactNode }) {
   const load = useServerFn(investmentReadinessFn);
   const loadAs = useServerFn(viewAsInvestmentFn);
   // In View As the server resolves the investment from the live perspective; no ID is sent.
@@ -238,8 +238,11 @@ export function InvestmentChecklist({ onboardingId, viewAs = false, onOpenItem, 
   const d = (supplied ?? q.data) as any;
   if (!d?.readiness) return <LoadError what="Investment readiness" error={new Error("Readiness could not be loaded.")} onRetry={() => void q.refetch()} />;
   const r = d.readiness;
+  const showApproval = !viewAs && showFundingApproval(r);
   const subtitle = [d.fundName, d.amountCents ? `${money(d.amountCents)} investment` : null].filter(Boolean).join(" · ");
   return (
+    <div className="space-y-6">
+    {showApproval ? fundingApprovalNotice : null}
     <ReadinessSurface
       r={r}
       viewer={d.viewer}
@@ -247,9 +250,10 @@ export function InvestmentChecklist({ onboardingId, viewAs = false, onOpenItem, 
       subtitle={subtitle}
       onOpenItem={!viewAs ? onOpenItem : undefined}
       onOpenAccreditation={!viewAs ? onOpenAccreditation : undefined}
-      fundingApprovalAction={!viewAs ? fundingApprovalAction : undefined}
+      fundingApprovalAction={showApproval ? fundingApprovalAction : undefined}
       action={!viewAs && d.viewer !== "investor" ? <InvestorPerspectiveButton onboardingId={onboardingId} /> : undefined}
     />
+    </div>
   );
 }
 

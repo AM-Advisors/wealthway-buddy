@@ -404,13 +404,12 @@ export function InvestorReviewPanel({ fundId, id, embedded = false, onOpenItem, 
       </div>}
         {q.isLoading ? <p className="p-6 text-sm text-muted-foreground">Loading…</p> : q.error ? <div role="alert" className="space-y-2 p-6"><p className="text-sm text-destructive">Investor details couldn’t load.</p><Button variant="outline" onClick={() => void q.refetch()}>Retry</Button></div> : d && (
         <div className={embedded ? "space-y-6 text-sm" : "space-y-6 p-6 text-sm"}>
-          {d.canApproveSubscription && (
+          {id && <section aria-label="Investment status"><InvestmentChecklist onboardingId={id} onOpenItem={onOpenItem ? openReviewItem : undefined} onOpenAccreditation={() => openReviewItem("accreditation")} fundingApprovalAction={fundingApprovalAction} fundingApprovalNotice={d.canApproveSubscription ? (
             <section className="rounded-lg border border-primary/40 bg-primary/5 p-3">
               <h4 className="mb-1 text-lg font-medium">Approve investor to send funds</h4>
               <p className="text-base">The investor can view the fund’s released bank details after approval and completed checks. No separate Harmonious admission is needed to send the wire.</p>
             </section>
-          )}
-          {id && <section aria-label="Investment status"><InvestmentChecklist onboardingId={id} onOpenItem={onOpenItem ? openReviewItem : undefined} onOpenAccreditation={() => openReviewItem("accreditation")} fundingApprovalAction={fundingApprovalAction} /></section>}
+          ) : undefined} /></section>}
           <section className="grid grid-cols-2 gap-3">
             <div className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">Committed</p><p className="text-lg font-semibold">{usd(d.committedCents)}</p></div>
             <div className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">Received</p><p className="text-lg font-semibold">{usd(d.receivedCents)}</p>
