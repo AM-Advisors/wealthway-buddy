@@ -99,6 +99,14 @@ describe("QA sandbox mock server", () => {
     ).toThrow(/9 digits/);
   });
 
+  it("allows only the fictional staff confirmation resend", () => {
+    const state = createQaState("staff");
+    expect(handleQaServerCall("resendAccountConfirmation", { userId: "qa-unconfirmed-user" }, state)).toEqual({ ok: true });
+    expect(() => handleQaServerCall("resendAccountConfirmation", { userId: "real-user" }, state)).toThrow(QaBlockedError);
+    state.role = "manager";
+    expect(() => handleQaServerCall("resendAccountConfirmation", { userId: "qa-unconfirmed-user" }, state)).toThrow(QaBlockedError);
+  });
+
   it("blocks any server function the sandbox does not model", () => {
     const state = createQaState();
     expect(() => handleQaServerCall("someRealServerFunction", {}, state)).toThrow(QaBlockedError);

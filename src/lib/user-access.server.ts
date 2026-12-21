@@ -328,6 +328,32 @@ export async function copyInviteLink(viewer: string, userId: string) {
   return { url };
 }
 
+/** Sends a fresh signup confirmation to the exact address on an active, unconfirmed login. */
+export async function resendConfirmation(viewer: string, userId: string) {
+  const db = await requireAccessManager(viewer);
+  const { data: auth, error: accountError } = await db.auth.admin.getUserById(userId);
+  if (accountError) {
+    console.error("[account-confirmation] account lookup failed", accountError.message);
+    throw new Error("The account could not be checked. Try again.");
+  }
+  if (!auth?.user) throw new Error("Account not found.");
+  const { planConfirmationResend } = await import("@/lib/account-confirmation-model");
+  const { PORTAL_ORIGIN } = await import("@/lib/account-invite.server");
+  const plan = planConfirmationResend(auth.user, `${PORTAL_ORIGIN}/onboarding/kyc`);
+  if (!plan.ok) throw new Error(plan.error);
+  const { error: sendError } = await db.auth.resend({
+    type: "signup",
+    email: plan.email,
+    options: { emailRedirectTo: plan.emailRedirectTo },
+  });
+  await log(db, { subject_kind: "user", subject_id: userId, action: "signup_confirmation_resent", reason: sendError ? "email send failed" : null, actor_id: viewer });
+  if (sendError) {
+    console.error("[account-confirmation] resend failed", sendError.message);
+    throw new Error("The confirmation email could not be sent. Wait a moment and try again.");
+  }
+  return { ok: true as const };
+}
+
 /** Emails a one-time password-reset link to an existing user. */
 export async function resetUserPassword(viewer: string, userId: string) {
   const db = await requireAccessManager(viewer);
@@ -402,18 +428,20 @@ export function isTestRow(t: { users: Set<string>; persons: Set<string>; clients
 /** View account address id → login account (person record ids resolve to their linked login). Read-only. */
 export async function accountSubject(viewer: string, id: string) {
   const db = await requireAccessViewer(viewer);
-  const [{ data: auth }, { data: person }] = await Promise.all([
+  const [{ data: auth }, { data: person }, viewerRoles] = await Promise.all([
     db.auth.admin.getUserById(id).catch(() => ({ data: null })),
     db.from("persons").select("user_id, legal_first_name, legal_last_name, preferred_name, email").eq("id", id).maybeSingle(),
+    rolesOf(db, viewer),
   ]);
+  const canManage = viewerRoles.some((role) => ACCESS_MANAGERS.includes(role));
   const { resolveAccountSubject } = await import("@/lib/account-subject-model");
   const subject = resolveAccountSubject(id, { loginExists: !!(auth as any)?.user, person: (person as any) ?? null });
-  if (subject.kind !== "person_without_login") return { ...subject, events: [] as { id: string; when: string; kind: string; what: string }[] };
+  if (subject.kind !== "person_without_login") return { ...subject, canManage, events: [] as { id: string; when: string; kind: string; what: string }[] };
   // No login yet: show what was recorded outside an account (emails, invitation-link opens).
   const { data: obs } = await db.from("investor_onboardings").select("id").eq("person_id", id).limit(500);
   const { loadOutsideAccountEvents } = await import("@/lib/person-activity-timeline.server");
   const events = await loadOutsideAccountEvents(db, { emails: [subject.email ?? ""], onboardingIds: ((obs ?? []) as any[]).map((o) => o.id) });
-  return { ...subject, events };
+  return { ...subject, canManage, events };
 }
 
 /** Full activity trail for one user: account, pages, clicks, actions and access changes. Read-only. */

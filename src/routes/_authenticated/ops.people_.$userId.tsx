@@ -16,6 +16,7 @@ import { MfaResetPanel } from "@/components/mfa-reset-panel";
 import { EmailCorrectionCard } from "@/components/email-correction-card";
 import { PersonAccessManager } from "@/components/person-access-manager";
 import { PersonAccessSummary } from "@/components/person-access-summary";
+import { ResendConfirmationButton } from "@/components/resend-confirmation-button";
 
 export const Route = createFileRoute("/_authenticated/ops/people_/$userId")({
   head: () => ({
@@ -64,10 +65,10 @@ function PersonActivityPage() {
       )}
     </main>
   );
-  return <AccountActivity userId={userId} />;
+  return <AccountActivity userId={userId} canManage={Boolean(s?.canManage)} />;
 }
 
-function AccountActivity({ userId }: { userId: string }) {
+function AccountActivity({ userId, canManage }: { userId: string; canManage: boolean }) {
   const load = useServerFn(getPersonActivity);
   const [cursor, setCursor] = useState<string | undefined>();
   const [from, setFrom] = useState("");
@@ -88,6 +89,7 @@ function AccountActivity({ userId }: { userId: string }) {
           <h1 className="text-3xl">{d.name || d.email}</h1>
           {d.suspended && <Badge variant="destructive">Login suspended</Badge>}
           <p className="mt-1 text-sm text-muted-foreground">{d.email} · Account created {when(d.createdAt)} · Email confirmed {when(d.confirmedAt)} · Last signed in {when(d.lastSignIn)}</p>
+          {canManage && d.email && !d.confirmedAt ? <div className="pt-2"><ResendConfirmationButton userId={userId} email={d.email} /></div> : null}
           {d.lastSignInPlace && <p className="text-sm">Last sign-in from {d.lastSignInPlace.place || "an unknown location"}{d.lastSignInPlace.ip ? ` · IP ${d.lastSignInPlace.ip}` : ""}{d.lastSignInPlace.localWhen ? ` · ${d.lastSignInPlace.localWhen} their time` : ""}</p>}
           {!!d.roles.length && <div className="mt-2 flex flex-wrap gap-1">{d.roles.map((r) => <Badge key={r} variant="outline">{r.replace(/_/g, " ")}</Badge>)}</div>}
         </header>
