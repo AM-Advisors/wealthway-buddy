@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { TestInvestorBadge } from "@/components/test-investor-control";
 import { InvestorFacts, InvestorNameCell, InvestorSectionTabs, InvestorStepProgress, InvestorsPageHeader, InvestorAvatar } from "@/components/investor-ui";
 import { InvestmentChecklist } from "@/components/investment-readiness";
+import { rosterProgress } from "@/lib/investor-record-model";
 
 const ROWS = [
   { name: "Rowan Fablewood", sub: "Individual", amount: "$50,000", status: "In progress", next: "Investor: sign the subscription agreement", done: 3, total: 6 },
@@ -19,6 +20,8 @@ export function QaInvestorScreens() {
   const [showTests, setShowTests] = useState(false);
   const [fundingScenario, setFundingScenario] = useState<"unfunded" | "funded" | "ready" | "closed">("unfunded");
   const rows = showTests ? [TEST_ROW] : ROWS;
+  const progressReadiness = { completeCount: 18, requiredCount: 18, percentComplete: 100, terminal: "closed", closeReady: false, nextAction: null, closeBlockers: [], stages: [], ruleVersion: "fictional", items: [...Array.from({ length: 19 }, (_, n) => ({ key: `complete-${n}`, label: `Tracked item ${n + 1}`, status: "complete", required: n < 18 })), ...Array.from({ length: 3 }, (_, n) => ({ key: `unused-${n}`, label: `Not applicable ${n + 1}`, status: "not_applicable", required: false }))] };
+  const progress = rosterProgress({ onboardingId: "fictional-progress", closeReady: false, readiness: progressReadiness });
   return (
     <section aria-label="Investor screens check" className="space-y-5">
       <p className="text-sm text-muted-foreground">Fictional check: the shared look used on the Investors page, a fund's investor list and one investor's page.</p>
@@ -45,6 +48,12 @@ export function QaInvestorScreens() {
       </div>
       <InvestorSectionTabs label="Investor sections" value={tab} onChange={setTab} tabs={[{ value: "overview", label: "Overview" }, { value: "details", label: "Details" }, { value: "documents", label: "Documents" }]} />
       <p role="status">Open section: {tab}</p>
+      <section aria-label="Matching progress counts check" className="space-y-3">
+        <h2 className="text-xl font-semibold">Matching progress counts</h2>
+        <p>Fictional closed investment: both views use the same required-item totals.</p>
+        {progress && <InvestorStepProgress done={progress.done} total={progress.total} />}
+        <InvestmentChecklist onboardingId="fictional-progress" providedData={{ viewer: "staff", fundName: "Fictional fund", profileLabel: "Fictional closed investor", readiness: progressReadiness }} />
+      </section>
       <section aria-label="Funding approval visibility check" className="space-y-3">
         <h2 className="text-xl font-semibold">Funding approval visibility</h2>
         <div className="flex flex-wrap gap-2">

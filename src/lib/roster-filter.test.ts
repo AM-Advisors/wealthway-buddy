@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { rosterFilterMatches, rosterProgress, fundInvestorsSummary, rosterNextLabel } from "@/lib/investor-record-model";
 
-const row = (owner: string, items: { key: string; status: string }[], closeReady = false) => ({ onboardingId: owner + items.length, closeReady, nextAction: { owner }, readiness: { items, terminal: false } }) as any;
+const row = (owner: string, items: { key: string; status: string }[], closeReady = false) => ({ onboardingId: owner + items.length, closeReady, nextAction: { owner }, readiness: { items, terminal: false, completeCount: items.filter(i => i.status === "complete").length, requiredCount: items.length } }) as any;
 
 describe("investor roster filter boxes", () => {
   const waitingInvestor = row("investor", [{ key: "about", status: "complete" }, { key: "sign", status: "pending" }]);
@@ -24,6 +24,20 @@ describe("investor roster filter boxes", () => {
   });
   it("progress counts completed steps", () => {
     expect(rosterProgress(waitingInvestor)).toEqual({ done: 1, total: 2 });
+  });
+  it("uses the detail-page 18 of 18 instead of 19 completed raw items out of 22", () => {
+    const items = [...Array.from({ length: 19 }, (_, n) => ({ key: `item-${n}`, status: "complete" })), ...Array.from({ length: 3 }, (_, n) => ({ key: `unused-${n}`, status: "not_applicable" }))];
+    const closed = { ...row("investor", items), readiness: { items, terminal: "closed", completeCount: 18, requiredCount: 18 } };
+    expect(rosterProgress(closed)).toEqual({ done: 18, total: 18 });
+  });
+  it("uses canonical partial progress without counting optional completed milestones", () => {
+    const partial = { ...waitingInvestor, readiness: { ...waitingInvestor.readiness, completeCount: 12, requiredCount: 18 } };
+    expect(rosterProgress(partial)).toEqual({ done: 12, total: 18 });
+  });
+  it("does not invent totals while required counts are unavailable", () => {
+    expect(rosterProgress(undefined)).toBeNull();
+    expect(rosterProgress({ onboardingId: "missing", closeReady: false, readiness: { items: [{ key: "about", status: "complete" }] } })).toBeNull();
+    expect(rosterProgress({ onboardingId: "empty", closeReady: false, readiness: { completeCount: 0, requiredCount: 0 } })).toEqual({ done: 0, total: 0 });
   });
   it("an unfinished step with nobody assigned is never shown as No action needed", () => {
     const stalled = { onboardingId: "c", closeReady: false, nextAction: null, readiness: { terminal: null, items: [{ key: "subscription_documents", status: "in_progress" }], stages: [{ title: "Tax", status: "complete" }, { title: "Subscription Documents", status: "in_progress" }] } } as any;

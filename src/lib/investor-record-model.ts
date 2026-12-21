@@ -362,7 +362,7 @@ export type RosterReadiness = "ready" | "needs_attention" | "in_progress" | "clo
 export const ROSTER_READINESS_LABELS: Record<RosterReadiness, string> = {
   ready: "Ready to Close", needs_attention: "Needs attention", in_progress: "In progress", closed: "Closed", unknown: "-",
 };
-type ReadinessRow = { onboardingId: string; closeReady: boolean; readiness?: { terminal?: string | null; items?: { key: string; status: string }[] } | null };
+type ReadinessRow = { onboardingId: string; closeReady: boolean; readiness?: { terminal?: string | null; completeCount?: number; requiredCount?: number; items?: { key: string; status: string }[] } | null };
 export function rosterReadiness(r: ReadinessRow | undefined): RosterReadiness {
   if (!r) return "unknown";
   if (r.readiness?.terminal === "closed") return "closed";
@@ -506,9 +506,9 @@ export function rosterNextLabel(r: (ReadinessRow & { nextAction?: { label?: stri
   const open = (r.readiness?.stages ?? []).find((s) => s.status !== "complete" && s.status !== "not_applicable");
   return open ? `Needs follow-up: ${open.title} not finished` : "No action needed";
 }
-/** Done X of Y from the already-loaded readiness items. */
+/** The same required-item totals shown on the investor detail page. Never count raw tracking items. */
 export function rosterProgress(r: ReadinessRow | undefined): { done: number; total: number } | null {
-  const items = r?.readiness?.items ?? [];
-  if (!items.length) return null;
-  return { done: items.filter((i) => i.status === "complete").length, total: items.length };
+  const readiness = r?.readiness;
+  if (readiness?.completeCount == null || readiness.requiredCount == null) return null;
+  return { done: readiness.completeCount, total: readiness.requiredCount };
 }
