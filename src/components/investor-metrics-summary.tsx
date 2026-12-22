@@ -15,8 +15,8 @@ export function InvestorMetricsSummary() {
     ["Investments", i.total, false],
     ["In onboarding", i.onboarding, false],
     ["Ready to close", i.ready, false],
-    ["Needs Harmonious", i.needsHarmonious, false],
-    ["Needs review", i.blocked, true],
+    ["Waiting on Harmonious", i.needsHarmonious, false],
+    ["On hold", i.blocked, true],
   ];
   return (
     <div className="px-6 pt-6">
@@ -28,7 +28,7 @@ export function InvestorMetricsSummary() {
           </div>
         ))}
       </div>
-      <p className="mt-1 text-xs text-muted-foreground">Counts each investment across all real funds, including investors who haven't signed in yet.</p>
+      <p className="mt-1 text-xs text-muted-foreground">Counts each investment across all real funds, including investors who haven't signed in yet. Waiting on Harmonious shows routine next steps; On hold shows blocking issues.</p>
     </div>
   );
 }
