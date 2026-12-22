@@ -19,6 +19,7 @@ import { investmentTabsFor, normalizeInvestmentTab } from "@/lib/investment-work
 import { investorClassesFn } from "@/lib/investor-signed-documents.functions";
 import { LoadError } from "@/components/load-error";
 import { PageLoading } from "@/components/page-loading";
+import { UpdatedSignatureCard } from "@/components/updated-signature-card";
 
 export const Route = createFileRoute("/_authenticated/investment/$onboardingId")({
   head: () => ({
@@ -128,6 +129,7 @@ function InvestmentPage() {
 
       {tab === "overview" ? (
         <>
+          <UpdatedSignatureCard onboardingId={onboardingId} />
           {ctx.data?.actorRole === "investor" ? <ClassAgreementsCard onboardingId={onboardingId} audience="investor" /> : null}
           <InvestorOnboardingJourney onboardingId={onboardingId} requestedStep={search.step} />
           {ctx.data?.executedSnapshot ? <InvestorSignedDocuments onboardingId={onboardingId} /> : null}

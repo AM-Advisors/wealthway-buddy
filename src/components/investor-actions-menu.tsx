@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
 /** Shared presentation only: callers retain their record-specific links and authorized actions. */
-export function InvestorActionsMenu({ name, open, details, detailsLabel = "Edit investor details", investment, readiness, perspective, invitation, removal }: {
+export function InvestorActionsMenu({ name, open, details, detailsLabel = "Edit investor details", investment, readiness, perspective, changes, invitation, removal }: {
   name: string;
   open: ReactNode;
   details?: ReactNode;
@@ -12,6 +12,8 @@ export function InvestorActionsMenu({ name, open, details, detailsLabel = "Edit 
   investment?: ReactNode;
   readiness?: ReactNode;
   perspective?: ReactNode;
+  /** Transfer membership and request an updated signature; shown only to people who may do them. */
+  changes?: ReactNode;
   invitation?: ReactNode;
   removal?: ReactNode;
 }) {
@@ -25,6 +27,7 @@ export function InvestorActionsMenu({ name, open, details, detailsLabel = "Edit 
         {investment ? <DropdownMenuItem asChild>{investment}</DropdownMenuItem> : <DropdownMenuItem disabled title={unavailable}>Edit investment</DropdownMenuItem>}
         {readiness ? <DropdownMenuItem asChild>{readiness}</DropdownMenuItem> : <DropdownMenuItem disabled title={unavailable}>View readiness</DropdownMenuItem>}
         {perspective ? <DropdownMenuItem asChild>{perspective}</DropdownMenuItem> : null}
+        {changes ? <><DropdownMenuSeparator />{changes}</> : null}
         {invitation ? <><DropdownMenuSeparator />{invitation}</> : null}
         {removal ? <><DropdownMenuSeparator />{removal}</> : null}
       </DropdownMenuContent>

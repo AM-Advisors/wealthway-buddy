@@ -13,6 +13,7 @@ import { toast } from "sonner";
 import { Download, Link as LinkIcon, Plus, X } from "lucide-react";
 import { ADD_ENTITY_INVESTOR_GUIDE_DOWNLOAD, ADD_INVESTOR_GUIDE_DOWNLOAD } from "@/lib/add-investor-guide-content";
 import { InvestorActionsMenu } from "@/components/investor-actions-menu";
+import { FundInvestorChanges, MembershipTransferDialog, SignatureUpdateDialog } from "@/components/investor-changes";
 import { linkedInvestorRecords } from "@/lib/linked-investor-navigation";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -65,6 +66,7 @@ export function ManagerFundInvestors({ fundId, moreSections }: { fundId: string;
   const [filter, setFilter] = useState<RosterFilter>("all");
   const [showTests, setShowTests] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [change, setChange] = useState<{ kind: "transfer" | "signature"; onboardingId: string; name: string } | null>(null);
   const qc = useQueryClient();
   const loadRecords = useServerFn(fundInvestorRecordsFn);
   const loadReadiness = useServerFn(fundReadinessFn);
@@ -151,6 +153,10 @@ export function ManagerFundInvestors({ fundId, moreSections }: { fundId: string;
       details={<Link to={recordTo} params={{ fundId, onboardingId: r.onboardingId }} search={{ tab: "profile" }}>{r.hasAccount && !isStaff ? "Suggest detail changes" : "Edit investor details"}</Link>}
       investment={<Link to={recordTo} params={{ fundId, onboardingId: r.onboardingId }} search={{ tab: "investment" }}>Edit investment</Link>}
       readiness={<Link to={recordTo} params={{ fundId, onboardingId: r.onboardingId }} search={{ tab: "readiness" }}>View readiness</Link>}
+      changes={<>
+        <DropdownMenuItem onClick={() => setChange({ kind: "transfer", onboardingId: r.onboardingId, name: r.entityName ?? r.name })}>Transfer membership</DropdownMenuItem>
+        <DropdownMenuItem onClick={() => setChange({ kind: "signature", onboardingId: r.onboardingId, name: r.entityName ?? r.name })}>Request updated signature</DropdownMenuItem>
+      </>}
       invitation={!r.hasAccount ? <InviteInvestorMenuItem onboardingId={r.onboardingId} /> : undefined}
       removal={<DropdownMenuItem className="text-destructive" onClick={() => { if (window.confirm(`Remove ${r.name} from this Fund? Their person record, other Funds and history are kept.`)) run(() => remove({ data: { onboardingId: r.onboardingId } }), "Removed from Fund"); }}>Remove from Fund</DropdownMenuItem>}
     />
@@ -242,6 +248,10 @@ export function ManagerFundInvestors({ fundId, moreSections }: { fundId: string;
         <p className="text-sm text-muted-foreground">{showTests ? `${testItems.length} test ${testItems.length === 1 ? "investment" : "investments"}, never included in active totals.` : `${activeItems.length} active ${activeItems.length === 1 ? "investor" : "investors"}. Test investments are hidden.`}</p>
         <Button variant={showTests ? "default" : "outline"} aria-pressed={showTests} onClick={() => setShowTests((value) => !value)}>{showTests ? "Back to active investors" : `Test investors (${testItems.length})`}</Button>
       </div>
+
+      {manageable && <FundInvestorChanges fundId={fundId} onChanged={refresh} />}
+      {change?.kind === "transfer" && <MembershipTransferDialog fundId={fundId} onboardingId={change.onboardingId} investorName={change.name} open onOpenChange={(o) => { if (!o) setChange(null); }} onSaved={refresh} />}
+      {change?.kind === "signature" && <SignatureUpdateDialog fundId={fundId} onboardingId={change.onboardingId} investorName={change.name} open onOpenChange={(o) => { if (!o) setChange(null); }} />}
 
       {!showTests && <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border bg-border sm:grid-cols-4" role="group" aria-label="Filter investors">
         {([["all", "Investors", summary.total + legacy.length + pendingCount], ["investor", "Waiting on investor", summary.needsInvestor + summary.invited], ["harmonious", "Waiting on Harmonious", summary.needsHarmonious], ["done", "Ready or funded", summary.ready + summary.funded]] as const).map(([k, l, v]) => (

@@ -3473,6 +3473,20 @@
       "when": 1797894584223,
       "tag": "0495_account_confirmation_codes_private",
       "breakpoints": true
+    },
+    {
+      "idx": 496,
+      "version": "7",
+      "when": 1797977951705,
+      "tag": "0496_membership_transfers_and_signature_updates",
+      "breakpoints": true
+    },
+    {
+      "idx": 497,
+      "version": "7",
+      "when": 1797978219081,
+      "tag": "0497_signature_update_policy_performance",
+      "breakpoints": true
     }
   ]
 }

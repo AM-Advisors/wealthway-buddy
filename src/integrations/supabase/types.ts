@@ -36470,6 +36470,101 @@ export type Database = {
         }
         Relationships: []
       }
+      membership_transfers: {
+        Row: {
+          commitment_cents: number
+          decided_at: string | null
+          decided_by: string | null
+          decision_note: string | null
+          details_mode: string | null
+          effective_date: string
+          from_onboarding_id: string
+          funded_cents: number
+          id: string
+          invitation_sent: boolean | null
+          kind: string
+          offering_id: string
+          reason: string
+          recipient_details: NonNullable<Json>
+          recipient_source: string
+          requested_at: string
+          requested_by: string
+          result: NonNullable<Json>
+          self_approved: boolean
+          status: string
+          to_onboarding_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          commitment_cents: number
+          decided_at?: string | null
+          decided_by?: string | null
+          decision_note?: string | null
+          details_mode?: string | null
+          effective_date: string
+          from_onboarding_id: string
+          funded_cents?: number
+          id?: string
+          invitation_sent?: boolean | null
+          kind: string
+          offering_id: string
+          reason: string
+          recipient_details?: NonNullable<Json>
+          recipient_source: string
+          requested_at?: string
+          requested_by: string
+          result?: NonNullable<Json>
+          self_approved?: boolean
+          status?: string
+          to_onboarding_id?: string | null
+        }
+        Update: {
+          commitment_cents?: number
+          decided_at?: string | null
+          decided_by?: string | null
+          decision_note?: string | null
+          details_mode?: string | null
+          effective_date?: string
+          from_onboarding_id?: string
+          funded_cents?: number
+          id?: string
+          invitation_sent?: boolean | null
+          kind?: string
+          offering_id?: string
+          reason?: string
+          recipient_details?: NonNullable<Json>
+          recipient_source?: string
+          requested_at?: string
+          requested_by?: string
+          result?: NonNullable<Json>
+          self_approved?: boolean
+          status?: string
+          to_onboarding_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "membership_transfers_from_onboarding_id_fkey"
+            columns: ["from_onboarding_id"]
+            isOneToOne: false
+            referencedRelation: "investor_onboardings"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "membership_transfers_offering_id_fkey"
+            columns: ["offering_id"]
+            isOneToOne: false
+            referencedRelation: "offerings"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "membership_transfers_to_onboarding_id_fkey"
+            columns: ["to_onboarding_id"]
+            isOneToOne: false
+            referencedRelation: "investor_onboardings"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       message_reads: {
         Row: {
           last_read_at: string
@@ -49406,6 +49501,92 @@ export type Database = {
           },
         ]
       }
+      signature_update_requests: {
+        Row: {
+          cancel_reason: string | null
+          cancelled_at: string | null
+          cancelled_by: string | null
+          details: NonNullable<Json>
+          details_mode: string
+          document_title: string
+          document_version: number | null
+          id: string
+          offering_document_id: string
+          offering_id: string
+          onboarding_id: string
+          reason: string
+          requested_at: string
+          requested_by: string
+          signature: Json | null
+          signed_at: string | null
+          signed_details: Json | null
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          cancel_reason?: string | null
+          cancelled_at?: string | null
+          cancelled_by?: string | null
+          details?: NonNullable<Json>
+          details_mode: string
+          document_title: string
+          document_version?: number | null
+          id?: string
+          offering_document_id: string
+          offering_id: string
+          onboarding_id: string
+          reason: string
+          requested_at?: string
+          requested_by: string
+          signature?: Json | null
+          signed_at?: string | null
+          signed_details?: Json | null
+          status?: string
+        }
+        Update: {
+          cancel_reason?: string | null
+          cancelled_at?: string | null
+          cancelled_by?: string | null
+          details?: NonNullable<Json>
+          details_mode?: string
+          document_title?: string
+          document_version?: number | null
+          id?: string
+          offering_document_id?: string
+          offering_id?: string
+          onboarding_id?: string
+          reason?: string
+          requested_at?: string
+          requested_by?: string
+          signature?: Json | null
+          signed_at?: string | null
+          signed_details?: Json | null
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "signature_update_requests_offering_document_id_fkey"
+            columns: ["offering_document_id"]
+            isOneToOne: false
+            referencedRelation: "offering_documents"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "signature_update_requests_offering_id_fkey"
+            columns: ["offering_id"]
+            isOneToOne: false
+            referencedRelation: "offerings"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "signature_update_requests_onboarding_id_fkey"
+            columns: ["onboarding_id"]
+            isOneToOne: false
+            referencedRelation: "investor_onboardings"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       signing_access_links: {
         Row: {
           created_at: string
@@ -55512,6 +55693,16 @@ export type Database = {
           p_note: string
         }
         Returns: string[]
+      }
+      complete_membership_transfer: {
+        Args: {
+          _actor: string
+          _actor_role: string
+          _note?: string
+          _source: string
+          _transfer: string
+        }
+        Returns: Json
       }
       connect_listed_entries: { Args: { _uid: string }; Returns: number }
       connect_my_listed_entries: {
