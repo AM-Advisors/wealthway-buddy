@@ -1,5 +1,11 @@
 # Roadmap
 
+## Staff locked edits
+- [x] Let authorized Harmonious staff save through existing record authorization and history without a locked-edit request.
+- [x] Show only non-staff requests in Locked edit approvals; retain existing requests without applying them.
+- [x] Run staff/non-staff and authorization regressions and check preview compilation.
+- Signed-in page verification stopped at the draft account's required identity check; no gate bypassed. Existing queued staff changes are retained, not applied. Nothing published.
+
 ## Signed-copy status clarity
 - [x] Distinguish recorded outside copies from funding approval and genuine pending countersignature; preserve all approval and signature rules.
 - [x] All 35 focused checks and the fictional preview comparison pass; preview compilation is clean.

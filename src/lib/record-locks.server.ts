@@ -1,9 +1,10 @@
 /**
  * Saved-information locks. Routine fund setup corrections use one authorized
- * save. Protected investor, client, EIN and other sensitive changes still use
- * a locked_edit_request reviewed through the canonical save function.
+ * save. Authorized staff always use the canonical save directly. Protected
+ * non-staff changes use a locked_edit_request reviewed through that same save.
  */
-import { routineLockedEditAllowed, staffInvestmentOnlyEdit } from "@/lib/routine-approval-policy";
+import { routineLockedEditAllowed } from "@/lib/routine-approval-policy";
+import { EVERY_STAFF_ROLE } from "@/lib/staff-roles";
 
 const admin = async () => (await import("@/integrations/supabase/client.server")).supabaseAdmin as any;
 
@@ -45,13 +46,13 @@ export async function investorWindowOpen(db: any, onboardingId: unknown): Promis
 export async function lockedSave<T>(actionKey: keyof typeof LOCKED_ACTIONS, ctx: Ctx, payload: any, apply: () => Promise<T>): Promise<T> {
   const a = LOCKED_ACTIONS[actionKey]!;
   const key = a.key(payload);
+  // The canonical save still checks exact-record permissions and records changes.
+  // Staff do not need a second locked-edit approval; other protected controls stay there.
+  if (await (await import("@/lib/fund-tabs.server")).isStaff(ctx.userId)) return apply();
   const db = await admin();
   // Before any investor signature or capital, investor edits apply directly
   // (apply() still authorizes the caller and keeps shared-record review).
   if (actionKey === "investor" && await investorWindowOpen(db, payload?.onboardingId)) return apply();
-  // Amounts change with capital calls: Harmonious saves the investment details directly (apply() rechecks
-  // the caller and requires a reason after signing or funding). Every other investor field keeps the lock.
-  if (actionKey === "investor" && staffInvestmentOnlyEdit(payload) && await (await import("@/lib/fund-tabs.server")).isStaff(ctx.userId)) return apply();
   const { data: lock } = await db.from("record_locks").select("resource_key").eq("resource_key", key).maybeSingle();
   if (!lock && !a.alwaysLocked) {
     const r = await apply();
@@ -103,7 +104,20 @@ async function assertApprover(userId: string) {
 export async function listLockedEdits(userId: string) {
   await assertApprover(userId);
   const db = await admin();
-  const { data } = await db.from("locked_edit_requests").select("id, action, resource_key, summary, payload, requested_by, status, created_at, decided_at, note").order("created_at", { ascending: false }).limit(200);
+  // Exclude employees before the request limit, so old staff requests cannot crowd out client work.
+  const staffIds = new Set<string>();
+  let offset = 0;
+  for (;;) {
+    const { data: roles, error } = await db.from("user_roles").select("id, user_id").in("role", [...EVERY_STAFF_ROLE]).order("id").range(offset, offset + 199);
+    if (error) throw new Error("Unable to check requesters. Please try again.");
+    if (!roles?.length) break;
+    for (const role of roles) staffIds.add(role.user_id);
+    offset += roles.length;
+  }
+  let query = db.from("locked_edit_requests").select("id, action, resource_key, summary, payload, requested_by, status, created_at, decided_at, note");
+  if (staffIds.size) query = query.not("requested_by", "in", `(${[...staffIds].join(",")})`);
+  const { data, error } = await query.order("created_at", { ascending: false }).order("id", { ascending: false }).limit(200);
+  if (error) throw new Error("Unable to load change requests. Please try again.");
   const ids = [...new Set(((data ?? []) as any[]).map((r) => r.requested_by))];
   const { data: profs } = ids.length ? await db.from("profiles").select("user_id, legal_name, email").in("user_id", ids) : { data: [] };
   const names = new Map(((profs ?? []) as any[]).map((p) => [p.user_id, p.legal_name || p.email || "Unknown"]));

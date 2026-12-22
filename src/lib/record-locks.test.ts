@@ -8,17 +8,32 @@ const recordSelfApproval = vi.fn(async () => true);
 let requestStatus = "pending";
 let requestNote: string | null = null;
 let lockRows: Record<string, unknown>[] = [];
+let listRows: Record<string, unknown>[] = [];
+let roleReadFailed = false;
+const requestInsert = vi.fn();
+const requestExclusion = vi.fn();
 
 vi.mock("@/integrations/supabase/client.server", () => ({
   supabaseAdmin: {
     from: (table: string) => {
+      let excluded = "";
+      let start = 0;
       const chain: any = {
         select: () => chain,
-        insert: () => chain,
+        insert: (value: unknown) => {
+          if (table === "locked_edit_requests") requestInsert(value);
+          return chain;
+        },
+        order: () => chain,
+        limit: () => chain,
+        range: (from: number) => { start = from; return chain; },
         single: async () => ({ data: { id: REQUEST_ID }, error: null }),
         eq: () => chain,
         in: () => chain,
-        not: () => chain,
+        not: (_column: string, _operator: string, value: string) => {
+          if (table === "locked_edit_requests") { excluded = value; requestExclusion(value); }
+          return chain;
+        },
         maybeSingle: async () => ({
           data: table === "locked_edit_requests" ? {
             id: REQUEST_ID,
@@ -41,7 +56,11 @@ vi.mock("@/integrations/supabase/client.server", () => ({
           if (table === "record_locks") lockRows.push(value);
           return { error: null };
         },
-        then: (resolve: (value: { data: unknown[]; error: null }) => unknown) => resolve({ data: [], error: null }),
+        then: (resolve: (value: { data: unknown[]; error: unknown }) => unknown) => resolve({
+          data: table === "user_roles" ? (start === 0 ? [{ id: "role-1", user_id: STAFF }] : [])
+            : table === "locked_edit_requests" ? listRows.filter((row) => !excluded.includes(String(row["requested_by"]))) : [],
+          error: table === "user_roles" && roleReadFailed ? { message: "Unavailable" } : null,
+        }),
       };
       return chain;
     },
@@ -58,6 +77,10 @@ describe("locked edit approval", () => {
     lockRows = [];
     applyInvestor.mockClear();
     recordSelfApproval.mockClear();
+    requestInsert.mockClear();
+    requestExclusion.mockClear();
+    listRows = [];
+    roleReadFailed = false;
   });
 
   it("lets an authorized preparer explicitly approve their own change and records the separate approval", async () => {
@@ -87,11 +110,59 @@ describe("locked edit approval", () => {
     expect(apply).toHaveBeenCalledOnce();
   });
 
-  it("still holds other investor changes, and amount changes from people outside Harmonious", async () => {
+  it("lets authorized staff save contact and profile edits without queuing another approval", async () => {
+    const { lockedSave } = await import("@/lib/record-locks.server");
+    const apply = vi.fn(async () => ({ changed: 1 }));
+    await expect(lockedSave("investor", { userId: STAFF, supabase: {} }, { onboardingId: ONBOARDING_ID, person: { phone: "5551234567" }, profile: { city: "Rylane" } }, apply)).resolves.toEqual({ changed: 1 });
+    expect(apply).toHaveBeenCalledOnce();
+    expect(requestInsert).not.toHaveBeenCalled();
+    expect(recordSelfApproval).not.toHaveBeenCalled();
+  });
+
+  it("does not bypass canonical save authorization or turn failed saves into approval requests", async () => {
+    const { lockedSave } = await import("@/lib/record-locks.server");
+    const apply = vi.fn(async () => { throw new Error("Not authorized for this record"); });
+    await expect(lockedSave("client", { userId: STAFF, supabase: {} }, { clientId: REQUEST_ID }, apply)).rejects.toThrow("Not authorized for this record");
+    expect(requestInsert).not.toHaveBeenCalled();
+  });
+
+  it.each(["client", "ein"])("lets staff save %s edits through the existing save and history engine", async (action) => {
+    const { lockedSave } = await import("@/lib/record-locks.server");
+    const apply = vi.fn(async () => ({ saved: true }));
+    await expect(lockedSave(action, { userId: STAFF, supabase: {} }, { clientId: REQUEST_ID, offeringId: REQUEST_ID }, apply)).resolves.toEqual({ saved: true });
+    expect(apply).toHaveBeenCalledOnce();
+    expect(requestInsert).not.toHaveBeenCalled();
+  });
+
+  it("still holds protected edits and amount changes from people outside Harmonious", async () => {
     const { lockedSave, PendingApproval } = await import("@/lib/record-locks.server");
     const apply = vi.fn(async () => ({ changed: 1 }));
-    await expect(lockedSave("investor", { userId: STAFF, supabase: {} }, { onboardingId: ONBOARDING_ID, investment: { commitmentCents: 1 }, person: { email: "new@example.com" } }, apply)).rejects.toBeInstanceOf(PendingApproval);
+    await expect(lockedSave("investor", { userId: "fund-manager", supabase: {} }, { onboardingId: ONBOARDING_ID, investment: { commitmentCents: 1 }, person: { email: "new@example.com" } }, apply)).rejects.toBeInstanceOf(PendingApproval);
     await expect(lockedSave("investor", { userId: "fund-manager", supabase: {} }, { onboardingId: ONBOARDING_ID, investment: { commitmentCents: 1 } }, apply)).rejects.toBeInstanceOf(PendingApproval);
     expect(apply).not.toHaveBeenCalled();
+  });
+
+  it("lists non-staff requests only, without applying old staff requests", async () => {
+    const { listLockedEdits } = await import("@/lib/record-locks.server");
+    listRows = [
+      { id: "staff-request", requested_by: STAFF, action: "investor", payload: {} },
+      { id: "manager-request", requested_by: "fund-manager", action: "investor", payload: {} },
+    ];
+    const rows = await listLockedEdits(STAFF);
+    expect(rows.map((row) => row.id)).toEqual(["manager-request"]);
+    expect(requestExclusion).toHaveBeenCalledWith(`(${STAFF})`);
+    expect(applyInvestor).not.toHaveBeenCalled();
+    expect(requestStatus).toBe("pending");
+  });
+
+  it("refuses to list requests when staff classification cannot be checked", async () => {
+    const { listLockedEdits } = await import("@/lib/record-locks.server");
+    roleReadFailed = true;
+    await expect(listLockedEdits(STAFF)).rejects.toThrow("Unable to check requesters");
+  });
+
+  it("does not give non-staff access to the approval list", async () => {
+    const { listLockedEdits } = await import("@/lib/record-locks.server");
+    await expect(listLockedEdits("fund-manager")).rejects.toThrow("Only Harmonious staff");
   });
 });

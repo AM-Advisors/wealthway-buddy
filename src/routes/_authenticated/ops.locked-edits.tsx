@@ -47,7 +47,7 @@ function LockedEditsPage() {
     <div className="mx-auto max-w-none space-y-4 p-6">
       <div>
         <h1 className="text-2xl font-semibold">Locked edit approvals</h1>
-        <p className="text-sm text-muted-foreground">Protected changes need one explicit approval from an authorized employee. You may approve your own request here as a separate, logged step.</p>
+        <p className="text-sm text-muted-foreground">Review protected changes requested by people outside Harmonious. Authorized Harmonious staff edits save directly and stay in change history.</p>
       </div>
       {request ? <div className="flex flex-wrap items-center gap-3 rounded-lg border bg-muted/40 p-3">
         <p className="text-sm">Showing the requested change.</p>
