@@ -220,11 +220,14 @@ export async function team(fundId: string) {
     ? await d.from("client_contacts").select("email, invited_at").eq("client_id", (off as any).client_id).not("invited_at", "is", null)
     : { data: [] };
   const contactInvited = new Map(((contacts ?? []) as any[]).map((c) => [String(c.email ?? "").toLowerCase(), c.invited_at as string]));
+  const { memberInvitationSummary } = await import("./team-invitation-status.server");
+  const visibleMembers = await Promise.all(((members ?? []) as any[]).map(async (m) => {
+    const ci = m.email ? contactInvited.get(String(m.email).toLowerCase()) : undefined;
+    const member = ci && (!m.invited_at || ci > m.invited_at) ? { ...m, invited_at: ci } : m;
+    return { ...member, invitationSummary: await memberInvitationSummary(d, fundId, member) };
+  }));
   return {
-    members: ((members ?? []) as any[]).map((m) => {
-      const ci = m.email ? contactInvited.get(String(m.email).toLowerCase()) : undefined;
-      return ci && (!m.invited_at || ci > m.invited_at) ? { ...m, invited_at: ci } : m;
-    }),
+    members: visibleMembers,
     signedInManagers: ids.map((id) => ({ name: managerNames.get(id) ?? "Fund manager", email: null })),
     activeFee: feeRows.find((f) => f.status === "active") ?? null,
     pendingFee: feeRows.find((f) => f.status === "pending_approval") ?? null,

@@ -84,6 +84,9 @@ export const saveTeamMemberFn = createServerFn({ method: "POST" }).middleware([r
     return { ok: true, memberId: memberId!, signerNote: sync.note, managerInvite: { status: managerInvite.status, note: managerInvite.note }, teamInvite };
   });
 
+export const checkTeamInviteDeliveryFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth]).validator(fund.extend({ id: uuid }).parse)
+  .handler(async ({ data, context }) => (await import("./team-invitation-status.server")).checkTeamInvitationDelivery(context.userId, data.fundId, data.id));
+
 export const resendTeamInviteFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth]).validator(fund.extend({ id: uuid }).parse)
   .handler(async ({ data, context }) => {
     const s = await srv(); await s.assertFund(context.userId, data.fundId);

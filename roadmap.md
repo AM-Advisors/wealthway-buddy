@@ -1829,3 +1829,9 @@
 - [x] Reuse the private signed original for the same account and exact tax-ID fingerprint; preserve party, applicability, review and signature history.
 - [x] Connect investor readiness, current tax form, signed-copy opening, manager evidence and staff signing progress. Focused tests pass.
 - [ ] Real signed-in multi-fund check and publishing wait on the user; no real signatures or records changed for testing.
+
+## Team invitation status
+- [x] Reuse existing send receipts and authenticated email events for compact team status; preserve fund access and invitation behavior.
+- [x] Add an exact-recipient, exact-invitation delivery check for older emails.
+- [x] All 43 invitation/status/privacy regressions pass. The actual Team and signers screen passes fictional desktop/phone status, older delivery lookup and resend checks; preview build OK, independent review clean.
+- Published team records and real provider lookup from the new button remain unverified. No real invitations sent and nothing published.

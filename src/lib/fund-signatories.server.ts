@@ -539,7 +539,8 @@ async function sendFundTeamInvite(userId: string, offeringId: string, m: { id: s
   if (kind === "access_notice") {
     const { TEAM_ROLES } = await import("@/lib/fund-doc-templates");
     const role = TEAM_ROLES.find((r) => r.value === m.teamRole)?.label ?? "Team member";
-    await sendTemplateEmail("client-admin-alert", m.email, {
+    const result = await sendTemplateEmail("client-admin-alert", m.email, {
+      auditTarget: { kind: "fund_team_members", id: m.id, actorId: userId, recipientEmail: m.email },
       templateData: {
         contactName: m.fullName ?? m.email,
         headline: `You were added to ${fundName} on Harmonious`,
@@ -550,10 +551,15 @@ async function sendFundTeamInvite(userId: string, offeringId: string, m: { id: s
       },
       idempotencyKey: `fund-team-added-${m.id}`,
     });
+    if (!result.sent) {
+      await (await import("./user-email-audit.server")).recordUserEmail({ kind: "fund_team_members", id: m.id, actorId: userId, recipientEmail: m.email }, result);
+      throw new Error("The invitation was not sent.");
+    }
     await audit(offeringId, userId, "fund_team_member_notified", "Fund team access email sent to an existing account", { memberId: m.id });
     return;
   }
-  await sendTemplateEmail("client-admin-alert", m.email, {
+  const result = await sendTemplateEmail("client-admin-alert", m.email, {
+    auditTarget: { kind: "fund_team_members", id: m.id, actorId: userId, recipientEmail: m.email },
     templateData: {
       contactName: m.fullName ?? m.email,
       headline: `You're invited to ${fundName} on Harmonious`,
@@ -564,6 +570,10 @@ async function sendFundTeamInvite(userId: string, offeringId: string, m: { id: s
     },
     idempotencyKey: `fund-team-invite-${m.id}-${day}`,
   });
+  if (!result.sent) {
+    await (await import("./user-email-audit.server")).recordUserEmail({ kind: "fund_team_members", id: m.id, actorId: userId, recipientEmail: m.email }, result);
+    throw new Error("The invitation was not sent.");
+  }
   await audit(offeringId, userId, "fund_team_member_invited", "Fund team sign-up invitation sent", { memberId: m.id });
 }
 

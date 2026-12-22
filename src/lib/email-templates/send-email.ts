@@ -29,7 +29,7 @@ export interface SendTemplateEmailOptions {
   attachments?: { filename: string; content: Uint8Array }[]
   /** Also copy into the portal inbox of investors (not only client contacts). */
   inboxForAnyUser?: boolean
-  auditTarget?: { kind: string; id: string; actorId: string; label?: string }
+  auditTarget?: { kind: string; id: string; actorId: string; label?: string; recipientEmail?: string }
 }
 
 /**

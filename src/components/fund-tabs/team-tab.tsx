@@ -13,8 +13,8 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { TEAM_PERMISSIONS, TEAM_ROLES } from "@/lib/fund-doc-templates";
-import { decideFeesFn, fundTeamFn, removeTeamMemberFn, resendTeamInviteFn, saveTeamMemberFn, setFeesFn } from "@/lib/fund-tabs.functions";
-import { teamInviteStatus } from "@/lib/fund-team-invite";
+import { checkTeamInviteDeliveryFn, decideFeesFn, fundTeamFn, removeTeamMemberFn, resendTeamInviteFn, saveTeamMemberFn, setFeesFn } from "@/lib/fund-tabs.functions";
+import { TeamInvitationStatus } from "@/components/team-invitation-status";
 import { fmtDate, toPct } from "./shared";
 import { FundPersonPicker } from "@/components/fund-person-picker";
 import { inviteFundPersonFn, listFundPeopleFn } from "@/lib/fund-setup-canonical.functions";
@@ -29,6 +29,12 @@ export function TeamTab({ fundId }: { fundId: string }) {
   const [editing, setEditing] = useState<any | null>(null);
   const d = q.data;
   const qc = useQueryClient();
+  const checkFn = useServerFn(checkTeamInviteDeliveryFn);
+  const delivery = useMutation({
+    mutationFn: (id: string) => checkFn({ data: { fundId, id } }),
+    onSuccess: (r) => { toast.success(r.messages ? "Delivery reports updated" : "No matching invitation reports in the last 30 days"); invalidateFund(qc, fundId); },
+    onError: (e: Error) => toast.error(e.message),
+  });
   const resendFn = useServerFn(resendTeamInviteFn);
   const resend = useMutation({
     mutationFn: (id: string) => resendFn({ data: { fundId, id } }),
@@ -44,7 +50,6 @@ export function TeamTab({ fundId }: { fundId: string }) {
     <div className="divide-y rounded-xl border bg-card">
       {rows.map((m) => {
         const initials = String(m.full_name ?? "").split(/\s+/).filter(Boolean).slice(0, 2).map((w: string) => w[0]?.toUpperCase()).join("") || "?";
-        const pending = !m.user_id;
         return (
         <div key={m.id} className="grid grid-cols-[auto_minmax(0,1fr)] gap-3 px-4 py-3 text-sm sm:flex sm:items-center">
           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-semibold text-primary">{initials}</span>
@@ -52,9 +57,9 @@ export function TeamTab({ fundId }: { fundId: string }) {
             <p className="flex flex-wrap items-center gap-1.5 font-semibold">
               <span className="truncate">{m.full_name}</span>
               {m.user_id && m.user_id === d.me ? <Badge variant="secondary" className="px-1.5 py-0 text-[11px]">You</Badge> : null}
-              {pending ? <Badge variant="outline" className="px-1.5 py-0 text-[11px] font-normal">{teamInviteStatus({ userId: m.user_id, invitedAt: m.invited_at, email: m.email })}</Badge> : null}
             </p>
             <p className="truncate text-muted-foreground">{[m.email, m.phone].filter(Boolean).join(" · ") || "No contact details"}{m.company ? ` · ${m.company}` : ""}</p>
+            <TeamInvitationStatus name={m.full_name} summary={m.invitationSummary} checking={delivery.isPending} check={() => delivery.mutate(m.id)} />
             {(m.permissions as string[]).length ? <div className="mt-1 flex flex-wrap gap-1">{(m.permissions as string[]).map((p) => <Badge key={p} variant={p === "authorized_signatory" ? "default" : "secondary"} className="px-1.5 py-0 text-[11px] font-normal">{permLabel(p, m.team_role)}</Badge>)}</div> : null}
           </div>
           <div className="col-span-2 flex shrink-0 items-center justify-end gap-1">
@@ -84,7 +89,7 @@ export function TeamTab({ fundId }: { fundId: string }) {
         </Card>
       )}
       <Card>
-        <CardHeader className="flex-row items-start justify-between gap-3 space-y-0">
+        <CardHeader className="flex-col items-start gap-3 space-y-0 sm:flex-row sm:justify-between">
           <div>
             <CardTitle className="text-base">Manager / GP and team</CardTitle>
             <CardDescription>Give each person the permissions they need. Authorized signatory is a permission.</CardDescription>
@@ -99,7 +104,7 @@ export function TeamTab({ fundId }: { fundId: string }) {
       </Card>
 
       <Card>
-        <CardHeader className="flex-row items-start justify-between gap-3 space-y-0">
+        <CardHeader className="flex-col items-start gap-3 space-y-0 sm:flex-row sm:justify-between">
           <div>
             <CardTitle className="text-base">Counsel, auditor, tax preparer and accountant</CardTitle>
             <CardDescription>Type the firm name, then add the people from that firm who need to be on the platform.</CardDescription>

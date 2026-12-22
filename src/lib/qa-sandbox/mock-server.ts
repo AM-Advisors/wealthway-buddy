@@ -1,3 +1,5 @@
+import { fundTeamFn, checkTeamInviteDeliveryFn, resendTeamInviteFn } from "@/lib/fund-tabs.functions";
+import { createQaTeamInvitations, qaTeamCall } from "./team-invitation-fixture";
 import { reviewDetailFn, taggedDepositsFn, applyBankActivityFn } from "@/lib/investor-onboarding.functions";
 import { getWealthPortfolioView, listWealthPortfolioSubjects, saveWealthPortfolioRecord, previewWealthImport, commitWealthImport, listWealthReports, getWealthReportSnapshot, publishWealthReport, getWealthAuditTrail } from "@/lib/wealth-portfolio.functions";
 import { getWealthFinancialRecords, saveWealthFinancialRecord } from "@/lib/wealth-dashboard.functions";
@@ -74,6 +76,7 @@ import { issueAccountConfirmationCode, resendAccountConfirmation } from "@/lib/u
 export type QaRole = "staff" | "manager";
 
 export type QaState = {
+  teamInvitations?: ReturnType<typeof createQaTeamInvitations>;
   additionalWireCounted?: boolean;
   statements?: ReturnType<typeof createQaStatements>;
   role: QaRole;
@@ -106,6 +109,7 @@ export function createQaState(role: QaRole = "staff"): QaState {
 const SERVER_FN_HEADER = "x-tsr-serverfn";
 
 const KNOWN_FNS = [
+  "fundTeamFn", "checkTeamInviteDeliveryFn", "resendTeamInviteFn",
   "searchInvestorsFn",
   "createInvestorFn",
   "listManagedWireInstructions",
@@ -132,7 +136,7 @@ const KNOWN_FNS = [
 
 /** Map a server-function URL to the export name it was built from. Ids are base64 JSON: { file, export }. */
 function resolveFnName(url: string): string | null {
-  for (const [name, fn] of Object.entries({ reviewDetailFn, taggedDepositsFn, applyBankActivityFn, getWealthPortfolioView, listWealthPortfolioSubjects, saveWealthPortfolioRecord, previewWealthImport, commitWealthImport, listWealthReports, getWealthReportSnapshot, publishWealthReport, getWealthAuditTrail, getWealthFinancialRecords, saveWealthFinancialRecord, saveWealthHolding, listMyFamilies, createWealthFamily, addWealthFamilyMember, respondToFamilyInvitation, setMyFamilySharing, removeWealthFamilyMember, changeWealthFamilyLead, getWealthFamilyView, saveHoldingForFamilyMember, resendAccountConfirmation, issueAccountConfirmationCode })) {
+  for (const [name, fn] of Object.entries({ fundTeamFn, checkTeamInviteDeliveryFn, resendTeamInviteFn, reviewDetailFn, taggedDepositsFn, applyBankActivityFn, getWealthPortfolioView, listWealthPortfolioSubjects, saveWealthPortfolioRecord, previewWealthImport, commitWealthImport, listWealthReports, getWealthReportSnapshot, publishWealthReport, getWealthAuditTrail, getWealthFinancialRecords, saveWealthFinancialRecord, saveWealthHolding, listMyFamilies, createWealthFamily, addWealthFamilyMember, respondToFamilyInvitation, setMyFamilySharing, removeWealthFamilyMember, changeWealthFamilyLead, getWealthFamilyView, saveHoldingForFamilyMember, resendAccountConfirmation, issueAccountConfirmationCode })) {
     if (url.split("?")[0]?.endsWith(fn.url.split("?")[0] ?? fn.url)) return name;
   }
   const match = (text: string) => KNOWN_FNS.find((name) => text.includes(name)) ?? null;
@@ -155,6 +159,7 @@ export class QaBlockedError extends Error {}
 
 /** Pure handler for one mocked server-function call. Throws Error with a user-facing message on failure. */
 export function handleQaServerCall(fnName: string, data: any, state: QaState): unknown {
+  if (["fundTeamFn", "checkTeamInviteDeliveryFn", "resendTeamInviteFn"].includes(fnName)) return qaTeamCall(fnName, data, state);
   if ((QA_FAMILY_FNS as readonly string[]).includes(fnName)) return handleQaFamilyCall(fnName, data, (state.family ??= createQaFamily()), qaOwnerFamilyData((state.portfolio ??= createQaPortfolio())));
   if ((QA_PORTFOLIO_FNS as readonly string[]).includes(fnName)) return handleQaPortfolioCall(fnName, data, (state.portfolio ??= createQaPortfolio()));
   if ((QA_JOURNEY_FNS as readonly string[]).includes(fnName)) return handleQaJourneyCall(fnName, data, (state.journey ??= createQaJourney()));
