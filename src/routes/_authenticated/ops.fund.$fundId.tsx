@@ -1,11 +1,11 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 
 import { OpsFundPage } from "@/components/ops-fund-page";
+import { statementUrlSearchShape } from "@/lib/statement-list-model";
+import { z } from "zod";
 
 export const Route = createFileRoute("/_authenticated/ops/fund/$fundId")({
-  validateSearch: (search: Record<string, unknown>): { tab?: string | undefined } => ({
-    tab: typeof search["tab"] === "string" ? (search["tab"] as string) : undefined,
-  }),
+  validateSearch: z.object({ tab: z.string().optional().catch(undefined), ...statementUrlSearchShape }),
   head: () => ({
     meta: [
       { title: "Fund | Harmonious operations" },

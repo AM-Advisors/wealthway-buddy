@@ -5,14 +5,14 @@ import { FundBanking } from "@/components/fund-banking";
 import { ClosingDesk } from "@/components/manager-closing-desk";
 import { CapitalCallsCard } from "@/components/fund-tabs/capital-calls-card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { statementUrlSearchShape } from "@/lib/statement-list-model";
+import { z } from "zod";
 
 const VIEWS = ["activity", "bank", "wires", "closing"] as const;
 type View = (typeof VIEWS)[number];
 
 export const Route = createFileRoute("/_authenticated/manager/fund/$fundId/transactions")({
-  validateSearch: (search: Record<string, unknown>): { view?: View | undefined } => ({
-    view: VIEWS.includes(search["view"] as View) ? (search["view"] as View) : undefined,
-  }),
+  validateSearch: z.object({ view: z.custom<View>().optional().catch(undefined), ...statementUrlSearchShape }),
   head: () => ({ meta: [
     { title: "Fund transactions | Harmonious" }, { name: "description", content: "Track incoming wires, payments, closings, bank activity, and transaction exceptions." },
     { property: "og:title", content: "Fund transactions | Harmonious" }, { property: "og:description", content: "Track incoming wires, payments, closings, and transaction exceptions." },
@@ -28,7 +28,7 @@ function Page() {
     <div className="flex flex-wrap items-end justify-between gap-3">
       <div><h2 className="text-xl">Money</h2><p className="mt-1 text-sm text-muted-foreground">Capital, bank accounts and activity, wire approvals and closings, from the same bank records.</p></div>
     </div>
-    <Tabs value={view} onValueChange={(v) => navigate({ search: { view: v === "activity" ? undefined : (v as View) }, resetScroll: false })}>
+    <Tabs value={view} onValueChange={(v) => navigate({ search: (previous) => ({ ...previous, view: v === "activity" ? undefined : (v as View) }), resetScroll: false })}>
       <TabsList>
         <TabsTrigger value="activity">Capital activity</TabsTrigger>
         <TabsTrigger value="bank">Bank & accounts</TabsTrigger>

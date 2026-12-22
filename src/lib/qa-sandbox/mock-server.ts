@@ -5,7 +5,7 @@ import { getWealthPortfolioView, listWealthPortfolioSubjects, saveWealthPortfoli
 import { getWealthFinancialRecords, saveWealthFinancialRecord } from "@/lib/wealth-dashboard.functions";
 import { saveWealthHolding } from "@/lib/wealth-services.functions";
 import { additionalDepositReview, additionalDepositConfirmed } from "@/lib/manual-receipt-match";
-import { createQaStatements, qaStatementList } from "./statements-fixture";
+import { createQaStatements, qaStatementDetail, qaStatementList } from "./statements-fixture";
 /**
  * Client-side mock for the fictional QA sandbox (/qa-sandbox).
  *
@@ -72,6 +72,7 @@ import { createQaFundSubmissions, handleQaFundSubmissionCall, QA_FUND_SUBMISSION
 import { createQaPowerOfAttorney, handleQaPowerOfAttorneyCall, QA_POA_FNS, type QaPowerOfAttorney } from "./poa-fixture";
 import { createQaSignatures, handleQaSignatureCall, QA_SIGNATURE_FNS, type QaSignatures } from "./signatures-fixture";
 import { issueAccountConfirmationCode, resendAccountConfirmation } from "@/lib/user-access.functions";
+import { listStatementsFn, statementDetailFn } from "@/lib/fund-books.functions";
 
 export type QaRole = "staff" | "manager";
 
@@ -131,12 +132,12 @@ const KNOWN_FNS = [
   ...QA_POA_FNS,
   ...QA_SIGNATURE_FNS,
   "reviewDetailFn", "taggedDepositsFn", "applyBankActivityFn",
-  "listStatementsFn", "removeStatementFn", "applyStatementFn", "resendAccountConfirmation", "issueAccountConfirmationCode",
+  "listStatementsFn", "statementDetailFn", "removeStatementFn", "applyStatementFn", "resendAccountConfirmation", "issueAccountConfirmationCode",
 ] as const;
 
 /** Map a server-function URL to the export name it was built from. Ids are base64 JSON: { file, export }. */
 function resolveFnName(url: string): string | null {
-  for (const [name, fn] of Object.entries({ fundTeamFn, checkTeamInviteDeliveryFn, resendTeamInviteFn, reviewDetailFn, taggedDepositsFn, applyBankActivityFn, getWealthPortfolioView, listWealthPortfolioSubjects, saveWealthPortfolioRecord, previewWealthImport, commitWealthImport, listWealthReports, getWealthReportSnapshot, publishWealthReport, getWealthAuditTrail, getWealthFinancialRecords, saveWealthFinancialRecord, saveWealthHolding, listMyFamilies, createWealthFamily, addWealthFamilyMember, respondToFamilyInvitation, setMyFamilySharing, removeWealthFamilyMember, changeWealthFamilyLead, getWealthFamilyView, saveHoldingForFamilyMember, resendAccountConfirmation, issueAccountConfirmationCode })) {
+  for (const [name, fn] of Object.entries({ fundTeamFn, checkTeamInviteDeliveryFn, resendTeamInviteFn, reviewDetailFn, taggedDepositsFn, applyBankActivityFn, getWealthPortfolioView, listWealthPortfolioSubjects, saveWealthPortfolioRecord, previewWealthImport, commitWealthImport, listWealthReports, getWealthReportSnapshot, publishWealthReport, getWealthAuditTrail, getWealthFinancialRecords, saveWealthFinancialRecord, saveWealthHolding, listMyFamilies, createWealthFamily, addWealthFamilyMember, respondToFamilyInvitation, setMyFamilySharing, removeWealthFamilyMember, changeWealthFamilyLead, getWealthFamilyView, saveHoldingForFamilyMember, resendAccountConfirmation, issueAccountConfirmationCode, listStatementsFn, statementDetailFn })) {
     if (url.split("?")[0]?.endsWith(fn.url.split("?")[0] ?? fn.url)) return name;
   }
   const match = (text: string) => KNOWN_FNS.find((name) => text.includes(name)) ?? null;
@@ -187,7 +188,8 @@ export function handleQaServerCall(fnName: string, data: any, state: QaState): u
       if (state.role !== "staff" || data?.userId !== "qa-unconfirmed-user") throw new QaBlockedError("Only the fictional staff account confirmation is available.");
       return { ok: true };
     }
-    case "listStatementsFn": return qaStatementList(state.statements ??= createQaStatements());
+    case "listStatementsFn": return qaStatementList(state.statements ??= createQaStatements(), data ?? {});
+    case "statementDetailFn": return qaStatementDetail(state.statements ??= createQaStatements(), String(data?.uploadId ?? ""));
     case "removeStatementFn": {
       const rows = state.statements ??= createQaStatements();
       const row = rows.find((u) => u.id === data.uploadId);

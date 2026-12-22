@@ -4,6 +4,7 @@ import { bankTxDirection } from "./fund-accounting-model";
 import { assertFund, db, isStaff } from "@/lib/fund-tabs.server";
 import { assertFundBankingRead } from "@/lib/fund-team-read.server";
 import { STATEMENT_CATEGORIES, statementCopyOf, type StatementCopyIdentity, statementLineBooksAction, statementLineError, balanceTie, dedupeKey, fundLineKey, statementLineKeys, ruleCategory, type Entry } from "@/lib/fund-books-model";
+import { statementAccountKey, statementAccountLabel, statementPage, type StatementListItem, type StatementListOptions } from "@/lib/statement-list-model";
 
 const BUCKET = "manager-uploads";
 const MODEL = "google/gemini-2.5-flash";
@@ -106,38 +107,88 @@ export async function uploadStatement(uid: string, fundId: string, f: { fileName
   return { id: String(upload.id), lines: rows.length };
 }
 
-export async function listStatements(uid: string, fundId: string) {
+export async function listStatements(uid: string, fundId: string, rawOptions: StatementListOptions = {}) {
   await assertFundBankingRead(await db(), uid, fundId);
   const d = await db();
-  const { data: ups } = await d.from("bank_statement_uploads").select("*").eq("offering_id", fundId).order("created_at", { ascending: false }).limit(20);
-  // Only candidate periods on this screen, paginated so older applied copies are not hidden by the API cap.
-  const periods = [...new Set(((ups ?? []) as any[]).filter((u) => u.status !== "applied" && u.period_start).map((u) => String(u.period_start)))];
-  const applied: StatementCopyIdentity[] = [];
-  if (periods.length) {
-    let offset = 0;
-    for (;;) {
-      const { data: page, error } = await d.from("bank_statement_uploads")
-        .select("id, file_name, status, account_mask, period_start, period_end, opening_balance_cents, closing_balance_cents")
-        .eq("offering_id", fundId).eq("status", "applied").in("period_start", periods)
-        .order("id").range(offset, offset + 199);
-      if (error) throw new Error("Couldn't check for statements already applied. Try again.");
-      if (!page?.length) break;
-      applied.push(...page as StatementCopyIdentity[]);
-      offset += page.length;
-    }
+  const uploads: any[] = [];
+  // Stable database pages keep growing histories reachable without sending them to the browser.
+  for (let offset = 0;;) {
+    const { data: page, error } = await d.from("bank_statement_uploads")
+      .select("id, file_name, status, account_mask, bank_name, period_start, period_end, opening_balance_cents, closing_balance_cents, created_at, entered_manually")
+      .eq("offering_id", fundId).order("id").range(offset, offset + 499);
+    if (error) throw new Error("Couldn't load bank statements. Try again.");
+    if (!page?.length) break;
+    uploads.push(...page);
+    offset += page.length;
   }
-  const ids = ((ups ?? []) as any[]).map((u) => u.id);
-  const { data: lines } = ids.length ? await d.from("bank_statement_lines").select("*").in("upload_id", ids).order("line_no") : { data: [] };
-  const [{ data: assets }, { data: vend }] = await Promise.all([
+
+  // Only balance and count fields leave the database for the all-record summary; full lines load on demand below.
+  const reviewLines: any[] = [];
+  for (let offset = 0;;) {
+    const { data: page, error } = await d.from("bank_statement_lines")
+      .select("upload_id, direction, amount_cents, skip")
+      .eq("offering_id", fundId).order("upload_id").order("line_no").range(offset, offset + 999);
+    if (error) throw new Error("Couldn't summarize statement review. Try again.");
+    if (!page?.length) break;
+    reviewLines.push(...page);
+    offset += page.length;
+  }
+
+  const linesByUpload = new Map<string, any[]>();
+  for (const line of reviewLines) {
+    const id = String(line.upload_id);
+    linesByUpload.set(id, [...linesByUpload.get(id) ?? [], line]);
+  }
+  const applied = uploads.filter((upload) => upload.status === "applied") as StatementCopyIdentity[];
+  const rows: StatementListItem[] = uploads.map((upload) => {
+    const lines = linesByUpload.get(String(upload.id)) ?? [];
+    return {
+      ...upload,
+      copyOf: statementCopyOf(upload, applied),
+      tie: balanceTie(upload.opening_balance_cents == null ? null : Number(upload.opening_balance_cents), upload.closing_balance_cents == null ? null : Number(upload.closing_balance_cents), lines.map((line) => ({ amount_cents: Number(line.amount_cents), direction: line.direction, skip: Boolean(line.skip) }))),
+      lineCount: lines.length,
+    };
+  });
+  const accounts = [...new Map(rows.map((row) => [statementAccountKey(row), { value: statementAccountKey(row), label: statementAccountLabel(row) }])).values()]
+    .sort((left, right) => left.label.localeCompare(right.label));
+  return { ...statementPage(rows, rawOptions), accounts };
+}
+
+export async function statementDetail(uid: string, fundId: string, uploadId: string) {
+  await assertFundBankingRead(await db(), uid, fundId);
+  const d = await db();
+  const { data: upload, error } = await d.from("bank_statement_uploads").select("*").eq("offering_id", fundId).eq("id", uploadId).maybeSingle();
+  if (error) throw new Error("Couldn't open that statement. Try again.");
+  if (!upload) throw new Error("Statement not found.");
+  const [{ data: lineRows, error: lineError }, { data: assets }, { data: vend }] = await Promise.all([
+    d.from("bank_statement_lines").select("*").eq("offering_id", fundId).eq("upload_id", uploadId).order("line_no").order("id"),
     d.from("portfolio_assets").select("id, issuer_name, asset_name").eq("offering_id", fundId).limit(200),
     d.from("fund_expense_records").select("vendor").eq("offering_id", fundId).limit(500),
   ]);
-  const investments = ((assets ?? []) as any[]).map((a) => ({ id: a.id as string, name: [a.issuer_name, a.asset_name].filter(Boolean).join(" · ") || "Investment" }));
-  const vendors = [...new Set([...((vend ?? []) as any[]).map((v) => String(v.vendor ?? "").trim()), ...((lines ?? []) as any[]).map((l) => String(l.matched_vendor ?? "").trim())].filter(Boolean))].sort();
-  return ((ups ?? []) as any[]).map((u) => {
-    const ls = ((lines ?? []) as any[]).filter((l) => l.upload_id === u.id);
-    return { ...u, copyOf: statementCopyOf(u, applied), lines: ls, investments, vendors, tie: balanceTie(u.opening_balance_cents == null ? null : Number(u.opening_balance_cents), u.closing_balance_cents == null ? null : Number(u.closing_balance_cents), ls.map((l) => ({ amount_cents: Number(l.amount_cents), direction: l.direction }))) };
-  });
+  if (lineError) throw new Error("Couldn't load statement lines. Try again.");
+  const lines = (lineRows ?? []) as any[];
+  const appliedRows: StatementCopyIdentity[] = [];
+  if ((upload as any).period_start) {
+    for (let offset = 0;;) {
+      const { data: page, error: appliedError } = await d.from("bank_statement_uploads")
+        .select("id, file_name, status, account_mask, period_start, period_end, opening_balance_cents, closing_balance_cents")
+        .eq("offering_id", fundId).eq("status", "applied").eq("period_start", (upload as any).period_start).order("id").range(offset, offset + 499);
+      if (appliedError) throw new Error("Couldn't check for statements already applied. Try again.");
+      if (!page?.length) break;
+      appliedRows.push(...page as StatementCopyIdentity[]);
+      offset += page.length;
+    }
+  }
+  const investments = ((assets ?? []) as any[]).map((asset) => ({ id: asset.id as string, name: [asset.issuer_name, asset.asset_name].filter(Boolean).join(" · ") || "Investment" }));
+  const vendors = [...new Set([...((vend ?? []) as any[]).map((record) => String(record.vendor ?? "").trim()), ...lines.map((line) => String(line.matched_vendor ?? "").trim())].filter(Boolean))].sort();
+  return {
+    ...(upload as any),
+    copyOf: statementCopyOf(upload as StatementCopyIdentity, (appliedRows ?? []) as StatementCopyIdentity[]),
+    lines,
+    investments,
+    vendors,
+    tie: balanceTie((upload as any).opening_balance_cents == null ? null : Number((upload as any).opening_balance_cents), (upload as any).closing_balance_cents == null ? null : Number((upload as any).closing_balance_cents), lines.map((line) => ({ amount_cents: Number(line.amount_cents), direction: line.direction }))),
+  };
 }
 
 export async function updateLine(uid: string, fundId: string, i: { lineId: string; category: string | null; onboardingId: string | null; assetId?: string | null | undefined; vendor?: string | null | undefined; skip: boolean }) {

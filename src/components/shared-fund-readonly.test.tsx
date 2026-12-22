@@ -22,7 +22,7 @@ vi.mock("@/lib/fund-tabs.functions", () => ({
   addLedgerEntryFn: {}, categorizeTransactionFn: {}, fundBooksFn: {}, tagTransactionFn: {}, voidLedgerEntryFn: {},
 }));
 vi.mock("@/lib/fund-books.functions", () => ({
-  addLiabilityFn: {}, booksFiguresFn: {}, listLiabilitiesFn: {}, listStatementsFn: {}, saveStatementDraftFn: {}, settleLiabilityFn: {},
+  addLiabilityFn: {}, applyStatementFn: {}, booksFiguresFn: {}, listLiabilitiesFn: {}, listStatementsFn: {}, removeStatementFn: {}, saveStatementDraftFn: {}, settleLiabilityFn: {}, statementDetailFn: {}, updateStatementLineFn: {}, uploadStatementFn: {},
 }));
 vi.mock("@/lib/shared-fund-records.functions", () => ({
   listSharedFundDocumentsFn: {}, openSharedFundDocumentFn: {}, openSharedFundStatementFn: {}, sharedFundBankingFn: {},

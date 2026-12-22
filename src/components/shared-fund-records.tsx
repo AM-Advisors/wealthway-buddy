@@ -10,9 +10,9 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { BankTransactionsSection, Ledger } from "@/components/fund-tabs/banking-tab";
 import { BooksStatements } from "@/components/fund-tabs/books-statements";
 import { GeneralLedger } from "@/components/fund-tabs/general-ledger";
-import { fmtDate, usdc } from "@/components/fund-tabs/shared";
+import { fmtDate } from "@/components/fund-tabs/shared";
+import { StatementList } from "@/components/fund-tabs/statement-list";
 import { fundBooksFn } from "@/lib/fund-tabs.functions";
-import { listStatementsFn } from "@/lib/fund-books.functions";
 import { BANK_VERSION_STATUS_LABELS } from "@/lib/fund-setup-phase3";
 import { assetShelfFn, openAssetDocumentFn } from "@/lib/asset-documents.functions";
 import { assetDocumentLabel } from "@/lib/asset-documents";
@@ -86,37 +86,21 @@ function SharedBankAccount({ fundId }: { fundId: string }) {
   );
 }
 
-function SharedStatements({ fundId }: { fundId: string }) {
-  const load = useServerFn(listStatementsFn);
+export function SharedStatements({ fundId }: { fundId: string }) {
   const openFile = useServerFn(openSharedFundStatementFn);
-  const query = useQuery({ queryKey: ["shared-fund-statements", fundId], queryFn: () => load({ data: { fundId } }), retry: false });
   const open = useMutation({
     mutationFn: (input: { uploadId: string; tab: Window | null }) => openFile({ data: { fundId, uploadId: input.uploadId } }),
     onSuccess: (result, input) => openInReservedTab(input.tab, result.url),
     onError: (error: Error, input) => { input.tab?.close(); toast.error(error.message); },
   });
-  const statements = query.data ?? [];
   return (
     <Card>
       <CardHeader>
         <CardTitle className="text-base">Bank statements</CardTitle>
-        <CardDescription>Statements already recorded on the fund. Opening a statement does not change its review or bookkeeping status.</CardDescription>
+        <CardDescription>Statements already recorded on the fund. Search, sort and open them without changing review or bookkeeping status.</CardDescription>
       </CardHeader>
       <CardContent>
-        {query.isPending ? <p className="text-sm text-muted-foreground">Loading statements…</p> : query.error ? <p className="text-sm text-destructive">{query.error.message}</p> : statements.length === 0 ? <p className="text-sm text-muted-foreground">No bank statements have been recorded.</p> : (
-          <div className="divide-y rounded-md border">
-            {statements.map((statement) => (
-              <div key={statement.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 p-3 text-sm">
-                <div className="min-w-0">
-                  <p className="break-words font-medium">{statement.file_name}</p>
-                  <p className="text-xs text-muted-foreground">{fmtDate(statement.period_start)} to {fmtDate(statement.period_end)} · {statement.status === "applied" ? "Applied to books" : "Review not complete"}</p>
-                  {statement.closing_balance_cents != null && <p className="mt-1 text-xs">Closing balance: {usdc(Number(statement.closing_balance_cents))}</p>}
-                </div>
-                <Button size="sm" variant="outline" disabled={open.isPending} onClick={() => open.mutate({ uploadId: statement.id, tab: reserveTab() })}>Open</Button>
-              </div>
-            ))}
-          </div>
-        )}
+        <StatementList fundId={fundId} readOnly openPending={open.isPending} onOpenFile={(uploadId) => open.mutate({ uploadId, tab: reserveTab() })} />
       </CardContent>
     </Card>
   );

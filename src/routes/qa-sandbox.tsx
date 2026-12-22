@@ -45,8 +45,8 @@ import { QaAccreditationPage, QaFundDocumentsPage, QaInvestorHomePage, QaInvesto
 import { QaCloseComparison } from "@/components/qa-close-comparison";
 import { QaLedgerPeriodCheck } from "@/components/qa-ledger-period";
 import { QaFundingMismatchCheck } from "@/components/qa-funding-mismatch";
-import { createQaStatements, qaStatementList } from "@/lib/qa-sandbox/statements-fixture";
 import { StatementUpload } from "@/components/fund-tabs/statement-upload";
+import { SharedStatements } from "@/components/shared-fund-records";
 import { QaInvestorScreens } from "@/components/qa-investor-screens";
 import { QaAccountConfirmationCheck } from "@/components/qa-account-confirmation";
 
@@ -352,16 +352,12 @@ function QaFoundationArea() {
   );
 }
 
-/** Seed the real list from invented rows; no live reads are needed for this screen check. */
+/** The real list is answered only by the isolated in-memory fictional statement fixture. */
 function QaStatementReview({ staff }: { staff: boolean }) {
-  const qc = useQueryClient();
-  const [ready, setReady] = useState(false);
   const fundId = "11111111-1111-4111-8111-111111111111";
-  useEffect(() => {
-    const key = ["bank-statements", fundId];
-    qc.setQueryDefaults(key, { staleTime: Infinity });
-    qc.setQueryData(key, qaStatementList(createQaStatements()));
-    setReady(true);
-  }, [qc]);
-  return ready ? <StatementUpload fundId={fundId} investors={[]} canEnter={staff} /> : <p>Loading fictional statements…</p>;
+  const [view, setView] = useState<"review" | "readOnly">("review");
+  return <div className="space-y-4">
+    <div className="flex gap-2" aria-label="Statement test view"><Button size="sm" variant={view === "review" ? "default" : "outline"} onClick={() => setView("review")}>Review view</Button><Button size="sm" variant={view === "readOnly" ? "default" : "outline"} onClick={() => setView("readOnly")}>Read-only view</Button></div>
+    {view === "readOnly" ? <SharedStatements fundId={fundId} /> : <StatementUpload fundId={fundId} investors={[]} canEnter={staff} />}
+  </div>;
 }

@@ -12,9 +12,10 @@ import { fundTeamRoleLabel } from "@/lib/fund-team-access";
 import { AssistantDrafts } from "@/components/fund-team-drafts";
 import { ManagerFundInvestors } from "@/components/manager-fund-investors";
 import { SharedFundAssetDocuments, SharedFundBankingAndBooks, SharedFundDocuments } from "@/components/shared-fund-records";
+import { statementUrlSearchShape } from "@/lib/statement-list-model";
 
 export const Route = createFileRoute("/_authenticated/shared-funds")({
-  validateSearch: z.object({ fund: z.string().optional(), view: z.string().optional(), review: z.enum(["terms", "questions", "document", "side_letter"]).optional(), item: z.string().optional() }),
+  validateSearch: z.object({ fund: z.string().optional(), view: z.string().optional(), review: z.enum(["terms", "questions", "document", "side_letter"]).optional(), item: z.string().optional(), ...statementUrlSearchShape }),
   head: () => ({
     meta: [
       { title: "Shared funds | Harmonious" },

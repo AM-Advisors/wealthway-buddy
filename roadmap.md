@@ -1,5 +1,11 @@
 # Roadmap
 
+## Bank statement sorting and focused review
+- [x] Add validated statement search, filters, summary counts, stable sorting and pagination beyond the old 20-record limit.
+- [x] Load one expanded statement at a time with transaction sorting and a Needs attention view; preserve review and bookkeeping rules.
+- [x] Share phone, keyboard and read-only presentation across fund screens and verify with fictional records and regressions.
+- All 51 focused checks and eight fictional browser workflows pass; desktop, phone, keyboard and read-only layouts checked. Production verification and publishing wait on a separate user request; no live statements or bookkeeping records were changed.
+
 ## Staff locked edits
 - [x] Let authorized Harmonious staff save through existing record authorization and history without a locked-edit request.
 - [x] Show only non-staff requests in Locked edit approvals; retain existing requests without applying them.

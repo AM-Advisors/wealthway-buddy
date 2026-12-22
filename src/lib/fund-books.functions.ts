@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/lib/require-auth";
+import { statementListInputSchema } from "@/lib/statement-list-model";
 
 const srv = () => import("@/lib/fund-books.server");
 const uuid = z.string().uuid();
@@ -11,8 +12,13 @@ export const uploadStatementFn = createServerFn({ method: "POST" }).middleware([
   .validator(fund.extend({ fileName: z.string().min(1).max(200), contentType: z.string().max(120), base64: z.string().max(28_000_000) }).parse)
   .handler(async ({ data, context }) => (await srv()).uploadStatement(context.userId, data.fundId, data));
 
-export const listStatementsFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth]).validator(fund.parse)
-  .handler(async ({ data, context }) => (await srv()).listStatements(context.userId, data.fundId) as Promise<any[]>);
+export const listStatementsFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
+  .validator(fund.extend(statementListInputSchema.shape).parse)
+  .handler(async ({ data, context }) => (await srv()).listStatements(context.userId, data.fundId, data) as Promise<any>);
+
+export const statementDetailFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
+  .validator(fund.extend({ uploadId: uuid }).parse)
+  .handler(async ({ data, context }) => (await srv()).statementDetail(context.userId, data.fundId, data.uploadId) as Promise<any>);
 
 export const updateStatementLineFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
   .validator(fund.extend({ lineId: uuid, category: z.string().max(60).nullable(), onboardingId: uuid.nullable(), assetId: uuid.nullable().optional(), vendor: z.string().trim().max(120).nullable().optional(), skip: z.boolean() }).parse)
