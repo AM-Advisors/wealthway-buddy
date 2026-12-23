@@ -1,4 +1,4 @@
-# Membership transfer: new-holder details and the Harmonious template
+# Membership transfers and subscription party amendments
 
 ## What changes for you
 
@@ -33,6 +33,32 @@
 - Migration (additive): nullable columns on the transfer request for paperwork source, template fee amount, fee payer and fee status; guard so the fee cannot change after approval. Fee is exposed to billing as an unposted review source; no invoice is issued by this change.
 - Tests: one per rule (saved details are the new holder's; template requires payer and confirmation; fee is exactly $1,500; fee not due on cancel; no fee with uploaded paperwork). QA sandbox fixture and browser workflow updated.
 
-## Still waiting
+## Subscription party amendments
 
-The amendment to add or remove a party on a subscription agreement is not in this plan yet. It will be added once the two open questions are answered.
+Add **Prepare party amendment** beside the agreement date amendments in the investor's Documents section. This is a separate signed document, not an edit to an original agreement or a membership transfer.
+
+1. Select the affected subscription agreement or agreements, then choose **Add a party**, **Remove a party**, or both. Show the original parties beside the proposed parties, with a reason and proposed effective date.
+2. Use exact, authorized party records and verified signing authority. Complete missing details for added parties without copying the current investor's identity, verification or signatures.
+3. Prepare a preview naming the affected agreements, parties added or removed, unchanged terms and required signers. Review and confirm before requesting signatures. Changes after sending require a new version and fresh signatures.
+4. Require the continuing and added parties, and the fund's authorized signatory, to sign the amendment. A removed party must also sign **unless unable**. Staff may record an inability reason, such as death, and attach supporting evidence for an explicit authorized review. Show that exception in the signature record; never mark the person as having signed.
+5. Added parties can sign while their checks are pending, subject to existing signing safeguards. Show **Signed, waiting for verification** until every added party's identity check and screening are approved. A failed check never counts as approved.
+6. Make the amendment effective only once required signatures, any approved inability exception and added-party checks are complete, and its effective date has arrived. Apply the exact-investment party change atomically and keep an audit trail. Do not silently change a login, grant access, move money, change commitments or alter other investments.
+7. Show who still needs to sign or finish verification. Offer cancellation before effectiveness and download of the amendment with its actual signatures and exception evidence references. Retain earlier agreements and signing timestamps unchanged.
+
+### Additional implementation order
+
+After the transfer work, implement the party-amendment model, scoped preparation and signing, evidence review, effective-change transaction and Documents screens. Reuse agreement-source selection and private document handling from date amendments, but keep multi-party signatures separate from the date amendment's single-investor signing rule.
+
+### Additional technical details
+
+- First verify the canonical party/relationship write paths, existing signatory permissions, evidence review permissions and billing-source readers before selecting integration points. Query live schema and access rules before a migration relies on them.
+- Add a dedicated party-amendment record with pinned agreement versions, before/after parties, reason, effective date, state and exact text. Add signer/evidence records only where necessary for multiple independent signatures and inability review. Keep existing date amendments unchanged.
+- Enforce exact-fund preparation, exact-amendment signer authority, immutable signed content, private evidence visibility, verification rechecks and one atomic effectiveness transition server-side and in database guards. A staff inability exception does not grant new review rights or signing authority.
+- Use save/sign/verification events and authorized refreshes for reconciliation, not minute polling. A future effective date is never applied early.
+- Tests: missing removed-party signature blocks effectiveness; unsupported inability exception blocks effectiveness; reviewed evidence substitutes only for that removed party's signature; added-party pending/failed checks block effectiveness even after signing; completed required signatures plus approved checks allow effectiveness; future dates wait; stale versions and duplicate transitions fail; originals, receipts, commitments, logins and other investments remain unchanged.
+- Fictional desktop/phone workflows cover adding, removing, inability evidence review, pending verification, cancellation, signer isolation and downloading the retained amendment.
+
+## Release boundaries
+
+No production investor changes, automatic charges, money movement, access grants or publishing are included. Validate with focused tests and the isolated fictional test area; report real signed-in and production verification separately.
+
