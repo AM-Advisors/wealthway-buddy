@@ -1871,3 +1871,8 @@
 ## Clarify identity review reasons
 - [x] Separate provider check outcomes from informational and unclassified warnings; retain grouped evidence and provider warning types without changing decisions.
 - [x] 49 focused regression checks and three fictional desktop/phone workflows pass; latest preview build OK. Real identity records and the signed-in review dialog remain unchecked; nothing published.
+
+## Investor list sorting (Dec 23)
+- [x] Add shared name, investment date, investment amount and progress sorting with saved direction.
+- [x] Exercise all four sorts in both directions, search, filters, earlier-application separation and Active/Test views in fictional desktop/phone QA; regression checks passed.
+- Production verification waits on the user; no live record changes or publishing.

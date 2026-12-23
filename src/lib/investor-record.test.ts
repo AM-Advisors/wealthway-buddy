@@ -714,6 +714,18 @@ describe("cross-fund authorization: manager of Fund A vs Fund B (server-side)", 
 });
 
 describe("roster presentation", () => {
+  it("returns only the recorded investment date for both staff and managers", async () => {
+    const s = await srv();
+    const created = await s.createInvestor(STAFF, jane());
+    const record = tables["investor_onboardings"]!.find((r: any) => r.id === created.onboardingId)!;
+    record.investment_date = "2025-06-12";
+    record.created_at = "2026-12-23";
+    for (const viewer of [STAFF, MGR_A]) {
+      expect((await s.fundInvestorRecords(viewer, FUND_A)).items[0]?.investmentDate).toBe("2025-06-12");
+    }
+    record.investment_date = null;
+    expect((await s.fundInvestorRecords(MGR_A, FUND_A)).items[0]?.investmentDate).toBeNull();
+  });
   it("keeps conflict notices staff-only without changing the retained suggestions", async () => {
     const s = await srv();
     const r = await s.createInvestor(STAFF, jane());

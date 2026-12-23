@@ -3,6 +3,10 @@ import { createFileRoute } from "@tanstack/react-router";
 import { FundWorkspaceLayout } from "@/components/fund-workspace-layout";
 
 export const Route = createFileRoute("/_authenticated/manager/fund/$fundId")({
+  validateSearch: (search: Record<string, unknown>): { investorSort?: string; investorDirection?: string } => ({
+    ...(typeof search["investorSort"] === "string" ? { investorSort: search["investorSort"] } : {}),
+    ...(typeof search["investorDirection"] === "string" ? { investorDirection: search["investorDirection"] } : {}),
+  }),
   head: () => ({
     meta: [
       { title: "Fund home | Harmonious fund manager" },

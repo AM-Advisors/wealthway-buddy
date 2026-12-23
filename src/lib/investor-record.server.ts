@@ -937,7 +937,7 @@ export async function fundInvestorRecords(userId: string, offeringId: string) {
   const { canOpenInvestorPerspective } = await import("./investor-perspective");
   const canViewPerspective = canOpenInvestorPerspective(await fundAccessFor(db(), userId, offeringId));
   const { data: rows } = await db().from("investor_onboardings")
-    .select("id, application_id, offering_id, person_id, investor_user_id, investment_profile_id, stage, requested_amount_cents, commitment_amount_cents, accepted_amount_cents, entry_source, investor_confirmed_at, invitation_id, created_at, is_test_investor")
+    .select("id, application_id, offering_id, person_id, investor_user_id, investment_profile_id, stage, requested_amount_cents, commitment_amount_cents, accepted_amount_cents, investment_date, entry_source, investor_confirmed_at, invitation_id, created_at, is_test_investor")
     .eq("offering_id", offeringId).is("removed_at", null).not("stage", "in", "(declined,cancelled)").order("created_at", { ascending: false });
   const list = (rows ?? []) as any[];
   const personIds = [...new Set(list.map((r) => r.person_id).filter(Boolean))];
@@ -985,7 +985,7 @@ export async function fundInvestorRecords(userId: string, offeringId: string) {
         entityName: pr && isEntityProfile(pr.profile_type) ? (pr.legal_name || pr.display_label || null) : null,
         contacts: pr ? (contactsBy.get(pr.id) ?? []) : [],
         contactName: personName(p) ?? null, contactEmail: hideContact ? null : (p?.email ?? null),
-        amountCents: investmentAmountCents(r), commitmentCents: r.commitment_amount_cents,
+        amountCents: investmentAmountCents(r), commitmentCents: r.commitment_amount_cents, investmentDate: (r.investment_date as string | null) ?? null,
         ...(actor.isStaff ? { acceptedCents: r.accepted_amount_cents } : {}),
         stage: r.stage, hasAccount: Boolean(r.investor_user_id), invited: Boolean(r.invitation_id),
         isTestInvestor: r.is_test_investor === true,

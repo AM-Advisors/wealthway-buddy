@@ -1,5 +1,8 @@
 import { InviteInvestorButton, InviteInvestorMenuItem } from "@/components/personal-investment-link";
 import { TestInvestorBadge } from "@/components/test-investor-control";
+import { InvestorSortControls, useInvestorSort } from "@/components/investor-sort-controls";
+import { sortInvestorRows } from "@/lib/investor-list-sort";
+import { fmtDate } from "@/components/fund-tabs/shared";
 import { FillForInvestorButton } from "@/components/fill-for-investor";
 import { InvestorPerspectiveButton } from "@/components/investor-perspective";
 import { useApplicationRoute, useInvestorRecordRoute } from "@/lib/use-investor-record-route";
@@ -60,6 +63,7 @@ const claimTone: Record<ClaimState, "outline" | "secondary"> = { prepared: "outl
 
 /** One Fund Investors roster: canonical Person → Profile → Investment rows, plus clearly separate pending invitations. */
 export function ManagerFundInvestors({ fundId, moreSections }: { fundId: string; moreSections?: ReactNode }) {
+  const { sort, direction } = useInvestorSort();
   const recordTo = useInvestorRecordRoute();
   const applicationTo = useApplicationRoute();
   const [chooser, setChooser] = useState(false);
@@ -140,8 +144,8 @@ export function ManagerFundInvestors({ fundId, moreSections }: { fundId: string;
     const fact = { onboardingId, offeringId: fundId, fundingStatus: null, intendedCents: null, readiness: rr.readiness };
     return (!drill.stage || funnelStageOf(fact) === drill.stage) && (!drill.bucket || managerBucketOf(fact) === drill.bucket);
   };
-  const shown = (showTests ? testItems : activeItems).filter((r) => drillMatch(r.onboardingId)).filter((r) => showTests || rosterFilterMatches(filter, readinessById.get(r.onboardingId))).filter((r) => !term || r.name.toLowerCase().includes(term) || (r.profileLabel ?? "").toLowerCase().includes(term) || (r.entityName ?? "").toLowerCase().includes(term) || (r.contacts ?? []).some((c) => c.name.toLowerCase().includes(term)));
-  const shownLegacy = showTests ? [] : legacy.filter(() => !drill.stage && !drill.bucket && filter === "all").filter((a) => !term || String(a.name ?? "").toLowerCase().includes(term));
+  const shown = sortInvestorRows((showTests ? testItems : activeItems).filter((r) => drillMatch(r.onboardingId)).filter((r) => showTests || rosterFilterMatches(filter, readinessById.get(r.onboardingId))).filter((r) => !term || r.name.toLowerCase().includes(term) || (r.profileLabel ?? "").toLowerCase().includes(term) || (r.entityName ?? "").toLowerCase().includes(term) || (r.contacts ?? []).some((c) => c.name.toLowerCase().includes(term))), sort, direction, (r) => ({ id: r.onboardingId, name: r.entityName ?? r.name, date: r.investmentDate, amount: r.amountCents, progress: rosterProgress(readinessById.get(r.onboardingId)) }));
+  const shownLegacy = sortInvestorRows(showTests ? [] : legacy.filter(() => !drill.stage && !drill.bucket && filter === "all").filter((a) => !term || String(a.name ?? "").toLowerCase().includes(term)), sort, direction, (r: any) => ({ id: String(r.applicationId), name: managerRowFromApplication(r).investor, date: r.investmentDate ?? null, amount: r.commitmentCents ?? null }));
 
   if (records.isLoading) return <p className="text-sm text-muted-foreground">Loading investors…</p>;
   if (records.error) return <p className="text-sm text-destructive">{(records.error as Error).message}</p>;
@@ -264,6 +268,7 @@ export function ManagerFundInvestors({ fundId, moreSections }: { fundId: string;
         <div className="space-y-3">
           <div className="flex flex-wrap items-center gap-2">
             <Input className="sm:w-64" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search investors" aria-label="Search investors" />
+            <InvestorSortControls />
             {drill.stage || drill.bucket ? <p className="text-sm">Showing: <b>{drill.stage ? (FUNNEL_LABELS as any)[drill.stage] ?? drill.stage : (MANAGER_BUCKET_LABELS as any)[drill.bucket!] ?? drill.bucket}</b> · <Link to="/manager/fund/$fundId/investors" params={{ fundId }} className="underline">Show all</Link></p> : null}
           </div>
           {shown.length === 0 && shownLegacy.length === 0 && shownInvites === 0 ? <p className="rounded-md border py-8 text-center text-sm text-muted-foreground">{term ? "No investors match your search." : drill.stage || drill.bucket || (!showTests && filter !== "all") ? "No investors match the selected filters. Show all investors to see the full list." : showTests ? "No test investors in this fund. Harmonious can mark one from the investor's account." : activeItems.length > 0 || legacy.length > 0 || pendingCount > 0 ? "No investors to display in this view." : canAdd ? "No active investors yet. Use Add investor to begin." : "No active investors yet."}</p> :
@@ -272,7 +277,7 @@ export function ManagerFundInvestors({ fundId, moreSections }: { fundId: string;
               {shown.map((r) => { const s = oneStatus(r); const body = (<>
                     <InvestorNameCell name={r.entityName ?? r.name} badges={r.isTestInvestor ? <TestInvestorBadge className="ml-2 border-accent text-foreground" /> : null}>
                       {r.entityName ? <EntityContacts r={r} /> : <p className="truncate text-xs text-muted-foreground">{r.nameMissing && r.profileLabel && r.profileLabel === r.name ? "Contact name needed" : (r.profileLabel ?? r.profileType ?? "Profile needed")}{r.claimState === "prepared" ? (r.invited ? " · Invited, not signed in yet" : " · Not signed in yet") : ""}</p>}</InvestorNameCell>
-                    <p className="text-base font-medium">{r.amountCents ? money(r.amountCents) : <span className="text-sm font-normal text-muted-foreground">No amount yet</span>}</p>
+                    <div><p className="text-base font-medium">{r.amountCents != null ? money(r.amountCents) : <span className="text-sm font-normal text-muted-foreground">No amount yet</span>}</p><p className="mt-1 text-xs text-muted-foreground">Investment date: {r.investmentDate ? fmtDate(r.investmentDate) : "Not recorded"}</p></div>
                     <div className="min-w-0"><Badge variant={s.tone}>{s.label}</Badge><p className="mt-1 truncate text-sm text-muted-foreground">{nextLine(s.rc)}</p>{progressBar(r.onboardingId)}{stageChips(r.onboardingId)}</div>
                   </>); const rowClass = "grid min-w-0 basis-full flex-1 gap-1 sm:basis-auto sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,2fr)] sm:items-center sm:gap-4"; return (
                 <li key={r.onboardingId} className="flex flex-wrap items-center gap-3 p-3 hover:bg-muted/30 sm:flex-nowrap">

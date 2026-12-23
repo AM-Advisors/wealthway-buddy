@@ -6,7 +6,7 @@ import { bankActivityUrlSearchShape } from "@/lib/bank-activity-model";
 import { z } from "zod";
 
 export const Route = createFileRoute("/_authenticated/ops/fund/$fundId")({
-  validateSearch: z.object({ tab: z.string().optional().catch(undefined), ...statementUrlSearchShape, ...bankActivityUrlSearchShape }),
+  validateSearch: z.object({ tab: z.string().optional().catch(undefined), investorSort: z.string().optional(), investorDirection: z.string().optional(), ...statementUrlSearchShape, ...bankActivityUrlSearchShape }),
   head: () => ({
     meta: [
       { title: "Fund | Harmonious operations" },
