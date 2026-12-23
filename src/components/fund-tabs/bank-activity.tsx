@@ -17,7 +17,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import {
   bankActivitySummary, categoryChoices, filterBankActivity, normalizeBankActivityView, rowAsset, rowDescription, rowInvestorId, rowNeeds,
-  rowVendor, similarWithoutVendor, sortBankActivity, suggestedVendor, vendorChoices,
+  rowVendor, similarWithoutVendor, sortBankActivity, suggestedVendor, vendorChoices, VENDOR_SUGGESTION_GROUPS,
   type BankActivityShow, type BankActivitySort, type BankActivityView,
 } from "@/lib/bank-activity-model";
 import { ruleCategory } from "@/lib/fund-books-model";
@@ -323,8 +323,15 @@ function VendorPicker({ value, vendors, onChange, disabled, className, placehold
             {choices.vendors.length > 0 && <CommandGroup heading="Vendors on this fund">
               {choices.vendors.map((vendor) => <CommandItem key={vendor} value={vendor} onSelect={() => choose(vendor)}><Check className={cn("size-4 shrink-0", vendor === value ? "opacity-100" : "opacity-0")} aria-hidden /><span className="min-w-0 break-words">{vendor}</span></CommandItem>)}
             </CommandGroup>}
+            {VENDOR_SUGGESTION_GROUPS.map((group) => {
+              const suggestions = choices.suggestions.filter((vendor) => vendor.group === group);
+              return suggestions.length > 0 && <CommandGroup key={group} heading={`Suggested: ${group}`}>
+                {suggestions.map((vendor) => <CommandItem key={vendor.name} value={vendor.name} onSelect={() => choose(vendor.name)}><Check className={cn("size-4 shrink-0", vendor.name === value ? "opacity-100" : "opacity-0")} aria-hidden /><span className="min-w-0 break-words">{vendor.name}</span></CommandItem>)}
+              </CommandGroup>;
+            })}
             {value && <CommandGroup><CommandItem value="__remove vendor" keywords={["remove", "none"]} onSelect={() => choose(null)}><X className="size-4 shrink-0" aria-hidden />Remove vendor</CommandItem></CommandGroup>}
           </CommandList>
+          <p className="border-t px-3 py-2 text-xs text-muted-foreground">Suggestions are shared starting points. Your custom vendor list stays with this fund.</p>
         </Command>
       </PopoverContent>
     </Popover>

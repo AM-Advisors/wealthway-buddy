@@ -60,7 +60,15 @@ describe("vendors", () => {
     expect(resolveVendorName("New Law Firm", ["Fictional Bank"])).toBe("New Law Firm");
     expect(resolveVendorName("   ", [])).toBeNull();
     expect(vendorChoices(["Fictional Bank"], "fictional bank").create).toBeNull();
-    expect(vendorChoices(["Fictional Bank"], "Gusto").create).toBe("Gusto");
+    expect(vendorChoices(["Fictional Bank"], "Gusto").create).toBeNull();
+    expect(vendorChoices(["Fictional Bank"], "New Law Firm").create).toBe("New Law Firm");
+  });
+  it("offers shared organizations separately from each fund's custom vendors", () => {
+    const choices = vendorChoices(["Fictional Bank", "salesforce"], "");
+    expect(choices.vendors).toEqual(["Fictional Bank", "salesforce"]);
+    expect(choices.suggestions.some((vendor) => vendor.name === "Salesforce")).toBe(false);
+    expect(choices.suggestions.some((vendor) => vendor.name === "Chase" && vendor.group === "Banks and cards")).toBe(true);
+    expect(choices.suggestions.some((vendor) => vendor.name === "Google Workspace" && vendor.group === "Business software and services")).toBe(true);
   });
   it("suggests the vendor named on a line with the same bank description", () => {
     expect(suggestedVendor(rows[2]!, rows)).toBe("Fictional Bank");

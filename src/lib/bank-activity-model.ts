@@ -130,6 +130,31 @@ export function bankActivitySummary(rows: BankActivityRow[]) {
 export const VENDOR_NAME_MAX = 120;
 export const cleanVendorName = (value: string) => value.replace(/\s+/g, " ").trim().slice(0, VENDOR_NAME_MAX);
 
+export type VendorSuggestionGroup = "Banks and cards" | "Business software and services";
+export type VendorSuggestion = { name: string; group: VendorSuggestionGroup };
+
+/** Shared starting points only. Choosing one saves that label on this fund; it never connects an outside account. */
+export const SUGGESTED_VENDORS: readonly VendorSuggestion[] = [
+  { name: "American Express", group: "Banks and cards" },
+  { name: "Bank of America", group: "Banks and cards" },
+  { name: "Capital One", group: "Banks and cards" },
+  { name: "Chase", group: "Banks and cards" },
+  { name: "Citibank", group: "Banks and cards" },
+  { name: "PNC Bank", group: "Banks and cards" },
+  { name: "U.S. Bank", group: "Banks and cards" },
+  { name: "Wells Fargo", group: "Banks and cards" },
+  { name: "ADP", group: "Business software and services" },
+  { name: "Adobe", group: "Business software and services" },
+  { name: "Amazon Web Services", group: "Business software and services" },
+  { name: "Google Workspace", group: "Business software and services" },
+  { name: "Gusto", group: "Business software and services" },
+  { name: "Microsoft 365", group: "Business software and services" },
+  { name: "Salesforce", group: "Business software and services" },
+  { name: "Slack", group: "Business software and services" },
+  { name: "Zoom", group: "Business software and services" },
+];
+export const VENDOR_SUGGESTION_GROUPS: readonly VendorSuggestionGroup[] = ["Banks and cards", "Business software and services"];
+
 /** A typed name reuses the saved spelling when the fund already has that vendor, so one vendor never appears twice. */
 export function resolveVendorName(input: string | null | undefined, existing: readonly string[]): string | null {
   const name = cleanVendorName(input ?? "");
@@ -137,10 +162,14 @@ export function resolveVendorName(input: string | null | undefined, existing: re
   return existing.find((vendor) => vendor.toLowerCase() === name.toLowerCase()) ?? name;
 }
 
-export function vendorChoices(existing: readonly string[], typed: string): { vendors: string[]; create: string | null } {
+export function vendorChoices(existing: readonly string[], typed: string): { vendors: string[]; suggestions: VendorSuggestion[]; create: string | null } {
   const vendors = [...new Set(existing.map(cleanVendorName).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  const saved = new Set(vendors.map((vendor) => vendor.toLowerCase()));
+  const suggestions = SUGGESTED_VENDORS.filter((vendor) => !saved.has(vendor.name.toLowerCase()));
   const name = cleanVendorName(typed);
-  return { vendors, create: name && !vendors.some((vendor) => vendor.toLowerCase() === name.toLowerCase()) ? name : null };
+  const alreadyListed = [...vendors, ...SUGGESTED_VENDORS.map((vendor) => vendor.name)]
+    .some((vendor) => vendor.toLowerCase() === name.toLowerCase());
+  return { vendors, suggestions, create: name && !alreadyListed ? name : null };
 }
 
 const sameBankText = (a: BankActivityRow, b: BankActivityRow) => {
