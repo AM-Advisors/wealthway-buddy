@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildReviewDetails, extractImages } from "@/lib/kyc-review-model";
+import { buildReviewDetails, extractImages, reviewReasonGroups, reviewCheckGroups } from "@/lib/kyc-review-model";
 
 const listDecision = (): Record<string, any> => ({
   session_id: "session-list-1",
@@ -87,5 +87,30 @@ describe("verification review details accept both provider result shapes", () =>
       "Face match: selfie",
     ]);
     expect(JSON.stringify(buildReviewDetails(decision))).not.toContain("https://example.com");
+  });
+});
+
+
+describe("review reasons are provider check outcomes, not warning counts", () => {
+  it("keeps approved AML with a match and passed email warnings out of review reasons", () => {
+    const rd = buildReviewDetails({ status: "In Review", id_verification: { status: "In Review", warnings: [{ short_description: "Name mismatch", log_type: "warning" }] }, aml: { status: "Approved", total_hits: 1, hits: [{ caption: "Possible person" }], warnings: [{ short_description: "Possible match", log_type: "info" }] }, email: { status: "Approved", warnings: [{ short_description: "Breached email", log_type: "info" }] } })!;
+    expect(reviewReasonGroups(rd).map((group) => group.key)).toEqual(["idDocument"]);
+    expect(reviewCheckGroups(rd).find((group) => group.key === "email")?.warnings).toEqual([{ text: "Breached email", providerType: "info" }]);
+    expect(rd.aml?.hits).toHaveLength(1);
+  });
+  it("preserves provider types without inventing one for old warnings", () => {
+    const rd = buildReviewDetails({ id_verification: { status: "Declined", warnings: [{ short_description: "Unreadable", log_type: "error" }, "Legacy note"] } })!;
+    expect(reviewReasonGroups(rd)[0]?.warnings).toEqual([{ text: "Unreadable", providerType: "error" }, { text: "Legacy note", providerType: null }]);
+    delete rd.warningNotes;
+    expect(reviewReasonGroups(rd)[0]?.warnings).toEqual([{ text: "Unreadable", providerType: null }, { text: "Legacy note", providerType: null }]);
+  });
+  it("reports a review check with no recorded warnings and does not invent a reason from an overall result", () => {
+    expect(reviewReasonGroups(buildReviewDetails({ status: "In Review", aml: { status: "In Review", hits: [] } })!)).toMatchObject([{ key: "aml", warnings: [] }]);
+    expect(reviewReasonGroups(buildReviewDetails({ status: "In Review", email: { status: "Approved", warnings: ["Warning"] } })!)).toEqual([]);
+  });
+  it("retains phone and all AML screening warning sources", () => {
+    const rd = buildReviewDetails({ phone: { status: "Approved", warnings: [{ short_description: "Phone note", severity: "info" }] }, aml_screenings: [{ status: "Approved", warnings: ["First"] }, { status: "In Review", warnings: [{ short_description: "Second", log_type: "warning" }] }] })!;
+    expect(reviewCheckGroups(rd).find((group) => group.key === "phone")?.warnings[0]?.providerType).toBe("info");
+    expect(reviewReasonGroups(rd)[0]?.warnings.map((warning) => warning.text)).toEqual(["First", "Second"]);
   });
 });

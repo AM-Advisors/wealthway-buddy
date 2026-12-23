@@ -1,3 +1,5 @@
+import { KycReviewPanel, KycReviewReasons } from "@/components/kyc-review-panel";
+import { buildReviewDetails } from "@/lib/kyc-review-model";
 import { TeamTab } from "@/components/fund-tabs/team-tab";
 /**
  * Fictional QA sandbox. Renders the real investor form and wire sender
@@ -170,7 +172,7 @@ function SandboxShell({ children }: { children: React.ReactNode }) {
 
 function SandboxHome() {
   const { state, role } = useQa();
-  const [tab, setTab] = useState<"investor" | "wire" | "billing" | "guide" | "commercial" | "documents" | "fund" | "tax" | "questionnaire" | "portfolio" | "own" | "signin" | "journey" | "foundation" | "shared" | "custom" | "poa" | "signatures" | "closes" | "ledger" | "investorScreens" | "fundingCheck" | "statements" | "account" | "teamInvites" | "changes">("investor");
+  const [tab, setTab] = useState<"investor" | "wire" | "billing" | "guide" | "commercial" | "documents" | "fund" | "tax" | "questionnaire" | "portfolio" | "own" | "signin" | "journey" | "foundation" | "shared" | "custom" | "poa" | "signatures" | "closes" | "ledger" | "investorScreens" | "fundingCheck" | "statements" | "account" | "teamInvites" | "changes" | "identityReview">("investor");
   const [formKey, setFormKey] = useState(0);
   return (
     <>
@@ -206,13 +208,14 @@ function SandboxHome() {
             <Button size="sm" variant={tab === "ledger" ? "default" : "outline"} onClick={() => setTab("ledger")}>Ledger period</Button>
             <Button size="sm" variant={tab === "investorScreens" ? "default" : "outline"} onClick={() => setTab("investorScreens")}>Investor screens</Button>
             <Button size="sm" variant={tab === "fundingCheck" ? "default" : "outline"} onClick={() => setTab("fundingCheck")}>Funding check</Button>
+            <Button size="sm" variant={tab === "identityReview" ? "default" : "outline"} onClick={() => setTab("identityReview")}>Identity review reasons</Button>
             <Button size="sm" variant={tab === "statements" ? "default" : "outline"} onClick={() => setTab("statements")}>Statement review</Button>
             <Button size="sm" variant={tab === "account" ? "default" : "outline"} onClick={() => setTab("account")}>Account confirmation</Button>
             <Button size="sm" variant={tab === "teamInvites" ? "default" : "outline"} onClick={() => setTab("teamInvites")}>Team invitation status</Button>
             <Button size="sm" variant={tab === "changes" ? "default" : "outline"} onClick={() => setTab("changes")}>Transfers and signatures</Button>
             <Button size="sm" variant="ghost" onClick={() => setFormKey((k) => k + 1)}>Reset form</Button>
           </div>
-          {tab === "changes" ? <QaInvestorChangesCheck /> : tab === "teamInvites" ? <section aria-label="Fictional team invitations"><p className="mb-3 text-sm text-muted-foreground">Fictional people and email reports only. No real invitations are sent.</p><TeamTab fundId={QA_FUND_ID} /></section> : tab === "account" ? <QaAccountConfirmationCheck /> : tab === "statements" ? <QaStatementReview staff={role === "staff"} /> : tab === "investorScreens" ? <QaInvestorScreens /> : tab === "fundingCheck" ? <QaFundingMismatchCheck /> : tab === "ledger" ? <QaLedgerPeriodCheck /> : tab === "closes" ? <QaCloseComparison /> : tab === "investor" ? (
+          {tab === "identityReview" ? <QaIdentityReview /> : tab === "changes" ? <QaInvestorChangesCheck /> : tab === "teamInvites" ? <section aria-label="Fictional team invitations"><p className="mb-3 text-sm text-muted-foreground">Fictional people and email reports only. No real invitations are sent.</p><TeamTab fundId={QA_FUND_ID} /></section> : tab === "account" ? <QaAccountConfirmationCheck /> : tab === "statements" ? <QaStatementReview staff={role === "staff"} /> : tab === "investorScreens" ? <QaInvestorScreens /> : tab === "fundingCheck" ? <QaFundingMismatchCheck /> : tab === "ledger" ? <QaLedgerPeriodCheck /> : tab === "closes" ? <QaCloseComparison /> : tab === "investor" ? (
             <CreateInvestor key={formKey} fundId={QA_FUND_ID} isStaff={role === "staff"} />
           ) : tab === "signatures" ? <section aria-label="Signatures"><p className="mb-3 text-sm text-muted-foreground">Fictional fund manager Dana Rowe: side letters, subscription agreements and an operating agreement on invented funds. Switch to Harmonious staff to see every fund.</p><SignatureCenter key={state.role} surface={state.role === "staff" ? "ops" : "client"} everything={state.role === "staff"} /></section> : tab === "custom" ? <QaCustomServicesArea /> : tab === "foundation" ? <QaFoundationArea /> : tab === "shared" ? <QaSharedFundReview key={formKey} /> : tab === "journey" ? <QaInvestorJourneyLauncher /> : tab === "signin" ? <QaSignInCheck key={formKey} /> : tab === "own" ? <section aria-label="What I own check"><p className="mb-3 text-sm text-muted-foreground">Fictional owner John Smith: invented accounts, property, one loan and two fund commitments.</p><Suspense fallback={<p>Loading…</p>}><div className="space-y-6"><WhatIOwn /><FamilyPortfolio /></div></Suspense></section> : tab === "portfolio" ? <section aria-label="Consolidated portfolio"><p className="mb-3 text-sm text-muted-foreground">Fictional owner John Smith: a family trust that owns 40% of a holding company, one platform fund and one outside venture fund.</p><Suspense fallback={<p>Loading…</p>}><WealthPortfolio /></Suspense></section> : tab === "poa" ? <section aria-label="Power of attorney"><p className="mb-3 text-sm text-muted-foreground">Fictional investor John Smith: four invented powers of attorney, one person waiting to accept, one active, one with no account yet, and one still needing review.</p><PowerOfAttorneyCard subject={{ kind: "investment_profile", id: QA_POA_PROFILE }} /></section> : tab === "questionnaire" ? <section aria-label="Investor questionnaire"><h2 className="text-lg font-semibold">Investor questionnaire</h2><FinancialBackgroundPanel onboardingId="qa-financial-investment" done={() => {}} /></section> : tab === "tax" ? <TaxSignPanel onboardingId="qa-tax-investment" done={() => {}} /> : tab === "fund" ? <QaSelfServeFund key={formKey} /> : tab === "documents" ? <QaFundDocuments key={`${formKey}-${role}`} /> : tab === "commercial" ? <QaCommercialWorkflow key={formKey} /> : tab === "billing" ? <QaBillingReadback key={formKey} /> : tab === "guide" ? <InvestorOnboardingGuide /> : (
             <Card>
@@ -362,4 +365,23 @@ function QaStatementReview({ staff }: { staff: boolean }) {
     <div className="flex gap-2" aria-label="Statement test view"><Button size="sm" variant={view === "review" ? "default" : "outline"} onClick={() => setView("review")}>Review view</Button><Button size="sm" variant={view === "readOnly" ? "default" : "outline"} onClick={() => setView("readOnly")}>Read-only view</Button></div>
     {view === "readOnly" ? <SharedStatements fundId={fundId} /> : <StatementUpload fundId={fundId} investors={[]} canEnter={staff} />}
   </div>;
+}
+
+
+function QaIdentityReview() {
+  const [scenario, setScenario] = useState("review");
+  const rd = buildReviewDetails({
+    status: scenario === "review" ? "In Review" : "Approved",
+    id_verification: { status: scenario === "review" ? "In Review" : "Approved", full_name: "Casey Example", warnings: [{ short_description: "Full name mismatch with provided information", log_type: "warning" }, "Barcode not detected"] },
+    liveness: { status: "Approved", score: 99.98, warnings: ["Selfie matches an approved session"] },
+    face_match: { status: "Approved", score: 90, warnings: [] },
+    aml: { status: "Approved", total_hits: 1, hits: [{ caption: "Fictional possible match", match_score: 100 }], warnings: [{ short_description: "Possible match recorded", log_type: "info" }] },
+    email: { status: "Approved", warnings: [{ short_description: "Breached email detected", log_type: "info" }] },
+    ip_analysis: { status: "Approved", warnings: ["Duplicated device fingerprint"] },
+  }, "2026-12-23T17:00:00Z")!;
+  return <section aria-label="Fictional identity review" className="space-y-4">
+    <p className="text-sm text-muted-foreground">Fictional evidence only. No identity decisions or records are changed.</p>
+    <div className="flex flex-wrap gap-2"><Button onClick={() => setScenario("review")}>ID needs review</Button><Button onClick={() => setScenario("approved")}>All checks passed</Button></div>
+    <KycReviewReasons rd={rd} /><KycReviewPanel rd={rd} checkId={null} />
+  </section>;
 }

@@ -7,7 +7,7 @@ import { prettyStatus } from "@/lib/status";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { verificationImagesFn } from "@/lib/account-kyc.functions";
-import type { ReviewDetails, ReviewStatus } from "@/lib/kyc-review-model";
+import { reviewCheckGroups, reviewReasonGroups, reviewStatus, type ReviewCheckKey, type ReviewDetails, type ReviewStatus } from "@/lib/kyc-review-model";
 
 const ICON = { pass: CheckCircle2, fail: XCircle, review: Clock, none: MinusCircle };
 const COLOR = { pass: "text-primary", fail: "text-destructive", review: "text-accent-foreground", none: "text-muted-foreground" };
@@ -31,6 +31,35 @@ function Row({ k, v }: { k: string; v: unknown }) {
 }
 const Grid = ({ children }: { children: React.ReactNode }) => <dl className="grid grid-cols-2 gap-3">{children}</dl>;
 
+/** Never infer a specific triggering warning from its wording or a match count. */
+export function KycReviewReasons({ rd }: { rd: ReviewDetails }) {
+  const reasons = reviewReasonGroups(rd);
+  return <section className="rounded-lg border p-4" aria-label="Why this is in review">
+    <h3 className="mb-2 text-base font-semibold">Why this is in review</h3>
+    {reasons.length ? <>
+      <p className="mb-3 text-sm text-muted-foreground">These checks were marked Needs review or Failed by the provider. Notes describe findings, not necessarily the specific trigger.</p>
+      <ul className="space-y-3">{reasons.map((reason) => <li key={reason.key}>
+        <div className="flex flex-wrap items-center gap-2"><span className="font-medium">{reason.title}</span><Status s={reason.status} /></div>
+        {!!reason.warnings.length && <ul className="mt-1 list-disc pl-5 text-sm">{reason.warnings.filter((warning) => !/^(info|informational|information)$/i.test(warning.providerType ?? "")).map((warning, i) => <li key={i}>{warning.text}</li>)}</ul>}
+        {reason.warnings.length === 0 && <p className="text-sm text-muted-foreground">No detailed reason was recorded for this check.</p>}
+      </li>)}</ul>
+    </> : <p className="text-sm text-muted-foreground">No individual check is recorded as Needs review or Failed. The provider's overall result or the current Harmonious decision may still require review; check the decision note and original evidence.</p>}
+    <p className="mt-3 text-sm text-muted-foreground">Warnings on passed checks and possible watchlist matches alone do not create a review hold.</p>
+  </section>;
+}
+
+function CheckWarnings({ rd, checkKey }: { rd: ReviewDetails; checkKey: ReviewCheckKey }) {
+  const group = reviewCheckGroups(rd).find((check) => check.key === checkKey);
+  if (!group?.warnings.length) return null;
+  return <div className="mt-3 border-t pt-3">
+    <p className="text-xs font-medium">{group.title} notes{group.status === "pass" ? " · Passed check, not a review hold" : ""}</p>
+    <ul className="mt-1 space-y-2 text-sm">{group.warnings.map((warning, i) => <li key={i} className="break-words">
+      <span>{warning.text}</span>
+      <span className="block text-xs text-muted-foreground">{warning.providerType ? `Provider warning type: ${warning.providerType}` : "Warning type not recorded"}. {group.status === "pass" ? "Informational for this review." : "This note alone does not identify the specific review trigger."}</span>
+    </li>)}</ul>
+  </div>;
+}
+
 /** Full verification session review (display only). Photos load on demand and are never stored. */
 export function KycReviewPanel({ rd, checkId }: { rd: ReviewDetails; checkId: string | null }) {
   const imgs = useServerFn(verificationImagesFn);
@@ -46,14 +75,13 @@ export function KycReviewPanel({ rd, checkId }: { rd: ReviewDetails; checkId: st
   const id = rd.idDocument;
   return (
     <div className="space-y-4">
-      <Card title={`Verification session${rd.sessionNumber ? ` #${rd.sessionNumber}` : ""}`} s={rd.status ? (/approv/i.test(rd.status) ? "pass" : /declin/i.test(rd.status) ? "fail" : "review") : "none"}>
+      <Card title={`Verification session${rd.sessionNumber ? ` #${rd.sessionNumber}` : ""}`} s={reviewStatus(rd.status)}>
         <Grid>
           <Row k="Provider result" v={rd.status} />
           <Row k="Started" v={rd.createdAt ? new Date(rd.createdAt).toLocaleString() : null} />
           <Row k="Steps" v={rd.features.map((f) => f.replace(/_/g, " ").toLowerCase()).join(", ")} />
           <Row k="Details refreshed" v={new Date(rd.capturedAt).toLocaleString()} />
         </Grid>
-        {!!rd.warnings.length && <ul className="mt-3 list-disc pl-5 text-xs text-destructive">{rd.warnings.map((w) => <li key={w}>{w}</li>)}</ul>}
         {checkId && <div className="mt-3 print:hidden"><Button size="sm" variant="outline" disabled={m.isPending} onClick={() => m.mutate()}><ImageIcon className="mr-1 h-4 w-4" />{images ? "Refresh photos" : "Show ID and selfie photos"}</Button></div>}
         {images && !!images.length && (
           <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">{images.map((i) => (
@@ -74,6 +102,7 @@ export function KycReviewPanel({ rd, checkId }: { rd: ReviewDetails; checkId: st
             <Row k="Barcodes read" v={id.barcodes.join(", ")} />
             <div className="col-span-2"><Row k={`Address on ID${id.addressVerified ? " (verified)" : ""}`} v={id.address} /></div>
           </Grid>
+          <CheckWarnings rd={rd} checkKey="idDocument" />
         </Card>}
         {(rd.liveness || rd.faceMatch) && <Card title="Liveness & face match" s={[rd.liveness?.status, rd.faceMatch?.status].includes("fail") ? "fail" : [rd.liveness?.status, rd.faceMatch?.status].every((x) => x === "pass") ? "pass" : "review"}>
           <Grid>
@@ -82,6 +111,7 @@ export function KycReviewPanel({ rd, checkId }: { rd: ReviewDetails; checkId: st
             <Row k="Face match" v={rd.faceMatch ? `${rd.faceMatch.raw ? prettyStatus(rd.faceMatch.raw) : "Not recorded"}${rd.faceMatch.score != null ? ` · ${rd.faceMatch.score}%` : ""}` : "Not done"} />
             <Row k="Estimated age" v={rd.liveness?.ageEstimate != null ? Math.round(rd.liveness.ageEstimate) : null} />
           </Grid>
+          <CheckWarnings rd={rd} checkKey="liveness" /><CheckWarnings rd={rd} checkKey="faceMatch" />
         </Card>}
         {rd.aml && <Card title="Watchlist / AML" s={rd.aml.status}>
           <p className="mb-2 text-sm">{rd.aml.totalHits} possible match{rd.aml.totalHits === 1 ? "" : "es"} · provider result {rd.aml.raw ? prettyStatus(rd.aml.raw) : "Not recorded"}</p>
@@ -91,12 +121,14 @@ export function KycReviewPanel({ rd, checkId }: { rd: ReviewDetails; checkId: st
               <p className="text-muted-foreground">{[h.datasets.join(", "), h.lists.join(", "), h.countries.join(", "), h.birthDates.length ? `Born ${h.birthDates.join(", ")}` : "No birth date on record"].filter(Boolean).join(" · ")}</p>
               {h.summary && <p>{h.summary}</p>}
             </li>))}</ul>}
+          <CheckWarnings rd={rd} checkKey="aml" />
         </Card>}
         {rd.email && <Card title="Email check" s={rd.email.status}>
           <Grid><Row k="Email" v={rd.email.email} /><Row k="Disposable" v={yn(rd.email.disposable)} /><Row k="Found in data breaches" v={yn(rd.email.breached)} /><Row k="Breaches" v={rd.email.breaches.join("; ")} /></Grid>
+          <CheckWarnings rd={rd} checkKey="email" />
         </Card>}
-        {rd.phone && <Card title="Phone check" s={rd.phone.status}><Grid><Row k="Number" v={rd.phone.numberLast4 ? `••••${rd.phone.numberLast4}` : null} /><Row k="Carrier" v={rd.phone.carrier} /><Row k="Type" v={rd.phone.type} /></Grid></Card>}
-        {rd.address && <Card title="Proof of address" s={rd.address.status}><Grid><div className="col-span-2"><Row k="Address" v={rd.address.address} /></div></Grid></Card>}
+        {rd.phone && <Card title="Phone check" s={rd.phone.status}><Grid><Row k="Number" v={rd.phone.numberLast4 ? `••••${rd.phone.numberLast4}` : null} /><Row k="Carrier" v={rd.phone.carrier} /><Row k="Type" v={rd.phone.type} /></Grid><CheckWarnings rd={rd} checkKey="phone" /></Card>}
+        {rd.address && <Card title="Proof of address" s={rd.address.status}><Grid><div className="col-span-2"><Row k="Address" v={rd.address.address} /></div></Grid><CheckWarnings rd={rd} checkKey="address" /></Card>}
         {rd.device && <Card title="Device & IP" s={rd.device.status}>
           <Grid>
             <Row k="IP address" v={rd.device.ip} /><Row k="Location" v={[rd.device.city, rd.device.state, rd.device.country].filter(Boolean).join(", ")} />
@@ -104,6 +136,7 @@ export function KycReviewPanel({ rd, checkId }: { rd: ReviewDetails; checkId: st
             <Row k="Device" v={[rd.device.device, rd.device.os, rd.device.browser].filter(Boolean).join(" · ")} />
             <Row k="Distance from ID address" v={rd.device.distanceFromIdKm != null ? `${Math.round(rd.device.distanceFromIdKm)} km` : null} />
           </Grid>
+          <CheckWarnings rd={rd} checkKey="device" />
         </Card>}
         {rd.expected && <Card title="Details we sent to compare"><Grid>{Object.entries(rd.expected).map(([k, v]) => <Row key={k} k={k.replace(/_/g, " ")} v={v} />)}</Grid></Card>}
         {!!rd.questionnaire.length && <Card title="Questionnaire"><Grid>{rd.questionnaire.map((q, i) => <div key={i} className="col-span-2"><Row k={q.question} v={q.answer} /></div>)}</Grid></Card>}

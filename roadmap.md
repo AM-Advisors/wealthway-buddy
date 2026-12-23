@@ -1857,3 +1857,7 @@
 - [x] Add an exact-recipient, exact-invitation delivery check for older emails.
 - [x] All 43 invitation/status/privacy regressions pass. The actual Team and signers screen passes fictional desktop/phone status, older delivery lookup and resend checks; preview build OK, independent review clean.
 - Published team records and real provider lookup from the new button remain unverified. No real invitations sent and nothing published.
+
+## Clarify identity review reasons
+- [x] Separate provider check outcomes from informational and unclassified warnings; retain grouped evidence and provider warning types without changing decisions.
+- [x] 49 focused regression checks and three fictional desktop/phone workflows pass; latest preview build OK. Real identity records and the signed-in review dialog remain unchecked; nothing published.

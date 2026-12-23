@@ -5,7 +5,11 @@
  */
 export type ReviewStatus = "pass" | "review" | "fail" | "none";
 
+export type ReviewWarning = { text: string; providerType: string | null };
+export type ReviewCheckKey = "idDocument" | "liveness" | "faceMatch" | "aml" | "address" | "phone" | "email" | "device";
+
 export type ReviewDetails = {
+  warningNotes?: Partial<Record<ReviewCheckKey, ReviewWarning[]>>;
   version: 1;
   capturedAt: string;
   sessionId: string | null;
@@ -101,6 +105,13 @@ export function buildReviewDetails(d: Record<string, any> | null | undefined, ca
   const allWarnings = [iv, lv, fm, aml, poa, ph, em, ip].flatMap((s) => warns(s?.warnings));
   return {
     version: 1,
+    warningNotes: Object.fromEntries(([
+      ["idDocument", iv], ["liveness", lv], ["faceMatch", fm], ["aml", aml],
+      ["address", poa], ["phone", ph], ["email", em], ["device", ip],
+    ] as const).map(([key, section]) => [key, arr(section?.warnings).slice(0, 20).map((warning) => ({
+      text: warnText(warning),
+      providerType: typeof warning === "string" ? null : str(warning?.log_type ?? warning?.type ?? warning?.severity),
+    }))])),
     capturedAt,
     sessionId: str(d["session_id"]),
     sessionNumber: num(d["session_number"]),
@@ -163,4 +174,22 @@ export function extractImages(d: Record<string, any> | null | undefined): Array<
     ["Face match: selfie", fm?.["target_image"]],
   ];
   return pick.filter(([, u]) => typeof u === "string" && /^https:\/\//.test(u as string)).map(([label, url]) => ({ label, url: url as string }));
+}
+
+/** Display evidence only: check status, never warning count, determines review reasons. */
+export function reviewCheckGroups(rd: ReviewDetails) {
+  const checks: Array<[ReviewCheckKey, string]> = [
+    ["idDocument", "ID document"], ["liveness", "Liveness"], ["faceMatch", "Face match"],
+    ["aml", "Watchlist / AML"], ["address", "Proof of address"], ["phone", "Phone check"],
+    ["email", "Email check"], ["device", "Device & IP"],
+  ];
+  return checks.flatMap(([key, title]) => {
+    const check = rd[key];
+    if (!check) return [];
+    const legacy = "warnings" in check ? check.warnings : [];
+    return [{ key, title, status: check.status, warnings: rd.warningNotes?.[key] ?? legacy.map((text) => ({ text, providerType: null })) }];
+  });
+}
+export function reviewReasonGroups(rd: ReviewDetails) {
+  return reviewCheckGroups(rd).filter((check) => check.status === "review" || check.status === "fail");
 }
