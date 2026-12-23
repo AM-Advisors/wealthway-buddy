@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   activityFor, bulkSummary, classifyBulk, committable, createNewBlocker, dbProfileType, entrySourceLabel, maskEmail, parseCsv, planIncoming,
-  isPaperworkContactRole, profileNameMismatch, canSaveWithoutEmail, helperEmailBlocker, rankMatches, recordStatus, removalBlocker, sanitizePatch, relatedRoleLabel, validateQuickAdd, validPaperworkContact, type PersonCandidate,
+  isPaperworkContactRole, profileNameMismatch, canSaveWithoutEmail, helperEmailBlocker, rankMatches, recordStatus, removalBlocker, sanitizePatch, relatedRoleLabel, validateQuickAdd, validPaperworkContact, managerContactCorrectionAllowed, type PersonCandidate,
 } from "@/lib/investor-record-model";
 
 /* ---------------- in-memory fake of the service-role client ---------------- */
@@ -134,6 +134,19 @@ const jane = (over: Record<string, unknown> = {}) => ({
 });
 
 beforeEach(() => { for (const k of Object.keys(tables)) delete tables[k]; reconciled.length = 0; for (const k of Object.keys(authUsers)) delete authUsers[k]; createPersonalLink.mockClear(); inviteForAddedEmail.mockClear(); assignParticipantMock.mockClear(); sendPersonalLink.mockReset(); sendPersonalLink.mockResolvedValue({ emailSent: true }); });
+
+describe("manager contact correction boundaries", () => {
+  it("allows exclusive contact fields after the ordinary edit window", () => {
+    expect(managerContactCorrectionAllowed({ field: "email", exclusive: true, hasAccount: false })).toBe(true);
+    expect(managerContactCorrectionAllowed({ field: "phone", exclusive: true, hasAccount: true })).toBe(true);
+    expect(managerContactCorrectionAllowed({ field: "address_line1", exclusive: true, profile: true })).toBe(true);
+  });
+  it("does not allow a login email, shared record or protected field", () => {
+    expect(managerContactCorrectionAllowed({ field: "email", exclusive: true, hasAccount: true })).toBe(false);
+    expect(managerContactCorrectionAllowed({ field: "phone", exclusive: false })).toBe(false);
+    expect(managerContactCorrectionAllowed({ field: "legal_name", exclusive: true, profile: true })).toBe(false);
+  });
+});
 
 describe("interactive manager addition invitations", () => {
   it("creates and sends a personal invitation for the exact saved investment", async () => {
@@ -405,15 +418,56 @@ describe("sync, provenance and scope", () => {
     expect(tables["persons"]![0]!.address_line1).toBe("9 Other Rd");
     expect(tables["investor_record_changes"].some((c) => c.field === "address_line1" && c.actor_user_id === MGR_A)).toBe(true);
   });
-  it("a signature requires review for contact, profile and investment changes", async () => {
+  it("a signature still requires review for non-contact profile and investment changes", async () => {
     const s = await srv();
     const r = await s.createInvestor(STAFF, jane());
     tables["fund_file_signatures"] = [{ onboarding_id: r.onboardingId, signer_role: "investor", status: "signed" }];
     const out = await s.updateInvestorRecord(MGR_A, { onboardingId: r.onboardingId, person: { addressLine1: "9 Other Rd" }, profile: { legalName: "Changed investor" }, investment: { amountCents: 200 } });
-    expect(out.suggested).toBe(4);
-    expect(out.changed).toBe(0);
-    expect(tables["persons"][0].address_line1).toBe("1 Main St");
+    expect(out.suggested).toBe(3);
+    expect(out.changed).toBe(1);
+    expect(tables["persons"][0].address_line1).toBe("9 Other Rd");
     expect(tables["investor_onboardings"][0].requested_amount_cents).toBe(10_000_000);
+  });
+  it("a manager directly corrects email, phone and address after signing and funding", async () => {
+    const s = await srv();
+    const r = await s.createInvestor(STAFF, jane());
+    tables["fund_file_signatures"] = [{ onboarding_id: r.onboardingId, signer_role: "investor", status: "signed" }];
+    tables["investor_onboardings"][0].funded_amount_cents = 1;
+    const out = await s.updateInvestorRecord(MGR_A, { onboardingId: r.onboardingId, person: {
+      email: "Jane.New@Example.com", phone: "+1 214-555-0100", addressLine1: "9 Other Rd", addressLine2: "Suite 4", city: "Austin", region: "TX", postalCode: "78701", country: "US",
+    } });
+    expect(out).toMatchObject({ suggested: 0, changed: 8 });
+    expect(tables["persons"][0]).toMatchObject({ email: "jane.new@example.com", phone: "+1 214-555-0100", address_line1: "9 Other Rd", address_line2: "Suite 4", city: "Austin", region: "TX", postal_code: "78701", country: "US" });
+    expect(tables["investor_record_changes"].filter((c) => c.actor_user_id === MGR_A && ["email", "phone", "address_line1"].includes(c.field))).toHaveLength(3);
+    expect(reconciled).toContain(r.onboardingId);
+  });
+  it("a signed-in investor's phone and address save directly but an email change stays reviewed", async () => {
+    const s = await srv();
+    const r = await s.createInvestor(STAFF, jane());
+    tables["persons"][0].user_id = JANE;
+    tables["fund_file_signatures"] = [{ onboarding_id: r.onboardingId, signer_role: "investor", status: "signed" }];
+    tables["investor_onboardings"][0].funded_amount_cents = 1;
+    const out = await s.updateInvestorRecord(MGR_A, { onboardingId: r.onboardingId, person: { email: "new-login@example.com", phone: "+12145550100", addressLine1: "9 Other Rd" } });
+    expect(out).toMatchObject({ suggested: 1, changed: 2 });
+    expect(tables["persons"][0]).toMatchObject({ email: "jane@example.com", phone: "+12145550100", address_line1: "9 Other Rd" });
+    expect(tables["investor_record_suggestions"].some((c) => c.field === "email" && c.proposed_value === "new-login@example.com")).toBe(true);
+  });
+  it("a manager corrects an investing profile's phone and address after signing without changing its legal name", async () => {
+    const s = await srv();
+    const r = await s.createInvestor(STAFF, jane({ profile: { type: "entity", subType: "llc", legalName: "Example Holdings LLC" } }));
+    tables["fund_file_signatures"] = [{ onboarding_id: r.onboardingId, signer_role: "investor", status: "signed" }];
+    const out = await s.updateInvestorRecord(MGR_A, { onboardingId: r.onboardingId, profile: { legalName: "Changed Name LLC", phone: "+12145550100", addressLine1: "9 Other Rd", city: "Austin" } });
+    expect(out).toMatchObject({ suggested: 2, changed: 3 });
+    expect(tables["investment_profiles"][0]).toMatchObject({ legal_name: "Example Holdings LLC", phone: "+12145550100", address_line1: "9 Other Rd", city: "Austin" });
+  });
+  it("a direct email correction cannot take another person or login's address", async () => {
+    const s = await srv();
+    const r = await s.createInvestor(STAFF, jane());
+    tables["persons"].push({ id: "other-person", email: "taken@example.com", user_id: null, merged_into_person_id: null });
+    const historyCount = tables["investor_record_changes"].length;
+    await expect(s.updateInvestorRecord(MGR_A, { onboardingId: r.onboardingId, person: { email: "taken@example.com" } })).rejects.toThrow(/Another person or login/);
+    expect(tables["persons"][0].email).toBe("jane@example.com");
+    expect(tables["investor_record_changes"]).toHaveLength(historyCount);
   });
   it("reported capital sent requires review even before reconciliation", async () => {
     const s = await srv();
@@ -432,13 +486,13 @@ describe("sync, provenance and scope", () => {
     expect(await fundEditWindow(FUND_A)).toBe(false);
     expect(await fundEditWindow(FUND_B)).toBe(true);
   });
-  it("manager cannot overwrite a shared contact or a signed-in security phone", async () => {
+  it("manager cannot overwrite a contact shared with another fund", async () => {
     const s = await srv();
     const r = await s.createInvestor(STAFF, jane());
     tables["persons"][0].user_id = JANE;
+    tables["investor_onboardings"].push({ id: "other", person_id: tables["persons"][0].id, offering_id: FUND_B });
     const phone = await s.updateInvestorRecord(MGR_A, { onboardingId: r.onboardingId, person: { phone: "+12145550100" } });
     expect(phone.suggested).toBe(1);
-    tables["investor_onboardings"].push({ id: "other", person_id: tables["persons"][0].id, offering_id: FUND_B });
     const address = await s.updateInvestorRecord(MGR_A, { onboardingId: r.onboardingId, person: { addressLine1: "9 Other Rd" } });
     expect(address.suggested).toBe(1);
     expect(tables["persons"][0].address_line1).toBe("1 Main St");
@@ -686,14 +740,18 @@ describe("roster presentation", () => {
     expect(row.hasAccount).toBe(false);
     expect(row.investorConfirmed).toBe(false);
   });
-  it("manager edit mode stays direct until signing or funding starts", async () => {
+  it("manager contact edit mode stays direct after funding while a login email stays reviewed", async () => {
     const s = await srv();
     const r = await s.createInvestor(STAFF, jane());
     expect((await s.investorRecordDetail(MGR_A, r.onboardingId)).contactEditMode).toBe("direct");
     Object.assign(tables["persons"]![0]!, { user_id: JANE, entry_source: "investor" });
-    expect((await s.investorRecordDetail(MGR_A, r.onboardingId)).contactEditMode).toBe("direct");
+    const claimed = await s.investorRecordDetail(MGR_A, r.onboardingId);
+    expect(claimed.contactEditMode).toBe("direct");
+    expect(claimed.contactEmailMode).toBe("suggest");
     tables["investor_onboardings"][0].funded_amount_cents = 1;
-    expect((await s.investorRecordDetail(MGR_A, r.onboardingId)).contactEditMode).toBe("suggest");
+    const funded = await s.investorRecordDetail(MGR_A, r.onboardingId);
+    expect(funded.contactEditMode).toBe("direct");
+    expect(funded.contactEmailMode).toBe("suggest");
     expect((await s.investorRecordDetail(STAFF, r.onboardingId)).contactEditMode).toBe("direct");
   });
   it("returns the test label so the shared roster can keep test investments out of Active", async () => {

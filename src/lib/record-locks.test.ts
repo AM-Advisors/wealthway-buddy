@@ -10,6 +10,10 @@ let requestNote: string | null = null;
 let lockRows: Record<string, unknown>[] = [];
 let listRows: Record<string, unknown>[] = [];
 let roleReadFailed = false;
+let onboardingRow: Record<string, unknown> | null = null;
+let personUserId: string | null = null;
+let editWindowOpen = false;
+let exclusiveRecord = true;
 const requestInsert = vi.fn();
 const requestExclusion = vi.fn();
 
@@ -42,7 +46,7 @@ vi.mock("@/integrations/supabase/client.server", () => ({
             payload: { onboardingId: ONBOARDING_ID, investment: { amountCents: 5_000_000 } },
             requested_by: STAFF,
             status: requestStatus,
-          } : null,
+          } : table === "investor_onboardings" ? onboardingRow : table === "persons" ? { user_id: personUserId } : null,
           error: null,
         }),
         update: (value: Record<string, unknown>) => {
@@ -69,6 +73,10 @@ vi.mock("@/integrations/supabase/client.server", () => ({
 vi.mock("@/lib/fund-tabs.server", () => ({ isStaff: async (userId: string) => userId === STAFF }));
 vi.mock("@/lib/self-approval.server", () => ({ selfApprove: recordSelfApproval, isSuperAdmin: async () => false }));
 vi.mock("@/lib/investor-record.server", () => ({ updateInvestorRecord: applyInvestor }));
+vi.mock("@/lib/manager-edit-window.server", () => ({
+  investorEditWindow: async () => editWindowOpen,
+  exclusiveRecord: async () => exclusiveRecord,
+}));
 
 describe("locked edit approval", () => {
   beforeEach(() => {
@@ -81,6 +89,10 @@ describe("locked edit approval", () => {
     requestExclusion.mockClear();
     listRows = [];
     roleReadFailed = false;
+    onboardingRow = null;
+    personUserId = null;
+    editWindowOpen = false;
+    exclusiveRecord = true;
   });
 
   it("lets an authorized preparer explicitly approve their own change and records the separate approval", async () => {
@@ -132,6 +144,31 @@ describe("locked edit approval", () => {
     await expect(lockedSave(action, { userId: STAFF, supabase: {} }, { clientId: REQUEST_ID, offeringId: REQUEST_ID }, apply)).resolves.toEqual({ saved: true });
     expect(apply).toHaveBeenCalledOnce();
     expect(requestInsert).not.toHaveBeenCalled();
+  });
+
+  it("lets an exact-fund manager save an exclusive contact-only correction after the edit window", async () => {
+    const { lockedSave } = await import("@/lib/record-locks.server");
+    const apply = vi.fn(async () => ({ changed: 4 }));
+    onboardingRow = { id: ONBOARDING_ID, person_id: "person-1", investment_profile_id: "profile-1", removed_at: null };
+    await expect(lockedSave("investor", { userId: "fund-manager", supabase: {} }, {
+      onboardingId: ONBOARDING_ID,
+      person: { email: "new@example.com", phone: "+13125550100", addressLine1: "20 New Road" },
+      profile: { city: "Chicago" },
+    }, apply)).resolves.toEqual({ changed: 4 });
+    expect(apply).toHaveBeenCalledOnce();
+    expect(requestInsert).not.toHaveBeenCalled();
+  });
+
+  it("keeps a signed-in email and shared contacts in the locked approval path", async () => {
+    const { lockedSave, PendingApproval } = await import("@/lib/record-locks.server");
+    const apply = vi.fn(async () => ({ changed: 1 }));
+    onboardingRow = { id: ONBOARDING_ID, person_id: "person-1", investment_profile_id: "profile-1", removed_at: null };
+    personUserId = "investor-login";
+    await expect(lockedSave("investor", { userId: "fund-manager", supabase: {} }, { onboardingId: ONBOARDING_ID, person: { email: "new@example.com" } }, apply)).rejects.toBeInstanceOf(PendingApproval);
+    personUserId = null;
+    exclusiveRecord = false;
+    await expect(lockedSave("investor", { userId: "fund-manager", supabase: {} }, { onboardingId: ONBOARDING_ID, person: { phone: "+13125550100" } }, apply)).rejects.toBeInstanceOf(PendingApproval);
+    expect(apply).not.toHaveBeenCalled();
   });
 
   it("still holds protected edits and amount changes from people outside Harmonious", async () => {

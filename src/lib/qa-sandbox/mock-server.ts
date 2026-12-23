@@ -78,6 +78,8 @@ import { cancelSignatureUpdateFn, decideTransferFn, fundInvestorChangesFn, inves
 import { createQaInvestorChanges, handleQaInvestorChangeCall, QA_INVESTOR_CHANGE_FNS, type QaInvestorChanges } from "./investor-changes-fixture";
 import { assetDetailFn, readAssetDocumentFn } from "@/lib/asset-documents.functions";
 import { createQaAssetReader, handleQaAssetReaderCall, QA_ASSET_READER_FNS, type QaAssetReader } from "./asset-reader-fixture";
+import { updateInvestorRecordFn } from "@/lib/investor-record.functions";
+import { createQaInvestorContact, handleQaInvestorContactCall, QA_INVESTOR_CONTACT_FNS, type QaInvestorContact } from "./investor-contact-fixture";
 
 export type QaRole = "staff" | "manager";
 
@@ -108,6 +110,7 @@ export type QaState = {
   powerOfAttorney?: QaPowerOfAttorney;
   investorChanges?: QaInvestorChanges;
   assetReader?: QaAssetReader;
+  investorContact?: QaInvestorContact;
   signatures?: QaSignatures;
 };
 
@@ -142,13 +145,14 @@ const KNOWN_FNS = [
   ...QA_SIGNATURE_FNS,
   ...QA_BANK_ACTIVITY_FNS,
   ...QA_ASSET_READER_FNS,
+  ...QA_INVESTOR_CONTACT_FNS,
   "reviewDetailFn", "taggedDepositsFn", "applyBankActivityFn",
   "listStatementsFn", "statementDetailFn", "removeStatementFn", "applyStatementFn", "resendAccountConfirmation", "issueAccountConfirmationCode",
 ] as const;
 
 /** Map a server-function URL to the export name it was built from. Ids are base64 JSON: { file, export }. */
 function resolveFnName(url: string): string | null {
-  for (const [name, fn] of Object.entries({ fundBooksFn, categorizeTransactionFn, categorizeTransactionsFn, setTransactionVendorFn, tagTransactionFn, fundTeamFn, checkTeamInviteDeliveryFn, resendTeamInviteFn, reviewDetailFn, taggedDepositsFn, applyBankActivityFn, getWealthPortfolioView, listWealthPortfolioSubjects, saveWealthPortfolioRecord, previewWealthImport, commitWealthImport, listWealthReports, getWealthReportSnapshot, publishWealthReport, getWealthAuditTrail, getWealthFinancialRecords, saveWealthFinancialRecord, saveWealthHolding, listMyFamilies, createWealthFamily, addWealthFamilyMember, respondToFamilyInvitation, setMyFamilySharing, removeWealthFamilyMember, changeWealthFamilyLead, getWealthFamilyView, saveHoldingForFamilyMember, resendAccountConfirmation, issueAccountConfirmationCode, listStatementsFn, statementDetailFn, applyStatementFn, cancelSignatureUpdateFn, decideTransferFn, fundInvestorChangesFn, investmentSignatureUpdatesFn, investorSavedDetailsFn, requestSignatureUpdateFn, requestTransferFn, signSignatureUpdateFn, assetDetailFn, readAssetDocumentFn })) {
+  for (const [name, fn] of Object.entries({ fundBooksFn, categorizeTransactionFn, categorizeTransactionsFn, setTransactionVendorFn, tagTransactionFn, fundTeamFn, checkTeamInviteDeliveryFn, resendTeamInviteFn, reviewDetailFn, taggedDepositsFn, applyBankActivityFn, getWealthPortfolioView, listWealthPortfolioSubjects, saveWealthPortfolioRecord, previewWealthImport, commitWealthImport, listWealthReports, getWealthReportSnapshot, publishWealthReport, getWealthAuditTrail, getWealthFinancialRecords, saveWealthFinancialRecord, saveWealthHolding, listMyFamilies, createWealthFamily, addWealthFamilyMember, respondToFamilyInvitation, setMyFamilySharing, removeWealthFamilyMember, changeWealthFamilyLead, getWealthFamilyView, saveHoldingForFamilyMember, resendAccountConfirmation, issueAccountConfirmationCode, listStatementsFn, statementDetailFn, applyStatementFn, cancelSignatureUpdateFn, decideTransferFn, fundInvestorChangesFn, investmentSignatureUpdatesFn, investorSavedDetailsFn, requestSignatureUpdateFn, requestTransferFn, signSignatureUpdateFn, assetDetailFn, readAssetDocumentFn, updateInvestorRecordFn })) {
     if (url.split("?")[0]?.endsWith(fn.url.split("?")[0] ?? fn.url)) return name;
   }
   const match = (text: string) => KNOWN_FNS.find((name) => text.includes(name)) ?? null;
@@ -182,6 +186,7 @@ export function handleQaServerCall(fnName: string, data: any, state: QaState): u
   if ((QA_POA_FNS as readonly string[]).includes(fnName)) return handleQaPowerOfAttorneyCall(fnName, data, (state.powerOfAttorney ??= createQaPowerOfAttorney()));
   if ((QA_BANK_ACTIVITY_FNS as readonly string[]).includes(fnName)) return handleQaBankActivityCall(fnName, data, state.role, (state.bankActivity ??= createQaBankActivity()));
   if ((QA_ASSET_READER_FNS as readonly string[]).includes(fnName)) return handleQaAssetReaderCall(fnName, data, QA_FUND_ID, (state.assetReader ??= createQaAssetReader()));
+  if ((QA_INVESTOR_CONTACT_FNS as readonly string[]).includes(fnName)) return handleQaInvestorContactCall(fnName, data, (state.investorContact ??= createQaInvestorContact()));
   if ((QA_SIGNATURE_FNS as readonly string[]).includes(fnName)) return handleQaSignatureCall(fnName, data, state.role, (state.signatures ??= createQaSignatures()));
   if (["reviewDetailFn", "taggedDepositsFn", "applyBankActivityFn"].includes(fnName)) {
     if (data?.onboardingId !== "qa-additional-wire" || state.role !== "staff") throw new QaBlockedError("Only the fictional staff receipt check is available.");

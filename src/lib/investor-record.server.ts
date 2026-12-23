@@ -20,7 +20,7 @@ import {
   dbProfileType, formProfileType, profileLabelFor, recordStatus, RECORD_STATUS_LABELS, claimState, CLAIM_STATE_LABELS, sameValue, isMaterial,
   parseCsv, classifyBulk, bulkSummary, committable, parseAmountCents, activityFor, removalBlocker, normEmail,
   planIncoming, PROFILE_TYPE_LABELS, planClaim, validPaperworkContact, profileNameMismatch, type PaperworkContactInput,
-  canSaveWithoutEmail, helperEmailBlocker,
+  canSaveWithoutEmail, helperEmailBlocker, isEmail, managerContactCorrectionAllowed,
 } from "@/lib/investor-record-model";
 import { personCreationBlocker } from "@/lib/person-resolution";
 import { findPersonCandidates, resolvePersonServer, withPersonCreationLock } from "@/lib/person-resolution.server";
@@ -547,8 +547,10 @@ export async function updateInvestorRecord(userId: string, input: {
   const source: EntrySource = preparer ? "preparer" : sourceFor(actor);
   const changes: Change[] = []; let suggested = 0; let firstEmailAdded = false; let agreementRequestOut = false;
   const direct = actor.isStaff || await investorEditWindow(row);
-  const personDirect = actor.isStaff || (direct && await exclusiveRecord(row, "person_id"));
-  const profileDirect = actor.isStaff || (direct && await exclusiveRecord(row, "investment_profile_id"));
+  const personExclusive = actor.isStaff || await exclusiveRecord(row, "person_id");
+  const profileExclusive = actor.isStaff || await exclusiveRecord(row, "investment_profile_id");
+  const personDirect = actor.isStaff || (direct && personExclusive);
+  const profileDirect = actor.isStaff || (direct && profileExclusive);
   const suggest = async (table: string, id: string, field: string, from: unknown, to: unknown) => {
     const { error } = await db().from("investor_record_suggestions").insert({ offering_id: row.offering_id, onboarding_id: row.id, subject_table: table, subject_id: id, field, current_value: from ?? null, proposed_value: to, source, proposed_by: actor.userId });
     if (error) fail(error.message);
@@ -586,7 +588,9 @@ export async function updateInvestorRecord(userId: string, input: {
     const apply: Record<string, unknown> = {};
     for (const [f, v] of Object.entries(patch)) {
       if (!PERSON_FIELDS.includes(f) || sameValue(cur?.[f], v)) continue;
-      if (!actor.isStaff && (!personDirect || (Boolean(cur?.user_id) && ["email", "phone"].includes(f)))) {
+      if (f === "email" && !isEmail(String(v))) fail("Enter a valid email address.");
+      const contactCorrection = managerContactCorrectionAllowed({ field: f, exclusive: personExclusive, hasAccount: Boolean(cur?.user_id) });
+      if (!actor.isStaff && !personDirect && !contactCorrection || !actor.isStaff && f === "email" && cur?.user_id) {
         await suggest("persons", row.person_id, f, cur?.[f], v);
         continue;
       }
@@ -594,6 +598,11 @@ export async function updateInvestorRecord(userId: string, input: {
       changes.push({ offeringId: row.offering_id, onboardingId: row.id, table: "persons", id: row.person_id, field: f, from: cur?.[f] ?? null, to: v, source, actor: actor.userId });
     }
     const hadEmail = Boolean(String(cur?.email ?? "").trim()) || Boolean(cur?.user_id);
+    if (apply["email"]) {
+      const { correctionConflicts } = await import("@/lib/email-correction.server");
+      const conflict = await correctionConflicts(db(), { userId: cur?.user_id ?? null, personIds: [row.person_id] }, String(apply["email"]));
+      if (conflict.otherLogin || conflict.otherPerson) fail("Another person or login already uses that email. Ask Harmonious to review the records instead of merging them.");
+    }
     if (Object.keys(apply).length) {
       const { error } = await db().from("persons").update({ ...apply, updated_at: nowIso() }).eq("id", row.person_id);
       if (error) fail(error.message);
@@ -631,11 +640,18 @@ export async function updateInvestorRecord(userId: string, input: {
         changes.push({ offeringId: row.offering_id, onboardingId: row.id, table: "investment_profiles", id: row.investment_profile_id, field: "details", from: cur?.details ?? {}, to: next, source, actor: actor.userId });
       }
     }
-    if (!profileDirect && Object.keys(apply).length) {
-      for (const [field, value] of Object.entries(apply)) await suggest("investment_profiles", row.investment_profile_id, field, cur?.[field], value);
-      for (let i = changes.length - 1; i >= 0; i--) if (changes[i]?.table === "investment_profiles") changes.splice(i, 1);
-    } else if (Object.keys(apply).length) {
-      const { error } = await db().from("investment_profiles").update({ ...apply, updated_at: nowIso() }).eq("id", row.investment_profile_id);
+    const directApply: Record<string, unknown> = {};
+    for (const [field, value] of Object.entries(apply)) {
+      const contactCorrection = managerContactCorrectionAllowed({ field, exclusive: profileExclusive, profile: true });
+      if (actor.isStaff || profileDirect || contactCorrection) directApply[field] = value;
+      else await suggest("investment_profiles", row.investment_profile_id, field, cur?.[field], value);
+    }
+    for (let i = changes.length - 1; i >= 0; i--) {
+      const change = changes[i];
+      if (change?.table === "investment_profiles" && !(change.field in directApply)) changes.splice(i, 1);
+    }
+    if (Object.keys(directApply).length) {
+      const { error } = await db().from("investment_profiles").update({ ...directApply, updated_at: nowIso() }).eq("id", row.investment_profile_id);
       if (error) fail(error.message);
     }
   }
@@ -1018,7 +1034,10 @@ export async function investorRecordDetail(userId: string, onboardingId: string)
     nextAction: (result as any).nextAction?.label ?? null,
     stages: ((result as any).stages ?? []).map((s: any) => ({ key: s.stage, label: s.title, status: s.status })),
   };
-  const [directContact, profileDirect] = staff ? [true, true] : directEdits ? await Promise.all([exclusiveRecord(row, "person_id"), row.investment_profile_id ? exclusiveRecord(row, "investment_profile_id") : Promise.resolve(false)]) : [false, false];
+  const [personExclusive, profileExclusive] = staff ? [true, true] : await Promise.all([exclusiveRecord(row, "person_id"), row.investment_profile_id ? exclusiveRecord(row, "investment_profile_id") : Promise.resolve(false)]);
+  const directContact = staff || personExclusive;
+  const directProfileContact = staff || profileExclusive;
+  const profileDirect = staff || (directEdits && profileExclusive);
   const screeningEvidence = staff && person?.id ? (((await db().from("person_kyc_requests").select("id, mode, status, aml_status, id_status, document_type, result_summary, created_at").eq("person_id", person.id).order("created_at", { ascending: false }).limit(10)).data ?? []) as any[]).map((r) => ({
     id: r.id as string, mode: r.mode as string, status: r.status as string, amlStatus: (r.aml_status ?? null) as string | null, idStatus: (r.id_status ?? null) as string | null,
     documentType: (r.document_type ?? null) as string | null, createdAt: r.created_at as string,
@@ -1067,9 +1086,11 @@ export async function investorRecordDetail(userId: string, onboardingId: string)
     suggestions: staff ? ((sugg ?? []) as any[]).map((s) => ({ id: s.id, field: s.field, current: s.current_value, proposed: s.proposed_value, source: s.source, status: s.status, at: s.created_at })) : [],
     pendingReviewCount: (sugg ?? []).length,
     contactEditMode: directContact ? "direct" as const : "suggest" as const,
+    contactEmailMode: staff || (personExclusive && !person?.user_id) ? "direct" as const : "suggest" as const,
     detailsEditMode: directEdits ? "direct" as const : "suggest" as const,
     amountReasonRequired: staff && (Boolean(row.executed_snapshot) || !(await investorEditWindow(row))),
-    profileEditMode: (staff || (directEdits && row.investment_profile_id && profileDirect)) ? "direct" as const : "locked" as const,
+    profileEditMode: profileDirect && row.investment_profile_id ? "direct" as const : "locked" as const,
+    profileContactEditMode: directProfileContact && row.investment_profile_id ? "direct" as const : "suggest" as const,
     investorHasAccount: Boolean(row.investor_user_id),
     claimState: claimState({ hasAccount: Boolean(row.investor_user_id), entrySource: row.entry_source }),
     actor: { isStaff: actor.isStaff },

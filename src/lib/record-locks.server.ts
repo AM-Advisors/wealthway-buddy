@@ -5,6 +5,7 @@
  */
 import { routineLockedEditAllowed } from "@/lib/routine-approval-policy";
 import { EVERY_STAFF_ROLE } from "@/lib/staff-roles";
+import { investorContactOnlyPayload } from "@/lib/investor-record-model";
 
 const admin = async () => (await import("@/integrations/supabase/client.server")).supabaseAdmin as any;
 
@@ -42,6 +43,23 @@ export async function investorWindowOpen(db: any, onboardingId: unknown): Promis
   return (await import("@/lib/manager-edit-window.server")).investorEditWindow(row);
 }
 
+/** Contact-only corrections may bypass the old locked-edit queue; the canonical save still decides each field. */
+async function investorContactCorrectionOpen(db: any, payload: any): Promise<boolean> {
+  if (!investorContactOnlyPayload(payload) || typeof payload?.onboardingId !== "string") return false;
+  const { data: row } = await db.from("investor_onboardings").select("id, person_id, investment_profile_id, removed_at").eq("id", payload.onboardingId).maybeSingle();
+  if (!row || row.removed_at) return false;
+  const personEdited = Object.values(payload.person ?? {}).some((value) => value !== undefined);
+  const profileEdited = Object.values(payload.profile ?? {}).some((value) => value !== undefined);
+  const { exclusiveRecord } = await import("@/lib/manager-edit-window.server");
+  if (personEdited && !(await exclusiveRecord(row, "person_id"))) return false;
+  if (profileEdited && !(await exclusiveRecord(row, "investment_profile_id"))) return false;
+  if (payload.person?.email !== undefined && row.person_id) {
+    const { data: person } = await db.from("persons").select("user_id").eq("id", row.person_id).maybeSingle();
+    if (person?.user_id) return false;
+  }
+  return true;
+}
+
 /** Apply unlocked or routine authorized changes directly; queue only protected changes. */
 export async function lockedSave<T>(actionKey: keyof typeof LOCKED_ACTIONS, ctx: Ctx, payload: any, apply: () => Promise<T>): Promise<T> {
   const a = LOCKED_ACTIONS[actionKey]!;
@@ -53,6 +71,7 @@ export async function lockedSave<T>(actionKey: keyof typeof LOCKED_ACTIONS, ctx:
   // Before any investor signature or capital, investor edits apply directly
   // (apply() still authorizes the caller and keeps shared-record review).
   if (actionKey === "investor" && await investorWindowOpen(db, payload?.onboardingId)) return apply();
+  if (actionKey === "investor" && await investorContactCorrectionOpen(db, payload)) return apply();
   const { data: lock } = await db.from("record_locks").select("resource_key").eq("resource_key", key).maybeSingle();
   if (!lock && !a.alwaysLocked) {
     const r = await apply();

@@ -164,6 +164,32 @@ export function canSaveWithoutEmail(isStaff: boolean, profileType: string | null
   return isStaff || !profileType || profileType === "individual";
 }
 
+export const PERSON_CONTACT_FIELDS = new Set(["email", "phone", "address_line1", "address_line2", "city", "region", "postal_code", "country", "mailing_address"]);
+export const PROFILE_CONTACT_FIELDS = new Set(["phone", "address_line1", "address_line2", "city", "region", "postal_code", "country"]);
+
+/** Ordinary contact corrections stay manager-owned after signing/funding, never across shared records or a login email. */
+export function managerContactCorrectionAllowed(input: { field: string; exclusive: boolean; hasAccount?: boolean; profile?: boolean }): boolean {
+  if (!input.exclusive) return false;
+  if (!input.profile && input.field === "email" && input.hasAccount) return false;
+  return (input.profile ? PROFILE_CONTACT_FIELDS : PERSON_CONTACT_FIELDS).has(input.field);
+}
+
+const PERSON_CONTACT_INPUTS = new Set(["email", "phone", "addressLine1", "addressLine2", "city", "region", "postalCode", "country", "mailingAddress"]);
+const PROFILE_CONTACT_INPUTS = new Set(["phone", "addressLine1", "addressLine2", "city", "region", "postalCode", "country"]);
+function onlyDefinedContactFields(value: unknown, allowed: Set<string>): boolean {
+  if (value == null) return true;
+  if (typeof value !== "object" || Array.isArray(value)) return false;
+  return Object.entries(value as Record<string, unknown>).every(([key, field]) => field === undefined || allowed.has(key));
+}
+
+/** True only when a locked-save payload contains no protected or mixed edits. */
+export function investorContactOnlyPayload(payload: unknown): boolean {
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) return false;
+  const value = payload as Record<string, unknown>;
+  if (Object.keys(value).some((key) => !["onboardingId", "person", "profile"].includes(key))) return false;
+  return onlyDefinedContactFields(value["person"], PERSON_CONTACT_INPUTS) && onlyDefinedContactFields(value["profile"], PROFILE_CONTACT_INPUTS);
+}
+
 /**
  * A helper may add the investor's own email only while none is on file and no account
  * is linked, and never a helper's or contact's own address: the email decides who can

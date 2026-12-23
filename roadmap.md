@@ -1,5 +1,10 @@
 # Roadmap
 
+## Fund manager investor contact corrections
+- [x] Exact-fund managers can directly correct investor and investing-profile email, phone and address fields after signing or funding when the record is not shared.
+- [x] Signed-in email, shared-record, identity and signed-document safeguards remain; corrections are logged and duplicate emails are rejected.
+- [x] 146 related checks passed, including locked-save authorization, plus the fictional manager desktop/phone workflow with no browser errors. Real signed-in fund verification remains pending; nothing was published.
+
 ## Asset document AI reader
 - [x] Add an on-demand AI reading for authorized asset documents with source locators and no automatic asset or value changes.
 - [x] Exercise supported formats, output safeguards and the complete fictional asset workflow.
