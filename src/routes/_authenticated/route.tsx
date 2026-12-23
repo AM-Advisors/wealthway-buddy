@@ -148,7 +148,7 @@ function EntitlementGate({ children }: { children: ReactNode }) {
   const pathname = useRouterState({ select: (r) => r.location.pathname });
   const { session, loading: sessionLoading } = useClientWorkspace();
   const entFn = useServerFn(myEntitlementsFn);
-  const need = requiredEntitlement(pathname);
+  const need = requiredEntitlement(pathname, session?.operations === true);
   const checkPreview = !!need && session?.operations === true && pathname.startsWith("/manager/fund/");
   const preview = useActiveViewAs(checkPreview);
   const ents = useQuery({ queryKey: ["my-entitlements"], queryFn: () => entFn(), staleTime: 60_000, enabled: !!need });

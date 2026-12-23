@@ -119,7 +119,10 @@ export const UNPURCHASED = "__unpurchased";
 const CLIENT_SPACES = ["/client", "/manager", "/my-funds", "/activity", "/investor-reporting", "/documents", "/tax", "/distributions", "/professional"];
 
 /** Required entitlement for a client path, or null when always allowed / not a client page. */
-export function requiredEntitlement(path: string): string | null {
+export function requiredEntitlement(path: string, operations = false): string | null {
+  // Operations opens shared fund records through the same manager URLs.
+  // This removes personal-purchase messaging only; exact-fund server checks still apply.
+  if (operations && /^\/manager\/fund\/[^/]+(?:\/|$)/.test(path)) return null;
   if (ALWAYS.includes(path) || ALWAYS_PREFIX.some((p) => path === p.replace(/\/$/, "") || path.startsWith(p.endsWith("/") ? p : `${p}/`) || path === p)) return null;
   const hit = NEEDS.find((n) => n.prefix.endsWith("/") ? path.startsWith(n.prefix) : path === n.prefix || path.startsWith(`${n.prefix}/`));
   if (hit) return hit.key;

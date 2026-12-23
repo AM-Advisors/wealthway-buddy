@@ -38,6 +38,19 @@ describe("SaaS self-serve orders", () => {
     expect(requiredEntitlement("/ops/funds")).toBeNull();
     expect(requiredEntitlement("/client/agreements/msa")).toBeNull();
   });
+  it("does not require Operations to buy a personal plan to open shared fund assets", () => {
+    const fund = "/manager/fund/8805f1cf-38cb-419b-b37b-d89b4e111b58";
+    for (const path of [fund, `${fund}/assets`, `${fund}/assets/f45d2495-35c7-4e93-bd12-c5b67cb397da`, `${fund}/documents`]) {
+      expect(requiredEntitlement(path, true)).toBeNull();
+      expect(requiredEntitlement(path, false)).toBe("fund_platform");
+    }
+  });
+  it("keeps unrelated purchases and incomplete fund paths gated for Operations", () => {
+    expect(requiredEntitlement("/client/cap-table", true)).toBe("cap_table");
+    expect(requiredEntitlement("/manager/funds/other", true)).toBe("fund_platform");
+    expect(requiredEntitlement("/manager/fund/", true)).toBe("fund_platform");
+    expect(requiredEntitlement("/manager/fund", true)).toBe("fund_platform");
+  });
 });
 
 import { menuKeysFromServices } from "./saas-order-model";
