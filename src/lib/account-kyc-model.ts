@@ -54,7 +54,7 @@ export function expiredKind(check: { status?: string | null; decision_summary?: 
 
 /**
  * "Limited" access while a provider-flagged check waits for a person: only when ID, liveness and
- * face match all passed (typically a possible watchlist match). Money, banking and account changes stay closed.
+ * face match all passed (typically provider-flagged screening). Money, banking and account changes stay closed.
  */
 export function limitedAccessWhileInReview(check: { status?: string | null; decided_by?: string | null; review_details?: any } | null | undefined): boolean {
   if (!check || check.status !== "review" || check.decided_by) return false;

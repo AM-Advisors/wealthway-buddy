@@ -15,7 +15,12 @@ describe("screening look-alikes", () => {
   it("approved screening with only ruled-out look-alikes is approved", () => {
     expect(extractDiditDetails({ status: "Approved", aml: { status: "Approved", hits: [ruledOut, ruledOut] } }).amlStatus).toBe("approved");
   });
-  it("an unresolved sanctions hit still goes to review", () => {
-    expect(extractDiditDetails({ status: "Approved", aml: { status: "Approved", hits: [ruledOut, open] } }).amlStatus).toBe("review");
+  it("provider-approved screening stays approved with an unresolved hit and retains its evidence", () => {
+    const result = extractDiditDetails({ status: "Approved", aml: { status: "Approved", hits: [ruledOut, open] } });
+    expect(result.amlStatus).toBe("approved");
+    expect(result.amlHits).toHaveLength(1);
+  });
+  it("provider-flagged screening stays in review even without hits", () => {
+    expect(extractDiditDetails({ status: "Approved", aml: { status: "In Review", hits: [] } }).amlStatus).toBe("review");
   });
 });

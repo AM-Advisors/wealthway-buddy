@@ -152,7 +152,6 @@ export function amlStatusFromDecision(decision: any): { status: CheckStatus; mat
   if (statuses.some((s) => s === "declined" || s === "failed")) status = "declined";
   else if (statuses.some((s) => s === "in review" || s === "review" || s === "warning")) status = "review";
   else if (statuses.some((s) => s === "in progress" || s === "pending")) status = "pending";
-  else if (matches.length > 0) status = "review";
   return { status, matches };
 }
 

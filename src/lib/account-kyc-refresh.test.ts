@@ -4,6 +4,8 @@ const state = vi.hoisted(() => ({
   tables: {} as Record<string, any[]>,
   updates: [] as Array<{ table: string; value: Record<string, any> }>,
   fetchDecision: vi.fn(),
+  fanOut: vi.fn(),
+  notify: vi.fn(),
 }));
 
 vi.mock("@/integrations/supabase/client.server", () => ({
@@ -17,6 +19,10 @@ vi.mock("@/integrations/supabase/client.server", () => ({
         eq: (key: string, value: any) => { filters.push((row) => row[key] === value); return query; },
         maybeSingle: () => { one = true; return query; },
         update: (value: Record<string, any>) => { update = value; return query; },
+        insert: (value: Record<string, any>) => {
+          (state.tables[table] ??= []).push(value);
+          return Promise.resolve({ data: value, error: null });
+        },
         then: (resolve: (value: unknown) => unknown) => {
           const rows = (state.tables[table] ?? []).filter((row) => filters.every((filter) => filter(row)));
           if (update) {
@@ -34,8 +40,10 @@ vi.mock("@/integrations/supabase/client.server", () => ({
 vi.mock("@/lib/kyc-verification.server", () => ({
   fetchSessionDecision: state.fetchDecision,
 }));
+vi.mock("@/lib/person-identity.server", () => ({ fanOutPersonIdentity: state.fanOut }));
+vi.mock("@/lib/ops-slack-notify.server", () => ({ notifyVerificationConfirmation: state.notify }));
 
-import { refreshAccountCheckDetails } from "@/lib/account-kyc.server";
+import { applyAccountDecision, refreshAccountCheckDetails } from "@/lib/account-kyc.server";
 
 const completedDecision = () => ({
   session_id: "session-1",
@@ -58,6 +66,8 @@ const completedDecision = () => ({
 beforeEach(() => {
   state.updates = [];
   state.fetchDecision.mockReset();
+  state.fanOut.mockReset();
+  state.notify.mockReset();
   state.fetchDecision.mockResolvedValue(completedDecision());
   state.tables = {
     user_roles: [{ user_id: "staff-1", role: "operations" }],
@@ -75,6 +85,22 @@ beforeEach(() => {
 });
 
 describe("single identity review refresh", () => {
+  it("keeps an account approved when provider-approved screening returns a possible match", async () => {
+    const check = {
+      id: "check-1", user_id: "person-1", person_id: null, session_id: "session-1", status: "pending",
+    };
+    state.tables["account_identity_checks"] = [check];
+    const decision: any = completedDecision();
+    decision.aml_screenings = [{ status: "Approved", total_hits: 1, hits: [{ caption: "Possible match", match: true }], warnings: [] }];
+
+    await expect(applyAccountDecision(check, decision)).resolves.toMatchObject({ status: "approved" });
+    expect(check).toMatchObject({
+      status: "approved",
+      decision_summary: { aml: { status: "approved", hits: 1 } },
+    });
+    expect(state.notify.mock.calls.some(([input]) => input.check === "AML" && input.status === "approved")).toBe(true);
+  });
+
   it("updates list-format evidence without changing the recorded approval", async () => {
     await expect(refreshAccountCheckDetails("staff-1", "check-1")).resolves.toEqual({ ok: true });
 

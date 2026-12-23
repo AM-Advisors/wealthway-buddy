@@ -83,7 +83,7 @@ export function KycReviewPanel({ rd, checkId }: { rd: ReviewDetails; checkId: st
             <Row k="Estimated age" v={rd.liveness?.ageEstimate != null ? Math.round(rd.liveness.ageEstimate) : null} />
           </Grid>
         </Card>}
-        {rd.aml && <Card title="Watchlist / AML" s={rd.aml.totalHits > 0 && rd.aml.status === "pass" ? "review" : rd.aml.status}>
+        {rd.aml && <Card title="Watchlist / AML" s={rd.aml.status}>
           <p className="mb-2 text-sm">{rd.aml.totalHits} possible match{rd.aml.totalHits === 1 ? "" : "es"} · provider result {rd.aml.raw ? prettyStatus(rd.aml.raw) : "Not recorded"}</p>
           {!!rd.aml.hits.length && <ul className="max-h-72 space-y-2 overflow-auto print:max-h-none">{rd.aml.hits.map((h, i) => (
             <li key={i} className="rounded-md border px-3 py-2 text-xs">

@@ -112,10 +112,24 @@ describe('manual no-login verification write-back and recovery', () => {
     expect((await reconcileUnappliedDiditSessions()).pending).toBe(0);
     expect(state.tables['investor_record_changes']?.length).toBe(count); expect(state.reconcile).toHaveBeenCalledTimes(2);
   });
+  it('keeps provider-approved screening approved with an unresolved match and retains its evidence', async () => {
+    const p: any = payload(); p.decision.aml_screenings = [{ status: 'Approved', hits: [{ caption: 'Taylor Example', match: true, review_status: 'Unreviewed' }] }];
+    await autoApplyDiditSession(sid, p);
+    expect(person()?.kyc_status).toBe('approved'); expect(person()?.aml_status).toBe('approved');
+    expect(state.tables['person_kyc_requests']?.[0]?.result_summary).toMatchObject({ amlHits: 1, amlAutomatic: false });
+  });
   it('leaves unresolved screening in review', async () => {
     const p: any = payload(); p.decision.aml_screenings = [{ status: 'In Review', hits: [{ caption: 'Taylor Example', match: true, review_status: 'Unreviewed' }] }];
     await autoApplyDiditSession(sid, p);
     expect(person()?.kyc_status).toBe('approved'); expect(person()?.aml_status).toBe('review');
+  });
+  it('does not auto-clear provider review when a match has a different birth year', async () => {
+    const p: any = payload();
+    p.decision.id_verifications[0].date_of_birth = '1970-01-01';
+    p.decision.id_verifications[0].nationality = 'US';
+    p.decision.aml_screenings = [{ status: 'In Review', hits: [{ caption: 'Different Taylor', match: true, properties: { birthDate: ['1950'], country: ['US'] } }] }];
+    await autoApplyDiditSession(sid, p);
+    expect(person()?.aml_status).toBe('review');
   });
   it('recovers a missed In Review event to review status without approving', async () => {
     const e = event()!; const p = payload(); p.status = 'In Review'; p.decision.status = 'In Review'; e.status = 'In Review'; e.payload = p;

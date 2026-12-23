@@ -30,7 +30,7 @@ export function extractDiditDetails(d: any) {
   const addr = id?.parsed_address ?? {};
   const aml = Array.isArray(d?.aml_screenings) ? d.aml_screenings : d?.aml ? [d.aml] : [];
   const amlHits = aml.reduce((n: number, a: any) => n + unresolvedAmlHits(a?.hits).length, 0);
-  const amlStatus = !aml.length ? null : aml.every((a: any) => approved(a?.status)) && amlHits === 0 ? "approved" : "review";
+  const amlStatus = !aml.length ? null : aml.every((a: any) => approved(a?.status)) ? "approved" : "review";
   const iso = (v: unknown) => (s(v) && /^\d{4}-\d{2}-\d{2}/.test(String(v)) ? String(v).slice(0, 10) : null);
   return {
     sessionApproved: approved(d?.status),
@@ -122,15 +122,6 @@ export async function autoApplyDiditForOnboarding(onboardingId: string, actorUse
     to: merged.update[field],
   }));
   if (person.kyc_status !== "approved") { update.kyc_status = "approved"; update.kyc_verified_at = now; update.identity_verified_at = now; changes.push({ field: "kyc_status", from: person.kyc_status, to: "approved" }); }
-  let amlAuto = false;
-  if (x.amlStatus === "review" && person.aml_status !== "approved") {
-    const { autoScreeningDecision } = await import("@/lib/aml-match-model");
-    const dob = (fields["date_of_birth"] as string | null) ?? person.date_of_birth ?? null;
-    const country = (fields["citizenship_country"] as string | null) ?? person.citizenship_country ?? person.residence_country ?? null;
-    if (autoScreeningDecision({ completed: x.amlCompleted, person: { fullName: null, dateOfBirth: dob, country }, hits: x.amlHits as any }) === "auto_clear") {
-      x.amlStatus = "approved"; amlAuto = true;
-    }
-  }
   if (x.amlStatus && person.aml_status !== x.amlStatus) {
     update.aml_status = x.amlStatus;
     if (x.amlStatus === "approved") update.aml_screened_at = now;
@@ -153,15 +144,15 @@ export async function autoApplyDiditForOnboarding(onboardingId: string, actorUse
   await db().from("person_onboarding_events").insert({
     person_id: person.id, from_state: person.onboarding_state ?? null, to_state: person.onboarding_state ?? "kyc_pending",
     actor_kind: "provider", actor_user_id: actorUserId,
-    reason: amlAuto ? "Approved identity check applied automatically; screening cleared automatically (no real match)" : "Approved identity check applied automatically",
-    detail: { fields: changes.map((c) => c.field), aml: x.amlStatus, aml_automatic: amlAuto, aml_hits: x.amlHits.length },
+    reason: "Approved identity check applied automatically",
+    detail: { fields: changes.map((c) => c.field), aml: x.amlStatus, aml_automatic: false, aml_hits: x.amlHits.length },
   });
   // Keep the staff screening history in step with the applied identity check.
   try {
     await db().from("person_kyc_requests").insert({
       person_id: person.id, mode: "link", status: "completed", session_id: ob.questionnaire_didit_session_id,
       id_status: "approved", aml_status: update.aml_status ?? person.aml_status ?? null, created_by: actorUserId,
-      result_summary: { note: "Full identity check applied", amlHits: x.amlHits.length, amlAutomatic: amlAuto },
+      result_summary: { note: "Full identity check applied", amlHits: x.amlHits.length, amlAutomatic: false },
     });
   } catch (e) { console.error("[didit-auto] history", (e as Error).message); }
   await reconcileLinkedReadiness(ob);

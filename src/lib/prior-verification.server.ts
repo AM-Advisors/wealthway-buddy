@@ -35,10 +35,9 @@ export function iso2(v: string | null | undefined): string | null {
 }
 export function amlFromResponse(a: any): "approved" | "review" | "declined" | "pending" {
   const aml = a?.aml ?? a ?? {};
-  const hits = Number(aml.total_hits ?? (Array.isArray(aml.hits) ? aml.hits.length : 0)) || 0;
   const st = String(aml.status ?? "").toLowerCase();
   if (st === "declined") return "declined";
-  if (st === "in review" || hits > 0) return "review";
+  if (st === "in review") return "review";
   return st === "approved" ? "approved" : "pending";
 }
 

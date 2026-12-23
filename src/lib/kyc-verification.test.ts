@@ -122,6 +122,19 @@ describe("provider results are inputs, not conclusions", () => {
     expect(decision.aml).toBe("review");
   });
 
+  it("provider-approved AML stays approved with a possible match and retains the evidence", () => {
+    const raw = approvedDecision({ aml: { status: "Approved", hits: [{ caption: "Possible match", match: true }], warnings: [] } });
+    const normalized = normalizeDiditDecision(raw);
+    expect(normalized.aml).toMatchObject({ status: "approved", hitCount: 1 });
+    const decision = decide(raw);
+    expect(decision.aml).toBe("approved");
+    expect(decision.checks.find((check) => check.kind === "aml")).toMatchObject({
+      providerStatus: "approved",
+      harmoniousStatus: "approved",
+      detail: { hitCount: 1 },
+    });
+  });
+
   it("a provider warning creates a Harmonious review even when the check passed", () => {
     const raw = approvedDecision({
       liveness: { status: "Approved", warnings: [{ short_description: "Possible spoof" }] },

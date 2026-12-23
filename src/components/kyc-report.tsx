@@ -144,9 +144,9 @@ function ReviewBar({ check, userId }: { check: any; userId: string }) {
   return (
     <div className="space-y-2 rounded-lg border border-accent bg-accent/10 p-3 print:hidden">
       <p className="text-sm font-medium">This check needs a review decision.</p>
-      {(check.review_details?.aml?.totalHits ?? 0) > 0 && <p className="text-xs text-destructive">{check.review_details.aml.totalHits} possible watchlist matches. Review them below and note why they don't apply before approving.</p>}
+      {check.review_details?.aml?.status === "review" && (check.review_details?.aml?.totalHits ?? 0) > 0 && <p className="text-xs text-destructive">{check.review_details.aml.totalHits} possible watchlist matches. Review them below and note why they don't apply before approving.</p>}
       <p className="text-xs text-muted-foreground">Your decision is saved here and sent to the verification service.</p>
-      <Textarea rows={2} placeholder="Reason (required to decline, ask again, or approve with watchlist matches; recorded with your name)" value={note} onChange={(e) => setNote(e.target.value)} />
+      <Textarea rows={2} placeholder="Reason (required to decline, ask again, or approve screening that needs review; recorded with your name)" value={note} onChange={(e) => setNote(e.target.value)} />
       <div className="flex gap-2">
         <Button size="sm" disabled={m.isPending} onClick={() => m.mutate("approve")}>Approve</Button>
         <Button size="sm" variant="destructive" disabled={m.isPending} onClick={() => m.mutate("decline")}>Decline</Button>

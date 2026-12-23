@@ -169,7 +169,7 @@ export const runDocumentCheckFn = createServerFn({ method: "POST" }).middleware(
         const a = JSON.parse(amlText); const aml = a.aml ?? a;
         hits = Number(aml.total_hits ?? (Array.isArray(aml.hits) ? aml.hits.length : 0)) || 0;
         const st = String(aml.status ?? "").toLowerCase();
-        amlStatus = st === "declined" ? "declined" : st === "in review" || hits > 0 ? "review" : st === "approved" ? "approved" : "pending";
+        amlStatus = st === "declined" ? "declined" : st === "in review" ? "review" : st === "approved" ? "approved" : "pending";
       } else console.error("[person-kyc] aml failed", amlRes.status, amlText.slice(0, 300));
     } catch (e) { console.error("[person-kyc] aml error", e); }
     const now = new Date().toISOString();

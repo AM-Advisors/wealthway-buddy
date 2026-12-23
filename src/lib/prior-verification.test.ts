@@ -2,8 +2,11 @@ import { describe, expect, it } from "vitest";
 import { amlFromResponse, automaticEntityPatch, iso2 } from "./prior-verification.server";
 
 describe("prior verification reruns", () => {
-  it("any screening hit goes to review, never approved", () => {
-    expect(amlFromResponse({ aml: { status: "Approved", total_hits: 1 } })).toBe("review");
+  it("a screening hit does not override provider approval", () => {
+    expect(amlFromResponse({ aml: { status: "Approved", total_hits: 1 } })).toBe("approved");
+  });
+  it("provider screening review holds even without a hit", () => {
+    expect(amlFromResponse({ aml: { status: "In Review", total_hits: 0 } })).toBe("review");
   });
   it("clean approved screening is approved", () => {
     expect(amlFromResponse({ aml: { status: "Approved", total_hits: 0 } })).toBe("approved");

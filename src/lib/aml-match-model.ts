@@ -51,8 +51,8 @@ export function autoScreeningDecision(input: { completed: boolean; person: Perso
 }
 
 /**
- * Provider-resolved look-alikes: the screening service itself marked the hit as not a match
- * or a false positive. These never hold an investor in review; every other hit still does.
+ * Provider-resolved look-alikes are omitted from unresolved-hit evidence counts.
+ * Possible matches never override the provider's screening status.
  */
 export function providerRuledOut(h: any): boolean {
   if (!h || typeof h !== "object") return false;

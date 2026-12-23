@@ -114,7 +114,6 @@ export async function applyAccountDecision(c: any, decision: Record<string, any>
   const exp = evaluateDocumentExpiry({ expirationDate: n.document.expirationDate, verificationDate: new Date() });
   let to: AccountCheckStatus = accountStatusFromProvider(n.providerDecision, n.providerStatus);
   if (exp.expired) to = "expired";
-  if (to === "approved" && n.aml.hitCount > 0) to = "review";
   let selfDupNote: string | null = null;
   if (to === "review" || to === "pending") {
     try {
@@ -126,11 +125,11 @@ export async function applyAccountDecision(c: any, decision: Record<string, any>
         const { data: p } = await db().from("persons").select("legal_first_name, legal_last_name").eq("id", c.person_id).maybeSingle();
         personLegalName = p ? `${p.legal_first_name ?? ""} ${p.legal_last_name ?? ""}`.trim() : null;
       }
-      const amlDone = rd?.aml == null || (rd.aml.totalHits ?? 0) === 0;
-      if (rd && amlDone && n.aml.hitCount === 0 && isBenignSelfDuplicate({
+      const amlDone = rd?.aml == null || rd.aml.status === "pass";
+      if (rd && amlDone && isBenignSelfDuplicate({
         warnings: [...(rd.warnings ?? []), ...(n.warnings ?? [])].map(String),
         livenessStatus: rd.liveness?.status ?? null, faceMatchStatus: rd.faceMatch?.status ?? null,
-        amlHits: n.aml.hitCount, documentExpired: exp.expired,
+        amlHits: amlDone ? 0 : n.aml.hitCount, documentExpired: exp.expired,
         idFullName: rd.idDocument?.fullName ?? null, personLegalName,
       }) && String(n.providerStatus ?? "").toLowerCase() !== "pending" && rd.status !== "In Progress") {
         to = "approved";
@@ -149,7 +148,7 @@ export async function applyAccountDecision(c: any, decision: Record<string, any>
   }
   const { notifyVerificationConfirmation } = await import("@/lib/ops-slack-notify.server");
   await notifyVerificationConfirmation({ check: "KYC", status: to, ref: c.id, path: "/ops/security-compliance?section=overview" });
-  await notifyVerificationConfirmation({ check: "AML", status: n.aml.hitCount > 0 ? "review" : n.aml.status, ref: c.id, path: "/ops/security-compliance?section=overview" });
+  await notifyVerificationConfirmation({ check: "AML", status: n.aml.status, ref: c.id, path: "/ops/security-compliance?section=overview" });
   return { ...c, status: to };
 }
 
@@ -218,8 +217,9 @@ export async function decideAccountCheck(uid: string, checkId: string, action: "
   const isSuper = (await roles(uid)).includes("super_admin");
   if (c.user_id === uid && !(isSuper && note?.trim())) throw new Error(isSuper ? "Add a reason to decide your own identity check." : "You can't decide your own identity check.");
   if (action !== "approve" && !note?.trim()) throw new Error("Add a note explaining why.");
-  if (action === "approve" && (c.review_details?.aml?.totalHits ?? 0) > 0 && !note?.trim()) throw new Error("Add a note explaining why the possible watchlist matches were ruled out.");
-  if (action === "approve" && (c.review_details?.aml?.hits?.length ?? 0) > 0) {
+  const amlNeedsReview = c.review_details?.aml?.status === "review";
+  if (action === "approve" && amlNeedsReview && (c.review_details?.aml?.totalHits ?? 0) > 0 && !note?.trim()) throw new Error("Add a note explaining why the possible watchlist matches were ruled out.");
+  if (action === "approve" && amlNeedsReview && (c.review_details?.aml?.hits?.length ?? 0) > 0) {
     const { unclearedHits } = await import("@/lib/aml-match-model");
     const left = unclearedHits(c.review_details.aml.hits, await clearedKeys(checkId));
     if (left.length) throw new Error(`Clear all possible watchlist matches first (${left.length} left).`);
