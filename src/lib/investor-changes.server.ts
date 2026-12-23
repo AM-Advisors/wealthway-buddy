@@ -75,6 +75,11 @@ export async function fundInvestorChanges(userId: string, offeringId: string) {
   ]);
   const all = (must(rows, "Couldn't read this fund's investors.") ?? []) as any[];
   const names = await namesFor(all);
+  const { loadReadinessInputs, transferRecipientVerification } = await import("@/lib/investor-onboarding.server");
+  const pendingRecipients = all.filter((r) => ((transfers.data ?? []) as any[]).some((t) => t.status === "requested" && t.to_onboarding_id === r.id));
+  const inputs = pendingRecipients.length ? await loadReadinessInputs(pendingRecipients) : undefined;
+  const verification = new Map(await Promise.all(pendingRecipients.map(async (r) => [String(r.id), await transferRecipientVerification(r, inputs)] as const)));
+
   return {
     isStaff: actor.isStaff,
     userId: actor.userId,
@@ -87,6 +92,7 @@ export async function fundInvestorChanges(userId: string, offeringId: string) {
       fromName: names.get(String(t.from_onboarding_id)) ?? "Investor", toName: (t.to_onboarding_id && names.get(String(t.to_onboarding_id))) || partyName(cleanDetails(t.recipient_details)) || "New holder",
       kind: t.kind as TransferKind, commitmentCents: Number(t.commitment_cents), fundedCents: Number(t.funded_cents), effectiveDate: String(t.effective_date), reason: String(t.reason),
       detailsMode: (t.details_mode ?? null) as DetailMode | null, invitationSent: t.invitation_sent as boolean | null, status: String(t.status), requestedAt: String(t.requested_at),
+      approvalProblem: t.status === "requested" ? (verification.has(String(t.to_onboarding_id)) ? verification.get(String(t.to_onboarding_id)) ?? null : "Add and verify the new holder before approving this transfer.") : null,
       requestedByMe: t.requested_by === actor.userId, decidedAt: t.decided_at as string | null, decisionNote: t.decision_note as string | null, selfApproved: t.self_approved === true,
     })),
     signatureRequests: ((must(requests, "Couldn't read this fund's signature requests.") ?? []) as any[]).map((s) => ({
@@ -193,6 +199,10 @@ export async function decideTransfer(userId: string, input: { id: string; decisi
   }
   const before = await Promise.all([investment(t.from_onboarding_id), t.to_onboarding_id ? investment(t.to_onboarding_id) : null]);
   if (before[1] && (before[1].investor_user_id === actor.userId || before[0].investor_user_id === actor.userId)) fail("Another authorized person must approve a transfer of your own investment.");
+  if (!before[1]) fail("Add and verify the new holder before approving this transfer.");
+  const { transferRecipientVerification } = await import("@/lib/investor-onboarding.server");
+  const verificationProblem = await transferRecipientVerification(before[1]);
+  if (verificationProblem) fail(verificationProblem);
   const { data: outcome, error } = await db().rpc("complete_membership_transfer", { _transfer: t.id, _actor: actor.userId, _actor_role: role, _source: role, _note: input.note ?? null });
   if (error) fail(String((error as any).message || "The transfer could not be completed. Please try again."));
   // The changed commitment is also kept beside each investor's Subscription Agreement; the signed copies are untouched.
@@ -242,6 +252,7 @@ export async function requestSignatureUpdate(userId: string, input: { onboarding
       emailed = true;
     } catch (e) { console.error("[signature-update] email not sent", (e as Error).message); }
   }
+  await reconcileAfter([row.id], { actorUserId: actor.userId, trigger: "signature_update_requested" });
   return { id: String(created.id), emailed };
 }
 
@@ -253,6 +264,7 @@ export async function cancelSignatureUpdate(userId: string, input: { id: string;
     .eq("id", r.id).eq("status", "open").select("id");
   if (error || !(done ?? []).length) fail("This request is already signed or cancelled.");
   await db().from("investor_onboarding_events").insert({ onboarding_id: r.onboarding_id, offering_id: r.offering_id, event: "signature_update_cancelled", subject_table: "signature_update_requests", subject_id: r.id, detail: {}, actor_user_id: actor.userId, actor_role: actor.isStaff ? "harmonious" : "fund_manager" });
+  await reconcileAfter([r.onboarding_id], { actorUserId: actor.userId, trigger: "signature_update_cancelled" });
   return { ok: true };
 }
 
@@ -337,5 +349,6 @@ export async function signSignatureUpdate(userId: string, input: { id: string; s
     const { error: se } = await db().from("investor_record_suggestions").insert(suggestions);
     if (se) console.error("[signature-update] changes not queued for review", se.message);
   }
+  await reconcileAfter([row.id], { actorUserId: userId, trigger: "signature_update_signed" });
   return { ok: true, signedAt, changesForReview: suggestions.length };
 }

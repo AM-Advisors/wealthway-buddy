@@ -3,6 +3,7 @@
  * Pure rules only: shared by the staff and manager screens, the investor's signing
  * card, the server and the fictional QA sandbox. Nothing here saves or sends.
  */
+import type { RequirementResult } from "@/lib/investor-onboarding-model";
 import { PROFILE_TYPES, type ProfileType } from "@/lib/investor-record-model";
 
 export const DETAIL_MODES = ["saved", "edited", "entered", "restart"] as const;
@@ -215,3 +216,20 @@ export function signatureRequestProblem(input: { documentId: string | null | und
 }
 
 export const SIGNATURE_STATUS_LABELS: Record<string, string> = { open: "Waiting for the investor", signed: "Signed", cancelled: "Cancelled" };
+
+/** Transfer recipients need approved checks, never sign-only screening exceptions. */
+export function transferVerificationProblem(requirements: RequirementResult[]): string | null {
+  for (const key of ["identity_verification", "aml"] as const) {
+    if (requirements.find((r) => r.key === key)?.state !== "valid") return "The new holder's identity check and screening must be approved before this transfer can be approved.";
+  }
+  if (requirements.some((r) => ["entity_verification", "beneficial_owners"].includes(r.key) && !["valid", "not_applicable"].includes(r.state))) return "The new holder's entity and required owners or signers must be verified before this transfer can be approved.";
+  return null;
+}
+
+export const UPDATED_SIGNATURE_HOLD = "Funding and acceptance are on hold until the updated signature is signed or the request is cancelled.";
+/** Project the hold through the existing signature requirement, without changing signed history. */
+export function signatureHoldRequirements(requirements: RequirementResult[], open: boolean): RequirementResult[] {
+  if (!open) return requirements;
+  const held: RequirementResult = { key: "signature", label: "Updated signature required", state: "missing", reason: UPDATED_SIGNATURE_HOLD };
+  return [...requirements.filter((r) => r.key !== "signature"), held];
+}

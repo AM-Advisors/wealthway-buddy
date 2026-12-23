@@ -3487,6 +3487,34 @@
       "when": 1797978219081,
       "tag": "0497_signature_update_policy_performance",
       "breakpoints": true
+    },
+    {
+      "idx": 498,
+      "version": "7",
+      "when": 1798042862131,
+      "tag": "0498_investor_change_verification_and_signature_holds",
+      "breakpoints": true
+    },
+    {
+      "idx": 499,
+      "version": "7",
+      "when": 1798042950669,
+      "tag": "0499_align_transfer_verified_statuses",
+      "breakpoints": true
+    },
+    {
+      "idx": 500,
+      "version": "7",
+      "when": 1798043033336,
+      "tag": "0500_use_exact_holder_screening_for_transfers",
+      "breakpoints": true
+    },
+    {
+      "idx": 501,
+      "version": "7",
+      "when": 1798043085289,
+      "tag": "0501_align_transfer_entity_profile_types",
+      "breakpoints": true
     }
   ]
 }

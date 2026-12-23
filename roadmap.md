@@ -4,9 +4,11 @@
 - [x] Transfer all or part of an investor's membership to a new holder or an existing investor, with one logged approval and both sides' amounts moved together.
 - [x] Request an updated signature on a fund document with a reason; the investor signs from their own page and the earlier signed copy is untouched.
 - [x] Offer the same four detail choices in both: use saved, edit, enter, or start from the beginning.
-- [ ] Decide whether an open updated-signature request should hold the investor's next steps, and whether a new holder must pass verification before a transfer is approved (waiting on the user's answers).
+- [x] Require approved identity and screening for the receiving holder before transfer approval.
+- [x] Hold funding and acceptance while any updated-signature request is open; release after signing or cancellation.
+- [x] Exercise both rules with 79 focused checks and eight fictional browser workflows.
 - [ ] Capital account books are not adjusted by a transfer yet; fund accounting still records that separately.
-- 36 focused checks and eight fictional browser workflows pass; the database step was tried and rolled back. Not tried signed in with real investors; nothing published.
+- 79 focused checks and eight fictional browser workflows pass. Cloud safeguards are applied; no investor records changed. Sandbox validated; production verification pending. Nothing published.
 
 ## Bank statement sorting and focused review
 - [x] Add validated statement search, filters, summary counts, stable sorting and pagination beyond the old 20-record limit.

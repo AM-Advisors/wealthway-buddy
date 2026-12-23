@@ -1,3 +1,4 @@
+import { signatureHoldRequirements, transferVerificationProblem } from "@/lib/investor-changes-model";
 import { onboardingChecklist } from "@/lib/onboarding-checklist";
 import { investorSideSigned } from "@/lib/document-signing";
 import { ownersApply, validateOwners, type OwnerInput } from "@/lib/entity-owners";
@@ -364,6 +365,33 @@ const onlyOne = (list: any[] | undefined) => (list && list.length === 1 ? list[0
  * 100 at a time, at most 4 in flight). Throws on any failed read — never returns empty facts.
  * Single-investor readiness calls this with one row, so both paths share one implementation.
  */
+async function loadSignatureHolds(d: any, ids: string[]): Promise<Set<string>> {
+  const unique = [...new Set(ids)]; const held = new Set<string>();
+  for (let i = 0; i < unique.length; i += 100) {
+    let offset = 0;
+    for (;;) {
+      const { data, error } = await d.from("signature_update_requests").select("id, onboarding_id")
+        .in("onboarding_id", unique.slice(i, i + 100)).eq("status", "open").order("id").range(offset, offset + 999);
+      if (error) fail("Updated signature requests could not be checked. Please try again.");
+      if (!data?.length) break;
+      for (const r of data) held.add(String(r.onboarding_id));
+      offset += data.length;
+    }
+  }
+  return held;
+}
+
+/** Canonical exact-investment verification, reused by transfer displays and approval. */
+export async function transferRecipientVerification(row: any, inputs?: ReadinessInputs): Promise<string | null> {
+  const I = inputs ?? await loadReadinessInputs([row]);
+  // This transfer requirement applies even if the fund ordinarily makes personal checks optional.
+  const requirements = new Map(I.requirements);
+  const existing = requirements.get(String(row.offering_id)) ?? [{}];
+  requirements.set(String(row.offering_id), existing.map((r: any) => ({ ...r, requires_person_kyc: true, requires_person_aml: true })));
+  const facts = await gatherFacts(row, { ...I, requirements });
+  return transferVerificationProblem(facts.requirements);
+}
+
 export async function loadReadinessInputs(rows: any[]) {
   const { readIn, groupBy, loadStage2Inputs } = await import("@/lib/onboarding-compliance.server");
   const { loadProvenanceMany } = await import("@/lib/prepared-investor.server");
@@ -373,7 +401,7 @@ export async function loadReadinessInputs(rows: any[]) {
   const profIds = rows.map((r) => r.investment_profile_id);
   const appIds = rows.map((r) => r.application_id);
   const obIds = rows.map((r) => r.id);
-  const [offs, reqs, setups, pById, pByUser, profiles, evs, rels, accs, taxes, sigsA, sigsP, docs, acks, snaps, excs, prov, priors, stage2, resignOpen, ownVersions] = await Promise.all([
+  const [offs, reqs, setups, pById, pByUser, profiles, evs, rels, accs, taxes, sigsA, sigsP, docs, acks, snaps, excs, prov, priors, stage2, resignOpen, ownVersions, signatureHolds] = await Promise.all([
     readIn(offIds, (c) => d.from("offerings").select("*").in("id", c)),
     readIn(offIds, (c) => d.from("offering_requirements").select("*").in("offering_id", c)),
     readIn(offIds, (c) => d.from("fund_setups").select("*").in("offering_id", c)),
@@ -395,6 +423,7 @@ export async function loadReadinessInputs(rows: any[]) {
     loadStage2Inputs(rows.filter((r) => r.investment_profile_id)),
     readIn(obIds, (c) => d.from("offering_document_resign_items").select("onboarding_id, offering_document_id").in("onboarding_id", c).eq("status", "open")),
     readIn(obIds, (c) => d.from("offering_document_versions").select("offering_document_id, target_onboarding_id").eq("rollout_scope", "single").in("target_onboarding_id", c)),
+    loadSignatureHolds(d, obIds),
   ]);
   // Profile accreditations and uploaded profile documents, read once for every row.
   const DOC_COLS = "id, file_name, doc_kind, uploaded_at, review_status, review_note, investment_profile_id, onboarding_id, user_id, prepared_for_person_id";
@@ -444,6 +473,7 @@ export async function loadReadinessInputs(rows: any[]) {
     signers: groupBy(signers, "application_id"),
     timingChangedAt,
     firstSignedAt,
+    signatureHolds,
     resignOpen: groupBy(resignOpen, "onboarding_id"),
     ownVersions: groupBy(ownVersions, "target_onboarding_id"),
     exceptions: groupBy(excs, "onboarding_id"),
@@ -748,7 +778,7 @@ async function gatherFacts(row: any, inputs?: ReadinessInputs) {
     const signedAt = I.firstSignedAt.get(String(row.id));
     if (changedAt && signedAt && signedAt < changedAt) countersignTiming = "pause";
   }
-  return { offering, person, profile, entity, related, accreditation, tax, requirements, isEntity, documents, completedSignatures, countersignTiming, questionnaireSigning, classSigning, otherSignaturesDone: retained.signaturesDone };
+  return { offering, person, profile, entity, related, accreditation, tax, requirements: signatureHoldRequirements(requirements, I.signatureHolds.has(String(row.id))), isEntity, documents, completedSignatures, countersignTiming, questionnaireSigning, classSigning, otherSignaturesDone: retained.signaturesDone };
 }
 
 async function openExceptions(onboardingId: string) {

@@ -274,10 +274,11 @@ export function FundInvestorChanges({ fundId, onChanged }: { fundId: string; onC
                 <p className="font-medium">{t.kind === "full" ? "Full" : "Partial"} transfer: {t.fromName} to {t.toName}</p>
                 <p className="text-sm text-muted-foreground">{usd(t.commitmentCents)} commitment · {usd(t.fundedCents)} received · effective {day(t.effectiveDate)}</p>
                 <p className="text-sm text-muted-foreground">Reason: {t.reason}</p>
+                {t.approvalProblem ? <p className="text-sm text-destructive">{t.approvalProblem}</p> : null}
                 {t.invitationSent === false ? <p className="text-sm text-destructive">The new holder's invitation did not send. Resend it from the investor list.</p> : null}
               </div>
               <div className="flex shrink-0 items-center gap-2"><Badge variant="secondary">Waiting for approval</Badge>
-                <Button size="sm" disabled={busy} onClick={() => setConfirm(t)}>Approve transfer</Button>
+                <Button size="sm" disabled={busy || Boolean(t.approvalProblem)} onClick={() => setConfirm(t)}>Approve transfer</Button>
                 <Button size="sm" variant="ghost" disabled={busy} onClick={() => { if (window.confirm("Cancel this transfer? Nothing has moved. A new holder already added stays on the investor list until you remove them.")) void run(() => decide({ data: { id: t.id, decision: "cancel" } }), "Transfer cancelled"); }}>Cancel</Button>
               </div>
             </div>
@@ -287,6 +288,7 @@ export function FundInvestorChanges({ fundId, onChanged }: { fundId: string; onC
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0 text-base">
                 <p className="font-medium">Updated signature: {r.investorName}</p>
+                <p className="text-sm text-muted-foreground">Funding and acceptance are on hold until this is signed or cancelled.</p>
                 <p className="text-sm text-muted-foreground">{r.documentTitle} · {DETAIL_MODE_COPY[r.detailsMode].label} · asked {day(r.requestedAt)}</p>
                 <p className="text-sm text-muted-foreground">Reason: {r.reason}</p>
               </div>

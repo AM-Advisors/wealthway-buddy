@@ -1,5 +1,7 @@
+import { canInvestorFund, canConfirmAdmission, type RequirementResult } from "./investor-onboarding-model";
 import { describe, expect, it } from "vitest";
 import {
+  signatureHoldRequirements, transferVerificationProblem,
   changedDetails, cleanDetails, detailEditable, detailFields, detailsProblem, EMPTY_DETAILS, holdingCents, signatureRequestProblem,
   signatureUpdateProblem, SIGNATURE_UPDATE_DISCLOSURE_VERSION, startingDetails, transferAmounts, transferOutcome, transferProblem, type PartyDetails,
 } from "./investor-changes-model";
@@ -89,5 +91,42 @@ describe("updated signature requests", () => {
     expect(signatureUpdateProblem({ ...ok, signerName: " " })).toMatch(/full legal name/);
     expect(signatureUpdateProblem({ ...ok, disclosureVersion: 0 })).toMatch(/updated/);
     expect(signatureUpdateProblem(null)).toMatch(/Agree/);
+  });
+});
+
+
+describe("transfer verification and updated signature holds", () => {
+  const verified = [
+    { key: "identity_verification", label: "Identity", state: "valid" },
+    { key: "aml", label: "Screening", state: "valid" },
+    { key: "entity_verification", label: "Entity", state: "not_applicable" },
+    { key: "beneficial_owners", label: "Owners", state: "not_applicable" },
+    { key: "signature", label: "Signature", state: "valid" },
+  ] as RequirementResult[];
+  it("requires the receiving holder's approved identity and screening, including entity checks when applicable", () => {
+    expect(transferVerificationProblem(verified)).toBeNull();
+    expect(transferVerificationProblem([])).toMatch(/must be approved/);
+    for (const key of ["identity_verification", "aml", "entity_verification", "beneficial_owners"]) {
+      for (const state of ["missing", "review_required", "refresh_required"]) {
+        expect(transferVerificationProblem(verified.map((r) => r.key === key ? { ...r, state: state as RequirementResult["state"], signingAllowed: true } : r))).not.toBeNull();
+      }
+    }
+  });
+  it("holds funding and acceptance for every open request and releases after signing or cancellation", () => {
+    const base = { stage: "funded" as const, requirements: verified, approvedToFundAt: "2026-12-23", openBlockingExceptions: 0, fundingStatus: "funded" as const, fundingReconciled: true, acceptedAt: "2026-12-23", acceptedAmountCents: 100_000 };
+    for (const timing of ["pause", "parallel", "after_completion"] as const) {
+      const held = { ...base, countersignTiming: timing, requirements: signatureHoldRequirements(verified, true) };
+      expect(canInvestorFund(held).allowed).toBe(false);
+      expect(canConfirmAdmission(held).allowed).toBe(false);
+    }
+    for (const status of ["signed", "cancelled"]) {
+      const released = { ...base, requirements: signatureHoldRequirements(verified, status === "open") };
+      expect(canInvestorFund(released).allowed).toBe(true);
+      expect(canConfirmAdmission(released).allowed).toBe(true);
+    }
+    expect(verified.find((r) => r.key === "signature")?.state).toBe("valid");
+    const pendingFund = verified.map((r) => r.key === "signature" ? { ...r, state: "missing" as const, awaitingCountersign: true } : r);
+    expect(signatureHoldRequirements(pendingFund, true).find((r) => r.key === "signature")?.awaitingCountersign).toBeUndefined();
+    expect(signatureHoldRequirements(verified, true).filter((r) => r.key === "signature")).toHaveLength(1);
   });
 });

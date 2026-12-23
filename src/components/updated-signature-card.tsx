@@ -15,8 +15,9 @@ type Request = Awaited<ReturnType<typeof investmentSignatureUpdatesFn>>["request
 /** The investor's own card: an updated signature the fund asked for, signed by typing their name. */
 export function UpdatedSignatureCard({ onboardingId }: { onboardingId: string }) {
   const load = useServerFn(investmentSignatureUpdatesFn);
-  // Display only: a failed read leaves the card out and never blocks the investment page.
+  // Funding and acceptance are checked independently by canonical server readiness.
   const q = useQuery({ queryKey: ["signature-updates", onboardingId], queryFn: () => load({ data: { onboardingId } }), retry: false });
+  if (q.isError) return <p role="alert" className="text-base text-destructive">Updated signature requests could not be loaded. Reload to try again.</p>;
   if (!q.data?.requests.length) return null;
   return (
     <section aria-label="Updated signature requested" className="space-y-4">
@@ -41,13 +42,13 @@ function RequestCard({ request, canSign, onboardingId }: { request: Request; can
     try {
       await sign({ data: { id: request.id, signerName: name, agreed, disclosureVersion: request.disclosureVersion, ...(startOver ? { details } : {}) } });
       toast.success("Signed. Thank you.");
-      await qc.invalidateQueries({ queryKey: ["signature-updates", onboardingId] });
+      await qc.invalidateQueries();
     } catch (e) { toast.error((e as Error).message); } finally { setBusy(false); }
   };
   return (
     <div className="rounded-xl border-2 border-primary bg-card p-5 shadow-xs">
       <h2 className="text-xl font-semibold">Updated signature requested: {request.documentTitle}</h2>
-      <p className="mt-2 text-base">The fund asked you to sign this document again.</p>
+      <p className="mt-2 text-base">The fund asked you to sign this document again. Funding and acceptance are on hold until you sign or the fund cancels this request.</p>
       <p className="mt-1 text-base"><span className="font-medium">Reason:</span> {request.reason}</p>
       <p className="mt-1 text-sm text-muted-foreground">Your earlier signed copy stays on file. You can read the current document under Documents on this page.</p>
 

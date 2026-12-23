@@ -17,7 +17,7 @@ export const QA_CHANGE_INVESTOR_ID = "33333333-3333-4333-8333-333333333331";
 const SECOND = "33333333-3333-4333-8333-333333333332";
 const DOC = "44444444-4444-4444-8444-444444444441";
 
-type Investor = { onboardingId: string; details: PartyDetails; commitmentCents: number | null; requestedCents: number | null; fundedCents: number };
+type Investor = { verified: boolean; onboardingId: string; details: PartyDetails; commitmentCents: number | null; requestedCents: number | null; fundedCents: number };
 type Transfer = { id: string; fromOnboardingId: string; toOnboardingId: string; kind: TransferKind; commitmentCents: number; fundedCents: number; effectiveDate: string; reason: string; detailsMode: DetailMode | null; invitationSent: boolean | null; status: string; requestedAt: string; decidedAt: string | null };
 type SignatureRequest = { id: string; onboardingId: string; documentId: string; documentTitle: string; reason: string; detailsMode: DetailMode; details: PartyDetails; status: string; requestedAt: string; signedAt: string | null; signerName: string | null; cancelledAt: string | null };
 export type QaInvestorChanges = { investors: Investor[]; transfers: Transfer[]; requests: SignatureRequest[]; seq: number };
@@ -26,8 +26,8 @@ export function createQaInvestorChanges(): QaInvestorChanges {
   return {
     seq: 0, transfers: [], requests: [],
     investors: [
-      { onboardingId: QA_CHANGE_INVESTOR_ID, commitmentCents: 25_000_000, requestedCents: 25_000_000, fundedCents: 10_000_000, details: { ...EMPTY_DETAILS, type: "individual", legalName: "Jordan Example", firstName: "Jordan", lastName: "Example", email: "jordan@example.com", phone: "555-0100", addressLine1: "1 Sample Way", city: "Austin", region: "TX", postalCode: "78701", country: "US" } },
-      { onboardingId: SECOND, commitmentCents: 5_000_000, requestedCents: 5_000_000, fundedCents: 5_000_000, details: { ...EMPTY_DETAILS, type: "entity", legalName: "Sample Holdings LLC", firstName: "Riley", lastName: "Sample", email: "riley@example.com" } },
+      { verified: true, onboardingId: QA_CHANGE_INVESTOR_ID, commitmentCents: 25_000_000, requestedCents: 25_000_000, fundedCents: 10_000_000, details: { ...EMPTY_DETAILS, type: "individual", legalName: "Jordan Example", firstName: "Jordan", lastName: "Example", email: "jordan@example.com", phone: "555-0100", addressLine1: "1 Sample Way", city: "Austin", region: "TX", postalCode: "78701", country: "US" } },
+      { verified: true, onboardingId: SECOND, commitmentCents: 5_000_000, requestedCents: 5_000_000, fundedCents: 5_000_000, details: { ...EMPTY_DETAILS, type: "entity", legalName: "Sample Holdings LLC", firstName: "Riley", lastName: "Sample", email: "riley@example.com" } },
     ],
   };
 }
@@ -46,7 +46,7 @@ export function handleQaInvestorChangeCall(fnName: string, data: any, role: stri
         isStaff: role === "staff", userId: "qa-user",
         investors: s.investors.map((i) => ({ onboardingId: i.onboardingId, name: name(i.onboardingId), ...amounts(i), holdingCents: holdingCents(amounts(i)), isTestInvestor: false })),
         documents: [{ id: DOC, title: "Subscription Agreement", version: 2 }],
-        transfers: s.transfers.map((t) => ({ ...t, fromName: name(t.fromOnboardingId), toName: name(t.toOnboardingId), requestedByMe: true, decisionNote: null, selfApproved: t.status === "completed" })),
+        transfers: s.transfers.map((t) => ({ ...t, fromName: name(t.fromOnboardingId), toName: name(t.toOnboardingId), requestedByMe: true, decisionNote: null, selfApproved: t.status === "completed", approvalProblem: investor(t.toOnboardingId).verified ? null : "The new holder's identity check and screening must be approved before this transfer can be approved." })),
         signatureRequests: s.requests.map((r) => ({ id: r.id, onboardingId: r.onboardingId, investorName: name(r.onboardingId), documentId: r.documentId, documentTitle: r.documentTitle, reason: r.reason, detailsMode: r.detailsMode, status: r.status, requestedAt: r.requestedAt, signedAt: r.signedAt, signerName: r.signerName, cancelledAt: r.cancelledAt })),
       };
     case "investorSavedDetailsFn": {
@@ -68,7 +68,7 @@ export function handleQaInvestorChangeCall(fnName: string, data: any, role: stri
         const bad = detailsProblem(mode, "transfer", details, from.details);
         if (bad) throw new Error(bad);
         toId = nextId(s, "5");
-        s.investors.push({ onboardingId: toId, details, commitmentCents: null, requestedCents: null, fundedCents: 0 });
+        s.investors.push({ verified: false, onboardingId: toId, details, commitmentCents: null, requestedCents: null, fundedCents: 0 });
         if (mode === "restart") invitationSent = true;
       } else investor(toId);
       const id = nextId(s, "6");
@@ -79,12 +79,13 @@ export function handleQaInvestorChangeCall(fnName: string, data: any, role: stri
       staffOnly();
       const t = s.transfers.find((x) => x.id === data.id);
       if (!t || t.status !== "requested") throw new Error("This transfer is no longer waiting for approval.");
-      t.decidedAt = new Date().toISOString();
-      if (data.decision === "cancel") { t.status = "cancelled"; return { status: "cancelled" }; }
+      if (data.decision === "cancel") { t.decidedAt = new Date().toISOString(); t.status = "cancelled"; return { status: "cancelled" }; }
       const from = investor(t.fromOnboardingId); const to = investor(t.toOnboardingId);
+      if (!to.verified) throw new Error("The new holder's identity check and screening must be approved before this transfer can be approved.");
       const out = transferOutcome(amounts(from), amounts(to), t);
       from.commitmentCents = out.from.commitmentCents; from.fundedCents = out.from.fundedCents;
       to.commitmentCents = out.to.commitmentCents; to.fundedCents = out.to.fundedCents;
+      t.decidedAt = new Date().toISOString();
       t.status = "completed";
       return { status: "completed", outcome: out };
     }
