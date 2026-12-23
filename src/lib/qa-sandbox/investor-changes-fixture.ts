@@ -7,6 +7,7 @@ import {
   SIGNATURE_UPDATE_DISCLOSURE_VERSION, transferAmounts, transferOutcome, transferProblem, type DetailMode, type PartyDetails, type TransferKind,
 } from "@/lib/investor-changes-model";
 
+import type { DateAmendment } from "@/lib/subscription-date-amendment";
 import { paperworkProblem } from "@/lib/transfer-paperwork";
 
 export const QA_INVESTOR_CHANGE_FNS = [
@@ -22,7 +23,7 @@ const DOC = "44444444-4444-4444-8444-444444444441";
 type Investor = { verified: boolean; onboardingId: string; details: PartyDetails; commitmentCents: number | null; requestedCents: number | null; fundedCents: number };
 type Transfer = { paperwork?: { documentId: string; fileName: string; requirements: { label: string; source: string; answer: string }[] } | null; id: string; fromOnboardingId: string; toOnboardingId: string; kind: TransferKind; commitmentCents: number; fundedCents: number; effectiveDate: string; reason: string; detailsMode: DetailMode | null; invitationSent: boolean | null; status: string; requestedAt: string; decidedAt: string | null };
 type SignatureRequest = { id: string; onboardingId: string; documentId: string; documentTitle: string; reason: string; detailsMode: DetailMode; details: PartyDetails; status: string; requestedAt: string; signedAt: string | null; signerName: string | null; cancelledAt: string | null };
-export type QaInvestorChanges = { investors: Investor[]; transfers: Transfer[]; requests: SignatureRequest[]; seq: number };
+export type QaInvestorChanges = { amendments?: DateAmendment[]; investors: Investor[]; transfers: Transfer[]; requests: SignatureRequest[]; seq: number };
 
 export function createQaInvestorChanges(): QaInvestorChanges {
   return {

@@ -10,6 +10,8 @@ import { Label } from "@/components/ui/label";
 import { investmentSignatureUpdatesFn, signSignatureUpdateFn } from "@/lib/investor-changes.functions";
 import { DETAIL_LABELS, detailsProblem, signatureUpdateProblem, type PartyDetails } from "@/lib/investor-changes-model";
 
+import { DateAmendmentPanel } from "./subscription-date-amendment";
+
 type Request = Awaited<ReturnType<typeof investmentSignatureUpdatesFn>>["requests"][number];
 
 /** The investor's own card: an updated signature the fund asked for, signed by typing their name. */
@@ -18,9 +20,10 @@ export function UpdatedSignatureCard({ onboardingId }: { onboardingId: string })
   // Funding and acceptance are checked independently by canonical server readiness.
   const q = useQuery({ queryKey: ["signature-updates", onboardingId], queryFn: () => load({ data: { onboardingId } }), retry: false });
   if (q.isError) return <p role="alert" className="text-base text-destructive">Updated signature requests could not be loaded. Reload to try again.</p>;
-  if (!q.data?.requests.length) return null;
+  if (!q.data?.requests.length) return <DateAmendmentPanel onboardingId={onboardingId} audience="investor" />;
   return (
     <section aria-label="Updated signature requested" className="space-y-4">
+      <DateAmendmentPanel onboardingId={onboardingId} audience="investor" />
       {q.data.requests.map((r) => <RequestCard key={r.id} request={r} canSign={q.data.canSign} onboardingId={onboardingId} />)}
     </section>
   );

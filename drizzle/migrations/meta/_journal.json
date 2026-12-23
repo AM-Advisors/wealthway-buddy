@@ -3515,6 +3515,20 @@
       "when": 1798043085289,
       "tag": "0501_align_transfer_entity_profile_types",
       "breakpoints": true
+    },
+    {
+      "idx": 502,
+      "version": "7",
+      "when": 1798068562622,
+      "tag": "0502_subscription_date_amendments",
+      "breakpoints": true
+    },
+    {
+      "idx": 503,
+      "version": "7",
+      "when": 1798069016263,
+      "tag": "0503_restrict_subscription_date_amendment_grants",
+      "breakpoints": true
     }
   ]
 }

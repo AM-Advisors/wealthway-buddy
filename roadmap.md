@@ -1883,5 +1883,6 @@
 
 ## Subscription agreement date amendments
 - [x] Check existing signed-document and correction paths; preserve original documents and actual signing evidence.
-- [ ] Date alignment and amendment-signing behavior wait on the owner's two open choices.
-- [ ] Implement the chosen amendment, retained history and focused verification after those choices are answered.
+- [x] Owner chose both date approaches per amendment and a separate investor signature.
+- [x] Implement exact-agreement selection, both date approaches, separate investor signing and retained history.
+- [x] Verify 45 focused checks and fictional staff/investor desktop/phone workflows, including the downloaded PDF. No real signatures or publishing.

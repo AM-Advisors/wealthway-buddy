@@ -51543,6 +51543,85 @@ export type Database = {
           },
         ]
       }
+      subscription_date_amendments: {
+        Row: {
+          agreements: NonNullable<Json>
+          amendment_text: string
+          cancellation_reason: string | null
+          cancelled_at: string | null
+          cancelled_by: string | null
+          date_approach: string
+          effective_date: string | null
+          id: string
+          offering_id: string
+          onboarding_id: string
+          reason: string
+          requested_at: string
+          requested_by: string
+          signature: Json | null
+          signed_at: string | null
+          signed_by: string | null
+          signer_name: string | null
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          agreements: NonNullable<Json>
+          amendment_text: string
+          cancellation_reason?: string | null
+          cancelled_at?: string | null
+          cancelled_by?: string | null
+          date_approach: string
+          effective_date?: string | null
+          id?: string
+          offering_id: string
+          onboarding_id: string
+          reason: string
+          requested_at?: string
+          requested_by: string
+          signature?: Json | null
+          signed_at?: string | null
+          signed_by?: string | null
+          signer_name?: string | null
+          status?: string
+        }
+        Update: {
+          agreements?: NonNullable<Json>
+          amendment_text?: string
+          cancellation_reason?: string | null
+          cancelled_at?: string | null
+          cancelled_by?: string | null
+          date_approach?: string
+          effective_date?: string | null
+          id?: string
+          offering_id?: string
+          onboarding_id?: string
+          reason?: string
+          requested_at?: string
+          requested_by?: string
+          signature?: Json | null
+          signed_at?: string | null
+          signed_by?: string | null
+          signer_name?: string | null
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "subscription_date_amendments_offering_id_fkey"
+            columns: ["offering_id"]
+            isOneToOne: false
+            referencedRelation: "offerings"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "subscription_date_amendments_onboarding_id_fkey"
+            columns: ["onboarding_id"]
+            isOneToOne: false
+            referencedRelation: "investor_onboardings"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       subscriptions: {
         Row: {
           application_id: string

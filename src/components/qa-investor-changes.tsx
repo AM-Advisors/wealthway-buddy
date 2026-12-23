@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { FundInvestorChanges, MembershipTransferDialog, SignatureUpdateDialog } from "@/components/investor-changes";
+import { DateAmendmentPanel } from "./subscription-date-amendment";
 import { UpdatedSignatureCard } from "@/components/updated-signature-card";
 import { Button } from "@/components/ui/button";
 import { QA_CHANGE_FUND_ID, QA_CHANGE_INVESTOR_ID } from "@/lib/qa-sandbox/investor-changes-fixture";
@@ -17,7 +18,7 @@ export function QaInvestorChangesCheck() {
           <Button onClick={() => setOpen("transfer")}>Transfer membership</Button>
           <Button variant="outline" onClick={() => setOpen("signature")}>Request updated signature</Button>
         </div>
-        <FundInvestorChanges fundId={QA_CHANGE_FUND_ID} />
+        <DateAmendmentPanel onboardingId={QA_CHANGE_INVESTOR_ID} audience="team" /><FundInvestorChanges fundId={QA_CHANGE_FUND_ID} />
         {open === "transfer" && <MembershipTransferDialog fundId={QA_CHANGE_FUND_ID} onboardingId={QA_CHANGE_INVESTOR_ID} investorName="Jordan Example" open onOpenChange={(o) => { if (!o) setOpen(null); }} />}
         {open === "signature" && <SignatureUpdateDialog fundId={QA_CHANGE_FUND_ID} onboardingId={QA_CHANGE_INVESTOR_ID} investorName="Jordan Example" open onOpenChange={(o) => { if (!o) setOpen(null); }} />}
       </>)}
