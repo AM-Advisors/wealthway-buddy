@@ -3,6 +3,8 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/lib/require-auth";
 import { DETAIL_MODES } from "@/lib/investor-changes-model";
 
+import { paperworkSchema, transferFileSchema } from "@/lib/transfer-paperwork";
+
 const srv = () => import("@/lib/investor-changes.server");
 const uuid = z.string().uuid();
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
@@ -21,6 +23,7 @@ export const investorSavedDetailsFn = createServerFn({ method: "POST" }).middlew
 export const requestTransferFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
   .validator(z.object({
     fromOnboardingId: uuid, kind: z.enum(["full", "partial"]), commitmentCents: cents.nullable().optional(), fundedCents: cents.nullable().optional(), effectiveDate: date,
+    paperwork: paperworkSchema.optional(),
     reason: z.string().trim().min(3).max(1000), toOnboardingId: uuid.nullable().optional(), detailsMode: mode.nullable().optional(), details, confirmedNew: z.boolean().optional(),
   }).parse)
   .handler(async ({ data, context }) => (await srv()).requestTransfer(context.userId, data));
@@ -44,3 +47,7 @@ export const investmentSignatureUpdatesFn = createServerFn({ method: "POST" }).m
 export const signSignatureUpdateFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
   .validator(z.object({ id: uuid, signerName: z.string().trim().min(2).max(120), agreed: z.boolean(), disclosureVersion: z.number().int(), details }).parse)
   .handler(async ({ data, context }) => (await srv()).signSignatureUpdate(context.userId, data));
+
+export const readTransferPaperworkFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
+  .inputValidator(z.object({ onboardingId: uuid, file: transferFileSchema }).parse)
+  .handler(async ({ data, context }) => (await srv()).readMembershipPaperwork(context.userId, data));

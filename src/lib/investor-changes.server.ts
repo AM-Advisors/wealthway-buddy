@@ -14,6 +14,8 @@ import {
   type DetailMode, type PartyDetails, type TransferKind,
 } from "@/lib/investor-changes-model";
 
+import { paperworkProblem, type TransferPaperwork } from "./transfer-paperwork";
+
 const db = () => supabaseAdmin as any;
 const nowIso = () => new Date().toISOString();
 function fail(m: string): never { throw new Error(m); }
@@ -93,6 +95,7 @@ export async function fundInvestorChanges(userId: string, offeringId: string) {
       kind: t.kind as TransferKind, commitmentCents: Number(t.commitment_cents), fundedCents: Number(t.funded_cents), effectiveDate: String(t.effective_date), reason: String(t.reason),
       detailsMode: (t.details_mode ?? null) as DetailMode | null, invitationSent: t.invitation_sent as boolean | null, status: String(t.status), requestedAt: String(t.requested_at),
       approvalProblem: t.status === "requested" ? (verification.has(String(t.to_onboarding_id)) ? verification.get(String(t.to_onboarding_id)) ?? null : "Add and verify the new holder before approving this transfer.") : null,
+      paperwork: t.recipient_details?.paperwork ? { documentId: String(t.recipient_details.paperwork.documentId), fileName: String(t.recipient_details.paperwork.fileName), requirements: t.recipient_details.paperwork.requirements as { label: string; source: string; answer: string }[] } : null,
       requestedByMe: t.requested_by === actor.userId, decidedAt: t.decided_at as string | null, decisionNote: t.decision_note as string | null, selfApproved: t.self_approved === true,
     })),
     signatureRequests: ((must(requests, "Couldn't read this fund's signature requests.") ?? []) as any[]).map((s) => ({
@@ -114,10 +117,15 @@ export async function investorSavedDetails(userId: string, onboardingId: string)
 
 export async function requestTransfer(userId: string, input: {
   fromOnboardingId: string; kind: TransferKind; commitmentCents?: number | null | undefined; fundedCents?: number | null | undefined; effectiveDate: string; reason: string;
-  toOnboardingId?: string | null | undefined; detailsMode?: DetailMode | null | undefined; details?: unknown; confirmedNew?: boolean | undefined;
+  toOnboardingId?: string | null | undefined; detailsMode?: DetailMode | null | undefined; details?: unknown; confirmedNew?: boolean | undefined; paperwork?: TransferPaperwork | undefined;
 }) {
   const from = await investment(input.fromOnboardingId);
   const actor = await changeActor(userId, from.offering_id);
+  if (input.paperwork) {
+    const issue = paperworkProblem(input.paperwork);
+    if (issue) fail(issue);
+    (await import("./transfer-paperwork.server")).transferPaperworkBytes(input.paperwork.file);
+  }
   if (!live(from)) fail("This investor is no longer active in this fund.");
   const move = transferAmounts({ kind: input.kind, from: amountsOf(from), commitmentCents: input.commitmentCents ?? null, fundedCents: input.fundedCents ?? null });
   const open = must(await db().from("membership_transfers").select("id").eq("from_onboarding_id", from.id).eq("status", "requested").limit(1), "Couldn't check for an open transfer.") as any[];
@@ -169,10 +177,14 @@ export async function requestTransfer(userId: string, input: {
     }
   }
 
+  const paperwork = input.paperwork ? {
+    documentId: (await (await import("./investor-extras.server")).uploadDocFor(userId, { onboardingId: String(from.id), kind: "membership_transfer", ...input.paperwork.file, contentType: (await import("./transfer-paperwork.server")).transferPaperworkBytes(input.paperwork.file).contentType })).id,
+    fileName: input.paperwork.file.fileName, reviewed: input.paperwork.reviewed, requirements: input.paperwork.requirements,
+  } : null;
   const { data: saved, error } = await db().from("membership_transfers").insert({
     offering_id: from.offering_id, from_onboarding_id: from.id, to_onboarding_id: toOnboardingId, kind: input.kind, commitment_cents: move.commitmentCents, funded_cents: move.fundedCents,
     effective_date: input.effectiveDate, reason: input.reason.trim().slice(0, 1000), recipient_source: input.toOnboardingId ? "existing" : "new", details_mode: mode,
-    recipient_details: details, invitation_sent: invitationSent, requested_by: actor.userId,
+    recipient_details: { ...details, ...(paperwork ? { paperwork } : {}) }, invitation_sent: invitationSent, requested_by: actor.userId,
   }).select("id").single();
   if (error) fail((error as any).code === "23505" ? "This investor already has a transfer waiting for approval." : "The transfer could not be saved. Please try again.");
   const role = actor.isStaff ? "harmonious" : "fund_manager";
@@ -197,6 +209,8 @@ export async function decideTransfer(userId: string, input: { id: string; decisi
     await db().from("investor_onboarding_events").insert({ onboarding_id: t.from_onboarding_id, offering_id: t.offering_id, event: "membership_transfer_cancelled", subject_table: "membership_transfers", subject_id: t.id, detail: { note: input.note ?? null }, actor_user_id: actor.userId, actor_role: role });
     return { status: "cancelled" as const };
   }
+  const paperworkIssue = paperworkProblem(t.recipient_details?.paperwork);
+  if (paperworkIssue) fail(paperworkIssue);
   const before = await Promise.all([investment(t.from_onboarding_id), t.to_onboarding_id ? investment(t.to_onboarding_id) : null]);
   if (before[1] && (before[1].investor_user_id === actor.userId || before[0].investor_user_id === actor.userId)) fail("Another authorized person must approve a transfer of your own investment.");
   if (!before[1]) fail("Add and verify the new holder before approving this transfer.");
@@ -351,4 +365,12 @@ export async function signSignatureUpdate(userId: string, input: { id: string; s
   }
   await reconcileAfter([row.id], { actorUserId: userId, trigger: "signature_update_signed" });
   return { ok: true, signedAt, changesForReview: suggestions.length };
+}
+
+export async function readMembershipPaperwork(userId: string, input: { onboardingId: string; file: TransferPaperwork["file"] }) {
+  const row = await investment(input.onboardingId);
+  await changeActor(userId, row.offering_id);
+  if (!live(row)) fail("This investor is no longer active in this fund.");
+  const names = await namesFor([row]);
+  return (await import("./transfer-paperwork.server")).readTransferPaperwork(input.file, names.get(String(row.id)) ?? "Investor");
 }

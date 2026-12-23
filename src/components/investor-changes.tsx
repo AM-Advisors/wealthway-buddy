@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
@@ -22,10 +22,18 @@ import {
 } from "@/lib/investor-changes-model";
 import { PROFILE_TYPES, type ProfileType } from "@/lib/investor-record-model";
 
+import { TransferPaperworkInput } from "./transfer-paperwork";
+import { paperworkProblem, type TransferPaperwork, type TransferReading } from "@/lib/transfer-paperwork";
+import { managerUploadUrlFn } from "@/lib/investor-extras.functions";
+
 const usd = (cents: number) => (cents / 100).toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 2 });
 const toCents = (v: string) => { const n = Number(v.replace(/[$,\s]/g, "")); return Number.isFinite(n) && v.trim() ? Math.round(n * 100) : null; };
 const day = (iso: string | null) => iso ? new Date(iso.length === 10 ? `${iso}T12:00:00` : iso).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" }) : "";
 const TYPE_LABELS: Record<ProfileType, string> = { individual: "Individual", joint: "Joint", entity: "Company or organization", trust: "Trust", ira: "IRA or retirement account" };
+function TransferPaperworkEvidence({ onboardingId, paperwork }: { onboardingId: string; paperwork: { documentId: string; fileName: string; requirements: { label: string; source: string; answer: string }[] } }) {
+  const open = useServerFn(managerUploadUrlFn);
+  return <div className="mt-2 space-y-1"><Button variant="link" size="sm" onClick={() => { void open({ data: { onboardingId, id: paperwork.documentId } }).then((r) => { window.open(r.url, "_blank", "noopener,noreferrer"); }).catch(() => toast.error("Couldn't open the paperwork.")); }}>Open {paperwork.fileName}</Button>{paperwork.requirements.map((r, i) => <p key={i} className="text-sm">{r.label}: {r.answer} · {r.source}</p>)}</div>;
+}
 export const investorChangesKey = (fundId: string) => ["fund-investor-changes", fundId] as const;
 
 /** The four ways to supply details, as one clear choice. */
@@ -90,6 +98,9 @@ export function MembershipTransferDialog({ fundId, onboardingId, investorName, o
   const changes = useFundChanges(fundId, open);
   const savedQ = useSavedDetails(onboardingId, open);
   const save = useServerFn(requestTransferFn);
+  const [paperwork, setPaperwork] = useState<TransferPaperwork | null>(null);
+  const [readingBusy, setReadingBusy] = useState(false);
+  const skipModeReset = useRef(false);
   const [kind, setKind] = useState<TransferKind>("full");
   const [commitment, setCommitment] = useState("");
   const [funded, setFunded] = useState("");
@@ -103,7 +114,7 @@ export function MembershipTransferDialog({ fundId, onboardingId, investorName, o
   const [busy, setBusy] = useState(false);
   const saved = savedQ.data?.details ?? null;
   // Each choice opens the form its own way: saved details for the first two, blank for the others.
-  useEffect(() => { if (saved) setDetails(mode === "saved" ? { ...startingDetails(mode, saved), type: "trust", legalName: "" } : startingDetails(mode, saved)); }, [mode, saved]);
+  useEffect(() => { if (skipModeReset.current) { skipModeReset.current = false; return; } if (saved) setDetails(mode === "saved" ? { ...startingDetails(mode, saved), type: "trust", legalName: "" } : startingDetails(mode, saved)); }, [mode, saved]);
 
   const from = { commitmentCents: savedQ.data?.commitmentCents ?? null, requestedCents: savedQ.data?.requestedCents ?? null, fundedCents: savedQ.data?.fundedCents ?? 0 };
   const move = transferAmounts({ kind, from, commitmentCents: toCents(commitment), fundedCents: funded.trim() ? toCents(funded) : null });
@@ -112,13 +123,27 @@ export function MembershipTransferDialog({ fundId, onboardingId, investorName, o
   const problem = !savedQ.data ? null
     : transferProblem({ kind, from, ...move, effectiveDate, reason, fromOnboardingId: onboardingId, toOnboardingId: recipient === "existing" ? toId || null : null, openTransfer: (changes.data?.transfers ?? []).some((t) => t.fromOnboardingId === onboardingId && t.status === "requested") })
       ?? (recipient === "existing" ? (toId ? null : "Choose the investor who receives the transfer.") : detailsProblem(mode, "transfer", details, saved));
+  const paperworkIssue = paperworkProblem(paperwork);
+  const usePaperwork = (r: TransferReading) => {
+    const fields = Object.fromEntries(r.fields.map((f) => [f.key, f.value]));
+    if (recipient === "new") {
+      if (mode !== "entered") skipModeReset.current = true;
+      setMode("entered");
+      setDetails((d) => ({ ...d, ...Object.fromEntries(Object.entries(fields).filter(([k]) => k in EMPTY_DETAILS && k !== "type")), ...(fields["type"] && PROFILE_TYPES.includes(fields["type"] as ProfileType) ? { type: fields["type"] as ProfileType } : {}) }));
+    }
+    if (fields["kind"] === "partial" || fields["kind"] === "full") setKind(fields["kind"]);
+    if (fields["commitment"]) { if (fields["kind"] !== "full") setKind("partial"); setCommitment(fields["commitment"]); }
+    if (fields["funded"]) setFunded(fields["funded"]);
+    if (fields["effectiveDate"] && /^\d{4}-\d{2}-\d{2}$/.test(fields["effectiveDate"])) setEffectiveDate(fields["effectiveDate"]);
+    if (fields["reason"]) setReason(fields["reason"]);
+  };
   const outcome = transferOutcome(from, target ?? { commitmentCents: 0, requestedCents: null, fundedCents: 0 }, move);
 
   const submit = async () => {
-    if (problem || busy) return;
+    if (problem || paperworkIssue || readingBusy || busy) return;
     setBusy(true);
     try {
-      const r = await save({ data: { fromOnboardingId: onboardingId, kind, commitmentCents: kind === "partial" ? move.commitmentCents : null, fundedCents: kind === "partial" ? move.fundedCents : null, effectiveDate, reason, ...(recipient === "existing" ? { toOnboardingId: toId } : { detailsMode: mode, details, confirmedNew }) } });
+      const r = await save({ data: { ...(paperwork ? { paperwork } : {}), fromOnboardingId: onboardingId, kind, commitmentCents: kind === "partial" ? move.commitmentCents : null, fundedCents: kind === "partial" ? move.fundedCents : null, effectiveDate, reason, ...(recipient === "existing" ? { toOnboardingId: toId } : { detailsMode: mode, details, confirmedNew }) } });
       toast.success(r.invitationSent === false ? "Transfer saved for approval. The invitation email did not send; resend it from the investor list." : r.invitationSent ? "Transfer saved for approval and the new holder was invited." : "Transfer saved for approval.");
       void qc.invalidateQueries({ queryKey: investorChangesKey(fundId) });
       onSaved?.(); onOpenChange(false);
@@ -131,7 +156,8 @@ export function MembershipTransferDialog({ fundId, onboardingId, investorName, o
         <DialogHeader><DialogTitle>Transfer membership from {investorName}</DialogTitle><DialogDescription>Record a transfer of all or part of this investor's interest to another holder. Nothing changes until the transfer is approved, and no money moves.</DialogDescription></DialogHeader>
         {savedQ.isLoading ? <p className="text-base text-muted-foreground">Loading this investor's details…</p> : savedQ.error ? <p className="text-base text-destructive">{(savedQ.error as Error).message}</p> : (
           <div className="space-y-6 text-base">
-            <section className="space-y-3" aria-labelledby="transfer-amount">
+            <TransferPaperworkInput onboardingId={onboardingId} value={paperwork} onChange={setPaperwork} onUse={usePaperwork} onBusy={setReadingBusy} />
+            <section onChangeCapture={() => { if (paperwork?.reviewed) setPaperwork({ ...paperwork, reviewed: false }); }} className="space-y-3" aria-labelledby="transfer-amount">
               <h3 id="transfer-amount" className="text-lg font-semibold">1. How much is transferring</h3>
               <p className="text-sm text-muted-foreground">{investorName} holds {usd(savedQ.data?.holdingCents ?? 0)}, with {usd(Number(from.fundedCents ?? 0))} received by the fund.</p>
               <RadioGroup value={kind} onValueChange={(v) => setKind(v as TransferKind)} className="grid gap-2 sm:grid-cols-2" aria-label="Full or partial transfer">
@@ -150,7 +176,7 @@ export function MembershipTransferDialog({ fundId, onboardingId, investorName, o
               <div><Label htmlFor="transfer-reason">Reason</Label><Textarea id="transfer-reason" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="For example: moved to the investor's family trust" rows={2} /></div>
             </section>
 
-            <section className="space-y-3" aria-labelledby="transfer-holder">
+            <section onChangeCapture={() => { if (paperwork?.reviewed) setPaperwork({ ...paperwork, reviewed: false }); }} className="space-y-3" aria-labelledby="transfer-holder">
               <h3 id="transfer-holder" className="text-lg font-semibold">2. Who receives it</h3>
               <RadioGroup value={recipient} onValueChange={(v) => setRecipient(v as "new" | "existing")} className="grid gap-2 sm:grid-cols-2" aria-label="Who receives the transfer">
                 {([["new", "A new holder"], ["existing", "An investor already in this fund"]] as const).map(([v, l]) => (
@@ -174,10 +200,10 @@ export function MembershipTransferDialog({ fundId, onboardingId, investorName, o
                 <div><dt className="text-sm text-muted-foreground">{recipient === "existing" ? target?.name ?? "Receiving investor" : "New holder"}</dt><dd>{usd(outcome.to.commitmentCents)} commitment · {usd(outcome.to.fundedCents)} received</dd></div>
               </dl>
             </section>
-            {problem ? <p role="status" className="text-base text-destructive">{problem}</p> : null}
+            {problem || paperworkIssue ? <p role="status" className="text-base text-destructive">{problem || paperworkIssue}</p> : null}
           </div>
         )}
-        <DialogFooter><Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button><Button onClick={submit} disabled={Boolean(problem) || busy || !savedQ.data}>{busy ? "Saving…" : "Save transfer for approval"}</Button></DialogFooter>
+        <DialogFooter><Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button><Button onClick={submit} disabled={Boolean(problem || paperworkIssue) || readingBusy || busy || !savedQ.data}>{busy ? "Saving…" : "Save transfer for approval"}</Button></DialogFooter>
       </DialogContent>
     </Dialog>
   );
@@ -259,8 +285,8 @@ export function FundInvestorChanges({ fundId, onChanged }: { fundId: string; onC
   if (!transfers.length && !requests.length) return null;
   const openTransfers = transfers.filter((t) => t.status === "requested");
   const openRequests = requests.filter((r) => r.status === "open");
-  const past = [...transfers.filter((t) => t.status !== "requested").map((t) => ({ key: `t-${t.id}`, at: t.decidedAt ?? t.requestedAt, text: `${t.kind === "full" ? "Full" : "Partial"} transfer of ${usd(t.commitmentCents)} from ${t.fromName} to ${t.toName}`, status: TRANSFER_STATUS_LABELS[t.status] ?? t.status, note: t.status === "completed" && t.selfApproved ? "Approved by the person who requested it" : t.decisionNote })),
-    ...requests.filter((r) => r.status !== "open").map((r) => ({ key: `s-${r.id}`, at: r.signedAt ?? r.cancelledAt ?? r.requestedAt, text: `${r.documentTitle}: updated signature from ${r.investorName}`, status: SIGNATURE_STATUS_LABELS[r.status] ?? r.status, note: r.signerName ? `Signed by ${r.signerName}` : null }))]
+  const past = [...transfers.filter((t) => t.status !== "requested").map((t) => ({ key: `t-${t.id}`, paperwork: t.paperwork, fromOnboardingId: t.fromOnboardingId, at: t.decidedAt ?? t.requestedAt, text: `${t.kind === "full" ? "Full" : "Partial"} transfer of ${usd(t.commitmentCents)} from ${t.fromName} to ${t.toName}`, status: TRANSFER_STATUS_LABELS[t.status] ?? t.status, note: t.status === "completed" && t.selfApproved ? "Approved by the person who requested it" : t.decisionNote })),
+    ...requests.filter((r) => r.status !== "open").map((r) => ({ key: `s-${r.id}`, paperwork: null, fromOnboardingId: r.onboardingId, at: r.signedAt ?? r.cancelledAt ?? r.requestedAt, text: `${r.documentTitle}: updated signature from ${r.investorName}`, status: SIGNATURE_STATUS_LABELS[r.status] ?? r.status, note: r.signerName ? `Signed by ${r.signerName}` : null }))]
     .sort((a, b) => String(b.at).localeCompare(String(a.at)));
   return (
     <section aria-labelledby="investor-changes-title" className="space-y-3 rounded-xl border bg-card p-4">
@@ -274,6 +300,7 @@ export function FundInvestorChanges({ fundId, onChanged }: { fundId: string; onC
                 <p className="font-medium">{t.kind === "full" ? "Full" : "Partial"} transfer: {t.fromName} to {t.toName}</p>
                 <p className="text-sm text-muted-foreground">{usd(t.commitmentCents)} commitment · {usd(t.fundedCents)} received · effective {day(t.effectiveDate)}</p>
                 <p className="text-sm text-muted-foreground">Reason: {t.reason}</p>
+                {t.paperwork ? <TransferPaperworkEvidence onboardingId={t.fromOnboardingId} paperwork={t.paperwork} /> : null}
                 {t.approvalProblem ? <p className="text-sm text-destructive">{t.approvalProblem}</p> : null}
                 {t.invitationSent === false ? <p className="text-sm text-destructive">The new holder's invitation did not send. Resend it from the investor list.</p> : null}
               </div>
@@ -300,7 +327,7 @@ export function FundInvestorChanges({ fundId, onChanged }: { fundId: string; onC
       </ul>
       {past.length ? <div>
         <Button variant="link" className="h-auto p-0 text-base" aria-expanded={history} onClick={() => setHistory((v) => !v)}>{history ? "Hide history" : `Show history (${past.length})`}</Button>
-        {history ? <ul className="mt-2 divide-y rounded-lg border text-sm">{past.map((p) => <li key={p.key} className="flex flex-wrap items-center justify-between gap-2 p-2"><span className="min-w-0">{p.text}{p.note ? <span className="text-muted-foreground"> · {p.note}</span> : null}</span><span className="shrink-0 text-muted-foreground">{p.status} · {day(p.at)}</span></li>)}</ul> : null}
+        {history ? <ul className="mt-2 divide-y rounded-lg border text-sm">{past.map((p) => <li key={p.key} className="flex flex-wrap items-center justify-between gap-2 p-2"><span className="min-w-0">{p.text}{p.note ? <span className="text-muted-foreground"> · {p.note}</span> : null}</span><span className="shrink-0 text-muted-foreground">{p.status} · {day(p.at)}</span>{p.paperwork ? <TransferPaperworkEvidence onboardingId={p.fromOnboardingId} paperwork={p.paperwork} /> : null}</li>)}</ul> : null}
       </div> : null}
 
       <Dialog open={Boolean(confirm)} onOpenChange={(o) => { if (!o) setConfirm(null); }}>

@@ -1876,3 +1876,7 @@
 - [x] Add shared name, investment date, investment amount and progress sorting with saved direction.
 - [x] Exercise all four sorts in both directions, search, filters, earlier-application separation and Active/Test views in fictional desktop/phone QA; regression checks passed.
 - Production verification waits on the user; no live record changes or publishing.
+
+## Membership transfer paperwork
+- [x] Optional paperwork reader, reviewable details and required completion, original retained through existing investor uploads.
+- [x] Server-side completion checks, 24 focused tests and fictional desktop/phone upload-to-approval/history workflow. No live testing or publishing.

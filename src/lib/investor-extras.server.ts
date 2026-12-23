@@ -108,7 +108,7 @@ export async function uploadDoc(userId: string, input: { onboardingId: string; k
  * Fund manager (own funds) or Harmonious uploads a document on the investor's
  * behalf. Never marks anything reviewed or verified; originals are kept.
  */
-export async function uploadDocFor(userId: string, input: { onboardingId: string; kind: OnboardingDocKind; fileName: string; contentType: string; base64: string }) {
+export async function uploadDocFor(userId: string, input: { onboardingId: string; kind: OnboardingDocKind | "membership_transfer"; fileName: string; contentType: string; base64: string }) {
   const d = await db();
   const { data: ob } = await d.from("investor_onboardings").select("id, offering_id, investor_user_id, application_id, investment_profile_id, person_id, removed_at").eq("id", input.onboardingId).maybeSingle();
   if (!ob || ob.removed_at) throw new Error("This investment isn't available.");

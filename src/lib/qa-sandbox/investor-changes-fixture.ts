@@ -7,8 +7,10 @@ import {
   SIGNATURE_UPDATE_DISCLOSURE_VERSION, transferAmounts, transferOutcome, transferProblem, type DetailMode, type PartyDetails, type TransferKind,
 } from "@/lib/investor-changes-model";
 
+import { paperworkProblem } from "@/lib/transfer-paperwork";
+
 export const QA_INVESTOR_CHANGE_FNS = [
-  "fundInvestorChangesFn", "investorSavedDetailsFn", "requestTransferFn", "decideTransferFn", "requestSignatureUpdateFn", "cancelSignatureUpdateFn",
+  "readTransferPaperworkFn", "fundInvestorChangesFn", "investorSavedDetailsFn", "requestTransferFn", "decideTransferFn", "requestSignatureUpdateFn", "cancelSignatureUpdateFn",
   "investmentSignatureUpdatesFn", "signSignatureUpdateFn",
 ] as const;
 
@@ -18,7 +20,7 @@ const SECOND = "33333333-3333-4333-8333-333333333332";
 const DOC = "44444444-4444-4444-8444-444444444441";
 
 type Investor = { verified: boolean; onboardingId: string; details: PartyDetails; commitmentCents: number | null; requestedCents: number | null; fundedCents: number };
-type Transfer = { id: string; fromOnboardingId: string; toOnboardingId: string; kind: TransferKind; commitmentCents: number; fundedCents: number; effectiveDate: string; reason: string; detailsMode: DetailMode | null; invitationSent: boolean | null; status: string; requestedAt: string; decidedAt: string | null };
+type Transfer = { paperwork?: { documentId: string; fileName: string; requirements: { label: string; source: string; answer: string }[] } | null; id: string; fromOnboardingId: string; toOnboardingId: string; kind: TransferKind; commitmentCents: number; fundedCents: number; effectiveDate: string; reason: string; detailsMode: DetailMode | null; invitationSent: boolean | null; status: string; requestedAt: string; decidedAt: string | null };
 type SignatureRequest = { id: string; onboardingId: string; documentId: string; documentTitle: string; reason: string; detailsMode: DetailMode; details: PartyDetails; status: string; requestedAt: string; signedAt: string | null; signerName: string | null; cancelledAt: string | null };
 export type QaInvestorChanges = { investors: Investor[]; transfers: Transfer[]; requests: SignatureRequest[]; seq: number };
 
@@ -40,6 +42,9 @@ export function handleQaInvestorChangeCall(fnName: string, data: any, role: stri
   const name = (id: string) => partyName(investor(id).details) || "Investor";
   const staffOnly = () => { if (role !== "staff" && role !== "manager") throw new Error("Only the fund manager or Harmonious can do this."); };
   switch (fnName) {
+    case "readTransferPaperworkFn":
+      staffOnly();
+      return { fields: [{ key: "kind", value: "partial", source: "Page 1" }, { key: "commitment", value: "50000", source: "Page 1" }, { key: "effectiveDate", value: "2026-12-23", source: "Page 1" }, { key: "reason", value: "Transfer to Sample Holdings LLC", source: "Page 1" }], requirements: [{ label: "Receiving holder's signed consent", source: "Page 2", answer: "" }], warnings: ["Review the original for all signatures and attachments."] };
     case "fundInvestorChangesFn":
       staffOnly();
       return {
@@ -56,6 +61,7 @@ export function handleQaInvestorChangeCall(fnName: string, data: any, role: stri
     }
     case "requestTransferFn": {
       staffOnly();
+      const issue = paperworkProblem(data.paperwork); if (issue) throw new Error(issue);
       const from = investor(data.fromOnboardingId);
       const move = transferAmounts({ kind: data.kind, from: amounts(from), commitmentCents: data.commitmentCents ?? null, fundedCents: data.fundedCents ?? null });
       const problem = transferProblem({ kind: data.kind, from: amounts(from), ...move, effectiveDate: data.effectiveDate, reason: data.reason, fromOnboardingId: from.onboardingId, toOnboardingId: data.toOnboardingId ?? null, openTransfer: s.transfers.some((t) => t.fromOnboardingId === from.onboardingId && t.status === "requested") });
@@ -72,7 +78,7 @@ export function handleQaInvestorChangeCall(fnName: string, data: any, role: stri
         if (mode === "restart") invitationSent = true;
       } else investor(toId);
       const id = nextId(s, "6");
-      s.transfers.unshift({ id, fromOnboardingId: from.onboardingId, toOnboardingId: toId, kind: data.kind, ...move, effectiveDate: data.effectiveDate, reason: data.reason, detailsMode: data.toOnboardingId ? null : data.detailsMode, invitationSent, status: "requested", requestedAt: new Date().toISOString(), decidedAt: null });
+      s.transfers.unshift({ paperwork: data.paperwork ? { documentId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", fileName: data.paperwork.file.fileName, requirements: data.paperwork.requirements } : null, id, fromOnboardingId: from.onboardingId, toOnboardingId: toId, kind: data.kind, ...move, effectiveDate: data.effectiveDate, reason: data.reason, detailsMode: data.toOnboardingId ? null : data.detailsMode, invitationSent, status: "requested", requestedAt: new Date().toISOString(), decidedAt: null });
       return { id, toOnboardingId: toId, invitationSent };
     }
     case "decideTransferFn": {
