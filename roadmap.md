@@ -1880,3 +1880,8 @@
 ## Membership transfer paperwork
 - [x] Optional paperwork reader, reviewable details and required completion, original retained through existing investor uploads.
 - [x] Server-side completion checks, 24 focused tests and fictional desktop/phone upload-to-approval/history workflow. No live testing or publishing.
+
+## Subscription agreement date amendments
+- [x] Check existing signed-document and correction paths; preserve original documents and actual signing evidence.
+- [ ] Date alignment and amendment-signing behavior wait on the owner's two open choices.
+- [ ] Implement the chosen amendment, retained history and focused verification after those choices are answered.
