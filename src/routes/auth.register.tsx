@@ -10,6 +10,9 @@ import { supabase } from "@/integrations/supabase/client";
 import { consumeOAuthReturnError, startGoogleOAuth } from "@/lib/google-oauth";
 
 import { Button } from "@/components/ui/button";
+import { GoogleContinueButton } from "@/components/sign-in-progress";
+import { useSignInProgress } from "@/hooks/useSignInProgress";
+import { emailButtonLabel } from "@/lib/sign-in-progress";
 import { Input } from "@/components/ui/input";
 import { investorEntryPath } from "@/lib/investor-entry-path";
 import { recallFundLink } from "@/lib/remembered-fund-link";
@@ -40,7 +43,7 @@ export const Route = createFileRoute("/auth/register")({
 function RegisterPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [busy, setBusy] = useState(false);
+  const progress = useSignInProgress(false);
   const [sent, setSent] = useState(false);
   const [next, setNext] = useState<string | null>(null);
   // The fund link they arrived from, or the one opened in this browser a moment ago.
@@ -57,11 +60,11 @@ function RegisterPage() {
   }, []);
 
   async function signUpWithGoogle() {
-    setBusy(true);
+    progress.begin("google");
     const errorMessage = await startGoogleOAuth("/auth", next);
     if (errorMessage) {
       toast.error(errorMessage);
-      setBusy(false);
+      progress.end();
     }
     // Otherwise the browser is redirecting to Google; the session listener
     // on the sign-in page finishes registration once we're back.
@@ -69,7 +72,7 @@ function RegisterPage() {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    setBusy(true);
+    progress.begin("email");
     try {
       const check = await checkEligibility({ data: { email: email.trim(), next } });
       if (!check.eligible) {
@@ -93,7 +96,7 @@ function RegisterPage() {
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "We could not create that account");
     } finally {
-      setBusy(false);
+      progress.end();
     }
   }
 
@@ -124,15 +127,7 @@ function RegisterPage() {
           : "Use the email address your fund invitation was sent to, so we can match you to the right fund."}
       </p>
 
-      <Button
-        type="button"
-        variant="outline"
-        className="mt-8 w-full"
-        disabled={busy}
-        onClick={signUpWithGoogle}
-      >
-        Continue with Google
-      </Button>
+      <GoogleContinueButton pending={progress.pending} onClick={signUpWithGoogle} />
 
       <div className="my-6 flex items-center gap-3 text-xs text-muted-foreground">
         <span className="h-px flex-1 bg-border" />
@@ -167,8 +162,8 @@ function RegisterPage() {
           />
           <p className="text-xs text-muted-foreground">At least 8 characters.</p>
         </div>
-        <Button type="submit" className="w-full" disabled={busy}>
-          {busy ? "Please wait…" : "Create account"}
+        <Button type="submit" className="w-full" disabled={progress.pending !== null}>
+          {emailButtonLabel(progress.pending, "Create account", "Creating your account…")}
         </Button>
       </form>
 

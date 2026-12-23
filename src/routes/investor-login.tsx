@@ -10,6 +10,9 @@ import { useAuth } from "@/hooks/useAuth";
 import { intendedPathFromLocation } from "@/lib/post-signin";
 import { AuthShell } from "@/components/auth-shell";
 import { Button } from "@/components/ui/button";
+import { GoogleContinueButton, SigningInScreen } from "@/components/sign-in-progress";
+import { useSignInProgress } from "@/hooks/useSignInProgress";
+import { emailButtonLabel } from "@/lib/sign-in-progress";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
@@ -38,9 +41,10 @@ export const Route = createFileRoute("/investor-login")({
 function InvestorLoginPage() {
   const navigate = useNavigate();
   const { session, loading } = useAuth();
+  const progress = useSignInProgress(!loading && !!session);
+  const attempt = progress.attempt;
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     if (loading || !session) return;
@@ -55,7 +59,7 @@ function InvestorLoginPage() {
     return () => {
       active = false;
     };
-  }, [loading, session, navigate]);
+  }, [loading, session, navigate, attempt]);
 
   async function recordAttempt(address: string, success: boolean, reason?: string) {
     try {
@@ -80,14 +84,14 @@ function InvestorLoginPage() {
   }, []);
 
   async function signInWithGoogle() {
-    setBusy(true);
+    progress.begin("google");
     const intended =
       typeof window === "undefined" ? null : intendedPathFromLocation(window.location.search);
     const errorMessage = await startGoogleOAuth("/investor-login", intended);
     if (errorMessage) {
       void recordAttempt("google-oauth", false, errorMessage);
       toast.error(errorMessage);
-      setBusy(false);
+      progress.end();
     }
     // Otherwise the browser is redirecting to Google; the session listener
     // above routes signed-in clients to their portal once we're back.
@@ -95,7 +99,7 @@ function InvestorLoginPage() {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    setBusy(true);
+    progress.begin("email");
     const address = email.trim();
     try {
       const { error } = await supabase.auth.signInWithPassword({ email: address, password });
@@ -106,7 +110,7 @@ function InvestorLoginPage() {
       void recordAttempt(address, false, message);
       toast.error(message);
     } finally {
-      setBusy(false);
+      progress.end();
     }
   }
 
@@ -120,21 +124,16 @@ function InvestorLoginPage() {
         "Message the fund team privately",
       ]}
     >
+      {progress.view !== "form" ? (
+        <SigningInScreen stalled={progress.view === "stalled"} onRetry={progress.retry} />
+      ) : (
       <div>
         <h1 className="text-3xl">Investor sign in</h1>
         <p className="mt-2 text-muted-foreground">
           Use the email your invitation was sent to.
         </p>
 
-        <Button
-          type="button"
-          variant="outline"
-          className="mt-8 w-full"
-          disabled={busy}
-          onClick={signInWithGoogle}
-        >
-          Continue with Google
-        </Button>
+        <GoogleContinueButton pending={progress.pending} onClick={signInWithGoogle} />
 
         <div className="my-6 flex items-center gap-3 text-xs text-muted-foreground">
           <span className="h-px flex-1 bg-border" />
@@ -173,8 +172,8 @@ function InvestorLoginPage() {
               onChange={(e) => setPassword(e.target.value)}
             />
           </div>
-          <Button type="submit" className="w-full" disabled={busy}>
-            {busy ? "Please wait…" : "Sign in to my investments"}
+          <Button type="submit" className="w-full" disabled={progress.pending !== null}>
+            {emailButtonLabel(progress.pending, "Sign in to my investments")}
           </Button>
         </form>
 
@@ -192,6 +191,7 @@ function InvestorLoginPage() {
         </p>
 
       </div>
+      )}
     </AuthShell>
   );
 }

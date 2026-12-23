@@ -9,6 +9,9 @@ import { consumeOAuthReturnError, startGoogleOAuth } from "@/lib/google-oauth";
 import { useAuth } from "@/hooks/useAuth";
 import { destinationAfterSignIn, intendedPathFromLocation } from "@/lib/post-signin";
 import { Button } from "@/components/ui/button";
+import { GoogleContinueButton, SigningInScreen } from "@/components/sign-in-progress";
+import { useSignInProgress } from "@/hooks/useSignInProgress";
+import { emailButtonLabel } from "@/lib/sign-in-progress";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useApplicationSurface } from "@/lib/use-application-surface";
@@ -37,11 +40,12 @@ export const Route = createFileRoute("/auth/")({
 function SignInPage() {
   const navigate = useNavigate();
   const { session, loading } = useAuth();
+  const progress = useSignInProgress(!loading && !!session);
+  const attempt = progress.attempt;
   const applicationSurface = useApplicationSurface();
   const staff = applicationSurface === "ops";
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [busy, setBusy] = useState(false);
   const [registerNext, setRegisterNext] = useState<string | null>(null);
   const [investorEntry, setInvestorEntry] = useState(false);
   useEffect(() => {
@@ -61,7 +65,7 @@ function SignInPage() {
     return () => {
       active = false;
     };
-  }, [loading, session, navigate, staff]);
+  }, [loading, session, navigate, staff, attempt]);
 
   async function recordAttempt(address: string, success: boolean, reason?: string) {
     try {
@@ -86,7 +90,7 @@ function SignInPage() {
   }, []);
 
   async function signInWithGoogle() {
-    setBusy(true);
+    progress.begin("google");
     // The page they originally asked for travels with them and is re-checked
     // by the server resolver on return - it never grants anything by itself.
     const intended =
@@ -95,7 +99,7 @@ function SignInPage() {
     if (errorMessage) {
       void recordAttempt("google-oauth", false, errorMessage);
       toast.error(errorMessage);
-      setBusy(false);
+      progress.end();
     }
     // Otherwise the browser is redirecting to Google; the session listener
     // above navigates to the right destination once we're back.
@@ -103,7 +107,7 @@ function SignInPage() {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    setBusy(true);
+    progress.begin("email");
     const address = email.trim();
     try {
       const { error } = await supabase.auth.signInWithPassword({ email: address, password });
@@ -114,8 +118,12 @@ function SignInPage() {
       void recordAttempt(address, false, message);
       toast.error(message);
     } finally {
-      setBusy(false);
+      progress.end();
     }
+  }
+
+  if (progress.view !== "form") {
+    return <SigningInScreen stalled={progress.view === "stalled"} onRetry={progress.retry} />;
   }
 
   return (
@@ -125,15 +133,7 @@ function SignInPage() {
         {staff ? "Sign in to your Harmonious staff workspace." : investorEntry ? "Sign in to complete your investment." : "Sign in to your client portal."}
       </p>
 
-      <Button
-        type="button"
-        variant="outline"
-        className="mt-8 w-full"
-        disabled={busy}
-        onClick={signInWithGoogle}
-      >
-        Continue with Google
-      </Button>
+      <GoogleContinueButton pending={progress.pending} onClick={signInWithGoogle} />
 
       <div className="my-6 flex items-center gap-3 text-xs text-muted-foreground">
         <span className="h-px flex-1 bg-border" />
@@ -172,8 +172,8 @@ function SignInPage() {
             onChange={(e) => setPassword(e.target.value)}
           />
         </div>
-        <Button type="submit" className="w-full" disabled={busy}>
-          {busy ? "Please wait…" : "Sign in"}
+        <Button type="submit" className="w-full" disabled={progress.pending !== null}>
+          {emailButtonLabel(progress.pending, "Sign in")}
         </Button>
       </form>
 
