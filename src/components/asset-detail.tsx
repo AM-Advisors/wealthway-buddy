@@ -18,6 +18,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { LoadError } from "@/components/load-error";
+import { AssetDocumentReader } from "@/components/asset-document-reader";
 import { fileToBase64, fmtDate, toCents, usd } from "@/components/fund-tabs/shared";
 import {
   ASSET_DOCUMENT_GROUPS,
@@ -95,6 +96,7 @@ export function AssetDetail({ fundId, assetId }: { fundId: string; assetId: stri
   const [dialog, setDialog] = useState<null | "edit" | "document" | "value">(null);
   const [replacing, setReplacing] = useState<Detail["documents"][number] | null>(null);
   const [withdrawing, setWithdrawing] = useState<Detail["documents"][number] | null>(null);
+  const [reading, setReading] = useState<Detail["documents"][number] | null>(null);
   const [showEarlier, setShowEarlier] = useState(false);
 
   const openDoc = useServerFn(openAssetDocumentFn);
@@ -275,6 +277,9 @@ export function AssetDetail({ fundId, assetId }: { fundId: string; assetId: stri
                           >
                             Open
                           </Button>
+                          <Button size="sm" variant="outline" onClick={() => setReading(doc)}>
+                            Read with AI
+                          </Button>
                           {access.write ? (
                             <Button
                               size="sm"
@@ -330,14 +335,19 @@ export function AssetDetail({ fundId, assetId }: { fundId: string; assetId: stri
                           {doc.withdrawnReason ? ` · ${doc.withdrawnReason}` : ""}
                         </p>
                       </div>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        disabled={open.isPending}
-                        onClick={() => open.mutate({ documentId: doc.id, tab: reserveTab() })}
-                      >
-                        Open
-                      </Button>
+                      <div className="flex flex-wrap justify-end gap-2">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={open.isPending}
+                          onClick={() => open.mutate({ documentId: doc.id, tab: reserveTab() })}
+                        >
+                          Open
+                        </Button>
+                        <Button size="sm" variant="outline" onClick={() => setReading(doc)}>
+                          Read with AI
+                        </Button>
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -484,6 +494,9 @@ export function AssetDetail({ fundId, assetId }: { fundId: string; assetId: stri
           onClose={() => setWithdrawing(null)}
           onSaved={refresh}
         />
+      ) : null}
+      {reading ? (
+        <AssetDocumentReader fundId={fundId} document={reading} onClose={() => setReading(null)} />
       ) : null}
     </section>
   );

@@ -45,6 +45,17 @@ export function sheetRowsToText(name: string, rows: unknown[][]): string {
   return `Sheet "${name}"\n${lines.join("\n")}`;
 }
 
+/** Paragraph and table text from a Word document's main XML part. */
+export function wordXmlToText(xml: string): string {
+  const text = xml
+    .replace(/<w:tab\b[^>]*\/?>(?:<\/w:tab>)?/g, "\t")
+    .replace(/<w:br\b[^>]*\/?>(?:<\/w:br>)?/g, "\n")
+    .replace(/<\/w:tc>/g, "\t")
+    .replace(/<\/w:(?:p|tr)>/g, "\n")
+    .replace(/<[^>]+>/g, "");
+  return decodeXml(text).split("\n").map((line) => line.replace(/[\t ]+$/g, "").trim()).filter(Boolean).join("\n");
+}
+
 /** Plain text from slide XML (a:t runs, or text:p for OpenDocument). */
 export function slideXmlToText(xml: string): string {
   const runs = [...xml.matchAll(/<(?:a:t|text:span|text:p)[^>]*>([^<]*)</g)].map((m) => decodeXml(m[1]!)).filter((t) => t.trim());

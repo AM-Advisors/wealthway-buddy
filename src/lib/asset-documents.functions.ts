@@ -49,6 +49,11 @@ export const openAssetDocumentFn = createServerFn({ method: "POST" })
   .validator(fund.extend({ documentId: uuid }).parse)
   .handler(async ({ data, context }) => (await srv()).openAssetDocument(context.userId, data));
 
+export const readAssetDocumentFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator(fund.extend({ documentId: uuid }).parse)
+  .handler(async ({ data, context }) => (await srv()).readAssetDocument(context.userId, data));
+
 export const openValueDocumentFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator(fund.extend({ evidenceId: uuid }).parse)

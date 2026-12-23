@@ -1,5 +1,10 @@
 # Roadmap
 
+## Asset document AI reader
+- [x] Add an on-demand AI reading for authorized asset documents with source locators and no automatic asset or value changes.
+- [x] Exercise supported formats, output safeguards and the complete fictional asset workflow.
+- 53 focused checks and the desktop/phone fictional workflow pass. Real signed-in documents and live AI responses remain unverified. No live documents or records changed; nothing published.
+
 ## Membership transfers and updated signatures
 - [x] Transfer all or part of an investor's membership to a new holder or an existing investor, with one logged approval and both sides' amounts moved together.
 - [x] Request an updated signature on a fund document with a reason; the investor signs from their own page and the earlier signed copy is untouched.

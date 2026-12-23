@@ -7,6 +7,7 @@ import {
   MAX_ASSET_DOCUMENT_BYTES,
   assetAccess,
   assetDocumentChangeError,
+  assetDocumentLabel,
   assetDocumentStatus,
   assetDocumentTitle,
   assetDocumentWithdrawError,
@@ -100,6 +101,7 @@ const HISTORY_LABELS: Record<string, string> = {
   asset_document_replaced: "Document replaced",
   asset_document_withdrawn: "Document withdrawn",
   asset_document_opened: "Document opened",
+  asset_document_ai_read: "Document read with AI",
   evidence_added: "Supporting document linked to a value",
   evidence_viewed: "Supporting document opened",
   valuation_proposed: "Value entered",
@@ -421,6 +423,44 @@ export async function openAssetDocument(
     next: { id: doc.id, title: doc.title, reader: access.write ? "fund_team" : "auditor" },
   });
   return { url: String(data.signedUrl) };
+}
+
+/** Reads the exact private document in memory after the same access check as Open. */
+export async function readAssetDocument(
+  uid: string,
+  input: { fundId: string; documentId: string },
+) {
+  const { d, access } = await accessFor(uid, input.fundId);
+  const doc = await documentIn(d, input.fundId, input.documentId);
+  const asset = await assetIn(d, input.fundId, String(doc.asset_id));
+  const { assetDocumentReadability } = await import("@/lib/asset-document-reader");
+  const readable = assetDocumentReadability({
+    contentType: String(doc.content_type ?? ""),
+    fileName: String(doc.file_name),
+    sizeBytes: Number(doc.size_bytes ?? 0),
+  });
+  if (!readable.ok) throw new Error(readable.reason);
+  const downloaded = await d.storage.from(doc.storage_bucket).download(doc.storage_path);
+  if (downloaded.error || !downloaded.data) throw new Error("The document couldn't be opened for reading. Please try again.");
+  const bytes = new Uint8Array(await downloaded.data.arrayBuffer());
+  const actual = assetDocumentReadability({ contentType: readable.contentType, fileName: String(doc.file_name), sizeBytes: bytes.byteLength });
+  if (!actual.ok) throw new Error(actual.reason);
+  await note(d, {
+    assetId: doc.asset_id,
+    fundId: input.fundId,
+    uid,
+    staff: access.staff,
+    action: "asset_document_ai_read",
+    next: { id: doc.id, title: doc.title, reader: access.write ? "fund_team" : "auditor" },
+  });
+  return (await import("@/lib/asset-document-ai.server")).readAssetDocumentWithAi({
+    bytes,
+    contentType: readable.contentType,
+    fileName: String(doc.file_name),
+    documentTitle: String(doc.title),
+    documentKind: assetDocumentLabel(String(doc.kind)),
+    assetName: String(asset.asset_name),
+  });
 }
 
 /** A supporting document on a value, opened by the same people who may see the asset. */
