@@ -6,6 +6,8 @@ import { assertFundBankingRead } from "@/lib/fund-team-read.server";
 import { STATEMENT_CATEGORIES, statementCopyOf, type StatementCopyIdentity, statementLineBooksAction, statementLineError, balanceTie, dedupeKey, fundLineKey, statementLineKeys, ruleCategory, type Entry } from "@/lib/fund-books-model";
 import { statementAccountKey, statementAccountLabel, statementPage, type StatementListItem, type StatementListOptions } from "@/lib/statement-list-model";
 
+import { blanksToFill, withActivity, type ActivityRecord } from "@/lib/statement-activity-link";
+
 const BUCKET = "manager-uploads";
 const MODEL = "google/gemini-2.5-flash";
 
@@ -154,6 +156,49 @@ export async function listStatements(uid: string, fundId: string, rawOptions: St
   return { ...statementPage(rows, rawOptions), accounts };
 }
 
+/** What Bank activity holds now for these bank records of one fund: books category, labels and the investor a wire counts toward. */
+async function activityRecords(fundId: string, txIds: string[]): Promise<Map<string, ActivityRecord>> {
+  const out = new Map<string, ActivityRecord>();
+  const ids = [...new Set(txIds.filter(Boolean))];
+  const d = await db();
+  for (let start = 0; start < ids.length; start += 200) {
+    const part = ids.slice(start, start + 200);
+    const [txs, entries, tags, counted] = await Promise.all([
+      d.from("bank_transactions").select("id").eq("offering_id", fundId).in("id", part),
+      d.from("fund_ledger_entries").select("bank_transaction_id, category").eq("offering_id", fundId).is("voided_at", null).in("bank_transaction_id", part),
+      d.from("fund_transaction_tags").select("bank_transaction_id, onboarding_id, portfolio_asset_id, asset_label, vendor_name").eq("offering_id", fundId).in("bank_transaction_id", part),
+      d.from("investor_onboarding_events").select("subject_id, onboarding_id").eq("event", "bank_transaction_matched").in("subject_id", part),
+    ]);
+    if (txs.error || entries.error || tags.error || counted.error) throw new Error("Couldn't load Bank activity for this statement. Try again.");
+    for (const tx of (txs.data ?? []) as any[]) out.set(String(tx.id), { bankTransactionId: String(tx.id), category: null, onboardingId: null, assetId: null, assetLabel: null, vendor: null, countedOnboardingId: null });
+    for (const e of (entries.data ?? []) as any[]) { const r = out.get(String(e.bank_transaction_id)); if (r) r.category = String(e.category); }
+    for (const t of (tags.data ?? []) as any[]) { const r = out.get(String(t.bank_transaction_id)); if (r) { r.onboardingId = t.onboarding_id ?? null; r.assetId = t.portfolio_asset_id ?? null; r.assetLabel = t.asset_label ?? null; r.vendor = t.vendor_name ?? null; } }
+    for (const c of (counted.data ?? []) as any[]) { const r = out.get(String(c.subject_id)); if (r) r.countedOnboardingId = String(c.onboarding_id); }
+  }
+  return out;
+}
+
+/** Bank records this fund already has for lines not yet applied, by the same identity Apply uses. */
+async function recordedTransactions(fundId: string, lines: any[]): Promise<Map<string, string>> {
+  const keys = statementLineKeys(fundId, lines.map((l) => ({ id: String(l.id), line_no: Number(l.line_no), posted_on: String(l.posted_on), amount_cents: Number(l.amount_cents), direction: String(l.direction), description: String(l.description ?? "") })));
+  const open = lines.filter((l) => !l.applied_tx_id && !l.skip);
+  const wanted = [...new Set(open.flatMap((l) => { const k = keys.get(String(l.id)); return k ? [k.key, ...(k.legacyKey ? [k.legacyKey] : [])] : []; }))];
+  const byKey = new Map<string, string>();
+  const d = await db();
+  for (let start = 0; start < wanted.length; start += 100) {
+    const { data, error } = await d.from("bank_transactions").select("id, dedupe_key").eq("offering_id", fundId).in("dedupe_key", wanted.slice(start, start + 100));
+    if (error) throw new Error("Couldn't check Bank activity for this statement. Try again.");
+    for (const tx of (data ?? []) as any[]) byKey.set(String(tx.dedupe_key), String(tx.id));
+  }
+  const out = new Map<string, string>();
+  for (const l of open) {
+    const k = keys.get(String(l.id));
+    const tx = k ? byKey.get(k.key) ?? (k.legacyKey ? byKey.get(k.legacyKey) : undefined) : undefined;
+    if (tx) out.set(String(l.id), tx);
+  }
+  return out;
+}
+
 export async function statementDetail(uid: string, fundId: string, uploadId: string) {
   await assertFundBankingRead(await db(), uid, fundId);
   const d = await db();
@@ -166,7 +211,11 @@ export async function statementDetail(uid: string, fundId: string, uploadId: str
     d.from("fund_expense_records").select("vendor").eq("offering_id", fundId).limit(500),
   ]);
   if (lineError) throw new Error("Couldn't load statement lines. Try again.");
-  const lines = (lineRows ?? []) as any[];
+  const storedLines = (lineRows ?? []) as any[];
+  // One record, two screens: applied lines show what Bank activity holds now, and lines Bank activity already has are marked.
+  const recordedByLine = await recordedTransactions(fundId, storedLines);
+  const activity = await activityRecords(fundId, [...storedLines.map((line) => String(line.applied_tx_id ?? "")), ...recordedByLine.values()]);
+  const lines = storedLines.map((line) => withActivity(line, line.applied_tx_id ? activity.get(String(line.applied_tx_id)) : undefined, activity.get(recordedByLine.get(String(line.id)) ?? "")));
   const appliedRows: StatementCopyIdentity[] = [];
   if ((upload as any).period_start) {
     for (let offset = 0;;) {
@@ -187,7 +236,7 @@ export async function statementDetail(uid: string, fundId: string, uploadId: str
     lines,
     investments,
     vendors,
-    tie: balanceTie((upload as any).opening_balance_cents == null ? null : Number((upload as any).opening_balance_cents), (upload as any).closing_balance_cents == null ? null : Number((upload as any).closing_balance_cents), lines.map((line) => ({ amount_cents: Number(line.amount_cents), direction: line.direction }))),
+    tie: balanceTie((upload as any).opening_balance_cents == null ? null : Number((upload as any).opening_balance_cents), (upload as any).closing_balance_cents == null ? null : Number((upload as any).closing_balance_cents), storedLines.map((line) => ({ amount_cents: Number(line.amount_cents), direction: line.direction }))),
   };
 }
 
@@ -201,7 +250,7 @@ export async function updateLine(uid: string, fundId: string, i: { lineId: strin
   if (assetId) { const { data } = await d.from("portfolio_assets").select("id").eq("id", assetId).eq("offering_id", fundId).maybeSingle(); if (!data) throw new Error("That investment is not in this fund."); }
   const { data: l } = await d.from("bank_statement_lines").select("id, applied_tx_id").eq("id", i.lineId).eq("offering_id", fundId).maybeSingle();
   if (!l) throw new Error("Line not found.");
-  if ((l as any).applied_tx_id) throw new Error("This line is already applied.");
+  if ((l as any).applied_tx_id) throw new Error("This line is already in Bank activity. Change it there and it will show here too.");
   await d.from("bank_statement_lines").update({ confirmed_category: i.category, matched_onboarding_id: i.onboardingId, matched_asset_id: assetId, matched_vendor: vendor, skip: i.skip }).eq("id", i.lineId);
   return { ok: true };
 }
@@ -218,17 +267,41 @@ export async function applyStatement(uid: string, fundId: string, uploadId: stri
   const tie = balanceTie((u as any).opening_balance_cents == null ? null : Number((u as any).opening_balance_cents), (u as any).closing_balance_cents == null ? null : Number((u as any).closing_balance_cents), lines.map((l) => ({ amount_cents: Number(l.amount_cents), direction: l.direction })));
   if (!tie.ties) throw new Error(`The statement doesn't balance: it's off by $${(Math.abs(tie.gapCents) / 100).toFixed(2)}. Check the lines before applying.`);
   const todo = lines.filter((l) => !l.skip && !l.applied_tx_id);
-  const missing = todo.filter((l) => !(l.confirmed_category ?? l.suggested_category));
+  // Lines Bank activity already has are connected to that record, never added a second time.
+  const recordedByLine = await recordedTransactions(fundId, lines);
+  const recordedActivity = await activityRecords(fundId, [...recordedByLine.values()]);
+  const missing = todo.filter((l) => !recordedByLine.has(String(l.id)) && !(l.confirmed_category ?? l.suggested_category));
   if (missing.length) throw new Error(`${missing.length} line(s) still need a category.`);
   const assetIds = [...new Set(todo.map((l) => l.matched_asset_id).filter(Boolean))];
   const { data: an } = assetIds.length ? await d.from("portfolio_assets").select("id, issuer_name, asset_name").in("id", assetIds) : { data: [] };
   const assetNames = new Map(((an ?? []) as any[]).map((a) => [a.id, [a.issuer_name, a.asset_name].filter(Boolean).join(" · ")]));
   let applied = 0;
+  let connected = 0;
   const receiptNotes: string[] = [];
   const staffActor = await isStaff(uid);
   // Identical lines on one statement (two wire fees on the same day) each get their own identity; a repeat of an already recorded line is still refused.
   const lineKeys = statementLineKeys(fundId, lines.map((l) => ({ id: String(l.id), line_no: Number(l.line_no), posted_on: String(l.posted_on), amount_cents: Number(l.amount_cents), direction: String(l.direction), description: String(l.description ?? "") })));
   for (const l of todo) {
+    const existing = recordedActivity.get(recordedByLine.get(String(l.id)) ?? "");
+    if (existing) {
+      // Bank activity's answers stay; the review only fills what was left blank there, through Bank activity's own saves.
+      const fill = blanksToFill(l, existing);
+      const tabs = await import("@/lib/fund-tabs.server");
+      if (fill.category && fill.category !== "Transfer (not income)") await tabs.categorizeTransaction(uid, fundId, existing.bankTransactionId, fill.category);
+      if (fill.vendor) await tabs.setTransactionVendor(uid, fundId, [existing.bankTransactionId], fill.vendor);
+      if (fill.assetId) {
+        const saved = await d.from("fund_transaction_tags").upsert({ bank_transaction_id: existing.bankTransactionId, offering_id: fundId, portfolio_asset_id: fill.assetId, asset_label: assetNames.get(fill.assetId) ?? null, tagged_by: uid, updated_at: new Date().toISOString() });
+        if (saved.error) throw new Error(statementLineError(l, "bank", saved.error.message));
+      }
+      if (fill.onboardingId) {
+        const picked = await tabs.tagTransaction(uid, fundId, { bankTransactionId: existing.bankTransactionId, onboardingId: String(fill.onboardingId), assetLabel: fill.assetId ? assetNames.get(fill.assetId) ?? null : existing.assetLabel });
+        if (picked.note) receiptNotes.push(`${l.description}: ${picked.note}`);
+      }
+      const linked = await d.from("bank_statement_lines").update({ applied_tx_id: existing.bankTransactionId, confirmed_category: existing.category ?? fill.category ?? l.confirmed_category ?? null }).eq("id", l.id);
+      if (linked.error) throw new Error(statementLineError(l, "bank", linked.error.message));
+      connected++;
+      continue;
+    }
     const category = l.confirmed_category ?? l.suggested_category;
     const ids = lineKeys.get(String(l.id));
     if (!ids) throw new Error(statementLineError(l, "bank", "The statement line identity could not be created. Upload the statement again."));
@@ -275,7 +348,7 @@ export async function applyStatement(uid: string, fundId: string, uploadId: stri
     applied++;
   }
   await d.from("bank_statement_uploads").update({ status: "applied", applied_by: uid, applied_at: new Date().toISOString() }).eq("id", uploadId);
-  return { applied, receiptNotes };
+  return { applied, connected, receiptNotes };
 }
 
 // ---------------------------------------------------------------- assets and marks

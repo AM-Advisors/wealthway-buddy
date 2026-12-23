@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { STATEMENT_CATEGORIES } from "@/lib/fund-books-model";
+import { activityAssetLabel, activityNote, assignmentLabel } from "@/lib/statement-activity-link";
 import { applyStatementFn, listStatementsFn, removeStatementFn, statementDetailFn, updateStatementLineFn } from "@/lib/fund-books.functions";
 import { invalidateFund } from "@/lib/fund-query-keys";
 import {
@@ -25,10 +26,13 @@ import { fmtDate, usd } from "./shared";
 
 const keep = (line: any) => ({ onboardingId: line.matched_onboarding_id ?? null, assetId: line.matched_asset_id ?? null, vendor: line.matched_vendor ?? null });
 const assignValue = (line: any) => line.matched_onboarding_id ? `inv:${line.matched_onboarding_id}` : line.matched_asset_id ? `asset:${line.matched_asset_id}` : line.matched_vendor ? `vendor:${line.matched_vendor}` : "none";
-const assignLabel = (line: any, investors: { id: string; name: string }[], statement: any) =>
-  line.matched_onboarding_id ? (investors.find((investor) => investor.id === line.matched_onboarding_id)?.name ?? "Investor")
-    : line.matched_asset_id ? (statement.investments?.find((asset: any) => asset.id === line.matched_asset_id)?.name ?? "Investment")
-      : line.matched_vendor ?? "None";
+const assignLabel = (line: any, investors: { id: string; name: string }[], statement: any) => {
+  const investor = line.matched_onboarding_id ? (investors.find((item) => item.id === line.matched_onboarding_id)?.name ?? "Investor") : null;
+  const asset = line.matched_asset_id ? (statement.investments?.find((item: any) => item.id === line.matched_asset_id)?.name ?? "Investment") : null;
+  // A line in Bank activity can hold an investor, an asset and a vendor together; show them all.
+  if (line.activity?.state === "applied") return assignmentLabel({ investor, asset: asset ?? activityAssetLabel(line.activity), vendor: line.matched_vendor ?? null });
+  return investor ?? asset ?? line.matched_vendor ?? "None";
+};
 
 type StatementListProps = {
   fundId: string;
@@ -223,7 +227,7 @@ function StatementDetail({ statement, summary, fundId, investors, canEnter, read
   const apply = useServerFn(applyStatementFn);
   const refresh = () => { void invalidateFund(qc, fundId); };
   const lineMutation = useMutation({ mutationFn: (input: { lineId: string; category: string | null; onboardingId: string | null; assetId?: string | null; vendor?: string | null; skip: boolean }) => update({ data: { fundId, ...input } }), onSuccess: refresh, onError: (error: Error) => toast.error(error.message) });
-  const applyMutation = useMutation({ mutationFn: () => apply({ data: { fundId, uploadId: statement.id } }), onSuccess: (result: any) => { toast.success(`${result.applied} line(s) added to the books and Banking.${(result.receiptNotes ?? []).length ? "" : " Investor deposits are recorded on their investments."}`); for (const note of (result.receiptNotes ?? []) as string[]) toast.warning(note); refresh(); }, onError: (error: Error) => toast.error(error.message) });
+  const applyMutation = useMutation({ mutationFn: () => apply({ data: { fundId, uploadId: statement.id } }), onSuccess: (result: any) => { toast.success(`${result.applied} line(s) added to the books and Banking.${result.connected ? ` ${result.connected} already in Bank activity ${result.connected === 1 ? "was" : "were"} connected, not added again.` : ""}${(result.receiptNotes ?? []).length ? "" : " Investor deposits are recorded on their investments."}`); for (const note of (result.receiptNotes ?? []) as string[]) toast.warning(note); refresh(); }, onError: (error: Error) => toast.error(error.message) });
   const open = statement.status !== "applied";
   const lineSort = typeof search["lineSort"] === "string" ? search["lineSort"] : "posted_on";
   const lineDirection = typeof search["lineDirection"] === "string" ? search["lineDirection"] : "asc";
@@ -257,7 +261,7 @@ function StatementDetail({ statement, summary, fundId, investors, canEnter, read
       <label className="flex min-h-9 items-center gap-2 text-sm"><Checkbox checked={attentionOnly} onCheckedChange={(checked) => setLineParams({ lineAttention: checked === true ? true : undefined })} aria-label="Needs attention only" />Needs attention</label>
     </div>
     <p className="text-sm text-muted-foreground" aria-live="polite">Showing {lines.length} of {statement.lines.length} transactions</p>
-    <div className="space-y-2">{lines.map((line: any) => <StatementLineCard key={line.id} line={line} statement={statement} investors={investors} editable={!readOnly && open && !line.applied_tx_id} canEnter={canEnter && !readOnly} mutation={lineMutation} />)}</div>
+    <div className="space-y-2">{lines.map((line: any) => <StatementLineCard key={line.id} line={line} statement={statement} investors={investors} editable={!readOnly && open && !line.applied_tx_id && line.activity?.state !== "recorded"} editableNote={!readOnly} canEnter={canEnter && !readOnly} mutation={lineMutation} />)}</div>
     {!statement.lines.length && <p className="text-sm text-muted-foreground">No lines yet.</p>}
     {statement.lines.length > 0 && !lines.length && <p className="rounded-md border border-dashed p-4 text-center text-sm text-muted-foreground">No transactions need attention in this statement.</p>}
     {!readOnly && open && statement.entered_manually && canEnter && <ManualLineForm fundId={fundId} uploadId={statement.id} />}
@@ -265,14 +269,15 @@ function StatementDetail({ statement, summary, fundId, investors, canEnter, read
   </div>;
 }
 
-function StatementLineCard({ line, statement, investors, editable, canEnter, mutation }: { line: any; statement: any; investors: { id: string; name: string }[]; editable: boolean; canEnter: boolean; mutation: { mutate: (input: any) => void } }) {
+function StatementLineCard({ line, statement, investors, editable, canEnter, mutation, editableNote = false }: { editableNote?: boolean; line: any; statement: any; investors: { id: string; name: string }[]; editable: boolean; canEnter: boolean; mutation: { mutate: (input: any) => void } }) {
   const category = line.confirmed_category ?? line.suggested_category ?? "";
   return <article className={`rounded-md border p-3 text-sm ${line.skip ? "opacity-60" : ""}`}>
     <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-3">
       <div className="min-w-0"><p className="break-words font-medium">{line.description}</p><p className="mt-1 text-xs text-muted-foreground">{fmtDate(line.posted_on)} · {lineReviewLabel(line)}</p></div>
       <p className="text-right whitespace-nowrap font-medium">{line.direction === "in" ? "+" : "−"}{usd(Number(line.amount_cents))}</p>
     </div>
-    {line.duplicate_of && <p className="mt-2 text-xs text-muted-foreground">A matching line is already in the books.</p>}
+    {line.duplicate_of && !line.activity && <p className="mt-2 text-xs text-muted-foreground">A matching line is already in the books.</p>}
+    {activityNote(line.activity) && <p className="mt-2 text-xs text-muted-foreground">{activityNote(line.activity)}{line.activity?.countedOnboardingId ? " Counted toward the investor's funding." : ""}{line.activity?.state === "applied" && editableNote ? " To change it, use Bank activity." : ""}</p>}
     <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
       <div className="space-y-1"><Label>What it is</Label>{editable ? <Select value={category} onValueChange={(value) => mutation.mutate({ lineId: line.id, category: value, ...keep(line), skip: line.skip })}><SelectTrigger aria-label={`Category for ${line.description}`}><SelectValue placeholder="Pick one" /></SelectTrigger><SelectContent>{STATEMENT_CATEGORIES.map((item) => <SelectItem key={item} value={item}>{item}</SelectItem>)}</SelectContent></Select> : <p>{category || "Not categorized"}</p>}</div>
       <div className="space-y-1"><Label>Assigned to</Label>{editable ? <Select value={assignValue(line)} onValueChange={(value) => {

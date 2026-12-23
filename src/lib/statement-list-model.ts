@@ -72,6 +72,8 @@ export type StatementLine = {
   duplicate_of?: string | null;
   applied_tx_id?: string | null;
   skip?: boolean | null;
+  /** Set by the statement reader when this line is, or already exists as, a Bank activity record. */
+  activity?: { state: "applied" | "recorded" } | null;
 };
 
 const oneOf = <T extends string>(value: string | undefined, values: readonly T[], fallback: T): T =>
@@ -208,6 +210,8 @@ export function statementPage(rows: StatementListItem[], rawOptions: StatementLi
 
 export function lineNeedsAttention(line: StatementLine) {
   if (line.applied_tx_id || line.skip) return false;
+  // Bank activity already holds this line, so its review there stands.
+  if (line.activity?.state === "recorded") return false;
   const category = line.confirmed_category ?? line.suggested_category;
   if (line.duplicate_of || !category) return true;
   return line.direction === "in" && category === "Capital contribution" && !line.matched_onboarding_id;
@@ -216,6 +220,7 @@ export function lineNeedsAttention(line: StatementLine) {
 export function lineReviewLabel(line: StatementLine) {
   if (line.applied_tx_id) return "Applied";
   if (line.skip) return "Skipped";
+  if (line.activity?.state === "recorded") return "Already in Bank activity";
   if (line.duplicate_of) return "Already in books";
   if (!(line.confirmed_category ?? line.suggested_category)) return "Needs category";
   if (lineNeedsAttention(line)) return "Needs assignment";

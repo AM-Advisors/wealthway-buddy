@@ -80,6 +80,8 @@ export function Transactions({ fundId, d, readOnly = false, staff = false, view:
     mutationFn: (v: { ids: string[]; vendor: string | null; from?: any }) => saveVendor({ data: { fundId, bankTransactionIds: v.ids, vendor: v.vendor } }),
     onSuccess: (r: any, v) => {
       void qc.invalidateQueries({ queryKey: ["fund-books", fundId] });
+      // Statement review shows the same record, so it reloads too.
+      void qc.invalidateQueries({ queryKey: ["bank-statement-detail", fundId] });
       if (v.ids.length > 1) { toast.success(`Vendor saved on ${v.ids.length} lines.`); setPicked(new Set()); return; }
       const similar = v.from && r?.vendor ? similarWithoutVendor(v.from, all) : [];
       if (similar.length) toast.success(`Vendor saved as ${r.vendor}.`, { duration: 10000, action: { label: `Also name ${similar.length} similar line${similar.length === 1 ? "" : "s"}`, onClick: () => vm.mutate({ ids: similar.slice(0, 100), vendor: r.vendor }) } });
@@ -94,6 +96,8 @@ export function Transactions({ fundId, d, readOnly = false, staff = false, view:
       else if (r?.funding === "counted") toast.success("Wire counted toward this investor. The amount doesn't equal their commitment yet.");
       else if (r?.funding === "not_counted") toast.error(`Investor saved on this line, but the wire was not counted toward funding. ${r.note ?? ""}`.trim());
       void qc.invalidateQueries({ queryKey: ["fund-books", fundId] });
+      // Statement review shows the same record, so it reloads too.
+      void qc.invalidateQueries({ queryKey: ["bank-statement-detail", fundId] });
       if (r?.funding === "funded" || r?.funding === "counted") {
         void invalidateFund(qc, fundId);
         void qc.invalidateQueries({ predicate: (x) => ["onboarding-review", "onboarding-queue", "fund-investor", "fund-investor-records", "investor-record", "investment-readiness", "onboarding"].includes(String(x.queryKey[0])) });
@@ -262,7 +266,7 @@ export function Transactions({ fundId, d, readOnly = false, staff = false, view:
               <SheetTitle className="text-3xl">{amount(open)}</SheetTitle>
             </SheetHeader>
             <div className="mt-4 space-y-5">
-              <div className="rounded-md bg-muted/40 p-3 text-sm"><p className="text-xs text-muted-foreground">From the bank</p><p className="break-words font-medium">{rowDescription(open) || "No description"}</p>{open.name && open.description && open.description !== open.name && <p className="mt-1 break-words text-xs text-muted-foreground">{open.description}</p>}</div>
+              <div className="rounded-md bg-muted/40 p-3 text-sm"><p className="text-xs text-muted-foreground">From the bank</p><p className="break-words font-medium">{rowDescription(open) || "No description"}</p>{open.name && open.description && open.description !== open.name && <p className="mt-1 break-words text-xs text-muted-foreground">{open.description}</p>}{String(open.description ?? "").startsWith("From statement ") && <p className="mt-1 text-xs text-muted-foreground">{readOnly ? "Statement review shows this same record." : "Changes here show in Statement review too."}</p>}</div>
               <Field label="Vendor" help={readOnly ? undefined : "Who was paid or who paid. Pick one or type a new name."}>{readOnly ? plain(rowVendor(open), "No vendor") : <>{editors.vendor(open)}{hints.vendor(open)}</>}</Field>
               <Field label="Category" help={readOnly ? undefined : "How this line shows in the books."}>{readOnly ? plain(open.books?.category ?? null, "No category") : <>{editors.category(open)}{hints.category(open)}</>}</Field>
               <Field label="Investor" help={readOnly ? undefined : open.direction === "out" ? "For money paid to an investor, such as a distribution." : staff ? "The investor this wire came from. Picking one counts it toward their funding." : "The investor this wire came from. Harmonious confirms it before it counts toward funding."}>{readOnly ? plain(rowInvestorId(open) ? nameOf(rowInvestorId(open)!) : null, "Not matched") : <>{editors.investor(open)}{hints.investor(open)}</>}</Field>

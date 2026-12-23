@@ -1,17 +1,19 @@
 import { balanceTie, statementCopyOf } from "@/lib/fund-books-model";
+import { blanksToFill, withActivity, type ActivityRecord } from "@/lib/statement-activity-link";
+import type { QaBankActivity } from "./bank-activity-fixture";
 import { lineNeedsAttention, statementAccountKey, statementAccountLabel, statementPage, type StatementListItem, type StatementListOptions, type StatementLine } from "@/lib/statement-list-model";
 
 /** Invented statements only. Calls never reach the real backend. */
 export function createQaStatements() {
   const base = { status: "parsed", account_mask: "1234", bank_name: "Fictional bank", period_start: "2025-01-01", period_end: "2025-01-31", opening_balance_cents: 0, closing_balance_cents: 1500000, entered_manually: false, created_at: "2025-02-02T12:00:00Z", offering_id: "11111111-1111-4111-8111-111111111111" };
-  const line = { line_no: 1, posted_on: "2025-01-15", description: "Fictional investor deposit", amount_cents: 1500000, direction: "in", suggested_category: "Capital contribution", confirmed_category: null, matched_onboarding_id: null, matched_asset_id: null, matched_vendor: null, duplicate_of: null, skip: false, applied_tx_id: null };
+  const line = { line_no: 1, posted_on: "2025-01-15", description: "Fictional investor deposit", amount_cents: 1500000, direction: "in", suggested_category: "Capital contribution", confirmed_category: null, matched_onboarding_id: null, matched_asset_id: null, matched_vendor: null, duplicate_of: null, skip: false, applied_tx_id: null as string | null, qa_recorded_tx: null as string | null };
   const marchLines = [
     { ...line, id: "qa-line-d", line_no: 1, posted_on: "2025-03-15" },
-    { ...line, id: "qa-line-e", line_no: 2, posted_on: "2025-03-16", description: "Fictional wire fee", amount_cents: 2500, direction: "out", suggested_category: "Wire transfer fee", matched_vendor: "Fictional bank" },
+    { ...line, id: "qa-line-e", line_no: 2, posted_on: "2025-03-16", description: "Fictional wire fee", amount_cents: 2500, direction: "out", suggested_category: "Wire transfer fee", matched_vendor: "Fictional bank", qa_recorded_tx: "qa-bank-4" },
     { ...line, id: "qa-line-f", line_no: 3, posted_on: "2025-03-17", description: "Unclassified duplicate", amount_cents: 5000, direction: "out", suggested_category: null, duplicate_of: "qa-existing" },
   ];
   const special = [
-    { ...base, id: "qa-applied", file_name: "January original.pdf", status: "applied", lines: [{ ...line, id: "qa-line-a", applied_tx_id: "qa-tx" }] },
+    { ...base, id: "qa-applied", file_name: "January original.pdf", status: "applied", lines: [{ ...line, id: "qa-line-a", applied_tx_id: "qa-bank-6" }] },
     { ...base, id: "qa-copy", file_name: "January copy.pdf", created_at: "2025-02-03T12:00:00Z", lines: [{ ...line, id: "qa-line-b" }] },
     { ...base, id: "qa-corrected", file_name: "January corrected.pdf", created_at: "2025-02-04T12:00:00Z", closing_balance_cents: 1700000, lines: [{ ...line, id: "qa-line-c", amount_cents: 1600000 }] },
     { ...base, id: "qa-march", file_name: "March ready.pdf", created_at: "2025-04-01T12:00:00Z", period_start: "2025-03-01", period_end: "2025-03-31", opening_balance_cents: 100000, closing_balance_cents: 1592500, lines: marchLines },
@@ -57,14 +59,43 @@ export function qaStatementList(rows: ReturnType<typeof createQaStatements>, opt
   return { ...statementPage(items, options), accounts };
 }
 
-export function qaStatementDetail(rows: ReturnType<typeof createQaStatements>, uploadId: string) {
+/** The fictional Bank activity record behind a statement line, so both test screens show one record. */
+function qaActivity(bank: QaBankActivity | undefined, id: string | null | undefined): ActivityRecord | undefined {
+  const row = id ? bank?.transactions.find((transaction) => transaction.id === id) : undefined;
+  if (!row) return undefined;
+  return { bankTransactionId: row.id, category: row.books?.category ?? null, onboardingId: row.tag?.onboarding_id ?? null, assetId: null, assetLabel: row.tag?.asset_label ?? null, vendor: row.tag?.vendor_name ?? null, countedOnboardingId: row.countedOnboardingId };
+}
+
+export function qaStatementDetail(rows: ReturnType<typeof createQaStatements>, uploadId: string, bank?: QaBankActivity) {
   const upload = rows.find((row) => row.id === uploadId);
   if (!upload) throw new Error("Statement not found.");
   return {
     ...upload,
+    lines: upload.lines.map((line) => withActivity(line, qaActivity(bank, line.applied_tx_id), line.skip ? undefined : qaActivity(bank, line.qa_recorded_tx))),
     copyOf: statementCopyOf(upload, rows),
     investments: [],
     vendors: ["Fictional bank"],
     tie: balanceTie(upload.opening_balance_cents, upload.closing_balance_cents, upload.lines),
   };
+}
+
+/** Fictional Apply: lines Bank activity already has are connected to that record instead of added again. */
+export function qaApplyStatement(rows: ReturnType<typeof createQaStatements>, uploadId: string, bank?: QaBankActivity) {
+  const row = rows.find((upload) => upload.id === uploadId);
+  if (!row || row.status === "applied") throw new Error("Statement already applied.");
+  let applied = 0, connected = 0;
+  for (const line of row.lines) {
+    if (line.skip || line.applied_tx_id) continue;
+    const existing = qaActivity(bank, line.qa_recorded_tx);
+    const target = bank?.transactions.find((transaction) => transaction.id === line.qa_recorded_tx);
+    if (existing && target) {
+      // Bank activity's answers stay; only its blanks take the reviewed values.
+      const fill = blanksToFill(line, existing);
+      if (fill.category) target.books = { id: `e-${target.id}`, category: fill.category };
+      if (fill.vendor) target.tag = { ...(target.tag ?? {}), vendor_name: fill.vendor };
+      line.applied_tx_id = target.id; (line as { confirmed_category: string | null }).confirmed_category = existing.category ?? fill.category ?? line.confirmed_category; connected += 1;
+    } else { line.applied_tx_id = `qa-applied-${line.id}`; applied += 1; }
+  }
+  row.status = "applied";
+  return { applied, connected, receiptNotes: [] as string[] };
 }
