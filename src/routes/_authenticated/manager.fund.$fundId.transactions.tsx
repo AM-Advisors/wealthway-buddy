@@ -6,13 +6,14 @@ import { ClosingDesk } from "@/components/manager-closing-desk";
 import { CapitalCallsCard } from "@/components/fund-tabs/capital-calls-card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { statementUrlSearchShape } from "@/lib/statement-list-model";
+import { bankActivityUrlSearchShape } from "@/lib/bank-activity-model";
 import { z } from "zod";
 
 const VIEWS = ["activity", "bank", "wires", "closing"] as const;
 type View = (typeof VIEWS)[number];
 
 export const Route = createFileRoute("/_authenticated/manager/fund/$fundId/transactions")({
-  validateSearch: z.object({ view: z.custom<View>().optional().catch(undefined), ...statementUrlSearchShape }),
+  validateSearch: z.object({ view: z.custom<View>().optional().catch(undefined), ...statementUrlSearchShape, ...bankActivityUrlSearchShape }),
   head: () => ({ meta: [
     { title: "Fund transactions | Harmonious" }, { name: "description", content: "Track incoming wires, payments, closings, bank activity, and transaction exceptions." },
     { property: "og:title", content: "Fund transactions | Harmonious" }, { property: "og:description", content: "Track incoming wires, payments, closings, and transaction exceptions." },

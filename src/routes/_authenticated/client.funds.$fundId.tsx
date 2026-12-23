@@ -7,6 +7,7 @@ import { FundWorkspace, FUND_TABS, type FundTab } from "@/components/fund-worksp
 import { Button } from "@/components/ui/button";
 import { Building2, Users, FileText } from "lucide-react";
 import { statementUrlSearchShape } from "@/lib/statement-list-model";
+import { bankActivityUrlSearchShape } from "@/lib/bank-activity-model";
 import { z } from "zod";
 
 const TABS = FUND_TABS;
@@ -23,7 +24,7 @@ export const Route = createFileRoute("/_authenticated/client/funds/$fundId")({
       { name: "twitter:card", content: "summary" },
     ],
   }),
-  validateSearch: z.object({ tab: z.custom<Tab>().optional().catch(undefined), ...statementUrlSearchShape }),
+  validateSearch: z.object({ tab: z.custom<Tab>().optional().catch(undefined), ...statementUrlSearchShape, ...bankActivityUrlSearchShape }),
   component: ClientFundPage,
 });
 

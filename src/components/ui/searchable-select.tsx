@@ -8,9 +8,9 @@ import { cn } from "@/lib/utils";
 export type SearchableOption = { value: string; label: string; detail?: string | null; keywords?: string[]; disabled?: boolean; content?: ReactNode };
 
 /** Suggestions only use the options supplied by the existing authorized reader. */
-export function SearchableSelect({ options, children, value, onValueChange, placeholder = "Choose a contact…", disabled, className, id, "aria-label": label }: {
+export function SearchableSelect({ options, children, value, onValueChange, placeholder = "Choose a contact…", disabled, className, id, searchPlaceholder = "Search name, email or firm…", "aria-label": label }: {
   options?: SearchableOption[]; children?: ReactNode; value: string; onValueChange: (value: string) => void;
-  placeholder?: string; disabled?: boolean; className?: string; id?: string; "aria-label"?: string;
+  placeholder?: string; disabled?: boolean; className?: string; id?: string; searchPlaceholder?: string; "aria-label"?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
@@ -31,7 +31,7 @@ export function SearchableSelect({ options, children, value, onValueChange, plac
       </PopoverTrigger>
       <PopoverContent align="start" className="w-[var(--radix-popover-trigger-width)] max-w-[calc(100vw-2rem)] p-0">
         <Command>
-          <CommandInput aria-label={label ? `Search ${label}` : "Search contacts"} placeholder="Search name, email or firm…" value={search} onValueChange={setSearch} />
+          <CommandInput aria-label={label ? `Search ${label}` : "Search contacts"} placeholder={searchPlaceholder} value={search} onValueChange={setSearch} />
           <CommandList><CommandEmpty>No matches found.</CommandEmpty><CommandGroup>
             {items.map((option) => <CommandItem key={option.value} value={option.value || "__empty_selection__"} keywords={[option.label, option.detail ?? "", ...(option.keywords ?? [])]} disabled={option.disabled ?? false}
               onSelect={() => { onValueChange(option.value); setOpen(false); setSearch(""); }}>

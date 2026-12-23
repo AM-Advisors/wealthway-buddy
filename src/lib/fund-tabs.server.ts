@@ -385,13 +385,14 @@ export async function saveGenerated(uid: string, fundId: string, g: { templateKe
 
 export async function books(fundId: string, includeTests = true) {
   const d = await db();
-  const [{ data: txns }, { data: tags }, { data: entries }, grid, { data: assets }, { data: proposed }] = await Promise.all([
+  const [{ data: txns }, { data: tags }, { data: entries }, grid, { data: assets }, { data: proposed }, { data: expenseVendors }] = await Promise.all([
     d.from("bank_transactions").select("id, posted_on, amount_cents, name, description, direction").eq("offering_id", fundId).order("posted_on", { ascending: false }).limit(300),
     d.from("fund_transaction_tags").select("*").eq("offering_id", fundId),
     d.from("fund_ledger_entries").select("*").eq("offering_id", fundId).order("entry_date", { ascending: false }).limit(1000),
     investorGrid(fundId, undefined, includeTests),
     d.from("portfolio_assets").select("asset_name").eq("offering_id", fundId),
     d.from("fund_proposed_assets").select("asset_name").eq("offering_id", fundId),
+    d.from("fund_expense_records").select("vendor").eq("offering_id", fundId).limit(500),
   ]);
   const tagMap = new Map(((tags ?? []) as any[]).map((t) => [t.bank_transaction_id, t]));
   const live = ((entries ?? []) as any[]).filter((e) => !e.voided_at);
@@ -418,6 +419,8 @@ export async function books(fundId: string, includeTests = true) {
     report: { income, expense, net: income - expense, byCategory: Object.entries(byCat).map(([category, v]) => ({ category, ...v })) },
     investors: grid.map((g) => ({ id: g.id, name: g.name })),
     assets: [...new Set([...((assets ?? []) as any[]), ...((proposed ?? []) as any[])].map((a) => a.asset_name as string))],
+    // Vendor names already used in this fund (bank lines and expense records). Names only; never another fund's.
+    vendors: [...new Set([...((tags ?? []) as any[]).map((t) => String(t.vendor_name ?? "").trim()), ...((expenseVendors ?? []) as any[]).map((v) => String(v.vendor ?? "").trim())].filter(Boolean))].sort((x, y) => x.localeCompare(y)),
   };
 }
 
@@ -438,6 +441,41 @@ export async function categorizeTransaction(uid: string, fundId: string, bankTra
   });
   if (error) throw new Error("Couldn't save the classification.");
   return { ok: true };
+}
+
+/** Categorize several bank records at once; each one follows the same single-record rule. */
+export async function categorizeTransactions(uid: string, fundId: string, bankTransactionIds: string[], category: string | null) {
+  const ids = await fundTransactionIds(fundId, bankTransactionIds);
+  for (const id of ids) await categorizeTransaction(uid, fundId, id, category);
+  return { ok: true, count: ids.length };
+}
+
+async function fundTransactionIds(fundId: string, requested: string[]) {
+  const ids = [...new Set(requested)];
+  const { data, error } = await (await db()).from("bank_transactions").select("id").eq("offering_id", fundId).in("id", ids);
+  if (error) throw new Error("Couldn't check those bank transactions. Try again.");
+  if ((data ?? []).length !== ids.length) throw new Error("One of those bank transactions is not in this fund.");
+  return ids;
+}
+
+/** Name the vendor on one or more bank records. A label only: it never counts money, pays anyone or changes the books. */
+export async function setTransactionVendor(uid: string, fundId: string, bankTransactionIds: string[], vendor: string | null) {
+  const d = await db();
+  const ids = await fundTransactionIds(fundId, bankTransactionIds);
+  const { resolveVendorName } = await import("@/lib/bank-activity-model");
+  const [{ data: known }, { data: expenseVendors }] = await Promise.all([
+    d.from("fund_transaction_tags").select("bank_transaction_id, vendor_name, asset_label, portfolio_asset_id").eq("offering_id", fundId).limit(2000),
+    d.from("fund_expense_records").select("vendor").eq("offering_id", fundId).limit(500),
+  ]);
+  const tags = (known ?? []) as any[];
+  const name = resolveVendorName(vendor, [...tags.map((t) => String(t.vendor_name ?? "")), ...((expenseVendors ?? []) as any[]).map((v) => String(v.vendor ?? ""))].filter(Boolean));
+  const now = new Date().toISOString();
+  const { error } = await d.from("fund_transaction_tags").upsert(ids.map((id) => ({ bank_transaction_id: id, offering_id: fundId, vendor_name: name, tagged_by: uid, updated_at: now })));
+  if (error) throw new Error("Couldn't save the vendor.");
+  // Older statement imports copied the vendor into the asset label; clear that copy so the old name doesn't linger as an asset.
+  const stale = tags.filter((t) => ids.includes(String(t.bank_transaction_id)) && !t.portfolio_asset_id && t.asset_label && t.asset_label === t.vendor_name && t.asset_label !== name).map((t) => String(t.bank_transaction_id));
+  if (stale.length) await d.from("fund_transaction_tags").update({ asset_label: null }).eq("offering_id", fundId).in("bank_transaction_id", stale);
+  return { ok: true, vendor: name, count: ids.length };
 }
 
 export async function tagTransaction(uid: string, fundId: string, t: { bankTransactionId: string; onboardingId: string | null; assetLabel: string | null }) {

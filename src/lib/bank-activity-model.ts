@@ -1,0 +1,174 @@
+import { z } from "zod";
+import { STATEMENT_CATEGORIES, isExpenseCategory, isIncomeCategory, normDesc } from "./fund-books-model";
+
+/**
+ * Bank activity list: sorting, search, filters, vendor naming and category
+ * grouping. Pure presentation rules; nothing here counts money or changes books.
+ */
+export const BANK_ACTIVITY_SORTS = ["posted_on", "description", "amount", "category", "vendor", "investor", "asset"] as const;
+export type BankActivitySort = (typeof BANK_ACTIVITY_SORTS)[number];
+export const BANK_ACTIVITY_SHOWS = ["all", "uncategorized", "unmatched", "investor", "asset", "no_vendor"] as const;
+export type BankActivityShow = (typeof BANK_ACTIVITY_SHOWS)[number];
+export const BANK_ACTIVITY_FLOWS = ["all", "in", "out"] as const;
+export type BankActivityFlow = (typeof BANK_ACTIVITY_FLOWS)[number];
+
+export const bankActivityUrlSearchShape = {
+  bankQuery: z.string().optional().catch(undefined),
+  bankShow: z.string().optional().catch(undefined),
+  bankFlow: z.string().optional().catch(undefined),
+  bankCategory: z.string().optional().catch(undefined),
+  bankSort: z.string().optional().catch(undefined),
+  bankDirection: z.string().optional().catch(undefined),
+};
+
+export type BankActivityView = {
+  query: string;
+  show: BankActivityShow;
+  flow: BankActivityFlow;
+  category: string;
+  sort: BankActivitySort;
+  direction: "asc" | "desc";
+};
+
+const oneOf = <T extends string>(value: unknown, values: readonly T[], fallback: T): T =>
+  typeof value === "string" && values.includes(value as T) ? value as T : fallback;
+
+export function normalizeBankActivityView(input: Partial<Record<keyof BankActivityView, unknown>>): BankActivityView {
+  return {
+    query: typeof input.query === "string" ? input.query.trim().slice(0, 200) : "",
+    show: oneOf(input.show, BANK_ACTIVITY_SHOWS, "all"),
+    flow: oneOf(input.flow, BANK_ACTIVITY_FLOWS, "all"),
+    category: typeof input.category === "string" && STATEMENT_CATEGORIES.includes(input.category) ? input.category : "all",
+    sort: oneOf(input.sort, BANK_ACTIVITY_SORTS, "posted_on"),
+    direction: oneOf(input.direction, ["asc", "desc"] as const, "desc"),
+  };
+}
+
+export type BankActivityRow = {
+  id: string;
+  posted_on: string;
+  amount_cents: number | string;
+  name?: string | null;
+  description?: string | null;
+  direction?: string | null;
+  books?: { category: string } | null;
+  tag?: { onboarding_id?: string | null; asset_label?: string | null; vendor_name?: string | null } | null;
+  countedOnboardingId?: string | null;
+  matched_invoice_id?: string | null;
+  matched_application_id?: string | null;
+};
+
+export const rowDescription = (row: BankActivityRow) => String(row.name || row.description || "").trim();
+export const rowVendor = (row: BankActivityRow) => row.tag?.vendor_name?.trim() || null;
+export const rowInvestorId = (row: BankActivityRow) => row.countedOnboardingId ?? row.tag?.onboarding_id ?? null;
+/** Older statement imports copied the vendor into the asset label; that copy is not an asset. */
+export const rowAsset = (row: BankActivityRow) => {
+  const asset = row.tag?.asset_label?.trim() || null;
+  return asset && asset !== rowVendor(row) ? asset : null;
+};
+export const rowCents = (row: BankActivityRow) => Math.abs(Number(row.amount_cents));
+export const rowSigned = (row: BankActivityRow) => (row.direction === "out" ? -1 : 1) * rowCents(row);
+
+export function rowNeeds(row: BankActivityRow): string[] {
+  const needs: string[] = [];
+  if (!row.books) needs.push("Category");
+  if (row.direction === "out" && !rowVendor(row) && !rowAsset(row) && !rowInvestorId(row)) needs.push("Vendor");
+  return needs;
+}
+
+export function filterBankActivity<T extends BankActivityRow>(rows: T[], view: BankActivityView, investorName: (id: string) => string | null): T[] {
+  const words = view.query.toLowerCase().split(/\s+/).filter(Boolean);
+  return rows.filter((row) => {
+    if (view.flow !== "all" && (row.direction === "out" ? "out" : "in") !== view.flow) return false;
+    if (view.category !== "all" && row.books?.category !== view.category) return false;
+    const investor = rowInvestorId(row);
+    if (view.show === "uncategorized" && row.books) return false;
+    if (view.show === "investor" && !investor) return false;
+    if (view.show === "asset" && !rowAsset(row)) return false;
+    if (view.show === "no_vendor" && (row.direction !== "out" || rowVendor(row))) return false;
+    if (view.show === "unmatched" && (investor || rowAsset(row) || rowVendor(row) || row.matched_invoice_id || row.matched_application_id || row.books)) return false;
+    if (!words.length) return true;
+    const text = [rowDescription(row), row.description, rowVendor(row), row.books?.category, rowAsset(row), investor ? investorName(investor) : null, (rowCents(row) / 100).toFixed(2), row.posted_on]
+      .filter(Boolean).join(" ").toLowerCase();
+    return words.every((word) => text.includes(word.replace(/[$,]/g, "")) || text.includes(word));
+  });
+}
+
+/** Blank values always sort last, whichever way the column is sorted. */
+export function sortBankActivity<T extends BankActivityRow>(rows: T[], sort: BankActivitySort, direction: "asc" | "desc", investorName: (id: string) => string | null): T[] {
+  const key = (row: T): string | number | null => {
+    switch (sort) {
+      case "posted_on": return row.posted_on || null;
+      case "description": return rowDescription(row).toLowerCase() || null;
+      case "amount": return rowSigned(row);
+      case "category": return row.books?.category?.toLowerCase() ?? null;
+      case "vendor": return rowVendor(row)?.toLowerCase() ?? null;
+      case "investor": { const id = rowInvestorId(row); return id ? (investorName(id) ?? "").toLowerCase() || null : null; }
+      case "asset": return rowAsset(row)?.toLowerCase() ?? null;
+    }
+  };
+  const flip = direction === "asc" ? 1 : -1;
+  return rows.map((row, index) => ({ row, index, value: key(row) })).sort((a, b) => {
+    if (a.value == null || b.value == null) return a.value == null && b.value == null ? a.index - b.index : a.value == null ? 1 : -1;
+    const order = typeof a.value === "number" && typeof b.value === "number" ? a.value - b.value : String(a.value).localeCompare(String(b.value));
+    return order ? order * flip : a.index - b.index;
+  }).map((item) => item.row);
+}
+
+export function bankActivitySummary(rows: BankActivityRow[]) {
+  let inCents = 0, outCents = 0, needCategory = 0, needVendor = 0;
+  for (const row of rows) {
+    if (row.direction === "out") outCents += rowCents(row); else inCents += rowCents(row);
+    if (!row.books) needCategory += 1;
+    if (row.direction === "out" && !rowVendor(row)) needVendor += 1;
+  }
+  return { inCents, outCents, needCategory, needVendor };
+}
+
+/* ---------------- Vendors ---------------- */
+
+export const VENDOR_NAME_MAX = 120;
+export const cleanVendorName = (value: string) => value.replace(/\s+/g, " ").trim().slice(0, VENDOR_NAME_MAX);
+
+/** A typed name reuses the saved spelling when the fund already has that vendor, so one vendor never appears twice. */
+export function resolveVendorName(input: string | null | undefined, existing: readonly string[]): string | null {
+  const name = cleanVendorName(input ?? "");
+  if (!name) return null;
+  return existing.find((vendor) => vendor.toLowerCase() === name.toLowerCase()) ?? name;
+}
+
+export function vendorChoices(existing: readonly string[], typed: string): { vendors: string[]; create: string | null } {
+  const vendors = [...new Set(existing.map(cleanVendorName).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  const name = cleanVendorName(typed);
+  return { vendors, create: name && !vendors.some((vendor) => vendor.toLowerCase() === name.toLowerCase()) ? name : null };
+}
+
+const sameBankText = (a: BankActivityRow, b: BankActivityRow) => {
+  const key = normDesc(rowDescription(a));
+  return key.length >= 4 && key === normDesc(rowDescription(b));
+};
+
+/** The vendor already named on another line with the same bank description. A suggestion only. */
+export function suggestedVendor(row: BankActivityRow, rows: BankActivityRow[]): string | null {
+  if (rowVendor(row)) return null;
+  return rows.map((other) => other.id !== row.id && sameBankText(row, other) ? rowVendor(other) : null).find(Boolean) ?? null;
+}
+
+/** Other lines with the same bank description and direction that have no vendor yet. */
+export function similarWithoutVendor(row: BankActivityRow, rows: BankActivityRow[]): string[] {
+  return rows.filter((other) => other.id !== row.id && !rowVendor(other) && (other.direction === "out") === (row.direction === "out") && sameBankText(row, other)).map((other) => other.id);
+}
+
+/* ---------------- Categories ---------------- */
+
+export type CategoryGroup = "Expenses" | "Income" | "Capital and investments";
+export const categoryGroup = (category: string): CategoryGroup =>
+  isExpenseCategory(category) ? "Expenses" : isIncomeCategory(category) ? "Income" : "Capital and investments";
+
+/** Categories ordered for the line: money out lists expenses first, money in lists capital and income first. */
+export function categoryChoices(direction: "in" | "out"): { value: string; label: string; group: CategoryGroup }[] {
+  const order: CategoryGroup[] = direction === "out" ? ["Expenses", "Capital and investments", "Income"] : ["Capital and investments", "Income", "Expenses"];
+  return STATEMENT_CATEGORIES.map((category, index) => ({ value: category, label: category, group: categoryGroup(category), index }))
+    .sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group) || a.index - b.index)
+    .map(({ value, label, group }) => ({ value, label, group }));
+}

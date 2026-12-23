@@ -1,6 +1,7 @@
 import { invalidateFund } from "@/lib/fund-query-keys";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 
@@ -12,14 +13,16 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { WireFromBankForm } from "@/components/wire-from-bank-form";
 import { LEDGER_CATEGORIES } from "@/lib/fund-doc-templates";
-import { STATEMENT_CATEGORIES, ruleCategory } from "@/lib/fund-books-model";
-import { addLedgerEntryFn, categorizeTransactionFn, fundBooksFn, tagTransactionFn, voidLedgerEntryFn } from "@/lib/fund-tabs.functions";
+import { addLedgerEntryFn, fundBooksFn, voidLedgerEntryFn } from "@/lib/fund-tabs.functions";
+import { normalizeBankActivityView, type BankActivityView } from "@/lib/bank-activity-model";
+import { Transactions } from "./bank-activity";
+
+export { Transactions };
 import { fmtDate, toCents, usd } from "./shared";
 import { StatementUpload } from "./statement-upload";
 import { ManualTransactionForm } from "./manual-books-entry";
 import { CapitalCallsCard } from "./capital-calls-card";
 
-const NONE = "__none";
 
 /** The fund's banking home: how to share the account, the statements and transactions on it, and the receiving details. */
 export function BankingTab({ fundId, staff = false }: { fundId: string; staff?: boolean }) {
@@ -57,113 +60,26 @@ export function BankStatementsSection({ fundId, staff }: { fundId: string; staff
 
 export function BankTransactionsSection({ fundId, staff, readOnly = false }: { fundId: string; staff: boolean; readOnly?: boolean }) {
   const q = useBooks(fundId);
+  // Sorting and filters live in the page address, so a refresh or a shared link keeps the same view.
+  const search = useSearch({ strict: false }) as Record<string, unknown>;
+  const navigate = useNavigate();
+  const view = normalizeBankActivityView({ query: search["bankQuery"], show: search["bankShow"], flow: search["bankFlow"], category: search["bankCategory"], sort: search["bankSort"], direction: search["bankDirection"] });
+  const setView = (next: BankActivityView) => {
+    void navigate({ to: ".", replace: true, resetScroll: false, search: (previous) => ({
+      ...previous,
+      bankQuery: next.query || undefined, bankShow: next.show === "all" ? undefined : next.show, bankFlow: next.flow === "all" ? undefined : next.flow,
+      bankCategory: next.category === "all" ? undefined : next.category, bankSort: next.sort === "posted_on" ? undefined : next.sort, bankDirection: next.direction === "desc" ? undefined : next.direction,
+    }) });
+  };
   const d = q.data as any;
   if (q.isPending) return <p className="text-sm text-muted-foreground">Loading bank transactions…</p>;
   if (q.error || !d) return booksProblem(q);
   return (
     <div className="space-y-5">
-      <Transactions fundId={fundId} d={d} readOnly={readOnly} staff={staff} />
+      <Transactions fundId={fundId} d={d} readOnly={readOnly} staff={staff} view={view} onViewChange={setView} />
       <RepeatCosts d={d} />
       {staff && !readOnly && <ManualTransactionForm fundId={fundId} investors={d.investors ?? []} />}
     </div>
-  );
-}
-
-export function Transactions({ fundId, d, readOnly = false, staff = false }: { fundId: string; d: any; readOnly?: boolean; staff?: boolean }) {
-  const qc = useQueryClient();
-  const [show, setShow] = useState<"all" | "unmatched" | "investor" | "asset" | "uncategorized">("all");
-  const [cat, setCat] = useState<string>("all");
-  const rows = (d.transactions as any[]).filter((t) => show === "all" ? true : show === "uncategorized" ? !t.books : show === "unmatched" ? !t.tag?.onboarding_id && !t.tag?.asset_label && !t.matched_invoice_id && !t.matched_application_id && !t.books : show === "investor" ? !!t.tag?.onboarding_id : !!t.tag?.asset_label)
-    .filter((t) => cat === "all" || t.books?.category === cat);
-  const used = [...new Set((d.transactions as any[]).map((t) => t.books?.category).filter(Boolean))].sort() as string[];
-  const categorize = useServerFn(categorizeTransactionFn);
-  const cm = useMutation({
-    mutationFn: (v: { id: string; category: string | null }) => categorize({ data: { fundId, bankTransactionId: v.id, category: v.category } }),
-    onSuccess: () => { void invalidateFund(qc, fundId); void qc.invalidateQueries({ queryKey: ["fund-books", fundId] }); }, onError: (e: Error) => toast.error(e.message),
-  });
-  const tag = useServerFn(tagTransactionFn);
-  const m = useMutation({
-    mutationFn: (v: { id: string; onboardingId: string | null; assetLabel: string | null }) => tag({ data: { fundId, bankTransactionId: v.id, onboardingId: v.onboardingId, assetLabel: v.assetLabel } }),
-    onSuccess: (r: any) => {
-      if (r?.funding === "funded") toast.success("Wire counted. This investor is now funded.");
-      else if (r?.funding === "counted") toast.success("Wire counted toward this investor. The amount doesn't equal their commitment yet.");
-      else if (r?.funding === "not_counted") toast.error(`Investor saved on this line, but the wire was not counted toward funding. ${r.note ?? ""}`.trim());
-      void qc.invalidateQueries({ queryKey: ["fund-books", fundId] });
-      if (r?.funding === "funded" || r?.funding === "counted") {
-        void invalidateFund(qc, fundId);
-        void qc.invalidateQueries({ predicate: (x) => ["onboarding-review", "onboarding-queue", "fund-investor", "fund-investor-records", "investor-record", "investment-readiness", "onboarding"].includes(String(x.queryKey[0])) });
-      }
-    },
-    onError: (e: Error) => toast.error(e.message),
-  });
-  const nameOf = (id: string) => d.investors.find((i: any) => i.id === id)?.name ?? "this investor";
-  const pickInvestor = (t: any, v: string) => {
-    const onboardingId = v === NONE ? null : v;
-    // Harmonious picking the investor on an incoming wire counts it toward their funding, so ask first.
-    if (staff && onboardingId && t.direction !== "out" && Number(t.amount_cents) > 0 && !t.countedOnboardingId
-      && !window.confirm(`Count this ${usd(Math.abs(Number(t.amount_cents)))} wire toward ${nameOf(onboardingId)}'s funding? This can't be undone here.`)) return;
-    m.mutate({ id: t.id, onboardingId, assetLabel: t.tag?.asset_label ?? null });
-  };
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="text-base">Bank activity</CardTitle>
-        <CardDescription>{readOnly ? "Recorded bank activity, categories and investor or asset matches. These records cannot be changed here." : `Give each line a category (wire fee, Harmonious fees, insurance, legal and more) so it shows in the books. Assign incoming wires to the investor they came from and payments to the asset they were for. ${staff ? "Picking the investor on an incoming wire counts it toward their funding right away." : "Harmonious confirms each investor wire before it counts toward funding."}`}</CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-3">
-        {d.transactions.length > 0 && (
-          <div className="flex flex-wrap gap-1">
-            {([["all", "All"], ["uncategorized", "No category yet"], ["unmatched", "Unmatched"], ["investor", "Matched to an investor"], ["asset", "Matched to an asset"]] as const).map(([v, l]) => (
-              <Button key={v} size="sm" variant={show === v ? "default" : "outline"} onClick={() => setShow(v)}>{l}</Button>
-            ))}
-            {used.length > 0 && (
-              <Select value={cat} onValueChange={setCat}>
-                <SelectTrigger className="h-8 w-56" aria-label="Filter by category"><SelectValue /></SelectTrigger>
-                <SelectContent><SelectItem value="all">Every category</SelectItem>{used.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent>
-              </Select>
-            )}
-          </div>
-        )}
-        {d.transactions.length === 0 ? <p className="py-6 text-center text-sm text-muted-foreground">{readOnly ? "No bank transactions have been recorded." : "No transactions yet. Apply a statement or add one below."}</p> : rows.length === 0 ? <p className="py-4 text-sm text-muted-foreground">Nothing in this view.</p> : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[960px] text-sm">
-              <thead className="text-left text-xs text-muted-foreground"><tr><th className="py-2">Date</th><th>Description</th><th className="text-right">Amount</th><th>Category</th><th>Investor</th><th>Asset</th></tr></thead>
-              <tbody>
-                {rows.map((t: any) => (
-                  <tr key={t.id} className="border-t">
-                    <td className="py-2 whitespace-nowrap">{fmtDate(t.posted_on)}</td>
-                    <td>{t.name || t.description || "-"}</td>
-                    <td className="text-right">{t.direction === "out" ? "-" : ""}{usd(Math.abs(Number(t.amount_cents)))}</td>
-                    <td className="w-52">
-                      {readOnly ? (t.books?.category ?? <span className="text-muted-foreground">No category</span>) : <>
-                        <Select value={t.books?.category ?? NONE} disabled={cm.isPending} onValueChange={(v) => cm.mutate({ id: t.id, category: v === NONE ? null : v })}>
-                          <SelectTrigger className="h-8" aria-label="Category"><SelectValue placeholder="Pick a category" /></SelectTrigger>
-                          <SelectContent><SelectItem value={NONE}>No category</SelectItem>{STATEMENT_CATEGORIES.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent>
-                        </Select>
-                        {!t.books && (() => { const sug = ruleCategory(String(t.name || t.description || ""), t.direction === "out" ? "out" : "in"); return sug ? <button type="button" className="mt-1 text-xs text-primary underline" onClick={() => cm.mutate({ id: t.id, category: sug })}>Use suggested: {sug}</button> : null; })()}
-                      </>}
-                    </td>
-                    <td className="w-48">
-                      {readOnly ? (d.investors.find((i: any) => i.id === (t.countedOnboardingId ?? t.tag?.onboarding_id))?.name ?? <span className="text-muted-foreground">Not matched</span>) : t.countedOnboardingId ? <span className="font-medium">{nameOf(t.countedOnboardingId)}</span> : <Select value={t.tag?.onboarding_id ?? NONE} disabled={m.isPending} onValueChange={(v) => pickInvestor(t, v)}>
-                        <SelectTrigger className="h-8" aria-label="Investor"><SelectValue /></SelectTrigger>
-                        <SelectContent><SelectItem value={NONE}>None</SelectItem>{d.investors.map((i: any) => <SelectItem key={i.id} value={i.id}>{i.name}</SelectItem>)}</SelectContent>
-                      </Select>}
-                      {t.countedOnboardingId ? <Badge className="mt-1">Counted toward funding</Badge> : staff && !readOnly && t.tag?.onboarding_id && t.direction !== "out" ? <button type="button" className="mt-1 text-xs text-primary underline" disabled={m.isPending} onClick={() => pickInvestor(t, t.tag.onboarding_id)}>Not counted yet. Count toward funding</button> : null}
-                    </td>
-                    <td className="w-48">
-                      {readOnly ? (t.tag?.asset_label ?? <span className="text-muted-foreground">Not matched</span>) : <Select value={t.tag?.asset_label ?? NONE} onValueChange={(v) => m.mutate({ id: t.id, onboardingId: t.tag?.onboarding_id ?? null, assetLabel: v === NONE ? null : v })}>
-                        <SelectTrigger className="h-8"><SelectValue /></SelectTrigger>
-                        <SelectContent><SelectItem value={NONE}>None</SelectItem>{d.assets.map((a: string) => <SelectItem key={a} value={a}>{a}</SelectItem>)}</SelectContent>
-                      </Select>}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </CardContent>
-    </Card>
   );
 }
 

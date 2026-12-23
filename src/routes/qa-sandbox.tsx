@@ -48,6 +48,7 @@ import { QaCloseComparison } from "@/components/qa-close-comparison";
 import { QaLedgerPeriodCheck } from "@/components/qa-ledger-period";
 import { QaFundingMismatchCheck } from "@/components/qa-funding-mismatch";
 import { StatementUpload } from "@/components/fund-tabs/statement-upload";
+import { BankTransactionsSection } from "@/components/fund-tabs/banking-tab";
 import { SharedStatements } from "@/components/shared-fund-records";
 import { QaInvestorScreens } from "@/components/qa-investor-screens";
 import { QaAccountConfirmationCheck } from "@/components/qa-account-confirmation";
@@ -172,7 +173,7 @@ function SandboxShell({ children }: { children: React.ReactNode }) {
 
 function SandboxHome() {
   const { state, role } = useQa();
-  const [tab, setTab] = useState<"investor" | "wire" | "billing" | "guide" | "commercial" | "documents" | "fund" | "tax" | "questionnaire" | "portfolio" | "own" | "signin" | "journey" | "foundation" | "shared" | "custom" | "poa" | "signatures" | "closes" | "ledger" | "investorScreens" | "fundingCheck" | "statements" | "account" | "teamInvites" | "changes" | "identityReview">("investor");
+  const [tab, setTab] = useState<"investor" | "wire" | "billing" | "guide" | "commercial" | "documents" | "fund" | "tax" | "questionnaire" | "portfolio" | "own" | "signin" | "journey" | "foundation" | "shared" | "custom" | "poa" | "signatures" | "closes" | "ledger" | "investorScreens" | "fundingCheck" | "statements" | "bankActivity" | "account" | "teamInvites" | "changes" | "identityReview">("investor");
   const [formKey, setFormKey] = useState(0);
   return (
     <>
@@ -210,12 +211,13 @@ function SandboxHome() {
             <Button size="sm" variant={tab === "fundingCheck" ? "default" : "outline"} onClick={() => setTab("fundingCheck")}>Funding check</Button>
             <Button size="sm" variant={tab === "identityReview" ? "default" : "outline"} onClick={() => setTab("identityReview")}>Identity review reasons</Button>
             <Button size="sm" variant={tab === "statements" ? "default" : "outline"} onClick={() => setTab("statements")}>Statement review</Button>
+            <Button size="sm" variant={tab === "bankActivity" ? "default" : "outline"} onClick={() => setTab("bankActivity")}>Bank activity</Button>
             <Button size="sm" variant={tab === "account" ? "default" : "outline"} onClick={() => setTab("account")}>Account confirmation</Button>
             <Button size="sm" variant={tab === "teamInvites" ? "default" : "outline"} onClick={() => setTab("teamInvites")}>Team invitation status</Button>
             <Button size="sm" variant={tab === "changes" ? "default" : "outline"} onClick={() => setTab("changes")}>Transfers and signatures</Button>
             <Button size="sm" variant="ghost" onClick={() => setFormKey((k) => k + 1)}>Reset form</Button>
           </div>
-          {tab === "identityReview" ? <QaIdentityReview /> : tab === "changes" ? <QaInvestorChangesCheck /> : tab === "teamInvites" ? <section aria-label="Fictional team invitations"><p className="mb-3 text-sm text-muted-foreground">Fictional people and email reports only. No real invitations are sent.</p><TeamTab fundId={QA_FUND_ID} /></section> : tab === "account" ? <QaAccountConfirmationCheck /> : tab === "statements" ? <QaStatementReview staff={role === "staff"} /> : tab === "investorScreens" ? <QaInvestorScreens /> : tab === "fundingCheck" ? <QaFundingMismatchCheck /> : tab === "ledger" ? <QaLedgerPeriodCheck /> : tab === "closes" ? <QaCloseComparison /> : tab === "investor" ? (
+          {tab === "identityReview" ? <QaIdentityReview /> : tab === "changes" ? <QaInvestorChangesCheck /> : tab === "teamInvites" ? <section aria-label="Fictional team invitations"><p className="mb-3 text-sm text-muted-foreground">Fictional people and email reports only. No real invitations are sent.</p><TeamTab fundId={QA_FUND_ID} /></section> : tab === "account" ? <QaAccountConfirmationCheck /> : tab === "statements" ? <QaStatementReview staff={role === "staff"} /> : tab === "bankActivity" ? <QaBankActivity staff={role === "staff"} /> : tab === "investorScreens" ? <QaInvestorScreens /> : tab === "fundingCheck" ? <QaFundingMismatchCheck /> : tab === "ledger" ? <QaLedgerPeriodCheck /> : tab === "closes" ? <QaCloseComparison /> : tab === "investor" ? (
             <CreateInvestor key={formKey} fundId={QA_FUND_ID} isStaff={role === "staff"} />
           ) : tab === "signatures" ? <section aria-label="Signatures"><p className="mb-3 text-sm text-muted-foreground">Fictional fund manager Dana Rowe: side letters, subscription agreements and an operating agreement on invented funds. Switch to Harmonious staff to see every fund.</p><SignatureCenter key={state.role} surface={state.role === "staff" ? "ops" : "client"} everything={state.role === "staff"} /></section> : tab === "custom" ? <QaCustomServicesArea /> : tab === "foundation" ? <QaFoundationArea /> : tab === "shared" ? <QaSharedFundReview key={formKey} /> : tab === "journey" ? <QaInvestorJourneyLauncher /> : tab === "signin" ? <QaSignInCheck key={formKey} /> : tab === "own" ? <section aria-label="What I own check"><p className="mb-3 text-sm text-muted-foreground">Fictional owner John Smith: invented accounts, property, one loan and two fund commitments.</p><Suspense fallback={<p>Loading…</p>}><div className="space-y-6"><WhatIOwn /><FamilyPortfolio /></div></Suspense></section> : tab === "portfolio" ? <section aria-label="Consolidated portfolio"><p className="mb-3 text-sm text-muted-foreground">Fictional owner John Smith: a family trust that owns 40% of a holding company, one platform fund and one outside venture fund.</p><Suspense fallback={<p>Loading…</p>}><WealthPortfolio /></Suspense></section> : tab === "poa" ? <section aria-label="Power of attorney"><p className="mb-3 text-sm text-muted-foreground">Fictional investor John Smith: four invented powers of attorney, one person waiting to accept, one active, one with no account yet, and one still needing review.</p><PowerOfAttorneyCard subject={{ kind: "investment_profile", id: QA_POA_PROFILE }} /></section> : tab === "questionnaire" ? <section aria-label="Investor questionnaire"><h2 className="text-lg font-semibold">Investor questionnaire</h2><FinancialBackgroundPanel onboardingId="qa-financial-investment" done={() => {}} /></section> : tab === "tax" ? <TaxSignPanel onboardingId="qa-tax-investment" done={() => {}} /> : tab === "fund" ? <QaSelfServeFund key={formKey} /> : tab === "documents" ? <QaFundDocuments key={`${formKey}-${role}`} /> : tab === "commercial" ? <QaCommercialWorkflow key={formKey} /> : tab === "billing" ? <QaBillingReadback key={formKey} /> : tab === "guide" ? <InvestorOnboardingGuide /> : (
             <Card>
@@ -355,6 +357,16 @@ function QaFoundationArea() {
       {added.length > 0 && <ul aria-label="Fictional quote lines" className="space-y-1 text-sm">{added.map((l, i) => <li key={i}>{l.label} · ${(l.unitCents / 100).toLocaleString()} · {l.billing}</li>)}</ul>}
     </section>
   );
+}
+
+/** Invented bank lines only; every save is answered by the in-memory fixture. */
+function QaBankActivity({ staff }: { staff: boolean }) {
+  const [view, setView] = useState<"edit" | "readOnly">("edit");
+  return <div className="space-y-4">
+    <p className="text-sm text-muted-foreground">Fictional bank lines, vendors and investors only. Nothing is counted, paid or saved to real records.</p>
+    <div className="flex gap-2" aria-label="Bank activity test view"><Button size="sm" variant={view === "edit" ? "default" : "outline"} onClick={() => setView("edit")}>Working view</Button><Button size="sm" variant={view === "readOnly" ? "default" : "outline"} onClick={() => setView("readOnly")}>Read-only view</Button></div>
+    <BankTransactionsSection fundId={QA_FUND_ID} staff={staff} readOnly={view === "readOnly"} />
+  </div>;
 }
 
 /** The real list is answered only by the isolated in-memory fictional statement fixture. */

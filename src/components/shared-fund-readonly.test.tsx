@@ -19,7 +19,7 @@ vi.mock("@tanstack/react-query", () => ({
   useQuery: () => ({ data: { documents: state.documents }, isPending: false, error: null }),
 }));
 vi.mock("@/lib/fund-tabs.functions", () => ({
-  addLedgerEntryFn: {}, categorizeTransactionFn: {}, fundBooksFn: {}, tagTransactionFn: {}, voidLedgerEntryFn: {},
+  addLedgerEntryFn: {}, categorizeTransactionFn: {}, categorizeTransactionsFn: {}, setTransactionVendorFn: {}, fundBooksFn: {}, tagTransactionFn: {}, voidLedgerEntryFn: {},
 }));
 vi.mock("@/lib/fund-books.functions", () => ({
   addLiabilityFn: {}, applyStatementFn: {}, booksFiguresFn: {}, listLiabilitiesFn: {}, listStatementsFn: {}, removeStatementFn: {}, saveStatementDraftFn: {}, settleLiabilityFn: {}, statementDetailFn: {}, updateStatementLineFn: {}, uploadStatementFn: {},
@@ -62,6 +62,7 @@ describe("auditor read-only presentation", () => {
     expect(document.body.textContent).toContain("Example Asset");
     expect(document.body.textContent).toContain("Recorded income and expenses");
     expect(document.body.textContent).not.toContain("Use suggested:");
+    expect(document.body.querySelectorAll('table [role="combobox"], [role="checkbox"]').length).toBe(0);
     expect(document.body.textContent).not.toContain("Add entry");
     expect(document.body.textContent).not.toContain("Void");
   });

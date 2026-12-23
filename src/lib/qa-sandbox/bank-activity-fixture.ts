@@ -1,0 +1,53 @@
+import { resolveVendorName } from "@/lib/bank-activity-model";
+import { STATEMENT_CATEGORIES } from "@/lib/fund-books-model";
+
+export const QA_BANK_ACTIVITY_FNS = ["fundBooksFn", "categorizeTransactionFn", "categorizeTransactionsFn", "setTransactionVendorFn", "tagTransactionFn"] as const;
+
+/** Invented bank lines only. Calls never reach the real backend. */
+export function createQaBankActivity() {
+  const line = (id: string, posted_on: string, name: string, cents: number, direction: "in" | "out", category: string | null, tag: { onboarding_id?: string | null; asset_label?: string | null; vendor_name?: string | null } | null = null) =>
+    ({ id, posted_on, name, description: "From statement Fictional.pdf", amount_cents: direction === "in" ? cents : -cents, direction, books: category ? { id: `e-${id}`, category } : null, tag, countedOnboardingId: null as string | null });
+  return {
+    transactions: [
+      line("qa-bank-1", "2026-03-04", "WIRE FEE 0031", 2500, "out", "Wire transfer fee", { vendor_name: "Fictional Bank" }),
+      line("qa-bank-2", "2026-03-02", "ORIG CO NAME:EXAMPLE LAW LLP", 480000, "out", null),
+      line("qa-bank-3", "2026-02-18", "WIRE IN EXAMPLE INVESTOR ONE", 25000000, "in", "Capital contribution", { onboarding_id: "qa-investor-1" }),
+      line("qa-bank-4", "2026-02-10", "WIRE FEE 0031", 2500, "out", null),
+      line("qa-bank-5", "2026-01-22", "PURCHASE EXAMPLE HOLDINGS", 12000000, "out", "Investment purchase", { asset_label: "Example Holdings" }),
+      line("qa-bank-6", "2026-01-09", "WIRE IN EXAMPLE INVESTOR TWO", 10000000, "in", null),
+    ],
+    investors: [{ id: "qa-investor-1", name: "Example Investor One" }, { id: "qa-investor-2", name: "Example Investor Two" }],
+    assets: ["Example Holdings", "Sample Ventures"],
+    vendors: ["Fictional Bank"],
+    repeatCosts: [] as unknown[],
+  };
+}
+export type QaBankActivity = ReturnType<typeof createQaBankActivity>;
+
+export function handleQaBankActivityCall(fnName: string, data: any, role: "staff" | "manager", state: QaBankActivity): unknown {
+  const find = (id: string) => { const row = state.transactions.find((t) => t.id === id); if (!row) throw new Error("That bank transaction is not in this fund."); return row; };
+  const category = (id: string, value: string | null) => {
+    if (value && !STATEMENT_CATEGORIES.includes(value)) throw new Error("Pick a category from the list.");
+    find(id).books = value ? { id: `e-${id}`, category: value } : null;
+  };
+  switch (fnName) {
+    case "fundBooksFn": return structuredClone(state);
+    case "categorizeTransactionFn": category(String(data.bankTransactionId), data.category ?? null); return { ok: true };
+    case "categorizeTransactionsFn": for (const id of data.bankTransactionIds as string[]) category(id, data.category ?? null); return { ok: true, count: data.bankTransactionIds.length };
+    case "setTransactionVendorFn": {
+      const name = resolveVendorName(data.vendor, state.vendors);
+      for (const id of data.bankTransactionIds as string[]) { const row = find(id); row.tag = { ...(row.tag ?? {}), vendor_name: name }; }
+      if (name && !state.vendors.includes(name)) state.vendors = [...state.vendors, name].sort();
+      return { ok: true, vendor: name, count: data.bankTransactionIds.length };
+    }
+    default: {
+      const row = find(String(data.bankTransactionId));
+      if (row.countedOnboardingId && row.countedOnboardingId !== data.onboardingId) throw new Error("This wire already counts toward an investor's funding, so the investor can't be changed here.");
+      row.tag = { ...(row.tag ?? {}), onboarding_id: data.onboardingId ?? null, asset_label: data.assetLabel ?? null };
+      // Only the fictional staff role counts an incoming wire; a manager's pick stays a label.
+      if (role !== "staff" || !data.onboardingId || row.direction !== "in") return { ok: true, funding: row.countedOnboardingId ? "already_counted" : "label_only", note: null };
+      row.countedOnboardingId = data.onboardingId;
+      return { ok: true, funding: "counted", note: null };
+    }
+  }
+}
