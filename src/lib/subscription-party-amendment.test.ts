@@ -1,0 +1,23 @@
+import { describe, expect, it } from "vitest";
+import { partyAmendmentProblem, partyEffectProblem, type AmendmentParty, type PartyAmendmentInput, type PartySigner, type PartySignature } from "./subscription-party-amendment";
+const removed: PartySigner = { key: "removed", personId: "p", name: "Previous Party", role: "removed" };
+const added: PartySigner = { key: "added", personId: "q", name: "New Party", role: "added" };
+const party: AmendmentParty = { id: "added", person_id: "q", name: "New Party", role: "member", status: "pending_amendment", verified: true, is_authorized_signer: false, ownership_percent: null };
+const sig = (s: PartySigner, status: "signed" | "excused" = "signed"): PartySignature => ({ signer_key: s.key, person_id: s.personId, status, signed_name: status === "signed" ? s.name : null, recorded_at: "2026-12-23", reason: status === "excused" ? "Death, evidence reviewed" : null });
+describe("party amendment effectiveness", () => {
+  it("requires the removed party's signature", () => expect(partyEffectProblem([removed, added], [sig(added)], [party], "2026-12-23", "2026-12-23")).toMatch(/signatures/));
+  it("permits reviewed inability evidence only for a removed party", () => expect(partyEffectProblem([removed, added], [sig(removed, "excused"), sig(added)], [party], "2026-12-23", "2026-12-23")).toBeNull());
+  it("never excuses the added party's signature", () => expect(partyEffectProblem([added], [sig(added, "excused")], [party], "2026-12-23", "2026-12-23")).toMatch(/signatures/));
+  it("does not accept another person's signature", () => expect(partyEffectProblem([added], [{ ...sig(added), person_id: "other" }], [party], "2026-12-23", "2026-12-23")).toMatch(/signatures/));
+  it("waits for added-party checks even after signing", () => expect(partyEffectProblem([added], [sig(added)], [{ ...party, verified: false }], "2026-12-23", "2026-12-23")).toMatch(/waiting.*checks/));
+  it("requires every added person to be verified", () => expect(partyEffectProblem([added], [sig(added)], [party, { ...party, id: "other", verified: false }], "2026-12-23", "2026-12-23")).toMatch(/waiting/));
+  it("never applies a future effective date early", () => expect(partyEffectProblem([added], [sig(added)], [party], "2026-12-24", "2026-12-23")).toMatch(/effective date/));
+  it("allows effectiveness when every required signature and check is complete", () => expect(partyEffectProblem([removed, added], [sig(removed), sig(added)], [party], "2026-12-23", "2026-12-23")).toBeNull());
+  const input: PartyAmendmentInput = { onboardingId: "o", agreements: [{ key: "one", fingerprint: "f" }], addedIds: ["added"], removedIds: [], reason: "Add a joint party", effectiveDate: "2026-12-23", reviewed: true };
+  it("requires review of the exact draft", () => expect(partyAmendmentProblem({ ...input, reviewed: false }, [party])).toMatch(/Review/));
+  it("rejects invalid dates", () => expect(partyAmendmentProblem({ ...input, effectiveDate: "2026-02-30" }, [party])).toMatch(/valid/));
+  it("requires an actual party change", () => expect(partyAmendmentProblem({ ...input, addedIds: [] }, [party])).toMatch(/Select a party/));
+  it("cannot add an already active party", () => expect(partyAmendmentProblem(input, [{ ...party, status: "active" }])).toMatch(/proposed/));
+  it("cannot remove a proposed party", () => expect(partyAmendmentProblem({ ...input, addedIds: [], removedIds: ["added"] }, [party])).toMatch(/current/));
+  it("cannot add and remove the same party", () => expect(partyAmendmentProblem({ ...input, removedIds: ["added"] }, [party])).toMatch(/only once/));
+});

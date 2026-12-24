@@ -1,3 +1,4 @@
+import type { QaPartyState } from "./party-amendment-fixture";
 /**
  * Fictional data for the Transfers and updated signatures check. Everything lives in memory,
  * uses the same pure rules as the real screens, and never reaches the real backend.
@@ -7,11 +8,12 @@ import {
   SIGNATURE_UPDATE_DISCLOSURE_VERSION, transferAmounts, transferOutcome, transferProblem, type DetailMode, type PartyDetails, type TransferKind,
 } from "@/lib/investor-changes-model";
 
+import { templateProblem, templateFeeStatus, type TransferTemplate } from "@/lib/transfer-template";
 import type { DateAmendment } from "@/lib/subscription-date-amendment";
 import { paperworkProblem } from "@/lib/transfer-paperwork";
 
 export const QA_INVESTOR_CHANGE_FNS = [
-  "readTransferPaperworkFn", "fundInvestorChangesFn", "investorSavedDetailsFn", "requestTransferFn", "decideTransferFn", "requestSignatureUpdateFn", "cancelSignatureUpdateFn",
+  "transferHolderChoicesFn", "readTransferPaperworkFn", "fundInvestorChangesFn", "investorSavedDetailsFn", "requestTransferFn", "decideTransferFn", "requestSignatureUpdateFn", "cancelSignatureUpdateFn",
   "investmentSignatureUpdatesFn", "signSignatureUpdateFn",
 ] as const;
 
@@ -21,9 +23,9 @@ const SECOND = "33333333-3333-4333-8333-333333333332";
 const DOC = "44444444-4444-4444-8444-444444444441";
 
 type Investor = { verified: boolean; onboardingId: string; details: PartyDetails; commitmentCents: number | null; requestedCents: number | null; fundedCents: number };
-type Transfer = { paperwork?: { documentId: string; fileName: string; requirements: { label: string; source: string; answer: string }[] } | null; id: string; fromOnboardingId: string; toOnboardingId: string; kind: TransferKind; commitmentCents: number; fundedCents: number; effectiveDate: string; reason: string; detailsMode: DetailMode | null; invitationSent: boolean | null; status: string; requestedAt: string; decidedAt: string | null };
+type Transfer = { templateFee?: { cents: number; payer: string; status: string | null } | null; paperwork?: { documentId: string; fileName: string; requirements: { label: string; source: string; answer: string }[] } | null; id: string; fromOnboardingId: string; toOnboardingId: string; kind: TransferKind; commitmentCents: number; fundedCents: number; effectiveDate: string; reason: string; detailsMode: DetailMode | null; invitationSent: boolean | null; status: string; requestedAt: string; decidedAt: string | null };
 type SignatureRequest = { id: string; onboardingId: string; documentId: string; documentTitle: string; reason: string; detailsMode: DetailMode; details: PartyDetails; status: string; requestedAt: string; signedAt: string | null; signerName: string | null; cancelledAt: string | null };
-export type QaInvestorChanges = { amendments?: DateAmendment[]; investors: Investor[]; transfers: Transfer[]; requests: SignatureRequest[]; seq: number };
+export type QaInvestorChanges = { partyState?: QaPartyState; amendments?: DateAmendment[]; investors: Investor[]; transfers: Transfer[]; requests: SignatureRequest[]; seq: number };
 
 export function createQaInvestorChanges(): QaInvestorChanges {
   return {
@@ -49,12 +51,13 @@ export function handleQaInvestorChangeCall(fnName: string, data: any, role: stri
     case "fundInvestorChangesFn":
       staffOnly();
       return {
-        isStaff: role === "staff", userId: "qa-user",
+        fundName: "Fictional Example Fund", isStaff: role === "staff", userId: "qa-user",
         investors: s.investors.map((i) => ({ onboardingId: i.onboardingId, name: name(i.onboardingId), ...amounts(i), holdingCents: holdingCents(amounts(i)), isTestInvestor: false })),
         documents: [{ id: DOC, title: "Subscription Agreement", version: 2 }],
         transfers: s.transfers.map((t) => ({ ...t, fromName: name(t.fromOnboardingId), toName: name(t.toOnboardingId), requestedByMe: true, decisionNote: null, selfApproved: t.status === "completed", approvalProblem: investor(t.toOnboardingId).verified ? null : "The new holder's identity check and screening must be approved before this transfer can be approved." })),
         signatureRequests: s.requests.map((r) => ({ id: r.id, onboardingId: r.onboardingId, investorName: name(r.onboardingId), documentId: r.documentId, documentTitle: r.documentTitle, reason: r.reason, detailsMode: r.detailsMode, status: r.status, requestedAt: r.requestedAt, signedAt: r.signedAt, signerName: r.signerName, cancelledAt: r.cancelledAt })),
       };
+    case "transferHolderChoicesFn": staffOnly(); return { holders: s.investors.map(i => ({ onboardingId: i.onboardingId, name: partyName(i.details) })) };
     case "investorSavedDetailsFn": {
       staffOnly();
       const i = investor(data.onboardingId);
@@ -62,6 +65,7 @@ export function handleQaInvestorChangeCall(fnName: string, data: any, role: stri
     }
     case "requestTransferFn": {
       staffOnly();
+      const feeIssue = templateProblem(data.paperworkSource, data.template as TransferTemplate); if (feeIssue) throw new Error(feeIssue);
       const issue = paperworkProblem(data.paperwork); if (issue) throw new Error(issue);
       const from = investor(data.fromOnboardingId);
       const move = transferAmounts({ kind: data.kind, from: amounts(from), commitmentCents: data.commitmentCents ?? null, fundedCents: data.fundedCents ?? null });
@@ -71,29 +75,30 @@ export function handleQaInvestorChangeCall(fnName: string, data: any, role: stri
       if (!toId) {
         const mode = data.detailsMode as DetailMode;
         const entered = cleanDetails(data.details);
-        const details = mode === "saved" ? { ...from.details, type: entered.type, legalName: entered.legalName, signerTitle: entered.signerTitle } : entered;
-        const bad = detailsProblem(mode, "transfer", details, from.details);
+        const holder = data.holderOnboardingId ? investor(data.holderOnboardingId) : null;
+        const details = mode === "saved" && holder ? holder.details : entered;
+        const bad = detailsProblem(mode, "transfer", details, holder?.details);
         if (bad) throw new Error(bad);
         toId = nextId(s, "5");
         s.investors.push({ verified: false, onboardingId: toId, details, commitmentCents: null, requestedCents: null, fundedCents: 0 });
         if (mode === "restart") invitationSent = true;
       } else investor(toId);
       const id = nextId(s, "6");
-      s.transfers.unshift({ paperwork: data.paperwork ? { documentId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", fileName: data.paperwork.file.fileName, requirements: data.paperwork.requirements } : null, id, fromOnboardingId: from.onboardingId, toOnboardingId: toId, kind: data.kind, ...move, effectiveDate: data.effectiveDate, reason: data.reason, detailsMode: data.toOnboardingId ? null : data.detailsMode, invitationSent, status: "requested", requestedAt: new Date().toISOString(), decidedAt: null });
+      s.transfers.unshift({ templateFee: data.paperworkSource === "template" ? { cents: 150000, payer: data.template.payer, status: templateFeeStatus("template", "requested") } : null, paperwork: data.paperwork ? { documentId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", fileName: data.paperwork.file.fileName, requirements: data.paperwork.requirements } : null, id, fromOnboardingId: from.onboardingId, toOnboardingId: toId, kind: data.kind, ...move, effectiveDate: data.effectiveDate, reason: data.reason, detailsMode: data.toOnboardingId ? null : data.detailsMode, invitationSent, status: "requested", requestedAt: new Date().toISOString(), decidedAt: null });
       return { id, toOnboardingId: toId, invitationSent };
     }
     case "decideTransferFn": {
       staffOnly();
       const t = s.transfers.find((x) => x.id === data.id);
       if (!t || t.status !== "requested") throw new Error("This transfer is no longer waiting for approval.");
-      if (data.decision === "cancel") { t.decidedAt = new Date().toISOString(); t.status = "cancelled"; return { status: "cancelled" }; }
+      if (data.decision === "cancel") { if (t.templateFee) t.templateFee.status = "not_due"; t.decidedAt = new Date().toISOString(); t.status = "cancelled"; return { status: "cancelled" }; }
       const from = investor(t.fromOnboardingId); const to = investor(t.toOnboardingId);
       if (!to.verified) throw new Error("The new holder's identity check and screening must be approved before this transfer can be approved.");
       const out = transferOutcome(amounts(from), amounts(to), t);
       from.commitmentCents = out.from.commitmentCents; from.fundedCents = out.from.fundedCents;
       to.commitmentCents = out.to.commitmentCents; to.fundedCents = out.to.fundedCents;
       t.decidedAt = new Date().toISOString();
-      t.status = "completed";
+      t.status = "completed"; if (t.templateFee) t.templateFee.status = "billing_review";
       return { status: "completed", outcome: out };
     }
     case "requestSignatureUpdateFn": {

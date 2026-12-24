@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/lib/require-auth";
 import { DETAIL_MODES } from "@/lib/investor-changes-model";
 
+import { transferTemplateSchema } from "./transfer-template";
 import { paperworkSchema, transferFileSchema } from "@/lib/transfer-paperwork";
 
 const srv = () => import("@/lib/investor-changes.server");
@@ -23,7 +24,7 @@ export const investorSavedDetailsFn = createServerFn({ method: "POST" }).middlew
 export const requestTransferFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
   .validator(z.object({
     fromOnboardingId: uuid, kind: z.enum(["full", "partial"]), commitmentCents: cents.nullable().optional(), fundedCents: cents.nullable().optional(), effectiveDate: date,
-    paperwork: paperworkSchema.optional(),
+    paperwork: paperworkSchema.optional(), holderOnboardingId: uuid.optional(), paperworkSource: z.enum(["upload", "template"]).optional(), template: transferTemplateSchema.optional(), templateEvidence: z.string().trim().max(1000).optional(),
     reason: z.string().trim().min(3).max(1000), toOnboardingId: uuid.nullable().optional(), detailsMode: mode.nullable().optional(), details, confirmedNew: z.boolean().optional(),
   }).parse)
   .handler(async ({ data, context }) => (await srv()).requestTransfer(context.userId, data));
@@ -51,3 +52,7 @@ export const signSignatureUpdateFn = createServerFn({ method: "POST" }).middlewa
 export const readTransferPaperworkFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
   .inputValidator(z.object({ onboardingId: uuid, file: transferFileSchema }).parse)
   .handler(async ({ data, context }) => (await srv()).readMembershipPaperwork(context.userId, data));
+
+export const transferHolderChoicesFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
+  .inputValidator(z.object({ offeringId: uuid, search: z.string().trim().max(120) }).parse)
+  .handler(async ({ data, context }) => (await srv()).transferHolderChoices(context.userId, data.offeringId, data.search));

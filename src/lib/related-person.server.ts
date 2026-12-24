@@ -13,6 +13,8 @@ export type RelatedPersonInput = {
   profileId: string; offeringId?: string | null; firstName: string; lastName: string; email?: string | null;
   role: string; ownershipPercent?: number | null; isSigner?: boolean | undefined; actorUserId: string; entrySource?: string | null;
   verificationStatus?: string;
+  initialStatus?: "removed";
+  amendmentProposed?: boolean;
 };
 
 /**
@@ -45,7 +47,7 @@ async function addRelatedPersonLocked(input: RelatedPersonInput): Promise<{ rela
   if (pErr || !person) throw new Error(pErr?.message ?? "Could not save that person.");
   const { data: rel, error: rErr } = await db().from("investment_profile_relationships").insert({
     profile_id: input.profileId, person_id: person.id, role: input.role, ownership_percent: input.ownershipPercent ?? null,
-    is_authorized_signer: Boolean(input.isSigner) || input.role === "authorized_signer", status: "active",
+    is_authorized_signer: Boolean(input.isSigner) || input.role === "authorized_signer", status: input.initialStatus ?? "active", ...(input.amendmentProposed ? { amendment_proposed: true } : {}),
     verification_status: input.verificationStatus ?? "not_started", added_by: input.actorUserId,
   }).select("id").single();
   if (rErr || !rel) {

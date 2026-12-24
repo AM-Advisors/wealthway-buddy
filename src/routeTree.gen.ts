@@ -355,6 +355,7 @@ import { Route as AuthenticatedSalesOutreachRouteImport } from './routes/_authen
 import { Route as AuthenticatedSalesQuotesRouteImport } from './routes/_authenticated/sales_.quotes'
 import { Route as AuthenticatedSalesTeamRouteImport } from './routes/_authenticated/sales_.team'
 import { Route as AuthenticatedSignSignatureIdRouteImport } from './routes/_authenticated/sign.$signatureId'
+import { Route as AuthenticatedSubscriptionAmendmentAmendmentIdRouteImport } from './routes/_authenticated/subscription-amendment.$amendmentId'
 import { Route as AuthenticatedWealthServicesRouteImport } from './routes/_authenticated/wealth_.services'
 import { Route as ApiPublicAccreditationUploadRouteImport } from './routes/api/public/accreditation-upload'
 import { Route as ApiPublicBrevoWebhookRouteImport } from './routes/api/public/brevo-webhook'
@@ -2474,6 +2475,12 @@ const AuthenticatedSignSignatureIdRoute =
     path: '/sign/$signatureId',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedSubscriptionAmendmentAmendmentIdRoute =
+  AuthenticatedSubscriptionAmendmentAmendmentIdRouteImport.update({
+    id: '/subscription-amendment/$amendmentId',
+    path: '/subscription-amendment/$amendmentId',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedWealthServicesRoute =
   AuthenticatedWealthServicesRouteImport.update({
     id: '/wealth_/services',
@@ -3774,6 +3781,7 @@ export interface FileRoutesByFullPath {
   '/sales/quotes': typeof AuthenticatedSalesQuotesRoute
   '/sales/team': typeof AuthenticatedSalesTeamRoute
   '/sign/$signatureId': typeof AuthenticatedSignSignatureIdRoute
+  '/subscription-amendment/$amendmentId': typeof AuthenticatedSubscriptionAmendmentAmendmentIdRoute
   '/wealth/services': typeof AuthenticatedWealthServicesRoute
   '/api/public/accreditation-upload': typeof ApiPublicAccreditationUploadRoute
   '/api/public/brevo-webhook': typeof ApiPublicBrevoWebhookRoute
@@ -4279,6 +4287,7 @@ export interface FileRoutesByTo {
   '/sales/quotes': typeof AuthenticatedSalesQuotesRoute
   '/sales/team': typeof AuthenticatedSalesTeamRoute
   '/sign/$signatureId': typeof AuthenticatedSignSignatureIdRoute
+  '/subscription-amendment/$amendmentId': typeof AuthenticatedSubscriptionAmendmentAmendmentIdRoute
   '/wealth/services': typeof AuthenticatedWealthServicesRoute
   '/api/public/accreditation-upload': typeof ApiPublicAccreditationUploadRoute
   '/api/public/brevo-webhook': typeof ApiPublicBrevoWebhookRoute
@@ -4792,6 +4801,7 @@ export interface FileRoutesById {
   '/_authenticated/sales_/quotes': typeof AuthenticatedSalesQuotesRoute
   '/_authenticated/sales_/team': typeof AuthenticatedSalesTeamRoute
   '/_authenticated/sign/$signatureId': typeof AuthenticatedSignSignatureIdRoute
+  '/_authenticated/subscription-amendment/$amendmentId': typeof AuthenticatedSubscriptionAmendmentAmendmentIdRoute
   '/_authenticated/wealth_/services': typeof AuthenticatedWealthServicesRoute
   '/api/public/accreditation-upload': typeof ApiPublicAccreditationUploadRoute
   '/api/public/brevo-webhook': typeof ApiPublicBrevoWebhookRoute
@@ -5306,6 +5316,7 @@ export interface FileRouteTypes {
     | '/sales/quotes'
     | '/sales/team'
     | '/sign/$signatureId'
+    | '/subscription-amendment/$amendmentId'
     | '/wealth/services'
     | '/api/public/accreditation-upload'
     | '/api/public/brevo-webhook'
@@ -5811,6 +5822,7 @@ export interface FileRouteTypes {
     | '/sales/quotes'
     | '/sales/team'
     | '/sign/$signatureId'
+    | '/subscription-amendment/$amendmentId'
     | '/wealth/services'
     | '/api/public/accreditation-upload'
     | '/api/public/brevo-webhook'
@@ -6323,6 +6335,7 @@ export interface FileRouteTypes {
     | '/_authenticated/sales_/quotes'
     | '/_authenticated/sales_/team'
     | '/_authenticated/sign/$signatureId'
+    | '/_authenticated/subscription-amendment/$amendmentId'
     | '/_authenticated/wealth_/services'
     | '/api/public/accreditation-upload'
     | '/api/public/brevo-webhook'
@@ -9019,6 +9032,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedSignSignatureIdRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/subscription-amendment/$amendmentId': {
+      id: '/_authenticated/subscription-amendment/$amendmentId'
+      path: '/subscription-amendment/$amendmentId'
+      fullPath: '/subscription-amendment/$amendmentId'
+      preLoaderRoute: typeof AuthenticatedSubscriptionAmendmentAmendmentIdRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/wealth_/services': {
       id: '/_authenticated/wealth_/services'
       path: '/wealth/services'
@@ -10716,6 +10736,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedSalesQuotesRoute: typeof AuthenticatedSalesQuotesRoute
   AuthenticatedSalesTeamRoute: typeof AuthenticatedSalesTeamRoute
   AuthenticatedSignSignatureIdRoute: typeof AuthenticatedSignSignatureIdRoute
+  AuthenticatedSubscriptionAmendmentAmendmentIdRoute: typeof AuthenticatedSubscriptionAmendmentAmendmentIdRoute
   AuthenticatedWealthServicesRoute: typeof AuthenticatedWealthServicesRoute
   AuthenticatedAdminIndexRoute: typeof AuthenticatedAdminIndexRoute
   AuthenticatedDiligenceIndexRoute: typeof AuthenticatedDiligenceIndexRoute
@@ -11087,6 +11108,8 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedSalesQuotesRoute: AuthenticatedSalesQuotesRoute,
   AuthenticatedSalesTeamRoute: AuthenticatedSalesTeamRoute,
   AuthenticatedSignSignatureIdRoute: AuthenticatedSignSignatureIdRoute,
+  AuthenticatedSubscriptionAmendmentAmendmentIdRoute:
+    AuthenticatedSubscriptionAmendmentAmendmentIdRoute,
   AuthenticatedWealthServicesRoute: AuthenticatedWealthServicesRoute,
   AuthenticatedAdminIndexRoute: AuthenticatedAdminIndexRoute,
   AuthenticatedDiligenceIndexRoute: AuthenticatedDiligenceIndexRoute,

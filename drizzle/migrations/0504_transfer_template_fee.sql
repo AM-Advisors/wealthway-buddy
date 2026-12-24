@@ -1,0 +1,4 @@
+ALTER TABLE public.membership_transfers ADD COLUMN paperwork_source text, ADD COLUMN template_fee_cents bigint, ADD COLUMN template_fee_payer text;
+ALTER TABLE public.membership_transfers ADD CONSTRAINT transfer_template_fee_valid CHECK (paperwork_source IS DISTINCT FROM 'template' OR (template_fee_cents=150000 AND template_fee_payer IN ('client','transferor','new_holder')));
+CREATE FUNCTION public.guard_transfer_template_fee() RETURNS trigger LANGUAGE plpgsql SET search_path=public AS $$ BEGIN IF TG_OP='UPDATE' AND OLD.status <> 'requested' AND ROW(NEW.paperwork_source,NEW.template_fee_cents,NEW.template_fee_payer) IS DISTINCT FROM ROW(OLD.paperwork_source,OLD.template_fee_cents,OLD.template_fee_payer) THEN RAISE EXCEPTION 'Decided template fees cannot change'; END IF; RETURN NEW; END $$;
+CREATE TRIGGER transfer_template_fee_guard BEFORE UPDATE ON public.membership_transfers FOR EACH ROW EXECUTE FUNCTION public.guard_transfer_template_fee();

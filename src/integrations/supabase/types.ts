@@ -28919,6 +28919,7 @@ export type Database = {
       investment_profile_relationships: {
         Row: {
           added_by: string | null
+          amendment_proposed: boolean
           created_at: string
           id: string
           is_authorized_signer: boolean
@@ -28935,6 +28936,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           added_by?: string | null
+          amendment_proposed?: boolean
           created_at?: string
           id?: string
           is_authorized_signer?: boolean
@@ -28950,6 +28952,7 @@ export type Database = {
         }
         Update: {
           added_by?: string | null
+          amendment_proposed?: boolean
           created_at?: string
           id?: string
           is_authorized_signer?: boolean
@@ -36484,6 +36487,7 @@ export type Database = {
           invitation_sent: boolean | null
           kind: string
           offering_id: string
+          paperwork_source: string | null
           reason: string
           recipient_details: NonNullable<Json>
           recipient_source: string
@@ -36492,6 +36496,8 @@ export type Database = {
           result: NonNullable<Json>
           self_approved: boolean
           status: string
+          template_fee_cents: number | null
+          template_fee_payer: string | null
           to_onboarding_id: string | null
         }
         ComputedFields: never
@@ -36508,6 +36514,7 @@ export type Database = {
           invitation_sent?: boolean | null
           kind: string
           offering_id: string
+          paperwork_source?: string | null
           reason: string
           recipient_details?: NonNullable<Json>
           recipient_source: string
@@ -36516,6 +36523,8 @@ export type Database = {
           result?: NonNullable<Json>
           self_approved?: boolean
           status?: string
+          template_fee_cents?: number | null
+          template_fee_payer?: string | null
           to_onboarding_id?: string | null
         }
         Update: {
@@ -36531,6 +36540,7 @@ export type Database = {
           invitation_sent?: boolean | null
           kind?: string
           offering_id?: string
+          paperwork_source?: string | null
           reason?: string
           recipient_details?: NonNullable<Json>
           recipient_source?: string
@@ -36539,6 +36549,8 @@ export type Database = {
           result?: NonNullable<Json>
           self_approved?: boolean
           status?: string
+          template_fee_cents?: number | null
+          template_fee_payer?: string | null
           to_onboarding_id?: string | null
         }
         Relationships: [
@@ -51622,6 +51634,157 @@ export type Database = {
           },
         ]
       }
+      subscription_party_amendments: {
+        Row: {
+          added_ids: string[]
+          agreements: NonNullable<Json>
+          amendment_text: string
+          before_parties: NonNullable<Json>
+          cancellation_reason: string | null
+          closed_at: string | null
+          closed_by: string | null
+          effective_date: string
+          id: string
+          offering_id: string
+          onboarding_id: string
+          profile_id: string
+          reason: string
+          removed_ids: string[]
+          requested_at: string
+          requested_by: string
+          signers: NonNullable<Json>
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          added_ids?: string[]
+          agreements: NonNullable<Json>
+          amendment_text: string
+          before_parties: NonNullable<Json>
+          cancellation_reason?: string | null
+          closed_at?: string | null
+          closed_by?: string | null
+          effective_date: string
+          id?: string
+          offering_id: string
+          onboarding_id: string
+          profile_id: string
+          reason: string
+          removed_ids?: string[]
+          requested_at?: string
+          requested_by: string
+          signers: NonNullable<Json>
+          status?: string
+        }
+        Update: {
+          added_ids?: string[]
+          agreements?: NonNullable<Json>
+          amendment_text?: string
+          before_parties?: NonNullable<Json>
+          cancellation_reason?: string | null
+          closed_at?: string | null
+          closed_by?: string | null
+          effective_date?: string
+          id?: string
+          offering_id?: string
+          onboarding_id?: string
+          profile_id?: string
+          reason?: string
+          removed_ids?: string[]
+          requested_at?: string
+          requested_by?: string
+          signers?: NonNullable<Json>
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "subscription_party_amendments_offering_id_fkey"
+            columns: ["offering_id"]
+            isOneToOne: false
+            referencedRelation: "offerings"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "subscription_party_amendments_onboarding_id_fkey"
+            columns: ["onboarding_id"]
+            isOneToOne: false
+            referencedRelation: "investor_onboardings"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "subscription_party_amendments_profile_id_fkey"
+            columns: ["profile_id"]
+            isOneToOne: false
+            referencedRelation: "investment_profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      subscription_party_signatures: {
+        Row: {
+          actor_id: string
+          amendment_id: string
+          evidence_document_id: string | null
+          id: string
+          person_id: string
+          reason: string | null
+          recorded_at: string
+          signed_name: string | null
+          signed_text: string | null
+          signer_key: string
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          actor_id: string
+          amendment_id: string
+          evidence_document_id?: string | null
+          id?: string
+          person_id: string
+          reason?: string | null
+          recorded_at?: string
+          signed_name?: string | null
+          signed_text?: string | null
+          signer_key: string
+          status: string
+        }
+        Update: {
+          actor_id?: string
+          amendment_id?: string
+          evidence_document_id?: string | null
+          id?: string
+          person_id?: string
+          reason?: string | null
+          recorded_at?: string
+          signed_name?: string | null
+          signed_text?: string | null
+          signer_key?: string
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "subscription_party_signatures_amendment_id_fkey"
+            columns: ["amendment_id"]
+            isOneToOne: false
+            referencedRelation: "subscription_party_amendments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "subscription_party_signatures_evidence_document_id_fkey"
+            columns: ["evidence_document_id"]
+            isOneToOne: false
+            referencedRelation: "investor_documents"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "subscription_party_signatures_person_id_fkey"
+            columns: ["person_id"]
+            isOneToOne: false
+            referencedRelation: "persons"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       subscriptions: {
         Row: {
           application_id: string
@@ -55782,6 +55945,10 @@ export type Database = {
           _transfer: string
         }
         Returns: Json
+      }
+      complete_party_amendment: {
+        Args: { _actor: string; _id: string }
+        Returns: string
       }
       connect_listed_entries: { Args: { _uid: string }; Returns: number }
       connect_my_listed_entries: {

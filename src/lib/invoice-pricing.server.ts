@@ -31,8 +31,14 @@ export async function collectInvoiceRates(db: any, data: { clientId: string; per
   ]);
   const snaps = rows(snapshots);
   const snapshotLines = snaps.length ? rows(await admin.from("fund_pricing_snapshot_lines").select("*").in("snapshot_id", snaps.map((s: any) => s.id))) : [];
-  return invoiceRateLines({ ...data, offeringId: data.offeringId ?? null, sowId: data.sowId ?? null, pricing: prices, entitlements: scopes, sows: rows(sows), catalog: rows(catalog),
+  const result = invoiceRateLines({ ...data, offeringId: data.offeringId ?? null, sowId: data.sowId ?? null, pricing: prices, entitlements: scopes, sows: rows(sows), catalog: rows(catalog),
     snapshots: snaps, snapshotLines, schedules: rows(schedules), approverRoles: rows(roles), billedRefs: rows(billed).map((l: any) => l.source_ref) });
+  const funds = rows(await db.from("offerings").select("id").eq("client_id", data.clientId));
+  const transfers = funds.length ? rows(await admin.from("membership_transfers").select("id,offering_id,status,paperwork_source,template_fee_payer,template_fee_cents,decided_at").in("offering_id", funds.map((f: any) => f.id)).eq("status", "completed").eq("paperwork_source", "template").eq("template_fee_payer", "client").gte("decided_at", data.periodStart).lt("decided_at", `${data.periodEnd}T23:59:59.999Z`).order("id").limit(101)) : [];
+  if (transfers.length > 100) throw new Error("More than 100 template fees need a separate billing review.");
+  const feeLines = (await import("./transfer-template")).templateBillingLines(transfers, rows(billed).map((l: any) => l.source_ref), data.offeringId);
+  const lines = [...result.lines, ...feeLines.map((line: any, i: number) => ({ ...line, sort_order: result.lines.length + i }))];
+  return { ...result, lines, totalCents: lines.reduce((sum, line) => sum + line.amount_cents, 0) };
 }
 
 export async function checkInvoiceRates(db: any, invoiceId: string, clientId: string) {
@@ -73,6 +79,12 @@ export async function checkInvoiceRates(db: any, invoiceId: string, clientId: st
   const checks = [];
   for (const { line, cents: resolved } of items) {
     let cents = resolved;
+    if (String(line.source_ref ?? "").startsWith("transfer_template:")) {
+      const id = String(line.source_ref).split(":")[1];
+      const transfer = rows(await admin.from("membership_transfers").select("offering_id,template_fee_cents,template_fee_payer,status,paperwork_source").eq("id", id))[0];
+      const fund = transfer ? rows(await db.from("offerings").select("id").eq("id", transfer.offering_id).eq("client_id", clientId))[0] : null;
+      if (fund && transfer.status === "completed" && transfer.paperwork_source === "template" && transfer.template_fee_payer === "client") cents = Number(transfer.template_fee_cents);
+    }
     if (String(line.source_ref ?? "").startsWith("card:")) {
       const itemId = String(line.source_ref).split(":")[1];
       const item = rows(await db.from("pricing_items").select("amount_cents").eq("id", itemId))[0];

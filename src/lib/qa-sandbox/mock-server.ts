@@ -1,3 +1,5 @@
+import { partyAmendmentsFn, partyAmendmentDetailFn, addAmendmentPartyFn, requestPartyAmendmentFn, signPartyAmendmentFn, excuseAmendmentSignerFn, finishPartyAmendmentFn, partyAmendmentCopyFn } from "@/lib/subscription-party-amendment.functions";
+import { handleQaPartyAmendment, QA_PARTY_FNS } from "./party-amendment-fixture";
 import { fundTeamFn, checkTeamInviteDeliveryFn, resendTeamInviteFn, fundBooksFn, categorizeTransactionFn, categorizeTransactionsFn, setTransactionVendorFn, tagTransactionFn } from "@/lib/fund-tabs.functions";
 import { createQaBankActivity, handleQaBankActivityCall, QA_BANK_ACTIVITY_FNS, type QaBankActivity } from "./bank-activity-fixture";
 import { createQaTeamInvitations, qaTeamCall } from "./team-invitation-fixture";
@@ -74,7 +76,7 @@ import { createQaPowerOfAttorney, handleQaPowerOfAttorneyCall, QA_POA_FNS, type 
 import { createQaSignatures, handleQaSignatureCall, QA_SIGNATURE_FNS, type QaSignatures } from "./signatures-fixture";
 import { issueAccountConfirmationCode, resendAccountConfirmation } from "@/lib/user-access.functions";
 import { applyStatementFn, listStatementsFn, statementDetailFn } from "@/lib/fund-books.functions";
-import { readTransferPaperworkFn, cancelSignatureUpdateFn, decideTransferFn, fundInvestorChangesFn, investmentSignatureUpdatesFn, investorSavedDetailsFn, requestSignatureUpdateFn, requestTransferFn, signSignatureUpdateFn } from "@/lib/investor-changes.functions";
+import { transferHolderChoicesFn, readTransferPaperworkFn, cancelSignatureUpdateFn, decideTransferFn, fundInvestorChangesFn, investmentSignatureUpdatesFn, investorSavedDetailsFn, requestSignatureUpdateFn, requestTransferFn, signSignatureUpdateFn } from "@/lib/investor-changes.functions";
 import { createQaInvestorChanges, handleQaInvestorChangeCall, QA_INVESTOR_CHANGE_FNS, type QaInvestorChanges } from "./investor-changes-fixture";
 import { dateAmendmentsFn, requestDateAmendmentFn, signDateAmendmentFn, cancelDateAmendmentFn, dateAmendmentCopyFn } from "@/lib/subscription-date-amendment.functions";
 import { handleQaDateAmendment, QA_DATE_AMENDMENT_FNS } from "./date-amendment-fixture";
@@ -144,6 +146,7 @@ const KNOWN_FNS = [
   ...QA_FUND_SUBMISSION_FNS,
   ...QA_POA_FNS,
   ...QA_INVESTOR_CHANGE_FNS,
+  ...QA_PARTY_FNS,
   ...QA_SIGNATURE_FNS,
   ...QA_BANK_ACTIVITY_FNS,
   ...QA_ASSET_READER_FNS,
@@ -154,7 +157,7 @@ const KNOWN_FNS = [
 
 /** Map a server-function URL to the export name it was built from. Ids are base64 JSON: { file, export }. */
 function resolveFnName(url: string): string | null {
-  for (const [name, fn] of Object.entries({ dateAmendmentsFn, requestDateAmendmentFn, signDateAmendmentFn, cancelDateAmendmentFn, dateAmendmentCopyFn, fundBooksFn, categorizeTransactionFn, categorizeTransactionsFn, setTransactionVendorFn, tagTransactionFn, fundTeamFn, checkTeamInviteDeliveryFn, resendTeamInviteFn, reviewDetailFn, taggedDepositsFn, applyBankActivityFn, getWealthPortfolioView, listWealthPortfolioSubjects, saveWealthPortfolioRecord, previewWealthImport, commitWealthImport, listWealthReports, getWealthReportSnapshot, publishWealthReport, getWealthAuditTrail, getWealthFinancialRecords, saveWealthFinancialRecord, saveWealthHolding, listMyFamilies, createWealthFamily, addWealthFamilyMember, respondToFamilyInvitation, setMyFamilySharing, removeWealthFamilyMember, changeWealthFamilyLead, getWealthFamilyView, saveHoldingForFamilyMember, resendAccountConfirmation, issueAccountConfirmationCode, listStatementsFn, statementDetailFn, applyStatementFn, readTransferPaperworkFn, cancelSignatureUpdateFn, decideTransferFn, fundInvestorChangesFn, investmentSignatureUpdatesFn, investorSavedDetailsFn, requestSignatureUpdateFn, requestTransferFn, signSignatureUpdateFn, assetDetailFn, readAssetDocumentFn, updateInvestorRecordFn })) {
+  for (const [name, fn] of Object.entries({ partyAmendmentsFn, partyAmendmentDetailFn, addAmendmentPartyFn, requestPartyAmendmentFn, signPartyAmendmentFn, excuseAmendmentSignerFn, finishPartyAmendmentFn, partyAmendmentCopyFn, transferHolderChoicesFn, dateAmendmentsFn, requestDateAmendmentFn, signDateAmendmentFn, cancelDateAmendmentFn, dateAmendmentCopyFn, fundBooksFn, categorizeTransactionFn, categorizeTransactionsFn, setTransactionVendorFn, tagTransactionFn, fundTeamFn, checkTeamInviteDeliveryFn, resendTeamInviteFn, reviewDetailFn, taggedDepositsFn, applyBankActivityFn, getWealthPortfolioView, listWealthPortfolioSubjects, saveWealthPortfolioRecord, previewWealthImport, commitWealthImport, listWealthReports, getWealthReportSnapshot, publishWealthReport, getWealthAuditTrail, getWealthFinancialRecords, saveWealthFinancialRecord, saveWealthHolding, listMyFamilies, createWealthFamily, addWealthFamilyMember, respondToFamilyInvitation, setMyFamilySharing, removeWealthFamilyMember, changeWealthFamilyLead, getWealthFamilyView, saveHoldingForFamilyMember, resendAccountConfirmation, issueAccountConfirmationCode, listStatementsFn, statementDetailFn, applyStatementFn, readTransferPaperworkFn, cancelSignatureUpdateFn, decideTransferFn, fundInvestorChangesFn, investmentSignatureUpdatesFn, investorSavedDetailsFn, requestSignatureUpdateFn, requestTransferFn, signSignatureUpdateFn, assetDetailFn, readAssetDocumentFn, updateInvestorRecordFn })) {
     if (url.split("?")[0]?.endsWith(fn.url.split("?")[0] ?? fn.url)) return name;
   }
   const match = (text: string) => KNOWN_FNS.find((name) => text.includes(name)) ?? null;
@@ -184,6 +187,7 @@ export function handleQaServerCall(fnName: string, data: any, state: QaState): u
   if ((QA_FOUNDATION_FNS as readonly string[]).includes(fnName)) return handleQaFoundationCall(fnName, data, (state.foundation ??= createQaFoundation()));
   if ((QA_CUSTOM_SERVICE_FNS as readonly string[]).includes(fnName)) return handleQaCustomServiceCall(fnName, data, (state.customServices ??= createQaCustomServices()));
   if ((QA_FUND_SUBMISSION_FNS as readonly string[]).includes(fnName)) return handleQaFundSubmissionCall(fnName, data, (state.fundSubmissions ??= createQaFundSubmissions()));
+  if ((QA_PARTY_FNS as readonly string[]).includes(fnName)) return handleQaPartyAmendment(fnName, data, state.role, (state.investorChanges ??= createQaInvestorChanges()));
   if ((QA_DATE_AMENDMENT_FNS as readonly string[]).includes(fnName)) return handleQaDateAmendment(fnName, data, state.role, (state.investorChanges ??= createQaInvestorChanges()));
   if ((QA_INVESTOR_CHANGE_FNS as readonly string[]).includes(fnName)) return handleQaInvestorChangeCall(fnName, data, state.role, (state.investorChanges ??= createQaInvestorChanges()));
   if ((QA_POA_FNS as readonly string[]).includes(fnName)) return handleQaPowerOfAttorneyCall(fnName, data, (state.powerOfAttorney ??= createQaPowerOfAttorney()));

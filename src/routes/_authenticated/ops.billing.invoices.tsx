@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 
+import { TransferTemplateBilling } from "@/components/transfer-template-billing";
 import { InvoicesBoard } from "@/components/invoices-board";
 import { BillingPipeline } from "@/components/ops-billing-pipeline";
 import { PeriodDownloads } from "@/components/period-downloads";
@@ -25,6 +26,7 @@ export const Route = createFileRoute("/_authenticated/ops/billing/invoices")({
       </header>
       <BillingPipeline view="invoices" />
       <PeriodDownloads mode="staff" />
+      <TransferTemplateBilling />
       <section className="space-y-3">
         <h2 className="text-xl">Review and issue</h2>
         <InvoicesBoard />

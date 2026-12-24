@@ -3529,6 +3529,34 @@
       "when": 1798069016263,
       "tag": "0503_restrict_subscription_date_amendment_grants",
       "breakpoints": true
+    },
+    {
+      "idx": 504,
+      "version": "7",
+      "when": 1798069848367,
+      "tag": "0504_transfer_template_fee",
+      "breakpoints": true
+    },
+    {
+      "idx": 505,
+      "version": "7",
+      "when": 1798069995468,
+      "tag": "0505_subscription_party_amendments",
+      "breakpoints": true
+    },
+    {
+      "idx": 506,
+      "version": "7",
+      "when": 1798070834569,
+      "tag": "0506_isolate_proposed_subscription_parties",
+      "breakpoints": true
+    },
+    {
+      "idx": 507,
+      "version": "7",
+      "when": 1798070874268,
+      "tag": "0507_protect_proposed_party_marker",
+      "breakpoints": true
     }
   ]
 }

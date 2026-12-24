@@ -522,6 +522,8 @@ const ADDRESS_FIELDS = new Set(["address_line1", "address_line2", "city", "regio
  * retain review. Later changes become reviewer suggestions.
  */
 export async function updateInvestorRecord(userId: string, input: {
+  /** Internal transfer preparation: proposed personal edits must never change a shared identity or login. */
+  personReviewOnly?: boolean;
   onboardingId: string; person?: PersonInput; profile?: { legalName?: string | null; details?: Record<string, unknown>; phone?: string | null; addressLine1?: string | null; addressLine2?: string | null; city?: string | null; region?: string | null; postalCode?: string | null; country?: string | null }; investment?: InvestmentInput; taxId?: string | null; taxIdType?: ProfileTaxIdType; changeTaxIdType?: boolean; taxIdTypeReason?: string | null;
   preparerId?: string | null;
   /** Why an amount changed; required from Harmonious once the investor has signed or sent money. */
@@ -590,7 +592,7 @@ export async function updateInvestorRecord(userId: string, input: {
       if (!PERSON_FIELDS.includes(f) || sameValue(cur?.[f], v)) continue;
       if (f === "email" && !isEmail(String(v))) fail("Enter a valid email address.");
       const contactCorrection = managerContactCorrectionAllowed({ field: f, exclusive: personExclusive, hasAccount: Boolean(cur?.user_id) });
-      if (!actor.isStaff && !personDirect && !contactCorrection || !actor.isStaff && f === "email" && cur?.user_id) {
+      if (input.personReviewOnly || !actor.isStaff && !personDirect && !contactCorrection || !actor.isStaff && f === "email" && cur?.user_id) {
         await suggest("persons", row.person_id, f, cur?.[f], v);
         continue;
       }

@@ -13,7 +13,7 @@ import { SearchableSelect } from "@/components/ui/searchable-select";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import {
-  cancelSignatureUpdateFn, decideTransferFn, fundInvestorChangesFn, investorSavedDetailsFn, requestSignatureUpdateFn, requestTransferFn,
+  transferHolderChoicesFn, cancelSignatureUpdateFn, decideTransferFn, fundInvestorChangesFn, investorSavedDetailsFn, requestSignatureUpdateFn, requestTransferFn,
 } from "@/lib/investor-changes.functions";
 import {
   changedDetails, DETAIL_LABELS, DETAIL_MODE_COPY, DETAIL_MODES, detailEditable, detailFields, detailsProblem, EMPTY_DETAILS, signatureRequestProblem,
@@ -22,6 +22,7 @@ import {
 } from "@/lib/investor-changes-model";
 import { PROFILE_TYPES, type ProfileType } from "@/lib/investor-record-model";
 
+import { transferTemplateText, templateProblem, type TransferTemplate } from "@/lib/transfer-template";
 import { TransferPaperworkInput } from "./transfer-paperwork";
 import { paperworkProblem, type TransferPaperwork, type TransferReading } from "@/lib/transfer-paperwork";
 import { managerUploadUrlFn } from "@/lib/investor-extras.functions";
@@ -112,9 +113,18 @@ export function MembershipTransferDialog({ fundId, onboardingId, investorName, o
   const [details, setDetails] = useState<PartyDetails>(EMPTY_DETAILS);
   const [confirmedNew, setConfirmedNew] = useState(false);
   const [busy, setBusy] = useState(false);
-  const saved = savedQ.data?.details ?? null;
+  const [holderId, setHolderId] = useState("");
+  const [holderSearch, setHolderSearch] = useState("");
+  const holderLoad = useServerFn(transferHolderChoicesFn);
+  const holders = useQuery({ queryKey: ["transfer-holder-choices", fundId, holderSearch], queryFn: () => holderLoad({ data: { offeringId: fundId, search: holderSearch } }), enabled: open && holderSearch.trim().length >= 2 });
+  const holderQ = useSavedDetails(holderId, open && Boolean(holderId));
+  const [paperworkSource, setPaperworkSource] = useState<"upload" | "template">("upload");
+  const [templatePayer, setTemplatePayer] = useState<TransferTemplate["payer"] | "">("");
+  const [templateConfirmed, setTemplateConfirmed] = useState(false);
+  const [templateEvidence, setTemplateEvidence] = useState("");
+  const saved = holderQ.data?.details ?? null;
   // Each choice opens the form its own way: saved details for the first two, blank for the others.
-  useEffect(() => { if (skipModeReset.current) { skipModeReset.current = false; return; } if (saved) setDetails(mode === "saved" ? { ...startingDetails(mode, saved), type: "trust", legalName: "" } : startingDetails(mode, saved)); }, [mode, saved]);
+  useEffect(() => { if (skipModeReset.current) { skipModeReset.current = false; return; } setDetails(startingDetails(mode, saved ?? EMPTY_DETAILS)); }, [mode, saved]);
 
   const from = { commitmentCents: savedQ.data?.commitmentCents ?? null, requestedCents: savedQ.data?.requestedCents ?? null, fundedCents: savedQ.data?.fundedCents ?? 0 };
   const move = transferAmounts({ kind, from, commitmentCents: toCents(commitment), fundedCents: funded.trim() ? toCents(funded) : null });
@@ -123,7 +133,7 @@ export function MembershipTransferDialog({ fundId, onboardingId, investorName, o
   const problem = !savedQ.data ? null
     : transferProblem({ kind, from, ...move, effectiveDate, reason, fromOnboardingId: onboardingId, toOnboardingId: recipient === "existing" ? toId || null : null, openTransfer: (changes.data?.transfers ?? []).some((t) => t.fromOnboardingId === onboardingId && t.status === "requested") })
       ?? (recipient === "existing" ? (toId ? null : "Choose the investor who receives the transfer.") : detailsProblem(mode, "transfer", details, saved));
-  const paperworkIssue = paperworkProblem(paperwork);
+  const paperworkIssue = paperworkSource === "template" ? templateProblem("template", templatePayer ? { payer: templatePayer, confirmed: templateConfirmed } : null) ?? (templateEvidence.trim().length < 3 ? "Record where signed consent and required attachments are filed." : null) : paperworkProblem(paperwork);
   const usePaperwork = (r: TransferReading) => {
     const fields = Object.fromEntries(r.fields.map((f) => [f.key, f.value]));
     if (recipient === "new") {
@@ -143,7 +153,7 @@ export function MembershipTransferDialog({ fundId, onboardingId, investorName, o
     if (problem || paperworkIssue || readingBusy || busy) return;
     setBusy(true);
     try {
-      const r = await save({ data: { ...(paperwork ? { paperwork } : {}), fromOnboardingId: onboardingId, kind, commitmentCents: kind === "partial" ? move.commitmentCents : null, fundedCents: kind === "partial" ? move.fundedCents : null, effectiveDate, reason, ...(recipient === "existing" ? { toOnboardingId: toId } : { detailsMode: mode, details, confirmedNew }) } });
+      const r = await save({ data: { ...(paperworkSource === "upload" && paperwork ? { paperwork } : {}), paperworkSource, ...(templatePayer && paperworkSource === "template" ? { template: { payer: templatePayer, confirmed: templateConfirmed }, templateEvidence } : {}), ...(holderId && recipient === "new" ? { holderOnboardingId: holderId } : {}), fromOnboardingId: onboardingId, kind, commitmentCents: kind === "partial" ? move.commitmentCents : null, fundedCents: kind === "partial" ? move.fundedCents : null, effectiveDate, reason, ...(recipient === "existing" ? { toOnboardingId: toId } : { detailsMode: mode, details, confirmedNew }) } });
       toast.success(r.invitationSent === false ? "Transfer saved for approval. The invitation email did not send; resend it from the investor list." : r.invitationSent ? "Transfer saved for approval and the new holder was invited." : "Transfer saved for approval.");
       void qc.invalidateQueries({ queryKey: investorChangesKey(fundId) });
       onSaved?.(); onOpenChange(false);
@@ -156,7 +166,18 @@ export function MembershipTransferDialog({ fundId, onboardingId, investorName, o
         <DialogHeader><DialogTitle>Transfer membership from {investorName}</DialogTitle><DialogDescription>Record a transfer of all or part of this investor's interest to another holder. Nothing changes until the transfer is approved, and no money moves.</DialogDescription></DialogHeader>
         {savedQ.isLoading ? <p className="text-base text-muted-foreground">Loading this investor's details…</p> : savedQ.error ? <p className="text-base text-destructive">{(savedQ.error as Error).message}</p> : (
           <div className="space-y-6 text-base">
-            <TransferPaperworkInput onboardingId={onboardingId} value={paperwork} onChange={setPaperwork} onUse={usePaperwork} onBusy={setReadingBusy} />
+            <section className="space-y-3"><h3 className="text-lg font-semibold">Paperwork</h3>
+              <RadioGroup aria-label="Transfer paperwork choice" value={paperworkSource} onValueChange={v => { setPaperworkSource(v as "upload" | "template"); setTemplateConfirmed(false); }}>
+                <label className="flex gap-2"><RadioGroupItem value="upload" />Upload their paperwork</label>
+                <label className="flex gap-2"><RadioGroupItem value="template" />Use the Harmonious template · $1,500</label>
+              </RadioGroup>
+              {paperworkSource === "upload" ? <TransferPaperworkInput onboardingId={onboardingId} value={paperwork} onChange={setPaperwork} onUse={usePaperwork} onBusy={setReadingBusy} /> : <>
+                <p>Using the Harmonious template costs $1,500. The fee goes to billing review after transfer approval. Nothing is charged automatically.</p><Button variant="outline" onClick={async () => { const text = transferTemplateText({ fund: changes.data?.fundName ?? "", from: investorName, to: recipient === "existing" ? target?.name ?? "Receiving holder" : `${details.firstName} ${details.lastName}`.trim() || details.legalName || "Receiving holder", kind, ...move, date: effectiveDate, reason }); const bytes = await (await import("@/lib/record-pdf")).buildRecordPdf({ title: "Membership transfer draft", sections: [{ heading: "Harmonious template", lines: text.split("\n\n") }], footer: "Draft only. Complete fund and party details and signatures." }); const url = URL.createObjectURL(new Blob([new Uint8Array(bytes).buffer], { type: "application/pdf" })); const a = document.createElement("a"); a.href = url; a.download = "harmonious-membership-transfer-draft.pdf"; a.click(); setTimeout(() => URL.revokeObjectURL(url), 30000); }}>Download template draft</Button>
+                <Label htmlFor="template-payer">Who pays?</Label><Select value={templatePayer} onValueChange={v => { setTemplatePayer(v as TransferTemplate["payer"]); setTemplateConfirmed(false); }}><SelectTrigger id="template-payer"><SelectValue placeholder="Choose each time" /></SelectTrigger><SelectContent><SelectItem value="client">The fund's client</SelectItem><SelectItem value="transferor">The transferring investor</SelectItem><SelectItem value="new_holder">The new holder</SelectItem></SelectContent></Select>
+                <Label htmlFor="template-evidence">Where are signed consent and required attachments filed?</Label><Textarea id="template-evidence" value={templateEvidence} onChange={e => { setTemplateEvidence(e.target.value); setTemplateConfirmed(false); }} />
+                <label className="flex gap-2"><Checkbox checked={templateConfirmed} onCheckedChange={v => setTemplateConfirmed(v === true)} />I confirm the $1,500 template fee and selected payer.</label>
+              </>}
+            </section>
             <section onChangeCapture={() => { if (paperwork?.reviewed) setPaperwork({ ...paperwork, reviewed: false }); }} className="space-y-3" aria-labelledby="transfer-amount">
               <h3 id="transfer-amount" className="text-lg font-semibold">1. How much is transferring</h3>
               <p className="text-sm text-muted-foreground">{investorName} holds {usd(savedQ.data?.holdingCents ?? 0)}, with {usd(Number(from.fundedCents ?? 0))} received by the fund.</p>
@@ -188,6 +209,8 @@ export function MembershipTransferDialog({ fundId, onboardingId, investorName, o
                 <div><Label htmlFor="transfer-to">Investor</Label><SearchableSelect id="transfer-to" aria-label="Investor who receives the transfer" placeholder="Choose an investor…" value={toId} onValueChange={setToId} options={others.map((i) => ({ value: i.onboardingId, label: `${i.name} · holds ${usd(i.holdingCents)}` }))} /></div>
               ) : (<>
                 <DetailModeChoice value={mode} onChange={setMode} purpose="transfer" name="transfer-mode" />
+                {mode === "saved" || mode === "edited" ? <div><Label htmlFor="transfer-holder-search">Search the new holder by name or email</Label><Input id="transfer-holder-search" value={holderSearch} onChange={e => setHolderSearch(e.target.value)} /><Label htmlFor="transfer-holder-record">New holder's saved record</Label><SearchableSelect id="transfer-holder-record" value={holderId} onValueChange={setHolderId} placeholder="Search holders you may already view" options={(holders.data?.holders ?? []).filter(h => h.onboardingId !== onboardingId).map(h => ({ value: h.onboardingId, label: h.name }))} />{holders.error ? <p role="alert">{(holders.error as Error).message}</p> : !holderId ? <p className="text-sm">No record selected. Choose a holder, enter their details, or have them start from the beginning.</p> : null}</div> : null}
+                <p className="text-sm">Saved details belong to the selected new holder only. Edits do not change their login or verification; shared personal changes need Harmonious review.</p>
                 <PartyDetailsForm mode={mode} purpose="transfer" value={details} onChange={setDetails} name="transfer-details" />
                 {(mode === "edited" || mode === "entered") && <label className="flex items-start gap-2 text-sm"><Checkbox checked={confirmedNew} onCheckedChange={(v) => setConfirmedNew(v === true)} className="mt-0.5" /><span>This is a different person from anyone already on file with a similar name or email.</span></label>}
               </>)}
@@ -300,6 +323,7 @@ export function FundInvestorChanges({ fundId, onChanged }: { fundId: string; onC
                 <p className="font-medium">{t.kind === "full" ? "Full" : "Partial"} transfer: {t.fromName} to {t.toName}</p>
                 <p className="text-sm text-muted-foreground">{usd(t.commitmentCents)} commitment · {usd(t.fundedCents)} received · effective {day(t.effectiveDate)}</p>
                 <p className="text-sm text-muted-foreground">Reason: {t.reason}</p>
+                {t.templateFee ? <p className="text-sm">Template fee: {usd(t.templateFee.cents)} · Payer: {t.templateFee.payer} · {t.templateFee.status?.replaceAll("_", " ")}</p> : null}
                 {t.paperwork ? <TransferPaperworkEvidence onboardingId={t.fromOnboardingId} paperwork={t.paperwork} /> : null}
                 {t.approvalProblem ? <p className="text-sm text-destructive">{t.approvalProblem}</p> : null}
                 {t.invitationSent === false ? <p className="text-sm text-destructive">The new holder's invitation did not send. Resend it from the investor list.</p> : null}

@@ -14,12 +14,12 @@ export function isDetailMode(v: unknown): v is DetailMode { return DETAIL_MODES.
 export const DETAIL_MODE_COPY: Record<DetailMode, { label: string; transfer: string; signature: string }> = {
   saved: {
     label: "Use the details already provided",
-    transfer: "Keeps the current investor's contact details and address. You only name the new holder, such as their trust or company.",
+    transfer: "Uses the selected new holder's own saved details. It never copies the transferring investor.",
     signature: "The document uses the details already on file. The investor only reviews and signs.",
   },
   edited: {
     label: "Edit the details already provided",
-    transfer: "Starts from the current investor's details so you can change what is different for the new holder.",
+    transfer: "Starts from the selected new holder's own details so you can correct them.",
     signature: "Starts from the details on file so you can correct what isn't aligned before the investor signs.",
   },
   entered: {
@@ -85,7 +85,7 @@ export function startingDetails(mode: DetailMode, saved: PartyDetails): PartyDet
 /** Whether the person filling in the form may type in this field for this choice. */
 export function detailEditable(mode: DetailMode, purpose: "transfer" | "signature", field: keyof PartyDetails): boolean {
   if (mode === "edited" || mode === "entered") return true;
-  if (mode === "saved") return purpose === "transfer" && (field === "type" || field === "legalName" || field === "signerTitle");
+  if (mode === "saved") return false;
   // Starting over: a new holder needs a name and email to be invited; an investor re-enters everything themselves.
   return purpose === "transfer" && (field === "firstName" || field === "lastName" || field === "email");
 }
@@ -110,12 +110,7 @@ export function detailsProblem(mode: DetailMode, purpose: "transfer" | "signatur
     return null;
   }
   if (mode === "saved" && purpose === "signature") return null;
-  if (mode === "saved") {
-    if (d.type === "individual") return "The details already provided belong to the current investor, so the new holder must be their trust, company, joint account or retirement account. Choose Edit to name a different person.";
-    if (!d.legalName) return "Enter the legal name of the new holder.";
-    if (saved && d.legalName.toLowerCase() === saved.legalName.toLowerCase() && d.type === saved.type) return "The new holder has the same name as the current investor. Enter the new holder's legal name.";
-    return null;
-  }
+  if ((mode === "saved" || mode === "edited") && purpose === "transfer" && !saved) return "Choose the new holder's saved record, or enter their details.";
   if (!d.firstName || !d.lastName) return purpose === "transfer" ? "Enter the first and last name of the new holder or their contact person." : "Enter the first and last name.";
   if (purpose === "transfer" && !isEmail(d.email)) return "Enter a valid email for the new holder.";
   if (d.email && !isEmail(d.email)) return "Enter a valid email address.";

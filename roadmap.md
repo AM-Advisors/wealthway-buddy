@@ -1,5 +1,11 @@
 # Roadmap
 
+## Approved transfer and party amendments
+- [ ] New-holder saved details, optional Harmonious template and $1,500 payer selection.
+- [ ] Private template copy and existing billing-review integration, without automatic collection.
+- [ ] Separate add/remove party amendments with exact signatures, reviewed inability evidence and verification before effectiveness.
+- [ ] Focused rules and fictional desktop/phone checks; production verification remains pending.
+
 ## Fund manager investor contact corrections
 - [x] Exact-fund managers can directly correct investor and investing-profile email, phone and address fields after signing or funding when the record is not shared.
 - [x] Signed-in email, shared-record, identity and signed-document safeguards remain; corrections are logged and duplicate emails are rejected.

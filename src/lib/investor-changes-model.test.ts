@@ -19,17 +19,19 @@ describe("four ways to supply details", () => {
   });
   it("locks saved details, opens edit and enter, and asks only name and email to start a new holder over", () => {
     expect(detailEditable("saved", "signature", "addressLine1")).toBe(false);
-    expect(detailEditable("saved", "transfer", "legalName")).toBe(true);
+    expect(detailEditable("saved", "transfer", "legalName")).toBe(false);
     expect(detailEditable("saved", "transfer", "email")).toBe(false);
     expect(detailEditable("edited", "signature", "addressLine1")).toBe(true);
     expect(detailEditable("entered", "transfer", "city")).toBe(true);
     expect(detailFields("restart", "transfer")).toEqual(["firstName", "lastName", "email"]);
     expect(detailFields("restart", "signature")).toEqual([]);
   });
-  it("needs a different holder when the current investor's details are reused", () => {
-    expect(detailsProblem("saved", "transfer", saved, saved)).toMatch(/trust, company/);
-    expect(detailsProblem("saved", "transfer", { ...saved, type: "trust", legalName: "" }, saved)).toMatch(/legal name/);
-    expect(detailsProblem("saved", "transfer", { ...saved, type: "trust", legalName: "Example Family Trust" }, saved)).toBeNull();
+  it("uses the new holder's own saved details and refuses use or edit without a selected record", () => {
+    const holder = { ...saved, legalName: "Sam Sample", firstName: "Sam", lastName: "Sample", email: "sam@example.com" };
+    expect(startingDetails("saved", holder)).toEqual(holder);
+    expect(detailsProblem("saved", "transfer", holder, holder)).toBeNull();
+    expect(detailsProblem("saved", "transfer", saved, null)).toMatch(/new holder's saved record/);
+    expect(detailsProblem("edited", "transfer", saved, null)).toMatch(/new holder's saved record/);
   });
   it("needs a name and email to invite a new holder, and nothing from staff when the investor starts over", () => {
     expect(detailsProblem("restart", "transfer", { ...EMPTY_DETAILS, firstName: "Sam", lastName: "Sample" })).toMatch(/email/);

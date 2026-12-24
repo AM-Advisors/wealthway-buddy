@@ -14,6 +14,7 @@ import {
   type DetailMode, type PartyDetails, type TransferKind,
 } from "@/lib/investor-changes-model";
 
+import { templateProblem, templateFeeStatus, transferTemplateText, type TransferTemplate } from "./transfer-template";
 import { paperworkProblem, type TransferPaperwork } from "./transfer-paperwork";
 
 const db = () => supabaseAdmin as any;
@@ -83,6 +84,7 @@ export async function fundInvestorChanges(userId: string, offeringId: string) {
   const verification = new Map(await Promise.all(pendingRecipients.map(async (r) => [String(r.id), await transferRecipientVerification(r, inputs)] as const)));
 
   return {
+    fundName: String((await db().from("offerings").select("name").eq("id", offeringId).single()).data?.name ?? ""),
     isStaff: actor.isStaff,
     userId: actor.userId,
     investors: all.filter(live).map((r) => ({ onboardingId: String(r.id), name: names.get(String(r.id)) ?? "Investor", ...amountsOf(r), holdingCents: holdingCents(amountsOf(r)), isTestInvestor: r.is_test_investor === true })),
@@ -96,6 +98,7 @@ export async function fundInvestorChanges(userId: string, offeringId: string) {
       detailsMode: (t.details_mode ?? null) as DetailMode | null, invitationSent: t.invitation_sent as boolean | null, status: String(t.status), requestedAt: String(t.requested_at),
       approvalProblem: t.status === "requested" ? (verification.has(String(t.to_onboarding_id)) ? verification.get(String(t.to_onboarding_id)) ?? null : "Add and verify the new holder before approving this transfer.") : null,
       paperwork: t.recipient_details?.paperwork ? { documentId: String(t.recipient_details.paperwork.documentId), fileName: String(t.recipient_details.paperwork.fileName), requirements: t.recipient_details.paperwork.requirements as { label: string; source: string; answer: string }[] } : null,
+      templateFee: t.paperwork_source === "template" ? { cents: Number(t.template_fee_cents), payer: String(t.template_fee_payer), status: templateFeeStatus("template", t.status) } : null,
       requestedByMe: t.requested_by === actor.userId, decidedAt: t.decided_at as string | null, decisionNote: t.decision_note as string | null, selfApproved: t.self_approved === true,
     })),
     signatureRequests: ((must(requests, "Couldn't read this fund's signature requests.") ?? []) as any[]).map((s) => ({
@@ -113,15 +116,37 @@ export async function investorSavedDetails(userId: string, onboardingId: string)
   return { details: await savedDetails(row), ...amountsOf(row), holdingCents: holdingCents(amountsOf(row)) };
 }
 
+/** Only investments the caller can already manage supply new-holder details. */
+export async function transferHolderChoices(userId: string, offeringId: string, search: string) {
+  const actor = await changeActor(userId, offeringId);
+  const term = search.trim().replace(/[%,_().*]/g, "").slice(0, 120);
+  if (term.length < 2) return { holders: [] };
+  const matchedPeople = must(await db().from("persons").select("id", { count: "exact" }).or(`legal_first_name.ilike.*${term}*,legal_last_name.ilike.*${term}*,email.ilike.*${term}*`).order("id").limit(101), "Couldn't search saved holders.") as any[];
+  const matchedProfiles = must(await db().from("investment_profiles").select("person_id", { count: "exact" }).ilike("legal_name", `%${term}%`).order("id").limit(101), "Couldn't search investing parties.") as any[];
+  if (matchedPeople.length > 100 || matchedProfiles.length > 100) throw new Error("Narrow the holder search with a longer name or email.");
+  const personIds = [...new Set([...matchedPeople.map(p => p.id), ...matchedProfiles.map(p => p.person_id)].filter(Boolean))];
+  if (!personIds.length) return { holders: [] };
+  const grants = actor.isStaff ? null : actor.managedOfferingIds;
+  let query = db().from("investor_onboardings").select("id, offering_id, person_id, investment_profile_id, removed_at, merged_into_onboarding_id, stage").in("person_id", personIds).is("removed_at", null).is("merged_into_onboarding_id", null).order("id").limit(501);
+  if (grants) query = query.in("offering_id", grants);
+  const rows = must(await query, "Couldn't load saved holders.") as any[];
+  if (rows.length > 500) throw new Error("Too many saved holders to list. Enter the new holder's details instead.");
+  const names = await namesFor(rows);
+  return { holders: rows.filter(live).map(row => ({ onboardingId: String(row.id), name: names.get(String(row.id)) ?? "Investor" })) };
+}
+
 /* ------------------------------------------------------------- transfers */
 
 export async function requestTransfer(userId: string, input: {
   fromOnboardingId: string; kind: TransferKind; commitmentCents?: number | null | undefined; fundedCents?: number | null | undefined; effectiveDate: string; reason: string;
-  toOnboardingId?: string | null | undefined; detailsMode?: DetailMode | null | undefined; details?: unknown; confirmedNew?: boolean | undefined; paperwork?: TransferPaperwork | undefined;
+  toOnboardingId?: string | null | undefined; detailsMode?: DetailMode | null | undefined; details?: unknown; confirmedNew?: boolean | undefined; paperwork?: TransferPaperwork | undefined; holderOnboardingId?: string | undefined; paperworkSource?: "upload" | "template" | undefined; template?: TransferTemplate | undefined; templateEvidence?: string | undefined;
 }) {
   const from = await investment(input.fromOnboardingId);
   const actor = await changeActor(userId, from.offering_id);
-  if (input.paperwork) {
+  const source = input.paperworkSource ?? "upload";
+  const feeIssue = templateProblem(source, input.template); if (feeIssue) fail(feeIssue);
+  if (source === "template" && (input.templateEvidence ?? "").trim().length < 3) fail("Record where the completed signed consent and required attachments are filed.");
+  if (input.paperwork && source !== "template") {
     const issue = paperworkProblem(input.paperwork);
     if (issue) fail(issue);
     (await import("./transfer-paperwork.server")).transferPaperworkBytes(input.paperwork.file);
@@ -141,24 +166,33 @@ export async function requestTransfer(userId: string, input: {
   } else {
     if (!isDetailMode(input.detailsMode)) fail("Choose how the new holder's details will be supplied.");
     mode = input.detailsMode;
-    const saved = await savedDetails(from);
+    let holder: any = null;
+    if (input.holderOnboardingId) {
+      holder = await investment(input.holderOnboardingId);
+      await changeActor(userId, holder.offering_id);
+      if (!live(holder) || holder.id === from.id) fail("Choose a different active holder's record.");
+    }
+    const saved = holder ? await savedDetails(holder) : null;
     const entered = cleanDetails(input.details);
-    // Reused details can never be swapped for other values: only the new holder's name and type come from the form.
-    details = mode === "saved" ? { ...saved, type: entered.type, legalName: entered.legalName, signerTitle: entered.signerTitle } : entered;
-    const bad = detailsProblem(mode, "transfer", details, saved);
-    if (bad) fail(bad);
-    const samePerson = Boolean(from.person_id) && (mode === "saved" || (mode === "edited" && details.firstName.toLowerCase() === saved.firstName.toLowerCase() && details.lastName.toLowerCase() === saved.lastName.toLowerCase() && details.email === saved.email));
+    details = mode === "saved" && saved ? saved : entered;
+    const bad = detailsProblem(mode, "transfer", details, saved); if (bad) fail(bad);
+    const samePerson = Boolean(holder?.person_id);
     const record = await import("@/lib/investor-record.server");
     const created = await record.createInvestor(userId, {
       offeringId: from.offering_id,
-      ...(samePerson ? { personId: from.person_id as string } : {}),
+      ...(samePerson ? { personId: holder.person_id as string } : {}),
+      ...(holder && mode === "saved" && holder.investment_profile_id ? { profileId: holder.investment_profile_id as string } : {}),
       confirmedNew: Boolean(input.confirmedNew),
       person: { firstName: details.firstName, lastName: details.lastName, email: details.email, ...(mode === "restart" ? {} : { phone: details.phone || null, addressLine1: details.addressLine1 || null, addressLine2: details.addressLine2 || null, city: details.city || null, region: details.region || null, postalCode: details.postalCode || null, country: details.country || null }) },
       profile: { type: details.type, legalName: details.type === "individual" ? null : details.legalName || null, ...(details.signerTitle ? { details: { signer_title: details.signerTitle } } : {}) },
       investment: {},
     });
     toOnboardingId = created.onboardingId;
-    if (mode !== "restart" && (details.addressLine1 || details.phone)) {
+    if (holder && saved && mode === "edited") {
+      const personal = Object.fromEntries((["firstName", "lastName", "email", "phone"] as const).filter(k => details[k] !== saved[k]).map(k => [k, details[k]]));
+      if (Object.keys(personal).length) await record.updateInvestorRecord(userId, { onboardingId: created.onboardingId, person: personal, personReviewOnly: true });
+    }
+    if (mode !== "saved" && mode !== "restart" && (details.addressLine1 || details.phone)) {
       // The investing party keeps its own address: saved through the same edit path as any other correction.
       await record.updateInvestorRecord(userId, { onboardingId: created.onboardingId, profile: { phone: details.phone || null, addressLine1: details.addressLine1 || null, addressLine2: details.addressLine2 || null, city: details.city || null, region: details.region || null, postalCode: details.postalCode || null, country: details.country || null } })
         .catch((e) => console.error("[membership-transfer] address not copied", (e as Error).message));
@@ -177,11 +211,20 @@ export async function requestTransfer(userId: string, input: {
     }
   }
 
-  const paperwork = input.paperwork ? {
-    documentId: (await (await import("./investor-extras.server")).uploadDocFor(userId, { onboardingId: String(from.id), kind: "membership_transfer", ...input.paperwork.file, contentType: (await import("./transfer-paperwork.server")).transferPaperworkBytes(input.paperwork.file).contentType })).id,
-    fileName: input.paperwork.file.fileName, reviewed: input.paperwork.reviewed, requirements: input.paperwork.requirements,
-  } : null;
+  let paperwork: any = null;
+  if (source === "template") {
+    const fund = must(await db().from("offerings").select("name").eq("id", from.offering_id).single(), "Couldn't read fund.") as any;
+    const text = transferTemplateText({ fund: fund.name, from: partyName(await savedDetails(from)), to: partyName(details), kind: input.kind, ...move, date: input.effectiveDate, reason: input.reason });
+    const bytes = await (await import("./record-pdf")).buildRecordPdf({ title: "Membership transfer", subtitle: fund.name, sections: [{ heading: "Prepared template", lines: text.split("\n\n") }], footer: "Draft only. Signed evidence and separate approval required." });
+    let binary = ""; for (const byte of bytes) binary += String.fromCharCode(byte);
+    const fileName = "harmonious-membership-transfer.pdf";
+    const doc = await (await import("./investor-extras.server")).uploadDocFor(userId, { onboardingId: String(from.id), kind: "membership_transfer", fileName, contentType: "application/pdf", base64: btoa(binary) });
+    paperwork = { documentId: doc.id, fileName, reviewed: true, requirements: [{ label: "Completed signed consent and required attachments", source: "Harmonious template", answer: input.templateEvidence }] };
+  } else if (input.paperwork) {
+    paperwork = { documentId: (await (await import("./investor-extras.server")).uploadDocFor(userId, { onboardingId: String(from.id), kind: "membership_transfer", ...input.paperwork.file, contentType: (await import("./transfer-paperwork.server")).transferPaperworkBytes(input.paperwork.file).contentType })).id, fileName: input.paperwork.file.fileName, reviewed: input.paperwork.reviewed, requirements: input.paperwork.requirements };
+  }
   const { data: saved, error } = await db().from("membership_transfers").insert({
+    paperwork_source: source, template_fee_cents: source === "template" ? 150000 : null, template_fee_payer: source === "template" ? input.template!.payer : null,
     offering_id: from.offering_id, from_onboarding_id: from.id, to_onboarding_id: toOnboardingId, kind: input.kind, commitment_cents: move.commitmentCents, funded_cents: move.fundedCents,
     effective_date: input.effectiveDate, reason: input.reason.trim().slice(0, 1000), recipient_source: input.toOnboardingId ? "existing" : "new", details_mode: mode,
     recipient_details: { ...details, ...(paperwork ? { paperwork } : {}) }, invitation_sent: invitationSent, requested_by: actor.userId,
@@ -209,6 +252,8 @@ export async function decideTransfer(userId: string, input: { id: string; decisi
     await db().from("investor_onboarding_events").insert({ onboarding_id: t.from_onboarding_id, offering_id: t.offering_id, event: "membership_transfer_cancelled", subject_table: "membership_transfers", subject_id: t.id, detail: { note: input.note ?? null }, actor_user_id: actor.userId, actor_role: role });
     return { status: "cancelled" as const };
   }
+  const corrections = t.to_onboarding_id ? must(await db().from("investor_record_suggestions").select("id").eq("onboarding_id", t.to_onboarding_id).eq("subject_table", "persons").in("status", ["open", "review_later"]).in("field", ["legal_first_name", "legal_last_name", "email"]).limit(1), "Couldn't check the new holder's corrections.") as any[] : [];
+  if (corrections.length) fail("Harmonious must review the new holder's personal corrections before approving this transfer.");
   const paperworkIssue = paperworkProblem(t.recipient_details?.paperwork);
   if (paperworkIssue) fail(paperworkIssue);
   const before = await Promise.all([investment(t.from_onboarding_id), t.to_onboarding_id ? investment(t.to_onboarding_id) : null]);
