@@ -1,3 +1,4 @@
+import { FundInvestorSharing } from "@/components/fund-investor-sharing";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -74,6 +75,7 @@ export function AccountTab({ fundId, fundName, taxDocs, view, onOpenLedger }: { 
   );
   return (
     <div className="space-y-5">
+      <FundInvestorSharing fundId={fundId} />
       <AutomatedReports fundId={fundId} fundName={fundName} onOpenLedger={onOpenLedger} onPeriod={setReportPeriod} />
       <BooksStatements fundId={fundId} period={reportPeriod} />
       <Section title="NAV" desc="Approved net asset value. Harmonious prepares and reviews NAV." action={btn("NAV reporting", ["nav_reporting"])}>

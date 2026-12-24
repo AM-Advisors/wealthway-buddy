@@ -1,3 +1,4 @@
+import { InvestorFundAssets } from "@/components/investor-fund-assets";
 import { InvestmentPartiesCard } from "@/components/investment-parties-card";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
@@ -37,7 +38,10 @@ export const Route = createFileRoute("/_authenticated/investment/$onboardingId")
       { name: "robots", content: "noindex" },
     ],
   }),
-  validateSearch: (search: Record<string, unknown>): { step?: string; tab?: string; sign?: string } => ({
+  validateSearch: (search: Record<string, unknown>): { step?: string; tab?: string; sign?: string; assetQuery?: string; assetSort?: string; assetPage?: number } => ({
+    ...(typeof search["assetQuery"] === "string" ? { assetQuery: search["assetQuery"].slice(0, 100) } : {}),
+    ...(typeof search["assetSort"] === "string" ? { assetSort: search["assetSort"] } : {}),
+    ...(typeof search["assetPage"] === "number" && Number.isFinite(search["assetPage"]) ? { assetPage: search["assetPage"] } : {}),
     ...(typeof search["sign"] === "string" ? { sign: search["sign"] as string } : {}),
     ...(typeof search["step"] === "string" ? { step: search["step"] as string } : {}),
     ...(typeof search["tab"] === "string" ? { tab: search["tab"] as string } : {}),
@@ -58,6 +62,7 @@ const usd = (cents: number) => (cents / 100).toLocaleString("en-US", { style: "c
 function InvestmentPage() {
   const { onboardingId } = Route.useParams();
   const search = Route.useSearch();
+  const navigate = Route.useNavigate();
   const requested = normalizeInvestmentTab(search.tab, search.step);
   const load = useServerFn(onboardingDetailFn);
   // Reuse the canonical authorized read used by the journey, not a separate
@@ -137,6 +142,7 @@ function InvestmentPage() {
           {search.tab === "onboarding" ? <ConfirmYourInformation onboardingId={onboardingId} /> : null}
         </>
       ) : null}
+      {tab === "assets" || tab === "fundDetails" ? <InvestorFundAssets onboardingId={onboardingId} section={tab} search={{ q: search.assetQuery ?? "", sort: search.assetSort === "type" || search.assetSort === "date" ? search.assetSort : "name", page: Math.max(1, Math.min(10000, Math.floor(search.assetPage ?? 1))) }} onSearch={(next) => void navigate({ search: (prev) => ({ ...prev, assetQuery: next.q, assetSort: next.sort, assetPage: next.page }) })} /> : null}
       {tab === "money" ? (
         <>
           <InvestorCapitalSummary offeringId={offeringId} />

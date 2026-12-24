@@ -12,9 +12,9 @@ describe("investment workspace", () => {
     expect(["onboarding", "capital", "activity", "performance", "reports", "documents", "tax"].map((t) => normalizeInvestmentTab(t)))
       .toEqual(["overview", "money", "money", "reports", "reports", "documents", "documents"]);
   });
-  it("shows only Steps and Documents before close, four groups after", () => {
+  it("shows only Steps and Documents before close, six groups after", () => {
     expect(investmentTabsFor(false).map((t) => t.title)).toEqual(["Steps", "Documents"]);
-    expect(investmentTabsFor(true).map((t) => t.title)).toEqual(["Overview", "Money", "Reports", "Documents & tax"]);
+    expect(investmentTabsFor(true).map((t) => t.title)).toEqual(["Overview", "Money", "Assets", "Fund details", "Reports", "Documents & tax"]);
   });
   it("falls back to Overview for unknown tabs", () => {
     expect(normalizeInvestmentTab("bogus")).toBe("overview");

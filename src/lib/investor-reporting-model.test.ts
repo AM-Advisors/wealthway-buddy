@@ -57,7 +57,7 @@ describe("portfolio visibility follows fund policy", () => {
 
   it("hides security, cost and change at summary level", () => {
     const [row] = portfolioForInvestor(rows, "summary");
-    expect(row).toEqual({ asset: "Acme", valueCents: 150, pctOfNav: 12, status: "held" });
+    expect(row).toEqual({ asset: "Acme", type: null, investmentDate: null, valueCents: 150, pctOfNav: 12, status: "held" });
   });
 
   it("shows the full row only at detail level", () => {

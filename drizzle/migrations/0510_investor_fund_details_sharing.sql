@@ -1,0 +1,1 @@
+ALTER TABLE public.fund_reporting_policies ADD COLUMN IF NOT EXISTS fund_details_visible boolean NOT NULL DEFAULT false; COMMENT ON COLUMN public.fund_reporting_policies.fund_details_visible IS 'Explicit investor-facing fund details sharing; private by default. Existing reporting policy authorization applies.';

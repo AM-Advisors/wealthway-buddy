@@ -42,6 +42,8 @@ import {
   type PortfolioVisibility,
 } from "@/lib/investor-reporting-model";
 
+import { sharingCeiling } from "@/lib/investor-fund-assets";
+
 const db = () => supabaseAdmin as any;
 const nowIso = () => new Date().toISOString();
 const num = (v: unknown) => Number(v ?? 0);
@@ -132,12 +134,14 @@ export async function saveFundReportingPolicy(
     administratorAttribution?: string;
     contact?: Record<string, unknown>;
     managerReviewEnabled?: boolean;
+    fundDetailsVisible?: boolean;
   },
 ) {
   await assertHarmonious(userId);
   await authorizeFund(userId, input.offeringId);
   await fundReportingPolicy(input.offeringId);
   const patch: Record<string, unknown> = { updated_by: userId, updated_at: nowIso() };
+  if (input.fundDetailsVisible !== undefined) patch["fund_details_visible"] = input.fundDetailsVisible;
   if (input.portfolioVisibility) patch["portfolio_visibility"] = input.portfolioVisibility;
   if (input.portfolioColumns) patch["portfolio_columns"] = input.portfolioColumns;
   if (input.branding) patch["branding"] = input.branding;
@@ -410,9 +414,7 @@ async function portfolioSummary(
   templateDetail: string,
 ) {
   const visibility: PortfolioVisibility =
-    templateDetail === "policy"
-      ? ((policy?.portfolio_visibility ?? "none") as PortfolioVisibility)
-      : (templateDetail as PortfolioVisibility);
+    sharingCeiling(policy?.portfolio_visibility ?? "none", templateDetail);
   if (visibility === "none") return { visibility, rows: [], asOf: periodEnd };
 
   const { scheduleOfInvestmentsAsOf } = await import("@/lib/financial-reporting.server");
@@ -420,6 +422,8 @@ async function portfolioSummary(
   const holdings = ((schedule as any)?.holdings ?? (schedule as any)?.lines ?? []) as any[];
   const rows = holdings.map((h) => ({
     asset: String(h.issuer ?? h.assetName ?? h.asset ?? "Investment"),
+    type: h.assetClass ?? null,
+    investmentDate: h.acquisitionDate ?? null,
     security: (h.instrument ?? h.security ?? null) as string | null,
     costCents: h.costCents ?? h.cost_basis_cents ?? null,
     valueCents: h.valueCents ?? h.fairValueCents ?? null,

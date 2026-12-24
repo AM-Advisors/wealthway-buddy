@@ -25449,6 +25449,7 @@ export type Database = {
           branding: NonNullable<Json>
           contact: NonNullable<Json>
           created_at: string
+          fund_details_visible: boolean
           id: string
           manager_review_enabled: boolean
           offering_id: string
@@ -25463,6 +25464,7 @@ export type Database = {
           branding?: NonNullable<Json>
           contact?: NonNullable<Json>
           created_at?: string
+          fund_details_visible?: boolean
           id?: string
           manager_review_enabled?: boolean
           offering_id: string
@@ -25476,6 +25478,7 @@ export type Database = {
           branding?: NonNullable<Json>
           contact?: NonNullable<Json>
           created_at?: string
+          fund_details_visible?: boolean
           id?: string
           manager_review_enabled?: boolean
           offering_id?: string

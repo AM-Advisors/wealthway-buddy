@@ -98,6 +98,8 @@ export type PortfolioVisibility = (typeof PORTFOLIO_VISIBILITIES)[number];
 
 export const PORTFOLIO_COLUMNS = [
   "asset",
+  "type",
+  "investment_date",
   "security",
   "cost",
   "value",
@@ -112,6 +114,8 @@ const DETAIL_ONLY_COLUMNS: ReadonlySet<PortfolioColumn> = new Set(["security", "
 
 export interface PortfolioRow {
   asset: string;
+  type?: string | null;
+  investmentDate?: string | null;
   security?: string | null;
   costCents?: number | null;
   valueCents?: number | null;
@@ -139,6 +143,8 @@ export function portfolioForInvestor(
     const out: Partial<PortfolioRow> = { asset: row.asset };
     const keep = (column: PortfolioColumn) =>
       allowed.has(column) && (visibility === "detail" || !DETAIL_ONLY_COLUMNS.has(column));
+    if (keep("type")) out.type = row.type ?? null;
+    if (keep("investment_date")) out.investmentDate = row.investmentDate ?? null;
     if (keep("security")) out.security = row.security ?? null;
     if (keep("cost")) out.costCents = row.costCents ?? null;
     if (keep("value")) out.valueCents = row.valueCents ?? null;

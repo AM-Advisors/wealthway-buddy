@@ -5,6 +5,8 @@
 export const INVESTMENT_TABS = [
   { id: "overview", title: "Overview" },
   { id: "money", title: "Money" },
+  { id: "assets", title: "Assets" },
+  { id: "fundDetails", title: "Fund details" },
   { id: "reports", title: "Reports" },
   { id: "documents", title: "Documents & tax" },
 ] as const;

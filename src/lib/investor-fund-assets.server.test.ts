@@ -1,0 +1,16 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+const state = vi.hoisted(() => ({ row: { investor_user_id: "owner", stage: "closed", offering_id: "f", removed_at: null as string | null }, actor: { isStaff: false, managedOfferingIds: ["f"] }, policy: null as any, reads: [] as string[], save: vi.fn() }));
+vi.mock("@/lib/investor-onboarding.server", () => ({ assertOnboardingAccess: async () => ({ row: state.row }), onboardingActor: async () => state.actor }));
+vi.mock("@/lib/investor-reporting.server", () => ({ saveFundReportingPolicy: async (_uid: string, input: any) => { if (!state.actor.isStaff) throw new Error("Forbidden"); state.save(input); } }));
+vi.mock("@/integrations/supabase/client.server", () => ({ supabaseAdmin: { from: (table: string) => { state.reads.push(table); const b: any = {}; for (const k of ["select", "eq", "neq", "order", "range", "in", "not", "or", "lte", "limit", "ilike"]) b[k] = () => b; b.maybeSingle = async () => ({ data: table === "fund_reporting_policies" ? state.policy : {}, error: null }); b.then = (resolve: any) => resolve({ data: [], error: null }); return b; } } }));
+import { fundSharingSettings, investorFundAssets, saveFundSharing } from "./investor-fund-assets.server";
+beforeEach(() => { state.row = { investor_user_id: "owner", stage: "closed", offering_id: "f", removed_at: null }; state.actor = { isStaff: false, managedOfferingIds: ["f"] }; state.policy = null; state.reads = []; state.save.mockClear(); });
+describe("investor asset read boundary", () => {
+  it("rejects another person's investment before reading fund data", async () => { await expect(investorFundAssets("other", "o")).rejects.toThrow("not yours"); expect(state.reads).toEqual([]); });
+  it("rejects removed investment even for its owner", async () => { state.row.removed_at = "date"; await expect(investorFundAssets("owner", "o")).rejects.toThrow(); expect(state.reads).toEqual([]); });
+  it("absent policy is private and no holdings or private documents are read", async () => { const view = await investorFundAssets("owner", "o"); expect(view.assets).toEqual([]); expect(view.details).toBeNull(); expect(state.reads).toEqual(["fund_reporting_policies"]); });
+  it("shared details only use offering and setup reads", async () => { state.policy = { portfolio_visibility: "none", fund_details_visible: true }; await investorFundAssets("owner", "o"); expect(state.reads).toEqual(["fund_reporting_policies", "offerings", "fund_setups"]); });
+  it("manager preview is exact-fund and view-only", async () => { const view = await fundSharingSettings("manager", "f"); expect(view.canEdit).toBe(false); await expect(fundSharingSettings("manager", "other")).rejects.toThrow(); });
+  it("manager cannot save sharing", async () => { await expect(saveFundSharing("manager", { fundId: "f", visibility: "detail", columns: [], detailsVisible: true })).rejects.toThrow("Forbidden"); expect(state.save).not.toHaveBeenCalled(); });
+  it("staff save uses existing reporting policy engine", async () => { state.actor.isStaff = true; await saveFundSharing("staff", { fundId: "f", visibility: "none", columns: [], detailsVisible: false }); expect(state.save).toHaveBeenCalledWith({ offeringId: "f", portfolioVisibility: "none", portfolioColumns: [], fundDetailsVisible: false }); });
+});

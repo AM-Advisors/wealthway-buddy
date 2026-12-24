@@ -1899,3 +1899,10 @@
 - [x] Add conflict-aware same-fund suggestions, reviewed single-line approvals and category/vendor batch review without bulk investor matching.
 - [x] Exercise model/server safeguards and fictional desktop/phone workflows; keep live records and publishing untouched.
 - 76 focused checks and nine fictional browser checks passed. Actual signed-in fund saves remain untested; no live records changed and nothing published. Matching uses full descriptions with only case/whitespace normalization, up to 20 review lines and a bounded history scan that fails visibly when too broad.
+
+## Investor fund Assets and details
+- [x] Implement policy-filtered investor holdings, approved marks and safe fund details with existing authorization.
+- [x] Add fund sharing controls, saved-view preview and investor navigation.
+- [x] Verify focused privacy tests and fictional desktop/phone workflows. No live record writes or publishing.
+- [ ] Signed-in production verification waits on the user; Sandbox validated, production verification pending.
+- Actual investor-specific asset allocations require a verified canonical released source; otherwise show Not available, never estimate.

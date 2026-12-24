@@ -3571,6 +3571,13 @@
       "when": 1798074031607,
       "tag": "0509_link_planned_assets_to_fund_assets",
       "breakpoints": true
+    },
+    {
+      "idx": 510,
+      "version": "7",
+      "when": 1798077619732,
+      "tag": "0510_investor_fund_details_sharing",
+      "breakpoints": true
     }
   ]
 }
