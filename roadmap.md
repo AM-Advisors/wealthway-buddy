@@ -1952,3 +1952,9 @@
 - [x] Amount amendment: prepare, preview, email, investor signs; originals, commitments, calls and receipts untouched.
 - Fictional desktop and phone walkthroughs and focused checks passed. Real 1836 screens, real wire reviews and real emails are unverified; no live records changed, no email sent, nothing published.
 - [ ] Review the 7 uncounted 1836 wires ($552,500) one by one on Bank activity, and apply the statement holding 16 waiting deposits ($1.6M). Waits on Alyssa or an authorized reviewer; never automatic.
+
+## Shared names across the money screens (plan approved Dec 24 2026)
+- [x] One list of vendors, fund managers and assets per fund on Bank activity, Statement review, hand-entered lines, fund bills, General ledger and Reports. Fictional desktop and phone walkthroughs and focused checks passed; real fund screens unverified, nothing published.
+- [ ] Proposed (not yet recorded) assets are offered in Bank activity only; a statement line can hold a recorded asset only. None exist today.
+- [ ] Other separations listed in the plan (capital call balances, investor next step, capital call preview versus save, fund bills versus bank lines, filing state, Form D due dates, approvals inbox versus Slack). Waits on Alyssa choosing which to take next.
+- [ ] AM Advisors and Harmonious paid line items in each fund's Harmonious fees area. Waits on Alyssa's choice of how paid items should appear.

@@ -8,7 +8,8 @@ import {
   accountingOverviewFn, decideExpenseFn, decideFeeTermFn, decideInvestmentFn, decideSettlementFn, feePreviewFn, listMappingsFn,
   postExpenseFn, postInvestmentFn, postSettlementFn, prepareExpenseFn, prepareSettlementFn, prepareInvestmentFn, reverseInvestmentFn, setMappingFn,
 } from "@/lib/fund-accounting.functions";
-import { openBillCopyFn, uploadBillCopyFn } from "@/lib/fund-books.functions";
+import { fundMoneyNamesFn, openBillCopyFn, uploadBillCopyFn } from "@/lib/fund-books.functions";
+import { SUGGESTED_VENDORS, vendorChoices } from "@/lib/bank-activity-model";
 import { fileToBase64 } from "@/components/fund-tabs/shared";
 import { EXPENSE_CATEGORIES } from "@/lib/fund-accounting-model";
 import { Badge } from "@/components/ui/badge";
@@ -135,6 +136,9 @@ export function Expenses({ offeringId, d }: { offeringId: string; d: any }) {
   const act = useAct(offeringId);
   const prepare = useServerFn(prepareExpenseFn), decide = useServerFn(decideExpenseFn), post = useServerFn(postExpenseFn);
   const upload = useServerFn(uploadBillCopyFn), openCopy = useServerFn(openBillCopyFn);
+  // The same vendor names Bank activity and Statement review offer for this fund.
+  const loadNames = useServerFn(fundMoneyNamesFn);
+  const names = useQuery({ queryKey: ["fund-money-names", offeringId], queryFn: () => loadNames({ data: { fundId: offeringId } }) });
   const [f, setF] = useState({ category: "legal", vendor: "", description: "", invoice: "", invoiceDate: "", date: "", amount: "", mode: "paid", paidOn: "", source: "", evidence: "" });
   const set = (k: string) => (e: any) => setF({ ...f, [k]: e.target.value });
   const submit = () => act(() => prepare({ data: {
@@ -151,7 +155,8 @@ export function Expenses({ offeringId, d }: { offeringId: string; d: any }) {
         <select className="h-9 rounded-md border bg-background px-2 text-sm" value={f.mode} onChange={set("mode")}>
           <option value="accrued">Needs to be paid</option><option value="paid">Already paid</option>
         </select>
-        <Input placeholder="Vendor" value={f.vendor} onChange={set("vendor")} />
+        <Input placeholder="Vendor" aria-label="Vendor" list={`bill-vendors-${offeringId}`} value={f.vendor} onChange={set("vendor")} />
+        <datalist id={`bill-vendors-${offeringId}`}>{vendorChoices((names.data?.vendors ?? []) as string[], "").vendors.map((v) => <option key={v} value={v} />)}{SUGGESTED_VENDORS.map((v) => <option key={`s-${v.name}`} value={v.name} />)}</datalist>
         <Input placeholder="Description" value={f.description} onChange={set("description")} />
         <Input placeholder="Invoice number" value={f.invoice} onChange={set("invoice")} />
         <label className="text-xs text-muted-foreground">Invoice date<Input type="date" value={f.invoiceDate} onChange={set("invoiceDate")} /></label>

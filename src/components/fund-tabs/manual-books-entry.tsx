@@ -1,4 +1,5 @@
 import { SearchablePeoplePicker } from "@/components/ui/searchable-people-picker";
+import { BankRelatedPicker, relatedChoice, type RelatedChoice } from "@/components/bank-related-picker";
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -54,14 +55,17 @@ export function ManualStatementForm({ fundId }: { fundId: string }) {
   );
 }
 
+export type MoneyPickerNames = { vendors: string[]; investors: { id: string; name: string }[]; assets: { id: string; name: string }[]; managers: string[] };
+const relatedKey = (c: RelatedChoice) => c.investor ? `inv:${c.investor}` : c.asset ? `asset:${c.asset}` : c.vendor ? `vendor:${c.vendor}` : "none";
+
 /** Add a typed line to an open hand-entered statement. */
-export function ManualLineForm({ fundId, uploadId }: { fundId: string; uploadId: string }) {
+export function ManualLineForm({ fundId, uploadId, names }: { fundId: string; uploadId: string; names?: MoneyPickerNames }) {
   const qc = useQueryClient();
   const add = useServerFn(addManualLineFn);
-  const [f, setF] = useState({ date: "", description: "", direction: "in" as "in" | "out", amount: "", category: "" });
+  const [f, setF] = useState({ date: "", description: "", direction: "in" as "in" | "out", amount: "", category: "", related: "none" });
   const m = useMutation({
-    mutationFn: () => add({ data: { fundId, uploadId, postedOn: f.date, description: f.description, direction: f.direction, amountCents: toCents(f.amount), category: f.category || null } }),
-    onSuccess: (r) => { toast.success(r.duplicate ? "Line added. It matches a line already in the books, so it's set to skip." : "Line added."); setF({ ...f, description: "", amount: "" }); void invalidateFund(qc, fundId); },
+    mutationFn: () => { const c = relatedChoice(f.related); return add({ data: { fundId, uploadId, postedOn: f.date, description: f.description, direction: f.direction, amountCents: toCents(f.amount), category: f.category || null, onboardingId: c.investor, assetId: c.asset, vendor: c.vendor } }); },
+    onSuccess: (r) => { toast.success(r.duplicate ? "Line added. It matches a line already in the books, so it's set to skip." : "Line added."); setF({ ...f, description: "", amount: "", related: "none" }); void invalidateFund(qc, fundId); },
     onError: (e: Error) => toast.error(e.message),
   });
   return (
@@ -73,6 +77,7 @@ export function ManualLineForm({ fundId, uploadId }: { fundId: string; uploadId:
           <SelectContent><SelectItem value="in">Money in</SelectItem><SelectItem value="out">Money out</SelectItem></SelectContent></Select>
       </div>
       <div className="space-y-1"><Label className="text-xs">Amount ($)</Label><Input inputMode="decimal" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} /></div>
+      {names && <div className="space-y-1 sm:col-span-3"><Label className="text-xs">Related to (optional)</Label><BankRelatedPicker immediate value={f.related} label="Related to for the new line" vendors={names.vendors} investors={names.investors} assets={names.assets} managers={names.managers} category={f.category} onSave={async (c) => setF((prev) => ({ ...prev, related: relatedKey(c) }))} /></div>}
       <Button size="sm" disabled={m.isPending || !f.date || !f.description.trim() || !f.amount} onClick={() => m.mutate()}>Add line</Button>
     </div>
   );
@@ -86,13 +91,13 @@ export function RemoveManualLine({ fundId, lineId }: { fundId: string; lineId: s
 }
 
 /** One-off bank line not on a statement yet. */
-export function ManualTransactionForm({ fundId, investors }: { fundId: string; investors: { id: string; name: string }[] }) {
+export function ManualTransactionForm({ fundId, investors, vendors = [], assets = [], managers = [] }: { fundId: string; investors: { id: string; name: string }[]; vendors?: string[]; assets?: string[]; managers?: string[] }) {
   const qc = useQueryClient();
   const add = useServerFn(addManualTransactionFn);
-  const blank = { date: "", description: "", direction: "in" as "in" | "out", amount: "", reference: "", category: "", investor: "none" };
+  const blank = { date: "", description: "", direction: "in" as "in" | "out", amount: "", reference: "", category: "", related: "none" };
   const [f, setF] = useState(blank);
   const m = useMutation({
-    mutationFn: () => add({ data: { fundId, postedOn: f.date, description: f.description, direction: f.direction, amountCents: toCents(f.amount), reference: f.reference.trim() || null, category: f.category || null, onboardingId: f.investor === "none" ? null : f.investor } }),
+    mutationFn: () => { const c = relatedChoice(f.related); return add({ data: { fundId, postedOn: f.date, description: f.description, direction: f.direction, amountCents: toCents(f.amount), reference: f.reference.trim() || null, category: f.category || null, onboardingId: c.investor, vendor: c.vendor, assetLabel: c.asset } }); },
     onSuccess: (r: any) => {
       if (r?.funding === "funded") toast.success("Bank transaction recorded and counted. This investor is now funded.");
       else if (r?.funding === "counted") toast.success("Bank transaction recorded and counted toward this investor.");
@@ -120,9 +125,8 @@ export function ManualTransactionForm({ fundId, investors }: { fundId: string; i
           <Select value={f.category || "none"} onValueChange={(v) => setF({ ...f, category: v === "none" ? "" : v })}><SelectTrigger><SelectValue /></SelectTrigger>
             <SelectContent><SelectItem value="none">Decide later</SelectItem>{STATEMENT_CATEGORIES.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent></Select>
         </div>
-        <div className="space-y-1"><Label>Investor</Label>
-          <SearchablePeoplePicker value={f.investor} onValueChange={(v) => setF({ ...f, investor: v })}><SelectTrigger><SelectValue /></SelectTrigger>
-            <SelectContent><SelectItem value="none">None</SelectItem>{investors.map((i) => <SelectItem key={i.id} value={i.id}>{i.name}</SelectItem>)}</SelectContent></SearchablePeoplePicker>
+        <div className="space-y-1"><Label>Related to</Label>
+          <BankRelatedPicker immediate value={f.related} label="Related to for the new bank transaction" vendors={vendors} investors={investors} assets={assets.map((a) => ({ id: a, name: a }))} managers={managers} category={f.category} onSave={async (c) => setF((prev) => ({ ...prev, related: relatedKey(c) }))} />
         </div>
         <div className="flex items-end"><Button disabled={m.isPending || !f.date || !f.description.trim() || !f.amount} onClick={() => m.mutate()}>Record transaction</Button></div>
       </CardContent>

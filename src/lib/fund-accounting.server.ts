@@ -268,6 +268,8 @@ export async function prepareExpense(userId: string, i: {
   paidOn: string | null; sourceReference: string; evidenceReference: string | null; bankLineId: string | null; bankTransactionId?: string | null | undefined;
 }) {
   const { bookId } = await authorizeFund(userId, i.offeringId);
+  // A bill's vendor reuses the spelling the fund already has on bank lines and statements; a failed lookup keeps what was typed.
+  try { i = { ...i, vendor: (await import("./fund-money-names")).resolveMoneyName(i.vendor, await (await import("./fund-money-names.server")).fundMoneyNames(i.offeringId)) ?? i.vendor }; } catch { /* keep the typed name */ }
   { const { pastDateError } = await import("@/lib/fund-books-model"); const today = new Date().toISOString().slice(0, 10);
     if (i.paymentMode === "paid") { const pe = pastDateError(i.paidOn, today, "The paid date"); if (pe) fail(pe); } }
   const err = expenseError(i);

@@ -27,6 +27,7 @@ import {
   type BankActivityShow, type BankActivitySort, type BankActivityView,
 } from "@/lib/bank-activity-model";
 import { managementFeeRecipient } from "@/lib/management-fee-attribution";
+import { feeLabelName } from "@/lib/fund-money-names";
 import { ruleCategory } from "@/lib/fund-books-model";
 import { invalidateFund } from "@/lib/fund-query-keys";
 import { categorizeTransactionFn, categorizeTransactionsFn, setTransactionVendorFn, assignBankLineFn, bankAssignmentConflictsFn } from "@/lib/fund-tabs.functions";
@@ -101,7 +102,7 @@ export function Transactions({ fundId, d, readOnly = false, staff = false, canCo
       void qc.invalidateQueries({ queryKey: ["fund-books", fundId] });
       // Statement review shows the same record, so it reloads too.
       void qc.invalidateQueries({ queryKey: ["bank-statement-detail", fundId] });
-      if (v.ids.length > 1) { toast.success(`Vendor saved on ${r.count} lines. ${r.skipped ?? 0} investor or asset lines left unchanged.`); setPicked(new Set()); return; }
+      if (v.ids.length > 1) { toast.success(`Vendor saved on ${r.count} lines. ${r.skipped ?? 0} investor or asset lines left unchanged.`); setPicked(new Set()); refreshBooks(); return; }
       refreshBooks();
     },
     onError: (e: Error) => toast.error(e.message),
@@ -146,7 +147,7 @@ export function Transactions({ fundId, d, readOnly = false, staff = false, canCo
   const pickedIds = [...picked].filter((id) => rows.some((t) => t.id === id));
   const bulkVendorExcluded = pickedIds.filter((id) => { const t = rows.find((r) => r.id === id); return t && (rowInvestorId(t) || rowAsset(t)); }).length;
   const allVisiblePicked = visible.length > 0 && visible.every((t) => picked.has(t.id));
-  const attribution = (t: any) => managementFeeRecipient(t.books?.category, (d.managers ?? []).includes(rowVendor(t)) ? rowVendor(t) : d.managerName);
+  const attribution = (t: any) => managementFeeRecipient(t.books?.category, feeLabelName(rowVendor(t), d.managers ?? [], d.managerName));
   const amount = (t: any) => <span className={cn("whitespace-nowrap font-medium tabular-nums", t.direction !== "out" && "text-success")}>{t.direction === "out" ? "-" : "+"}{usd(Math.abs(Number(t.amount_cents)))}</span>;
 
   const editors = {

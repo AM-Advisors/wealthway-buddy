@@ -79,7 +79,7 @@ export function BankTransactionsSection({ fundId, staff, readOnly = false }: { f
     <div className="space-y-5">
       <Transactions fundId={fundId} d={d} readOnly={readOnly} staff={staff} canCount={d.canCountFunding === true} view={view} onViewChange={setView} />
       <RepeatCosts d={d} />
-      {!readOnly && <ManualTransactionForm fundId={fundId} investors={d.investors ?? []} />}
+      {!readOnly && <ManualTransactionForm fundId={fundId} investors={d.investors ?? []} vendors={d.vendors ?? []} assets={d.assets ?? []} managers={d.managers ?? []} />}
     </div>
   );
 }

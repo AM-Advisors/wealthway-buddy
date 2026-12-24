@@ -92,7 +92,7 @@ export const createManualStatementFn = createServerFn({ method: "POST" }).middle
   .handler(async ({ data, context }) => (await srv()).createManualStatement(context.userId, data.fundId, data));
 
 export const addManualLineFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
-  .validator(fund.extend({ uploadId: uuid, postedOn: date, description: z.string().trim().min(1).max(500), amountCents: cents, direction: dir, category: z.string().max(60).nullable() }).parse)
+  .validator(fund.extend({ uploadId: uuid, postedOn: date, description: z.string().trim().min(1).max(500), amountCents: cents, direction: dir, category: z.string().max(60).nullable(), onboardingId: uuid.nullable().optional(), assetId: uuid.nullable().optional(), vendor: z.string().trim().max(120).nullable().optional() }).parse)
   .handler(async ({ data, context }) => (await srv()).addManualLine(context.userId, data.fundId, data));
 
 export const removeManualLineFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
@@ -100,7 +100,7 @@ export const removeManualLineFn = createServerFn({ method: "POST" }).middleware(
   .handler(async ({ data, context }) => (await srv()).removeManualLine(context.userId, data.fundId, data.lineId));
 
 export const addManualTransactionFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
-  .validator(fund.extend({ postedOn: date, description: z.string().trim().min(1).max(500), amountCents: cents, direction: dir, reference: z.string().max(120).nullable(), category: z.string().max(60).nullable(), onboardingId: uuid.nullable() }).parse)
+  .validator(fund.extend({ postedOn: date, description: z.string().trim().min(1).max(500), amountCents: cents, direction: dir, reference: z.string().max(120).nullable(), category: z.string().max(60).nullable(), onboardingId: uuid.nullable(), vendor: z.string().trim().max(120).nullable().optional(), assetLabel: z.string().trim().max(200).nullable().optional() }).parse)
   .handler(async ({ data, context }) => (await srv()).addManualTransaction(context.userId, data.fundId, data));
 
 export const uploadBillCopyFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
@@ -117,6 +117,10 @@ export const accountingSummaryFn = createServerFn({ method: "POST" }).middleware
 export const removeStatementFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
   .validator(fund.extend({ uploadId: uuid }).parse)
   .handler(async ({ data, context }) => (await srv()).removeStatement(context.userId, data.fundId, data.uploadId));
+
+export const fundMoneyNamesFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
+  .validator(fund.parse)
+  .handler(async ({ data, context }) => (await srv()).moneyNames(context.userId, data.fundId));
 
 export const fundLedgerFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
   .validator(fund.extend({ start: date, end: date }).parse)

@@ -9,9 +9,10 @@ import { managementFeeChoices } from "@/lib/management-fee-attribution";
 
 export type RelatedChoice = { investor: string | null; asset: string | null; vendor: string | null };
 export const relatedChoice = (value: string): RelatedChoice => ({ investor: value.startsWith("inv:") ? value.slice(4) : null, asset: value.startsWith("asset:") ? value.slice(6) : null, vendor: value.startsWith("vendor:") ? value.slice(7) : null });
-export function BankRelatedPicker({ value, label, vendors, investors, assets, managers = [], category, counted = false, countedInvestor, onSave }: {
+/** The one Related to picker for every money screen. `immediate` hands the choice straight to a form that saves it later. */
+export function BankRelatedPicker({ value, label, vendors, investors, assets, managers = [], category, counted = false, countedInvestor, immediate = false, onSave }: {
   value: string; label?: string; vendors: string[]; investors: { id: string; name: string }[]; assets: { id: string; name: string }[]; counted?: boolean; countedInvestor?: string | undefined;
-  managers?: string[]; category?: string | null | undefined;
+  managers?: string[]; category?: string | null | undefined; immediate?: boolean;
   onSave: (choice: RelatedChoice) => Promise<unknown>;
 }) {
   const [open, setOpen] = useState(false);
@@ -24,7 +25,7 @@ export function BankRelatedPicker({ value, label, vendors, investors, assets, ma
   const choices = vendorChoices(vendors.filter((name) => !managerName(name)), search);
   const display = (key: string) => key.startsWith("inv:") ? investors.find((i) => i.id === key.slice(4))?.name ?? "Investor" : key.startsWith("asset:") ? assets.find((a) => a.id === key.slice(6))?.name ?? key.slice(6) : key.startsWith("vendor:") ? key.slice(7) : key === "conflict" ? "Review assignments" : "Not assigned";
   const type = (key: string) => key.startsWith("inv:") ? "Investor" : key.startsWith("asset:") ? "Asset" : key.startsWith("vendor:") ? category === "Management fee" ? "Fund manager" : "Vendor" : null;
-  const pick = (key: string) => { setDraft(key); setOpen(false); setSearch(""); };
+  const pick = (key: string) => { setOpen(false); setSearch(""); if (immediate) void onSave(relatedChoice(key)); else setDraft(key); };
   return <div className="min-w-0 space-y-2">
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild><Button variant="outline" role="combobox" aria-label={label ?? "Related to"} aria-expanded={open} disabled={saving} className="h-auto min-h-9 w-full justify-start whitespace-normal text-left font-normal"><span className="min-w-0 break-words">{type(draft ?? value) && <Badge variant="secondary" className="mr-2">{type(draft ?? value)}</Badge>}{display(draft ?? value)}</span></Button></PopoverTrigger>

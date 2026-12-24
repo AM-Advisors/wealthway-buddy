@@ -16,6 +16,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { managementFeeRecipient } from "@/lib/management-fee-attribution";
+import { feeLabelName } from "@/lib/fund-money-names";
 import { STATEMENT_CATEGORIES } from "@/lib/fund-books-model";
 import { activityAssetLabel, activityNote, assignmentLabel } from "@/lib/statement-activity-link";
 import { applyStatementFn, listStatementsFn, removeStatementFn, statementDetailFn, updateStatementLineFn } from "@/lib/fund-books.functions";
@@ -294,14 +295,14 @@ function StatementDetail({ statement, summary, fundId, investors, canEnter, read
     <div className="space-y-2" aria-label="Statement transactions">{lines.map((line: any) => <StatementLineCard key={line.id} line={line} statement={statement} investors={investors} editable={!readOnly && open && !line.applied_tx_id && line.activity?.state !== "recorded"} editableNote={!readOnly} canEnter={canEnter && !readOnly} mutation={lineMutation} />)}</div>
     {!statement.lines.length && <p className="text-sm text-muted-foreground">No lines yet.</p>}
     {statement.lines.length > 0 && !lines.length && <p className="rounded-md border border-dashed p-4 text-center text-sm text-muted-foreground">No transactions need attention in this statement.</p>}
-    {!readOnly && open && statement.entered_manually && canEnter && <ManualLineForm fundId={fundId} uploadId={statement.id} />}
+    {!readOnly && open && statement.entered_manually && canEnter && <ManualLineForm fundId={fundId} uploadId={statement.id} names={{ vendors: statement.vendors ?? [], investors, assets: statement.investments ?? [], managers: statement.managers ?? [] }} />}
     {!readOnly && open && statement.copyOf?.kind !== "exact" && <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-background p-4"><p className="text-sm text-muted-foreground">Apply reviewed lines to the books. Existing Bank activity records stay connected.</p><Button size="sm" disabled={applyMutation.isPending || (statement.tie.known && !statement.tie.ties)} onClick={() => applyMutation.mutate()}>{applyMutation.isPending ? "Applying…" : "Apply to books"}</Button></div>}
   </div>;
 }
 
 function StatementLineCard({ line, statement, investors, editable, canEnter, mutation, editableNote = false }: { editableNote?: boolean; line: any; statement: any; investors: { id: string; name: string }[]; editable: boolean; canEnter: boolean; mutation: { mutate: (input: any) => void; mutateAsync: (input: any) => Promise<unknown> } }) {
   const category = line.confirmed_category ?? line.suggested_category ?? "";
-  const attributedTo = managementFeeRecipient(line.confirmed_category, (statement.managers ?? []).includes(line.matched_vendor) ? line.matched_vendor : statement.managerName);
+  const attributedTo = managementFeeRecipient(line.confirmed_category, feeLabelName(line.matched_vendor, statement.managers ?? [], statement.managerName));
   const wireInvestor = line.activity ? (line.activity.countedOnboardingId ?? line.activity.onboardingId ?? null) : (line.matched_onboarding_id ?? null);
   const wire = line.skip ? null : wireFundingStatus({ incoming: line.direction === "in", investorId: wireInvestor, countedOnboardingId: line.activity?.countedOnboardingId ?? null, inBankActivity: Boolean(line.activity), earlierImportedReceipt: Boolean(line.activity?.earlierImportedReceipt), canCount: Boolean(statement.canCountFunding) });
   return <article className={`rounded-md border p-3 text-sm ${line.skip ? "opacity-60" : ""}`}>

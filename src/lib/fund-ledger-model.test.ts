@@ -91,7 +91,7 @@ describe("general ledger from bookkeeping", () => {
 
   it("exports counted entries only", () => {
     const csv = ledgerCsv(ledger.accounts);
-    expect(csv.split("\n")[0]).toBe("Account,Date,Description,Money in,Money out,Balance,Attributed to");
+    expect(csv.split("\n")[0]).toBe("Account,Date,Description,Money in,Money out,Balance,Attributed to,Vendor");
     expect(csv).toContain("Cash,2026-09-01,Distribution,,20000.00,166200.00");
     expect(csv).not.toContain("2026-09-02");
   });

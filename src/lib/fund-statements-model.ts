@@ -291,7 +291,7 @@ export function filterLedgerLines(
   return lines.filter((l) => {
     if (l.voided && !showVoided) return false;
     if (!q) return true;
-    if (`${l.description} ${l.category}`.toLowerCase().includes(q)) return true;
+    if (`${l.description} ${l.category} ${l.vendor ?? ""} ${l.attributedTo ?? ""}`.toLowerCase().includes(q)) return true;
     if (!isAmount) return false;
     return [l.inCents, l.outCents].some((c) => c > 0 && (c / 100).toFixed(2).startsWith(amount));
   });

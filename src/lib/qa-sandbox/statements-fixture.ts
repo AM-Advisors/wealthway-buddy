@@ -1,3 +1,4 @@
+import { qaMoneyNames } from "./bank-activity-fixture";
 import { balanceTie, statementCopyOf } from "@/lib/fund-books-model";
 import { blanksToFill, withActivity, type ActivityRecord } from "@/lib/statement-activity-link";
 import type { QaBankActivity } from "./bank-activity-fixture";
@@ -72,11 +73,11 @@ export function qaStatementDetail(rows: ReturnType<typeof createQaStatements>, u
   return {
     ...upload,
     managerName: bank?.managerName ?? "Example GP LLC",
-    managers: bank?.managers ?? ["Example GP LLC", "Casey Example"],
+    managers: bank ? qaMoneyNames(bank).managers : ["Example GP LLC", "Casey Example"],
     lines: upload.lines.map((line) => withActivity(line, qaActivity(bank, line.applied_tx_id), line.skip ? undefined : qaActivity(bank, line.qa_recorded_tx))),
     copyOf: statementCopyOf(upload, rows),
-    investments: [{ id: "qa-asset-one", name: "Example Holdings" }],
-    vendors: ["Fictional bank"],
+    investments: [{ id: "qa-asset-one", name: "Example Holdings" }, { id: "qa-asset-two", name: "Sample Ventures" }],
+    vendors: bank ? qaMoneyNames(bank).vendors : ["Fictional bank"],
     tie: balanceTie(upload.opening_balance_cents, upload.closing_balance_cents, upload.lines),
   };
 }

@@ -198,7 +198,7 @@ export function GeneralLedger({
                     id="gl-search"
                     type="search"
                     autoComplete="off"
-                    placeholder="Description, category or amount"
+                    placeholder="Description, vendor, category or amount"
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
                   />

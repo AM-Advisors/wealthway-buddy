@@ -1,6 +1,7 @@
 // Pure general ledger built from the fund's bookkeeping entries. No I/O.
 // Uses the same income, expense and cash rules as the statements, so the two cannot disagree.
 import { managementFeeRecipient } from "./management-fee-attribution";
+import { feeLabelName } from "./fund-money-names";
 import { TRANSFER_CATEGORY, isExpenseCategory } from "@/lib/fund-books-model";
 
 export type LedgerEntry = {
@@ -13,6 +14,8 @@ export type LedgerEntry = {
   bank_transaction_id: string | null;
   voided: boolean;
   void_reason: string | null;
+  /** The vendor or fee name saved on the entry's bank line. */
+  vendor?: string | null;
 };
 
 export type LedgerAccountKind =
@@ -63,6 +66,8 @@ export function ledgerAccountFor(category: string): {
 
 export type LedgerLine = {
   attributedTo?: string | null;
+  /** The vendor named on the bank line, when there is one. A label only. */
+  vendor?: string | null;
   id: string;
   date: string;
   description: string;
@@ -86,7 +91,7 @@ export type LedgerAccount = {
 };
 
 /** Accounts for a period. Voided entries are listed for the record and never counted. Transfers are left out, as in the statements. */
-export function buildLedger(entries: LedgerEntry[], start: string, end: string, manager?: string | null) {
+export function buildLedger(entries: LedgerEntry[], start: string, end: string, manager?: string | null, feeNames: readonly string[] = []) {
   const accounts = new Map<string, LedgerAccount>();
   const account = (key: string, name: string, kind: LedgerAccountKind) => {
     let a = accounts.get(key);
@@ -126,7 +131,9 @@ export function buildLedger(entries: LedgerEntry[], start: string, end: string, 
         date: e.entry_date,
         description: e.description,
         category: e.category,
-        attributedTo: managementFeeRecipient(e.category, manager),
+        // A fee name chosen on the line shows here; lines with no choice keep the recorded manager.
+        attributedTo: managementFeeRecipient(e.category, feeLabelName(e.vendor, feeNames, manager)),
+        vendor: e.category === "Management fee" && feeLabelName(e.vendor, feeNames, null) ? null : e.vendor?.trim() || null,
         inCents: e.direction === "in" ? e.amount_cents : 0,
         outCents: e.direction === "out" ? e.amount_cents : 0,
         balanceCents: e.voided ? null : a.openingCents + a.closingCents,
@@ -240,10 +247,10 @@ const dollars = (c: number) => (c / 100).toFixed(2);
 /** Spreadsheet of every counted entry, by account, with running balances. */
 export function ledgerCsv(accounts: LedgerAccount[]): string {
   const rows: (string | number)[][] = [
-    ["Account", "Date", "Description", "Money in", "Money out", "Balance", "Attributed to"],
+    ["Account", "Date", "Description", "Money in", "Money out", "Balance", "Attributed to", "Vendor"],
   ];
   for (const a of accounts) {
-    rows.push([a.name, "", "Opening balance", "", "", dollars(a.openingCents), ""]);
+    rows.push([a.name, "", "Opening balance", "", "", dollars(a.openingCents), "", ""]);
     for (const l of a.lines.filter((x) => !x.voided))
       rows.push([
         a.name,
@@ -253,6 +260,7 @@ export function ledgerCsv(accounts: LedgerAccount[]): string {
         l.outCents ? dollars(l.outCents) : "",
         dollars(l.balanceCents ?? 0),
         l.attributedTo ?? "",
+        l.vendor ?? "",
       ]);
     rows.push([
       a.name,
@@ -261,6 +269,7 @@ export function ledgerCsv(accounts: LedgerAccount[]): string {
       dollars(a.inCents),
       dollars(a.outCents),
       dollars(a.closingCents),
+      "",
       "",
     ]);
   }

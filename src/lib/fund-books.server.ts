@@ -212,13 +212,10 @@ export async function statementDetail(uid: string, fundId: string, uploadId: str
   const { data: upload, error } = await d.from("bank_statement_uploads").select("*").eq("offering_id", fundId).eq("id", uploadId).maybeSingle();
   if (error) throw new Error("Couldn't open that statement. Try again.");
   if (!upload) throw new Error("Statement not found.");
-  const [{ data: lineRows, error: lineError }, { data: assets }, { data: vend }] = await Promise.all([
-    d.from("bank_statement_lines").select("*").eq("offering_id", fundId).eq("upload_id", uploadId).order("line_no").order("id"),
-    d.from("portfolio_assets").select("id, issuer_name, asset_name").eq("offering_id", fundId).limit(200),
-    d.from("fund_expense_records").select("vendor").eq("offering_id", fundId).limit(500),
-  ]);
+  const { data: lineRows, error: lineError } = await d.from("bank_statement_lines").select("*").eq("offering_id", fundId).eq("upload_id", uploadId).order("line_no").order("id");
   if (lineError) throw new Error("Couldn't load statement lines. Try again.");
-  const feeManagers = await (await import("./fund-tabs.server")).fundFeeManagers(fundId);
+  // The same vendor, fund manager and asset names Bank activity and the books use.
+  const names = await (await import("./fund-money-names.server")).fundMoneyNames(fundId);
   const storedLines = (lineRows ?? []) as any[];
   // One record, two screens: applied lines show what Bank activity holds now, and lines Bank activity already has are marked.
   const recordedByLine = await recordedTransactions(fundId, storedLines);
@@ -236,17 +233,16 @@ export async function statementDetail(uid: string, fundId: string, uploadId: str
       offset += page.length;
     }
   }
-  const investments = ((assets ?? []) as any[]).map((asset) => ({ id: asset.id as string, name: [asset.issuer_name, asset.asset_name].filter(Boolean).join(" · ") || "Investment" }));
-  const vendors = [...new Set([...((vend ?? []) as any[]).map((record) => String(record.vendor ?? "").trim()), ...lines.map((line) => String(line.matched_vendor ?? "").trim())].filter(Boolean))].sort();
   return {
     ...(upload as any),
-    ...feeManagers,
+    managerName: names.managerName,
+    managers: names.managers,
     copyOf: statementCopyOf(upload as StatementCopyIdentity, (appliedRows ?? []) as StatementCopyIdentity[]),
     lines,
     canCountFunding: await (await import("@/lib/fund-tabs.server")).canCountFunding(uid, fundId),
     viewerIsStaff: await (await import("@/lib/fund-tabs.server")).isStaff(uid),
-    investments,
-    vendors,
+    investments: names.assets,
+    vendors: names.vendors,
     tie: balanceTie((upload as any).opening_balance_cents == null ? null : Number((upload as any).opening_balance_cents), (upload as any).closing_balance_cents == null ? null : Number((upload as any).closing_balance_cents), storedLines.map((line) => ({ amount_cents: Number(line.amount_cents), direction: line.direction }))),
   };
 }
@@ -257,7 +253,8 @@ export async function updateLine(uid: string, fundId: string, i: { lineId: strin
   if (i.category && !STATEMENT_CATEGORIES.includes(i.category)) throw new Error("Pick a category from the list.");
   if (i.onboardingId) { const { data } = await d.from("investor_onboardings").select("id").eq("id", i.onboardingId).eq("offering_id", fundId).maybeSingle(); if (!data) throw new Error("That investor is not in this fund."); }
   const assetId = i.onboardingId ? null : (i.assetId ?? null);
-  const vendor = i.onboardingId || assetId ? null : (i.vendor?.trim() || null);
+  // A typed name reuses the spelling the fund already has on any money screen.
+  const vendor = i.onboardingId || assetId || !i.vendor?.trim() ? null : (await import("./fund-money-names")).resolveMoneyName(i.vendor, await (await import("./fund-money-names.server")).fundMoneyNames(fundId));
   if (assetId) { const { data } = await d.from("portfolio_assets").select("id").eq("id", assetId).eq("offering_id", fundId).maybeSingle(); if (!data) throw new Error("That investment is not in this fund."); }
   const { data: l } = await d.from("bank_statement_lines").select("*").eq("id", i.lineId).eq("offering_id", fundId).maybeSingle();
   if (!l) throw new Error("Line not found.");
@@ -293,7 +290,7 @@ export async function applyStatement(uid: string, fundId: string, uploadId: stri
   if (missing.length) throw new Error(`${missing.length} line(s) still need a category.`);
   const assetIds = [...new Set(todo.map((l) => l.matched_asset_id).filter(Boolean))];
   const { data: an } = assetIds.length ? await d.from("portfolio_assets").select("id, issuer_name, asset_name").in("id", assetIds) : { data: [] };
-  const assetNames = new Map(((an ?? []) as any[]).map((a) => [a.id, [a.issuer_name, a.asset_name].filter(Boolean).join(" · ")]));
+  const assetNames = new Map(((an ?? []) as any[]).map((a) => [a.id, String(a.asset_name || a.issuer_name || "Investment")]));
   let applied = 0;
   let connected = 0;
   const receiptNotes: string[] = [];
@@ -618,14 +615,18 @@ async function draftStatement(fundId: string, uploadId: string) {
   return u as any;
 }
 
-export async function addManualLine(uid: string, fundId: string, l: { uploadId: string; postedOn: string; description: string; amountCents: number; direction: "in" | "out"; category: string | null }) {
+export async function addManualLine(uid: string, fundId: string, l: { uploadId: string; postedOn: string; description: string; amountCents: number; direction: "in" | "out"; category: string | null; onboardingId?: string | null | undefined; assetId?: string | null | undefined; vendor?: string | null | undefined }) {
   await assertBooksEntry(uid, fundId);
   const u = await draftStatement(fundId, l.uploadId);
+  if ([l.onboardingId, l.assetId, l.vendor?.trim()].filter(Boolean).length > 1) throw new Error("Choose one vendor, investor or asset.");
   const { manualLineError } = await import("@/lib/fund-books-model");
   const e = manualLineError(l, { start: u.period_start, end: u.period_end }, todayIso());
   if (e) throw new Error(e);
   if (l.category && !STATEMENT_CATEGORIES.includes(l.category)) throw new Error("Pick a category from the list.");
   const d = await db();
+  if (l.onboardingId) { const { data } = await d.from("investor_onboardings").select("id").eq("id", l.onboardingId).eq("offering_id", fundId).maybeSingle(); if (!data) throw new Error("That investor is not in this fund."); }
+  if (l.assetId) { const { data } = await d.from("portfolio_assets").select("id").eq("id", l.assetId).eq("offering_id", fundId).maybeSingle(); if (!data) throw new Error("That investment is not in this fund."); }
+  const lineVendor = l.vendor?.trim() ? (await import("./fund-money-names")).resolveMoneyName(l.vendor, await (await import("./fund-money-names.server")).fundMoneyNames(fundId)) : null;
   const { data: last } = await d.from("bank_statement_lines").select("line_no").eq("upload_id", l.uploadId).order("line_no", { ascending: false }).limit(1);
   const { data: existing } = await d.from("bank_transactions").select("id, posted_on, amount_cents, direction, name").eq("offering_id", fundId).eq("posted_on", l.postedOn);
   const key = dedupeKey(l.postedOn, l.amountCents, l.direction, l.description);
@@ -633,6 +634,7 @@ export async function addManualLine(uid: string, fundId: string, l: { uploadId: 
   const { error } = await d.from("bank_statement_lines").insert({
     upload_id: l.uploadId, offering_id: fundId, line_no: Number(((last ?? [])[0] as any)?.line_no ?? 0) + 1, posted_on: l.postedOn, description: l.description.trim().slice(0, 500),
     amount_cents: l.amountCents, direction: l.direction, suggested_category: l.category ?? ruleCategory(l.description, l.direction), confirmed_category: l.category, duplicate_of: dup?.id ?? null, skip: !!dup,
+    matched_onboarding_id: l.onboardingId ?? null, matched_asset_id: l.assetId ?? null, matched_vendor: lineVendor,
   });
   if (error) throw new Error("Couldn't save the line.");
   return { ok: true, duplicate: !!dup };
@@ -651,8 +653,9 @@ export async function removeManualLine(uid: string, fundId: string, lineId: stri
 }
 
 /** One-off bank line not on a statement yet. Record only - nothing is moved. */
-export async function addManualTransaction(uid: string, fundId: string, t: { postedOn: string; description: string; amountCents: number; direction: "in" | "out"; reference: string | null; category: string | null; onboardingId: string | null }) {
+export async function addManualTransaction(uid: string, fundId: string, t: { postedOn: string; description: string; amountCents: number; direction: "in" | "out"; reference: string | null; category: string | null; onboardingId: string | null; vendor?: string | null | undefined; assetLabel?: string | null | undefined }) {
   const who = await assertBooksEntry(uid, fundId);
+  if ([t.onboardingId, t.vendor?.trim(), t.assetLabel?.trim()].filter(Boolean).length > 1) throw new Error("Choose one vendor, investor or asset.");
   const { manualLineError } = await import("@/lib/fund-books-model");
   const e = manualLineError(t, { start: null, end: null }, todayIso());
   if (e) throw new Error(e);
@@ -670,6 +673,9 @@ export async function addManualTransaction(uid: string, fundId: string, t: { pos
   }).select("id").single();
   if (error) throw new Error(error.code === "23505" ? "DUPLICATE - REVIEW REQUIRED: this bank line is already recorded." : "Couldn't record the bank line.");
   if (t.onboardingId) await (await import("./bank-line-assignment.server")).saveBankAssignment(uid, fundId, tx.id, { investor: t.onboardingId, asset: null, label: null, vendor: null });
+  // A vendor or asset on a hand-entered line is saved through Bank activity's own saves, so the names stay shared.
+  if (t.vendor?.trim()) await (await import("@/lib/fund-tabs.server")).setTransactionVendor(uid, fundId, [String(tx.id)], t.vendor);
+  if (t.assetLabel?.trim()) await (await import("@/lib/fund-tabs.server")).tagTransaction(uid, fundId, { bankTransactionId: String(tx.id), onboardingId: null, assetLabel: t.assetLabel.trim() });
   // A hand-entered deposit with an investor goes through the same counting step as an imported line.
   const counted = t.onboardingId && t.direction === "in" ? await (await import("@/lib/fund-tabs.server")).countLabelledDeposit(uid, fundId, String(tx.id), t.onboardingId, "manual_bank_line") : null;
   if (t.category && statementLineBooksAction({ category: t.category, alreadyBooked: false }) === "ledger") {
@@ -771,8 +777,7 @@ export async function fundLedger(uid: string, fundId: string, i: { start: string
   await assertFundBankingRead(await db(), uid, fundId);
   if (i.end < i.start) throw new Error("The period end must be on or after the start.");
   const d = await db();
-  const { data: manager, error: managerError } = await d.from("offerings").select("gp_entity_name").eq("id", fundId).maybeSingle();
-  if (managerError) throw new Error("Could not read the fund manager. Try again.");
+  const names = await (await import("./fund-money-names.server")).fundMoneyNames(fundId);
   const rows: any[] = [];
   for (let from = 0; ; from += 1000) {
     const { data, error } = await d.from("fund_ledger_entries").select("id, entry_date, description, category, direction, amount_cents, bank_transaction_id, voided_at, void_reason")
@@ -786,7 +791,8 @@ export async function fundLedger(uid: string, fundId: string, i: { start: string
   const ledger = buildLedger(rows.map((r) => ({
     id: String(r.id), entry_date: String(r.entry_date), description: String(r.description ?? ""), category: String(r.category), direction: r.direction === "in" ? "in" as const : "out" as const,
     amount_cents: Number(r.amount_cents), bank_transaction_id: r.bank_transaction_id ? String(r.bank_transaction_id) : null, voided: Boolean(r.voided_at), void_reason: (r.void_reason as string | null) ?? null,
-  })), i.start, i.end, manager?.gp_entity_name ?? null);
+    vendor: r.bank_transaction_id ? names.vendorByTx.get(String(r.bank_transaction_id)) ?? null : null,
+  })), i.start, i.end, names.managerName, names.managers);
   const [assets, { data: liabs, error: liabError }] = await Promise.all([
     assetsWithMarks(fundId),
     d.from("fund_liabilities").select("id, description, kind, amount_cents, incurred_on, settled_on").eq("offering_id", fundId).order("incurred_on"),
@@ -810,4 +816,11 @@ export async function fundLedger(uid: string, fundId: string, i: { start: string
       netAssetsCents: cash + valueCents - liabilitiesCents, purchasesVsAssetListCents: booksInvestments - costCents,
     },
   };
+}
+
+/** The fund's shared vendor, fund manager and asset names, for screens that only need the lists. Names only. */
+export async function moneyNames(uid: string, fundId: string) {
+  await assertFundBankingRead(await db(), uid, fundId);
+  const names = await (await import("./fund-money-names.server")).fundMoneyNames(fundId);
+  return { vendors: names.vendors, managers: names.managers, managerName: names.managerName, assets: names.assets, assetNames: names.assetNames };
 }

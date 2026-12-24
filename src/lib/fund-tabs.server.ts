@@ -458,15 +458,13 @@ export async function fundFeeManagers(fundId: string) {
 
 export async function books(fundId: string, includeTests = true) {
   const d = await db();
-  const feeManagers = await fundFeeManagers(fundId);
-  const [{ data: txns }, { data: tags }, { data: entries }, grid, { data: assets }, { data: proposed }, { data: expenseVendors }] = await Promise.all([
+  // One shared list of vendor, fund manager and asset names for every money screen.
+  const names = await (await import("./fund-money-names.server")).fundMoneyNames(fundId);
+  const [{ data: txns }, { data: tags }, { data: entries }, grid] = await Promise.all([
     d.from("bank_transactions").select("id, posted_on, amount_cents, name, description, direction").eq("offering_id", fundId).order("posted_on", { ascending: false }).limit(300),
     d.from("fund_transaction_tags").select("*").eq("offering_id", fundId),
     d.from("fund_ledger_entries").select("*").eq("offering_id", fundId).order("entry_date", { ascending: false }).limit(1000),
     investorGrid(fundId, undefined, includeTests),
-    d.from("portfolio_assets").select("asset_name").eq("offering_id", fundId),
-    d.from("fund_proposed_assets").select("asset_name").eq("offering_id", fundId),
-    d.from("fund_expense_records").select("vendor").eq("offering_id", fundId).limit(500),
   ]);
   const tagMap = new Map(((tags ?? []) as any[]).map((t) => [t.bank_transaction_id, t]));
   const live = ((entries ?? []) as any[]).filter((e) => !e.voided_at);
@@ -492,14 +490,15 @@ export async function books(fundId: string, includeTests = true) {
     earlierImportedReceipt: Boolean(heldByEarlierReceipt && !countedByTx.has(String(t.id)) && Number(t.amount_cents) > 0 && heldByEarlierReceipt(tagMap.get(t.id)?.onboarding_id, Number(t.amount_cents))) }));
   return {
     transactions,
-    ...feeManagers,
+    managerName: names.managerName,
+    managers: names.managers,
     repeatCosts: findRepeatCosts(transactions.map((t) => ({ ...t, category: t.books?.category ?? null }))),
     entries: (entries ?? []) as any[],
     report: { income, expense, net: income - expense, byCategory: Object.entries(byCat).map(([category, v]) => ({ category, ...v })) },
     investors: grid.map((g) => ({ id: g.id, name: g.name })),
-    assets: [...new Set([...((assets ?? []) as any[]), ...((proposed ?? []) as any[])].map((a) => a.asset_name as string))],
-    // Vendor names already used in this fund (bank lines and expense records). Names only; never another fund's.
-    vendors: [...new Set([...((tags ?? []) as any[]).map((t) => String(t.vendor_name ?? "").trim()), ...((expenseVendors ?? []) as any[]).map((v) => String(v.vendor ?? "").trim())].filter(Boolean))].sort((x, y) => x.localeCompare(y)),
+    assets: names.assetNames,
+    // Names this fund already uses on bank lines, statements and fund bills. Names only; never another fund's.
+    vendors: names.vendors,
   };
 }
 
@@ -541,13 +540,8 @@ async function fundTransactionIds(fundId: string, requested: string[]) {
 export async function setTransactionVendor(uid: string, fundId: string, bankTransactionIds: string[], vendor: string | null) {
   const d = await db();
   const ids = await fundTransactionIds(fundId, bankTransactionIds);
-  const { resolveVendorName } = await import("@/lib/bank-activity-model");
-  const [{ data: known }, { data: expenseVendors }] = await Promise.all([
-    d.from("fund_transaction_tags").select("bank_transaction_id, vendor_name, asset_label, portfolio_asset_id").eq("offering_id", fundId).limit(2000),
-    d.from("fund_expense_records").select("vendor").eq("offering_id", fundId).limit(500),
-  ]);
-  const tags = (known ?? []) as any[];
-  const name = resolveVendorName(vendor, [...tags.map((t) => String(t.vendor_name ?? "")), ...((expenseVendors ?? []) as any[]).map((v) => String(v.vendor ?? ""))].filter(Boolean));
+  const { resolveMoneyName } = await import("./fund-money-names");
+  const name = resolveMoneyName(vendor, await (await import("./fund-money-names.server")).fundMoneyNames(fundId));
   const { saveBankAssignment } = await import("./bank-line-assignment.server");
   const { bankAssignmentFromTag, bankAssignmentCount } = await import("./bank-line-assignment");
   const { data: complete, error: completeError } = await d.from("fund_transaction_tags").select("*").eq("offering_id", fundId).in("bank_transaction_id", ids);

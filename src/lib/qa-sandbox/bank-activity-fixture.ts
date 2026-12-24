@@ -1,4 +1,5 @@
 import { bankAssignmentFromTag, bankAssignmentProblem, bankAssignmentCount } from "@/lib/bank-line-assignment";
+import { fundMoneyNamesModel } from "@/lib/fund-money-names";
 import { bankAssignmentSuggestions, unfinishedBankMatches, suggestionFingerprint, validateSuggestionApproval, type SuggestionApproval, resolveVendorName } from "@/lib/bank-activity-model";
 import { STATEMENT_CATEGORIES } from "@/lib/fund-books-model";
 
@@ -30,10 +31,22 @@ export function createQaBankActivity() {
     investors: [{ id: "qa-investor-1", name: "Example Investor One" }, { id: "qa-investor-2", name: "Example Investor Two" }],
     assets: ["Example Holdings", "Sample Ventures"],
     vendors: ["Fictional Bank"],
+    // Names saved in the fictional Statement review, so both test screens offer one list.
+    statementVendors: [] as string[],
+    statementFeeNames: [] as string[],
     repeatCosts: [] as unknown[],
   };
 }
 export type QaBankActivity = ReturnType<typeof createQaBankActivity>;
+
+/** The same shared-names rule the real screens use, over fictional records only. */
+export function qaMoneyNames(state: QaBankActivity) {
+  return fundMoneyNamesModel({
+    documentManager: state.managerName, recordedManagers: state.managers,
+    feeLines: [...state.transactions.map((t) => ({ category: t.books?.category ?? null, vendor: t.tag?.vendor_name ?? null })), ...state.statementFeeNames.map((vendor) => ({ category: "Management fee", vendor }))],
+    vendorSources: [...state.vendors, ...state.transactions.map((t) => t.tag?.vendor_name ?? null), ...state.statementVendors],
+  });
+}
 
 export function handleQaBankActivityCall(fnName: string, data: any, role: "staff" | "manager", state: QaBankActivity): unknown {
   const find = (id: string) => { const row = state.transactions.find((t) => t.id === id); if (!row) throw new Error("That bank transaction is not in this fund."); return row; };
@@ -59,11 +72,11 @@ export function handleQaBankActivityCall(fnName: string, data: any, role: "staff
         return { id: row.id, saved: true, funding: counted ? "counted" : "label_only", note: null };
       }) };
     }
-    case "fundBooksFn": return { ...structuredClone(state), canCountFunding: role === "staff" };
+    case "fundBooksFn": return { ...structuredClone(state), ...qaMoneyNames(state), canCountFunding: role === "staff" };
     case "categorizeTransactionFn": category(String(data.bankTransactionId), data.category ?? null); return { ok: true };
     case "categorizeTransactionsFn": for (const id of data.bankTransactionIds as string[]) category(id, data.category ?? null); return { ok: true, count: data.bankTransactionIds.length };
     case "setTransactionVendorFn": {
-      const name = resolveVendorName(data.vendor, state.vendors);
+      const name = resolveVendorName(data.vendor, qaMoneyNames(state).vendors);
       let skipped = 0; let count = 0;
       for (const id of data.bankTransactionIds as string[]) { const row = find(id);
         if (data.bankTransactionIds.length > 1 && (row.countedOnboardingId || row.tag?.onboarding_id || (row.tag?.asset_label && row.tag.asset_label !== row.tag.vendor_name))) { skipped++; continue; }

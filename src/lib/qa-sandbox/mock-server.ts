@@ -6,13 +6,14 @@ import { distributionInfoStatusFn, resendDistributionInfoRequestFn, myDistributi
 import { infoConfirmationStatusFn, requestInfoConfirmationsFn, myInfoConfirmationsFn, confirmMyInformationFn, releaseConfirmationHoldFn } from "@/lib/investor-info-confirmation.functions";
 import { createQaDistributionInfo, handleQaDistributionInfoCall, QA_DISTRIBUTION_INFO_FNS } from "./distribution-info-fixture";
 import { fundTeamFn, checkTeamInviteDeliveryFn, resendTeamInviteFn, fundBooksFn, categorizeTransactionFn, categorizeTransactionsFn, setTransactionVendorFn, tagTransactionFn, assignBankLineFn, bankAssignmentConflictsFn, bankSuggestionsFn, bankCompletionMatchesFn, approveBankSuggestionsFn } from "@/lib/fund-tabs.functions";
-import { createQaBankActivity, handleQaBankActivityCall, QA_BANK_ACTIVITY_FNS, type QaBankActivity } from "./bank-activity-fixture";
+import { createQaBankActivity, handleQaBankActivityCall, QA_BANK_ACTIVITY_FNS, qaMoneyNames, type QaBankActivity } from "./bank-activity-fixture";
 import { createQaTeamInvitations, qaTeamCall } from "./team-invitation-fixture";
 import { reviewDetailFn, taggedDepositsFn, applyBankActivityFn } from "@/lib/investor-onboarding.functions";
 import { getWealthPortfolioView, listWealthPortfolioSubjects, saveWealthPortfolioRecord, previewWealthImport, commitWealthImport, listWealthReports, getWealthReportSnapshot, publishWealthReport, getWealthAuditTrail } from "@/lib/wealth-portfolio.functions";
 import { getWealthFinancialRecords, saveWealthFinancialRecord } from "@/lib/wealth-dashboard.functions";
 import { saveWealthHolding } from "@/lib/wealth-services.functions";
 import { additionalDepositReview, additionalDepositConfirmed } from "@/lib/manual-receipt-match";
+import { resolveMoneyName } from "@/lib/fund-money-names";
 import { createQaStatements, qaStatementDetail, qaApplyStatement, qaStatementList } from "./statements-fixture";
 /**
  * Client-side mock for the fictional QA sandbox (/qa-sandbox).
@@ -266,7 +267,10 @@ export function handleQaServerCall(fnName: string, data: any, state: QaState): u
         if ([data.onboardingId, data.assetId, data.vendor].filter(Boolean).length > 1) throw new Error("Choose one vendor, investor or asset.");
         const old = { investor: target.matched_onboarding_id ?? null, asset: target.matched_asset_id ?? null, vendor: target.matched_vendor ?? null };
         if (data.expectedAssignment && JSON.stringify(old) !== JSON.stringify(data.expectedAssignment)) throw new Error("This line changed. Refresh before saving.");
-        target.matched_onboarding_id = data.onboardingId; target.matched_asset_id = data.assetId; target.matched_vendor = data.vendor;
+        const bank = (state.bankActivity ??= createQaBankActivity());
+        const vendor = data.vendor ? resolveMoneyName(data.vendor, qaMoneyNames(bank)) : null;
+        target.matched_onboarding_id = data.onboardingId; target.matched_asset_id = data.assetId; target.matched_vendor = vendor;
+        if (vendor) { bank.statementVendors.push(vendor); if (data.category === "Management fee") bank.statementFeeNames.push(vendor); }
       }
       target.confirmed_category = data.category; target.skip = data.skip;
       return { ok: true };
