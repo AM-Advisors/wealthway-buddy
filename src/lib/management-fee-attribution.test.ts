@@ -3,19 +3,27 @@ import { fundFeeManagerNames, managementFeeChoices, managementFeeRecipient } fro
 import { buildLedger, ledgerCsv, type LedgerEntry } from "./fund-ledger-model";
 
 describe("management fees belong to the fund manager", () => {
-  it("combines the document manager with only current exact-fund manager and GP names", () => {
+  it("combines the document manager with only current exact-fund team names", () => {
     expect(fundFeeManagerNames("fund-a", "Example GP LLC", [
       { offering_id: "fund-a", full_name: "Casey Manager", team_role: "gp" },
       { offering_id: "fund-a", full_name: " casey  manager ", team_role: "manager" },
       { offering_id: "fund-b", full_name: "Other Fund Manager", team_role: "gp" },
       { offering_id: "fund-a", full_name: "Former Manager", team_role: "manager", removed_at: "2026-01-01" },
       { offering_id: "fund-a", full_name: "Auditor", team_role: "auditor" },
-    ], [{ offering_id: "fund-a", name: "Signed-in Manager" }, { offering_id: "fund-b", name: "Other Account" }])).toEqual(["Example GP LLC", "Casey Manager", "Signed-in Manager"]);
+    ], [{ offering_id: "fund-a", name: "Signed-in Manager" }, { offering_id: "fund-b", name: "Other Account" }])).toEqual(["Example GP LLC", "Casey Manager", "Auditor", "Signed-in Manager"]);
     expect(fundFeeManagerNames("fund-a", null, [])).toEqual([]);
   });
   it("offers the separate manager section only for Management fee", () => {
     expect(managementFeeChoices("Management fee", ["Example GP LLC"])).toEqual(["Example GP LLC"]);
     for (const category of [null, "Harmonious fees", "Administration fee", "Return of Capital"]) expect(managementFeeChoices(category, ["Example GP LLC"])).toEqual([]);
+  });
+  it("offers other team members and deduplicates explicitly saved fee names without changing team roles", () => {
+    const team = [{ offering_id: "1836", full_name: "Christopher Smith", team_role: "member" }, { offering_id: "1836", full_name: "Alexander Canetti", team_role: "member" }];
+    const names = fundFeeManagerNames("1836", null, team);
+    expect(names).toEqual(["Christopher Smith", "Alexander Canetti"]);
+    expect(managementFeeChoices("Management fee", names, [" christopher  smith ", "Additional Person"])).toEqual(["Christopher Smith", "Alexander Canetti", "Additional Person"]);
+    expect(managementFeeChoices("Return of Capital", names, ["Additional Person"])).toEqual([]);
+    expect(team.map((member) => member.team_role)).toEqual(["member", "member"]);
   });
   it("uses the recorded manager, never Harmonious charges or an inferred person", () => {
     expect(managementFeeRecipient("Management fee", " Example GP LLC ")).toBe("Fund manager: Example GP LLC");

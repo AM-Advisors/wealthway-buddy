@@ -19,11 +19,11 @@ export function BankRelatedPicker({ value, label, vendors, investors, assets, ma
   const [draft, setDraft] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const lockedValue = countedInvestor ? `inv:${countedInvestor}` : value;
-  const managerChoices = managementFeeChoices(category, managers);
+  const managerChoices = managementFeeChoices(category, managers, value.startsWith("vendor:") ? [value.slice(7)] : []);
   const managerName = (name: string) => managerChoices.some((m) => m.toLowerCase() === name.toLowerCase());
   const choices = vendorChoices(vendors.filter((name) => !managerName(name)), search);
   const display = (key: string) => key.startsWith("inv:") ? investors.find((i) => i.id === key.slice(4))?.name ?? "Investor" : key.startsWith("asset:") ? assets.find((a) => a.id === key.slice(6))?.name ?? key.slice(6) : key.startsWith("vendor:") ? key.slice(7) : key === "conflict" ? "Review assignments" : "Not assigned";
-  const type = (key: string) => key.startsWith("inv:") ? "Investor" : key.startsWith("asset:") ? "Asset" : key.startsWith("vendor:") ? managerName(key.slice(7)) ? "Fund manager" : "Vendor" : null;
+  const type = (key: string) => key.startsWith("inv:") ? "Investor" : key.startsWith("asset:") ? "Asset" : key.startsWith("vendor:") ? category === "Management fee" ? "Fund manager" : "Vendor" : null;
   const pick = (key: string) => { setDraft(key); setOpen(false); setSearch(""); };
   return <div className="min-w-0 space-y-2">
     <Popover open={open} onOpenChange={setOpen}>
@@ -37,13 +37,14 @@ export function BankRelatedPicker({ value, label, vendors, investors, assets, ma
           <CommandGroup heading="Assets">{assets.map((a) => <CommandItem key={a.id} value={`Asset ${a.name}`} onSelect={() => pick(`asset:${a.id}`)}>{a.name}</CommandItem>)}</CommandGroup>
           <CommandGroup heading="Vendors">{choices.vendors.map((v) => <CommandItem key={v} value={`Vendor ${v}`} onSelect={() => pick(`vendor:${v}`)}>{v}</CommandItem>)}</CommandGroup>
           <CommandGroup heading="Suggested vendors">{choices.suggestions.map((v) => <CommandItem key={v.name} value={`Vendor ${v.name}`} onSelect={() => pick(`vendor:${v.name}`)}>{v.name}</CommandItem>)}</CommandGroup>
-          {choices.create && !managerName(choices.create) && <CommandGroup heading="New vendor"><CommandItem value={`Add vendor ${choices.create}`} onSelect={() => pick(`vendor:${choices.create}`)}>Add vendor: {choices.create}</CommandItem></CommandGroup>}
+          {choices.create && !managerName(choices.create) && <CommandGroup heading={category === "Management fee" ? "New fund manager name" : "New vendor"}><CommandItem value={`Add ${category === "Management fee" ? "fund manager" : "vendor"} ${choices.create}`} onSelect={() => pick(`vendor:${choices.create}`)}>Add {category === "Management fee" ? "fund manager" : "vendor"}: {choices.create}</CommandItem></CommandGroup>}
         </CommandList></Command>
       </PopoverContent>
     </Popover>
     {counted && <p className="text-xs text-muted-foreground">Counted toward funding. Its investor cannot be changed here.</p>}
     {draft !== null && <div className="space-y-2 rounded-md border bg-muted/30 p-2">
       <p className="break-words text-xs">Current: {display(value)}. New: {display(draft)}.</p>
+      {category === "Management fee" && <p className="text-xs text-muted-foreground">This labels the fee only. It does not grant fund-manager access or send money.</p>}
       {counted && draft !== lockedValue ? <p role="alert" className="text-xs text-destructive">This wire already counts toward funding. Use the authorized correction process to change its investor.</p> : null}
       <div className="flex flex-wrap gap-2"><Button size="sm" disabled={saving || (counted && draft !== lockedValue)} onClick={async () => { setSaving(true); try { await onSave(relatedChoice(draft)); setDraft(null); } catch (e) { toast.error(e instanceof Error ? e.message : "Couldn't save this assignment."); } finally { setSaving(false); } }}>{saving ? "Saving…" : "Save change"}</Button><Button size="sm" variant="ghost" disabled={saving} onClick={() => setDraft(null)}>Cancel</Button></div>
     </div>}

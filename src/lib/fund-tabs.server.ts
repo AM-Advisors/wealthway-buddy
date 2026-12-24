@@ -396,7 +396,7 @@ export async function fundFeeManagers(fundId: string) {
   const d = await db();
   const [offering, members, managers] = await Promise.all([
     d.from("offerings").select("gp_entity_name, signatory_entity_name").eq("id", fundId).maybeSingle(),
-    d.from("fund_team_members").select("offering_id, full_name, team_role, removed_at").eq("offering_id", fundId).is("removed_at", null).in("team_role", ["gp", "manager"]).order("id").limit(201),
+    d.from("fund_team_members").select("offering_id, full_name, team_role, removed_at").eq("offering_id", fundId).is("removed_at", null).order("id").limit(201),
     d.from("fund_managers").select("offering_id, user_id").eq("offering_id", fundId).order("user_id").limit(201),
   ]);
   if (offering.error || members.error || managers.error || (members.data?.length ?? 0) > 200 || (managers.data?.length ?? 0) > 200) throw new Error("Couldn't load this fund's manager names. Try again.");

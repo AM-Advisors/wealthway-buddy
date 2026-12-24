@@ -1935,3 +1935,8 @@
 - [x] Read exact-fund document and team manager names into bank and statement choices.
 - [x] Add a Management fee-only Fund managers section using existing assignment saves.
 - [x] Check scope, existing safeguards and fictional desktop/phone selection. 44 focused tests and both Bank activity and Statement review walkthroughs passed. Real fund saves remain unverified; no live records changed and nothing published.
+
+## Additional management-fee names
+- [x] Include current exact-fund team members and allow entering another fee name through Related to, without granting access.
+- [x] Seventeen focused checks and fictional desktop/phone Bank activity and Statement review saves passed; preview build OK.
+- Actual manager-access changes wait on Alyssa’s answer; no live records changed or publishing.
