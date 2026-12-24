@@ -7,8 +7,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { guidedSetupFn, staffSaveSetupFn } from "@/lib/fund-setup-guided.functions";
 import { submitFundInfoFn } from "@/lib/fund-manager-submissions.functions";
-import { FUND_TYPES, structureForFundType } from "@/lib/fund-setup-canonical";
-import { sectionApplies, type FundStructure } from "@/lib/fund-setup-model";
+import { FUND_TYPES } from "@/lib/fund-setup-canonical";
 import { BankBox, EditSheet, EinBox, SummaryBox } from "@/components/fund-setup-boxes";
 import { fieldSectionComplete } from "@/lib/fund-setup-complete";
 import { fundEinFn } from "@/lib/fund-tabs.functions";
@@ -69,7 +68,6 @@ export function FundSetupForm({ offeringId, mode, staffExtras, workspace = false
   if (q.isPending) return <div className="rounded-xl border bg-card p-6 text-sm text-muted-foreground">Loading setup…</div>;
   if (q.isError) return <div role="alert" className="rounded-xl border bg-card p-6 text-sm">{(q.error as Error).message}</div>;
 
-  const showTargetAsset = sectionApplies(structureForFundType(prior["fundType"]) as FundStructure, "investment");
   const v = (k: string) => vals[k] ?? prior[k] ?? "";
   const set = (k: string, x: string) => setVals((s) => ({ ...s, [k]: x }));
   const stepOf = (s: string) => (d.steps as any[]).find((x) => x.step === s);
@@ -200,7 +198,7 @@ export function FundSetupForm({ offeringId, mode, staffExtras, workspace = false
       <FundOriginControl offeringId={offeringId} origin={d.fundOrigin} editable={isStaff} leadingAction={formationAction} />
       {fieldSection("basic")}
       {fieldSection("details")}
-      {showTargetAsset && fieldSection("investment")}
+      {fieldSection("investment")}
       {fieldSection("jurisdiction")}
       <FormationEvidenceSection offeringId={offeringId} kinds={["formation", "certificate"]} />
       <EinBox offeringId={offeringId} onChanged={refresh} footer={<RequestAnswersHere offeringId={offeringId} places={["ein"]} />} />
