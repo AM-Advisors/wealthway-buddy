@@ -284,7 +284,7 @@ export function DocumentsTab({ fundId }: { fundId: string }) {
       {permission.data?.templates && checking && (
         <Dialog open onOpenChange={(o) => !o && setChecking(null)}>
           <DialogContent className="max-w-lg">
-            <DialogHeader><DialogTitle>{checking.title}</DialogTitle><DialogDescription>These blanks are filled from this fund's details. Anything missing can be added under Setup → Fund Details, or left blank for review.</DialogDescription></DialogHeader>
+            <DialogHeader><DialogTitle>{checking.title}</DialogTitle><DialogDescription>These blanks are filled from this fund's details. Anything missing can be added under Details → Fund details, or left blank for review.</DialogDescription></DialogHeader>
             {check.isLoading ? <p className="text-sm text-muted-foreground">Checking the template…</p> : check.error ? <p className="text-sm text-destructive">{(check.error as Error).message}</p> : (
               <div className="space-y-3 text-sm">
                 <div><p className="font-medium">Have it ({check.data?.filled.length ?? 0})</p><p className="text-xs text-muted-foreground">{check.data?.filled.join(", ") || "None"}</p></div>

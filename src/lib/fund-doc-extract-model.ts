@@ -105,8 +105,8 @@ export function isCloseSheetName(name: string): boolean {
 export function filingTargetFor(kind: FundDocKind): FilingTarget {
   const cat = documentCategoryFor(kind);
   if (cat) return { kind: "documents", category: cat, label: "Documents", tab: "documents" };
-  if (kind === "formation_certificate") return { kind: "formation", label: "Setup → Formation", tab: "setup" };
-  if (kind === "ein_letter" || kind === "ss4") return { kind: "restricted", docType: kind, label: "Setup → Tax", tab: "setup" };
+  if (kind === "formation_certificate") return { kind: "formation", label: "Details → Formation", tab: "setup" };
+  if (kind === "ein_letter" || kind === "ss4") return { kind: "restricted", docType: kind, label: "Details → Tax", tab: "setup" };
   if (kind === "wire_instructions") return { kind: "restricted", docType: "wire_instructions", label: "Money → Accounts & wires", tab: "money" };
   if (kind === "bank_statement") return { kind: "statement", label: "Money → Bank statements", tab: "money" };
   if (kind === "close_sheet") return { kind: "close", label: "Close → saved as a draft close", tab: "closes" };

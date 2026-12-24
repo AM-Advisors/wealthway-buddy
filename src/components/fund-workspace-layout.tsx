@@ -73,7 +73,7 @@ const groups = [
     { slug: "approvals", label: "Approvals", icon: CheckSquare },
     { slug: "requests", label: "Requests", icon: Inbox },
     { slug: "calendar", label: "Calendar", icon: CalendarDays },
-    { slug: "settings", label: "Setup & Settings", icon: Settings },
+    { slug: "settings", label: "Details", icon: Settings },
     { slug: "team", label: "Team", icon: UserCog },
   ] },
   { label: "Investors", items: [

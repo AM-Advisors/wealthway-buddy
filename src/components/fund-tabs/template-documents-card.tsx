@@ -74,7 +74,7 @@ export function TemplateDocumentsCard({ fundId }: { fundId: string }) {
                   </p>
                   {(() => { const st = sq.data?.[d.title]; return st ? <p className="text-xs font-medium text-primary">{st.status === "signed" ? "Signed" : "Sent"} · {st.signer ?? "Fund manager"}{st.sentAt ? ` · ${fmtDate(st.sentAt)}` : ""}{st.status === "sent" ? " · waiting to sign" : ""}</p> : null; })()}
                   {d.reviewState && <p className="text-xs text-muted-foreground">v{versionLabel(d.version)} · {d.reviewState === "approved" ? `Approved ${fmtDate(d.approvedAt)}` : d.reviewState === "returned" ? "Returned, new version required" : "Awaiting independent review"}</p>}
-                  {d.generationIssues?.length > 0 && <p className="text-xs text-destructive">Missing: {d.generationIssues.join(", ")}. Add these in Setup, Fund details, then choose Fill in again.</p>}
+                  {d.generationIssues?.length > 0 && <p className="text-xs text-destructive">Missing: {d.generationIssues.join(", ")}. Add these in Details, Fund details, then choose Fill in again.</p>}
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   {d.isActive && <Badge variant="outline">In use</Badge>}

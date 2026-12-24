@@ -17,9 +17,9 @@ export function useSetupRequestCheck(offeringId: string) {
 }
 
 const STATE: Record<CheckState, [string, string]> = {
-  in_setup: ["In Setup", "bg-accent/15 text-foreground"],
-  changed: ["Setup differs", "bg-muted text-foreground"],
-  missing: ["Not in Setup yet", "bg-destructive/10 text-destructive"],
+  in_setup: ["In Details", "bg-accent/15 text-foreground"],
+  changed: ["Details differ", "bg-muted text-foreground"],
+  missing: ["Not in Details yet", "bg-destructive/10 text-destructive"],
   reference: ["Check by hand", "bg-secondary text-secondary-foreground"],
 };
 
@@ -33,7 +33,7 @@ export function questionsLabel(q: QuestionsStatus | undefined) {
 
 export function requestCheckLabel(c: Check | undefined) {
   if (!c?.hasRequest) return "No fund request on file";
-  return c.summary.missing ? `${c.summary.missing} answer${c.summary.missing === 1 ? "" : "s"} not in Setup yet` : "All answers carried into Setup";
+  return c.summary.missing ? `${c.summary.missing} answer${c.summary.missing === 1 ? "" : "s"} not in Details yet` : "All answers carried into Details";
 }
 
 /**
@@ -57,7 +57,7 @@ export function RequestAnswersHere({ offeringId, places, withFields = true, skip
       {rows.length > 0 && (
         <div className="rounded-xl border bg-background p-4">
           <p className="text-sm font-medium">From the fund request</p>
-          <p className="text-xs text-muted-foreground">What the client answered for this step{check?.submittedAt ? ` on ${new Date(check.submittedAt).toLocaleDateString("en-US")}` : ""}. Setup is what investors and documents use.</p>
+          <p className="text-xs text-muted-foreground">What the client answered for this step{check?.submittedAt ? ` on ${new Date(check.submittedAt).toLocaleDateString("en-US")}` : ""}. Details are what investors and documents use.</p>
           <ul className="mt-2 divide-y text-sm">
             {rows.map((r) => {
               const [label, cls] = STATE[r.state];
@@ -66,7 +66,7 @@ export function RequestAnswersHere({ offeringId, places, withFields = true, skip
                   <div className="min-w-0 flex-1">
                     <p className="font-medium">{r.question}</p>
                     <p className="break-words text-muted-foreground">Client answered: <span className="text-foreground">{r.answer}</span></p>
-                    {r.state !== "in_setup" && <p className="break-words text-xs text-muted-foreground">In Setup: {r.setupValue ?? (r.state === "reference" ? "No Setup field, check by hand" : "Not entered yet")}</p>}
+                    {r.state !== "in_setup" && <p className="break-words text-xs text-muted-foreground">In Details: {r.setupValue ?? (r.state === "reference" ? "No matching field, check by hand" : "Not entered yet")}</p>}
                   </div>
                   <span className={`whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium ${cls}`}>{label}</span>
                 </li>

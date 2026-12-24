@@ -52,7 +52,7 @@ export function OpsFundDrafts() {
   );
 }
 
-/** Sent requests that never became a fund: one click creates the fund with every answer in Setup. */
+/** Sent requests that never became a fund: one click creates the fund with every answer in Details. */
 export function OpsUnlinkedFundRequests() {
   const load = useServerFn(listUnlinkedFundRequests);
   const create = useServerFn(createFundFromRequest);
@@ -63,7 +63,7 @@ export function OpsUnlinkedFundRequests() {
     mutationFn: (intakeId: string) => create({ data: { intakeId } }),
     onSuccess: (res: any) => {
       void qc.invalidateQueries({ queryKey: ["ops-unlinked-fund-requests"] });
-      toast.success(res.issues?.length ? `Fund created. ${res.issues.length} item${res.issues.length === 1 ? "" : "s"} to enter by hand are in the Work queue.` : "Fund created with every request answer in Setup.");
+      toast.success(res.issues?.length ? `Fund created. ${res.issues.length} item${res.issues.length === 1 ? "" : "s"} to enter by hand are in the Work queue.` : "Fund created with every request answer in Details.");
       void navigate({ to: "/ops/fund/$fundId", params: { fundId: res.offeringId }, search: { tab: "setup" } as any });
     },
     onError: (e: any) => toast.error(e?.message ?? "Could not create the fund."),
@@ -73,7 +73,7 @@ export function OpsUnlinkedFundRequests() {
     <Card>
       <CardHeader>
         <CardTitle>Sent requests without a fund</CardTitle>
-        <CardDescription>These requests were sent but no fund was created, so their answers are not in Setup yet.</CardDescription>
+        <CardDescription>These requests were sent but no fund was created, so their answers are not in Details yet.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-2">
         {q.data.map((r: { id: string; clientName: string; fundName: string; possibleDuplicate: boolean; submittedAt: string }) => (
@@ -82,7 +82,7 @@ export function OpsUnlinkedFundRequests() {
               <p className="font-medium">{r.fundName} {r.possibleDuplicate && <Badge variant="outline" className="ml-1">Name may match an existing fund</Badge>}</p>
               <p className="text-xs text-muted-foreground">{r.clientName} · sent {format(parseISO(r.submittedAt), "MMM d, yyyy")}</p>
             </div>
-            <Button size="sm" disabled={m.isPending} onClick={() => { if (window.confirm(`Create "${r.fundName}" for ${r.clientName} and copy every answer into its Setup? Nothing is approved or sent.`)) m.mutate(r.id); }}>
+            <Button size="sm" disabled={m.isPending} onClick={() => { if (window.confirm(`Create "${r.fundName}" for ${r.clientName} and copy every answer into its Details? Nothing is approved or sent.`)) m.mutate(r.id); }}>
               {m.isPending && m.variables === r.id ? "Creating…" : "Create fund"}
             </Button>
           </div>

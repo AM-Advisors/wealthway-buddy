@@ -281,7 +281,7 @@ export function FundSetupAiReader({ offeringId }: { offeringId: string }) {
 
         {missing.length > 0 && (
           <div className="rounded-md border p-3 text-sm">
-            <p className="font-medium">Still needed in Setup ({missing.length})</p>
+            <p className="font-medium">Still needed in Details ({missing.length})</p>
             <p className="text-muted-foreground">No document supplied these: {missing.join(", ")}.</p>
           </div>
         )}
@@ -377,7 +377,7 @@ export function FundFieldReview({ offeringId, rows, multiClass, resetKey }: { of
                       {done && <Badge variant="outline">{done.d === "approved" ? "Approved" : done.d === "updated" ? "Updated" : "Denied"}</Badge>}
                     </div>
                     {flags[r.key] && !done && <p className="text-sm text-destructive">{flags[r.key]}</p>}
-                    <div className="break-words text-sm text-muted-foreground">Currently in Setup: {r.current ? displayFieldValue(r.kind, r.current) : "Not set yet"}</div>
+                    <div className="break-words text-sm text-muted-foreground">Currently in Details: {r.current ? displayFieldValue(r.kind, r.current) : "Not set yet"}</div>
                     <div className="text-sm font-medium text-muted-foreground">{r.candidates.length > 1 ? "Found in documents (pick one):" : "Found in documents:"}</div>
                     {r.candidates.map((c) => (
                       <div key={c.value} className="flex flex-wrap items-center gap-2 text-sm">

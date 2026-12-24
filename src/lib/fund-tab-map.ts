@@ -9,7 +9,7 @@ export type FundTopTab = { value: string; label: string; group: string[] };
 
 export const FUND_TOP_TABS: FundTopTab[] = [
   { value: "overview", label: "Overview", group: ["overview"] },
-  { value: "setup", label: "Setup", group: ["setup", "formation"] },
+  { value: "setup", label: "Details", group: ["setup", "formation"] },
   { value: "investors", label: "Investors", group: ["investors"] },
   { value: "documents", label: "Documents", group: ["documents"] },
   { value: "approvals", label: "Approvals", group: ["approvals"] },
@@ -21,7 +21,7 @@ export const FUND_TOP_TABS: FundTopTab[] = [
 ];
 
 export const FUND_SUB_LABEL: Record<string, string> = {
-  setup: "Setup steps", formation: "Formation & EIN",
+  setup: "Details", formation: "Formation & EIN",
   approvals: "Approvals", open: "Open items", requests: "Requests",
   banking: "Accounts & wires", statements: "Statement review", transactions: "Bank activity",
   accounting: "Overview & books", closes: "Closes", distributions: "Capital & distributions", assets: "Assets", services: "Services", forecasts: "Forecasts",

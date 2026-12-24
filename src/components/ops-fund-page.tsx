@@ -20,7 +20,7 @@ import { requestFundPaymentsSection } from "@/components/fund-tabs/accounting-wo
 export function OpsFundPage({ fundId, tab = "setup", onTab }: { fundId: string; tab?: string; onTab: (v: string) => void }) {
   const get = useServerFn(getStaffFundSetup);
   const q = useQuery({ queryKey: ["staff-fund-setup", fundId], queryFn: () => get({ data: { offeringId: fundId } }), retry: false });
-  if (q.isPending) return <main className="p-6">Loading setup…</main>;
+  if (q.isPending) return <main className="p-6">Loading details…</main>;
   if (q.isError) return <main className="p-6" role="alert">{(q.error as Error).message}</main>;
   const d = q.data;
   const setupBody = <>
@@ -46,7 +46,7 @@ export function OpsFundPage({ fundId, tab = "setup", onTab }: { fundId: string; 
     {next && !d.retired && !d.setupFinished && d.canSeeOperations && (
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/30 bg-primary/5 px-4 py-3">
         <div className="min-w-0"><p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Next step</p><p className="font-medium">{next.label}</p></div>
-        <Button size="sm" onClick={() => { onTab(next.tab); setTimeout(() => document.getElementById("fund-workspace-tabs")?.scrollIntoView({ behavior: "smooth" }), 50); }}>{next.tab === "setup" ? "Go to Setup" : "Go to Investors"}</Button>
+        <Button size="sm" onClick={() => { onTab(next.tab); setTimeout(() => document.getElementById("fund-workspace-tabs")?.scrollIntoView({ behavior: "smooth" }), 50); }}>{next.tab === "setup" ? "Go to Details" : "Go to Investors"}</Button>
       </div>
     )}
     {(d.retired || !d.canSeeOperations) && <header><h1 className="font-heading text-2xl font-semibold">{d.name}</h1><p className="text-muted-foreground">{d.clientName ?? "Client not assigned"} · {d.fundType ?? "Fund"}</p><p className="text-xs text-muted-foreground">Fund ID: {fundId}</p></header>}
@@ -55,6 +55,6 @@ export function OpsFundPage({ fundId, tab = "setup", onTab }: { fundId: string; 
         <DemoFundToggle fundId={fundId} />
         <Button size="sm" variant="outline" onClick={() => { requestFundPaymentsSection(); onTab("accounting"); }}>Payments</Button>
       </>}
-      extraTabs={[{ value: "setup", label: "Setup", content: <FundSetupForm offeringId={fundId} mode="staff" staffExtras={setupBody} formationAction={<Button size="sm" variant="outline" onClick={() => onTab("formation")}>Formation &amp; EIN</Button>} /> }, { value: "record", label: "Activity & record", content: <OpsRecordPage type="fund" id={fundId} /> }, { value: "formation", label: "Formation & EIN", content: <><Button size="sm" variant="ghost" onClick={() => onTab("setup")}>← Back to Setup</Button><OperationsFund fundId={fundId} /></> }]} />}
+      extraTabs={[{ value: "setup", label: "Details", content: <FundSetupForm offeringId={fundId} mode="staff" staffExtras={setupBody} formationAction={<Button size="sm" variant="outline" onClick={() => onTab("formation")}>Formation &amp; EIN</Button>} /> }, { value: "record", label: "Activity & record", content: <OpsRecordPage type="fund" id={fundId} /> }, { value: "formation", label: "Formation & EIN", content: <><Button size="sm" variant="ghost" onClick={() => onTab("setup")}>← Back to Details</Button><OperationsFund fundId={fundId} /></> }]} />}
   </main>;
 }

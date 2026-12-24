@@ -5,7 +5,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 export const SELF_SERVE_AREAS = ["setup", "investors", "documents", "link", "team", "overview"] as const;
 export type SelfServeArea = typeof SELF_SERVE_AREAS[number];
 const areas = [
-  { value: "setup", label: "Set up fund", icon: Building2 },
+  { value: "setup", label: "Details", icon: Building2 },
   { value: "investors", label: "Investors & invitations", icon: Users },
   { value: "documents", label: "Documents", icon: FileText },
   { value: "link", label: "Onboarding link", icon: Link2 },
