@@ -148,7 +148,7 @@ export async function listStatements(uid: string, fundId: string, rawOptions: St
     return {
       ...upload,
       copyOf: statementCopyOf(upload, applied),
-      tie: balanceTie(upload.opening_balance_cents == null ? null : Number(upload.opening_balance_cents), upload.closing_balance_cents == null ? null : Number(upload.closing_balance_cents), lines.map((line) => ({ amount_cents: Number(line.amount_cents), direction: line.direction, skip: Boolean(line.skip) }))),
+      tie: balanceTie(upload.opening_balance_cents == null ? null : Number(upload.opening_balance_cents), upload.closing_balance_cents == null ? null : Number(upload.closing_balance_cents), lines.map((line) => ({ amount_cents: Number(line.amount_cents), direction: line.direction }))),
       lineCount: lines.length,
     };
   });

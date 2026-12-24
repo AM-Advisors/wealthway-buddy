@@ -101,7 +101,8 @@ export function ruleCategory(desc: string, dir: "in" | "out"): string | null {
   return null;
 }
 
-/** Statement must tie: opening + in - out = closing (when both balances known). */
+/** Statement must tie: opening + in - out = closing (when both balances known). Every printed line counts, including ones set aside
+ *  as already in the books, so the list, the open statement and Apply must all call this without `skip`. */
 export function balanceTie(opening: number | null, closing: number | null, lines: { amount_cents: number; direction: string; skip?: boolean }[]) {
   if (opening == null || closing == null) return { known: false, ties: true, gapCents: 0 };
   const net = lines.filter((l) => !l.skip).reduce((t, l) => t + (l.direction === "in" ? l.amount_cents : -l.amount_cents), 0);

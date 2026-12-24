@@ -491,7 +491,10 @@ export function useFundPeriod(fundId: string): [Period, (p: Period) => void] {
   const key = ["fund-financial-period", fundId];
   const q = useQuery({
     queryKey: key,
+    // A save elsewhere can refresh every query; keep the dates the person chose instead of resetting them.
     queryFn: () => {
+      const chosen = qc.getQueryData<Period>(key);
+      if (chosen) return chosen;
       const ytd = periodPresets()[2]!;
       return { start: ytd.start, end: ytd.end };
     },

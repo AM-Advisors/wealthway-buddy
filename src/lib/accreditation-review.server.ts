@@ -62,14 +62,29 @@ export async function fileUrl(userId: string, documentId: string) {
 }
 
 /** Older application and funding screens use the same 506(c) evidence floor. Callers authorize first or act on their own application. */
-export async function assertApplication506cProof(d: any, applicationId: string, offeringId: string) {
+export async function assertApplication506cProof(d: any, applicationId: string, offeringId: string, recordDb?: any) {
   const { data: offering, error: offeringError } = await d.from("offerings").select("reg_type").eq("id", offeringId).maybeSingle();
   if (offeringError) throw new Error("The fund's accreditation requirement could not be checked. Please try again.");
   if (String(offering?.reg_type ?? "").toLowerCase() !== "506c") return;
   const { data: proofs, error } = await d.from("accreditation_documents").select("id").eq("application_id", applicationId).limit(1);
   if (error) throw new Error("Accreditation proof could not be checked. Please try again.");
   const { accreditationApprovalError } = await import("@/lib/accreditation-step");
-  const proofError = accreditationApprovalError({ method: "verified", decision: "approved", proofCount: (proofs ?? []).length });
+  let proofCount = (proofs ?? []).length;
+  if (proofCount === 0) {
+    // Proof reviewed on the investor's record counts too: Set accreditation status stores it there.
+    // Read with the server's own access after the caller was authorized; only existence is used.
+    const records = recordDb ?? await db();
+    const { data: onboardings, error: onboardingError } = await records.from("investor_onboardings").select("id").eq("application_id", applicationId).limit(5);
+    if (onboardingError) throw new Error("Accreditation proof could not be checked. Please try again.");
+    const onboardingIds = ((onboardings ?? []) as { id: string }[]).map((row) => row.id);
+    if (onboardingIds.length) {
+      const { data: recordProofs, error: recordError } = await records.from("investor_documents").select("id")
+        .in("onboarding_id", onboardingIds).eq("doc_kind", "accreditation_proof").in("review_status", ["accepted", "approved"]).limit(1);
+      if (recordError) throw new Error("Accreditation proof could not be checked. Please try again.");
+      proofCount = (recordProofs ?? []).length;
+    }
+  }
+  const proofError = accreditationApprovalError({ method: "verified", decision: "approved", proofCount });
   if (proofError) throw new Error(proofError);
 }
 
