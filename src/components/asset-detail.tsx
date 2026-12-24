@@ -19,6 +19,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { LoadError } from "@/components/load-error";
 import { AssetDocumentReader } from "@/components/asset-document-reader";
+import { AssetAgreementDialog, AssetBankActivity } from "@/components/asset-intake";
 import { fileToBase64, fmtDate, toCents, usd } from "@/components/fund-tabs/shared";
 import {
   ASSET_DOCUMENT_GROUPS,
@@ -93,7 +94,7 @@ export function AssetDetail({ fundId, assetId }: { fundId: string; assetId: stri
   const refresh = () => {
     void invalidateFund(qc, fundId);
   };
-  const [dialog, setDialog] = useState<null | "edit" | "document" | "value">(null);
+  const [dialog, setDialog] = useState<null | "edit" | "document" | "value" | "agreement">(null);
   const [replacing, setReplacing] = useState<Detail["documents"][number] | null>(null);
   const [withdrawing, setWithdrawing] = useState<Detail["documents"][number] | null>(null);
   const [reading, setReading] = useState<Detail["documents"][number] | null>(null);
@@ -209,14 +210,18 @@ export function AssetDetail({ fundId, assetId }: { fundId: string; assetId: stri
               </CardDescription>
             </div>
             {access.write ? (
-              <Button
-                onClick={() => {
-                  setReplacing(null);
-                  setDialog("document");
-                }}
-              >
-                Add document
-              </Button>
+              <div className="flex flex-wrap gap-2">
+                <Button onClick={() => setDialog("agreement")}>Add the agreement</Button>
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setReplacing(null);
+                    setDialog("document");
+                  }}
+                >
+                  Add document
+                </Button>
+              </div>
             ) : null}
           </div>
         </CardHeader>
@@ -429,6 +434,16 @@ export function AssetDetail({ fundId, assetId }: { fundId: string; assetId: stri
 
       <Card>
         <CardHeader>
+          <CardTitle className="text-lg">Bank activity</CardTitle>
+          <CardDescription>Bank lines matched to this asset in Bank activity and Statement review. Shown for reference; nothing here changes the books.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <AssetBankActivity fundId={fundId} assetId={assetId} costCents={asset.costBasisCents} />
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
           <CardTitle className="text-lg">History</CardTitle>
           <CardDescription>
             What was added, replaced, withdrawn or opened, most recent first.
@@ -497,6 +512,15 @@ export function AssetDetail({ fundId, assetId }: { fundId: string; assetId: stri
       ) : null}
       {reading ? (
         <AssetDocumentReader fundId={fundId} document={reading} onClose={() => setReading(null)} />
+      ) : null}
+      {access.write ? (
+        <AssetAgreementDialog
+          fundId={fundId}
+          asset={{ ...asset, note: asset.note }}
+          editBlocked={access.editBlocked}
+          open={dialog === "agreement"}
+          onOpenChange={(next) => setDialog(next ? "agreement" : null)}
+        />
       ) : null}
     </section>
   );

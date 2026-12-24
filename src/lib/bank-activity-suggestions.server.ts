@@ -91,7 +91,9 @@ export async function approveBankSuggestions(uid: string, fundId: string, approv
       }
       if (values.asset && !values.investor) {
         // An asset-only suggestion must never re-count an existing investor label.
-        const { error } = await (await db()).from("fund_transaction_tags").upsert({ bank_transaction_id: current.id, offering_id: fundId, asset_label: values.asset, tagged_by: uid, updated_at: new Date().toISOString() });
+        const { data: fundAssets } = await (await db()).from("portfolio_assets").select("id, asset_name").eq("offering_id", fundId);
+        const { assetIdForLabel } = await import("@/lib/asset-intake");
+        const { error } = await (await db()).from("fund_transaction_tags").upsert({ bank_transaction_id: current.id, offering_id: fundId, asset_label: values.asset, portfolio_asset_id: assetIdForLabel(values.asset, ((fundAssets ?? []) as any[]).map((a) => ({ id: String(a.id), assetName: String(a.asset_name), issuerName: null }))), tagged_by: uid, updated_at: new Date().toISOString() });
         if (error) throw new Error("Couldn't save the asset match.");
       }
       if (values.vendor) await setTransactionVendor(uid, fundId, [current.id], values.vendor);

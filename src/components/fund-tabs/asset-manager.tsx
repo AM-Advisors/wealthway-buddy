@@ -11,31 +11,32 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { addFundAssetFn, decideAssetMarkFn, recordAssetMarkFn } from "@/lib/fund-books.functions";
+import { decideAssetMarkFn, recordAssetMarkFn } from "@/lib/fund-books.functions";
+import { assetConnectionsFn } from "@/lib/asset-intake.functions";
+import { AssetIntake, type IntakePrefill } from "@/components/asset-intake";
+import { ASSET_CLASS_LABELS, PORTFOLIO_ASSET_CLASSES, type PortfolioAssetClass } from "@/lib/valuation-model";
 import { fundK1ReportsFn } from "@/lib/fund-k1-report.functions";
+import type { ReactNode } from "react";
 import { fmtDate, toCents, usd } from "./shared";
 
-const CLASSES = ["private_common", "private_preferred", "safe", "convertible_note", "debt", "fund_interest", "spv_interest", "real_estate", "digital_security", "cash_equivalent", "other"] as const;
 const METHODS = ["recent_financing", "transaction_price", "secondary_transaction", "market_comparable", "public_market", "cost", "appraisal", "manager_mark", "third_party", "other"] as const;
 const nice = (s: string) => s.replace(/_/g, " ");
 const today = () => new Date().toISOString().slice(0, 10);
 
-/** Add assets and record values. Manager values wait for Harmonious approval; staff values apply at once. */
-export function AssetManager({ fundId, assets }: { fundId: string; assets: any[] }) {
+/** One list of the fund's assets with their documents, bank lines and values, plus adding an asset from its agreement. Manager values wait for Harmonious approval; staff values apply at once. */
+export function AssetManager({ fundId, assets, loading, headerAction }: { fundId: string; assets: any[]; loading?: boolean; headerAction?: ReactNode }) {
   const qc = useQueryClient();
   const who = useServerFn(fundK1ReportsFn);
   const sq = useQuery({ queryKey: ["fund-k1-reports", fundId], queryFn: () => who({ data: { fundId } }) });
   const staff = !!sq.data?.staff;
-  const add = useServerFn(addFundAssetFn);
   const mark = useServerFn(recordAssetMarkFn);
   const decide = useServerFn(decideAssetMarkFn);
   const refresh = () => { void invalidateFund(qc, fundId); };
-  const [f, setF] = useState({ assetName: "", issuerName: "", assetClass: "private_preferred" as (typeof CLASSES)[number], instrument: "", acquisitionDate: today(), cost: "", ownership: "", note: "" });
-  const addM = useMutation({
-    mutationFn: () => add({ data: { fundId, assetName: f.assetName.trim(), issuerName: f.issuerName.trim() || f.assetName.trim(), assetClass: f.assetClass, instrument: f.instrument || null, acquisitionDate: f.acquisitionDate || null, costCents: toCents(f.cost) ?? 0, ownershipPct: f.ownership.trim() ? Number(f.ownership) : null, note: f.note.trim() || null } }),
-    onSuccess: () => { toast.success("Asset added."); setF({ ...f, assetName: "", issuerName: "", instrument: "", cost: "", ownership: "", note: "" }); refresh(); },
-    onError: (e: Error) => toast.error(e.message),
-  });
+  const loadLinks = useServerFn(assetConnectionsFn);
+  const links = useQuery({ queryKey: ["asset-connections", fundId], queryFn: () => loadLinks({ data: { fundId } }), retry: false });
+  const [adding, setAdding] = useState(false);
+  const [prefill, setPrefill] = useState<IntakePrefill | null>(null);
+  const classGuess = (type: string): string => { const key = type.toLowerCase().replace(/[^a-z]+/g, "_"); return (PORTFOLIO_ASSET_CLASSES as readonly string[]).includes(key) ? key : ""; };
   const [mk, setMk] = useState<{ assetId: string; value: string; date: string; method: (typeof METHODS)[number]; note: string } | null>(null);
   const markM = useMutation({
     mutationFn: () => mark({ data: { fundId, assetId: mk!.assetId, valueCents: toCents(mk!.value) ?? 0, date: mk!.date, method: mk!.method, note: mk!.note || null } }),
@@ -47,35 +48,57 @@ export function AssetManager({ fundId, assets }: { fundId: string; assets: any[]
     onSuccess: () => { toast.success("Saved"); refresh(); }, onError: (e: Error) => toast.error(e.message),
   });
 
+  const waiting = links.data?.waiting ?? [];
+  const showForm = adding || prefill != null;
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-base">Manage assets and values</CardTitle>
-        <CardDescription>Add each investment and record its value. Values you enter show as "Manager mark" until Harmonious approves them.</CardDescription>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <CardTitle className="text-base">Assets</CardTitle>
+            <CardDescription>Each investment with its agreement, bank lines and latest approved value. Values you enter show as "Manager mark" until Harmonious approves them.</CardDescription>
+          </div>
+          <div className="flex flex-wrap gap-2">{headerAction}{!showForm && <Button onClick={() => setAdding(true)}>Add an asset</Button>}</div>
+        </div>
       </CardHeader>
       <CardContent className="space-y-5">
-        <div className="grid gap-3 sm:grid-cols-3">
-          <div className="space-y-1"><Label className="text-xs">Asset name</Label><Input value={f.assetName} onChange={(e) => setF({ ...f, assetName: e.target.value })} placeholder="Acme Inc. Series A" /></div>
-          <div className="space-y-1"><Label className="text-xs">Company / issuer</Label><Input value={f.issuerName} onChange={(e) => setF({ ...f, issuerName: e.target.value })} placeholder="Acme Inc." /></div>
-          <div className="space-y-1"><Label className="text-xs">Type</Label>
-            <Select value={f.assetClass} onValueChange={(v) => setF({ ...f, assetClass: v as any })}><SelectTrigger><SelectValue /></SelectTrigger>
-              <SelectContent>{CLASSES.map((c) => <SelectItem key={c} value={c} className="capitalize">{nice(c)}</SelectItem>)}</SelectContent></Select></div>
-          <div className="space-y-1"><Label className="text-xs">Instrument (optional)</Label><Input value={f.instrument} onChange={(e) => setF({ ...f, instrument: e.target.value })} placeholder="Preferred stock" /></div>
-          <div className="space-y-1"><Label className="text-xs">Purchase date</Label><Input type="date" value={f.acquisitionDate} onChange={(e) => setF({ ...f, acquisitionDate: e.target.value })} /></div>
-          <div className="space-y-1"><Label className="text-xs">Cost ($)</Label><Input inputMode="decimal" value={f.cost} onChange={(e) => setF({ ...f, cost: e.target.value })} placeholder="0" /></div>
-          <div className="space-y-1"><Label className="text-xs">Ownership % (optional)</Label><Input inputMode="decimal" value={f.ownership} onChange={(e) => setF({ ...f, ownership: e.target.value })} placeholder="2.5" /></div>
-          <div className="space-y-1 sm:col-span-2"><Label className="text-xs">Deal notes (optional)</Label><Input value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} placeholder="Round, lead investor, key terms" /></div>
-        </div>
-        <p className="text-xs text-muted-foreground">After adding an asset, open Documents and history to keep its purchase agreement, reports and other files with it.</p>
-        <Button disabled={!f.assetName.trim() || addM.isPending} onClick={() => addM.mutate()}>Add asset</Button>
+        {showForm && (
+          <div className="rounded-md border bg-muted/30 p-4">
+            <h3 className="mb-3 text-sm font-medium">Add an asset</h3>
+            <AssetIntake key={prefill?.id ?? "new"} fundId={fundId} prefill={prefill} onDone={() => { setAdding(false); setPrefill(null); refresh(); }} />
+          </div>
+        )}
 
-        {assets.length > 0 && (
+        {waiting.length > 0 && (
+          <div className="space-y-2">
+            <h3 className="text-sm font-medium">Entered elsewhere, not yet in fund assets</h3>
+            <div className="divide-y rounded-md border">
+              {waiting.map((w) => (
+                <div key={`${w.source}-${w.id}`} className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm">
+                  <div className="min-w-0"><p className="font-medium">{w.assetName}</p><p className="text-xs text-muted-foreground">{w.source === "proposed" ? "From a Close Request" : "From fund Details"}{w.costCents != null ? ` · ${usd(w.costCents)}` : ""}{w.agreementName ? " · Purchase agreement attached" : ""}</p></div>
+                  <Button size="sm" variant="outline" onClick={() => { setAdding(false); setPrefill({ source: w.source, id: w.id, agreementName: w.agreementName, values: { assetName: w.assetName, issuerName: w.issuerName, assetClass: classGuess(w.type), instrument: classGuess(w.type) ? "" : w.type, cost: w.costCents == null ? "" : String(w.costCents / 100), quantity: w.quantity == null ? "" : String(w.quantity), acquisitionDate: w.date ?? "" } }); }}>Add to fund assets</Button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {loading ? <p className="text-sm text-muted-foreground">Loading…</p> : assets.length === 0 ? (!showForm && <p className="rounded-md border border-dashed p-6 text-center text-sm text-muted-foreground">No assets recorded yet. Choose Add an asset and drop in the agreement.</p>) : (
           <div className="divide-y rounded-md border">
-            {assets.map((a) => (
+            {assets.map((a) => { const link = links.data?.byAsset[a.id]; return (
               <div key={a.id} className="space-y-2 p-3 text-sm">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div><p className="font-medium">{a.asset_name}</p><p className="text-xs text-muted-foreground">{a.ownership_pct != null ? `${Number(a.ownership_pct)}% owned · ` : ""}Cost {usd(Number(a.cost_basis_cents ?? 0))} · Latest value {a.latestValueCents == null ? "not set" : `${usd(Number(a.latestValueCents))} (${fmtDate(a.latestValueDate)})`}</p></div>
-                  <div className="flex flex-wrap gap-2"><Button size="sm" variant="outline" asChild><Link to="/manager/fund/$fundId/assets/$assetId" params={{ fundId, assetId: a.id }}>Documents and history</Link></Button><Button size="sm" variant="outline" onClick={() => setMk({ assetId: a.id, value: "", date: today(), method: staff ? "third_party" : "manager_mark", note: "" })}>Record value</Button></div>
+                <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+                  <div className="min-w-0">
+                    <p className="font-medium"><Link to="/manager/fund/$fundId/assets/$assetId" params={{ fundId, assetId: a.id }} className="underline-offset-4 hover:underline">{a.asset_name}</Link></p>
+                    <p className="text-xs text-muted-foreground">{[a.issuer_name && a.issuer_name !== a.asset_name ? a.issuer_name : null, ASSET_CLASS_LABELS[a.asset_class as PortfolioAssetClass] ?? nice(String(a.asset_class ?? "")), a.instrument, a.acquisition_date ? `Purchased ${fmtDate(a.acquisition_date)}` : null, a.ownership_pct != null ? `${Number(a.ownership_pct)}% owned` : null].filter(Boolean).join(" · ")}</p>
+                    <p className="mt-1">Cost {usd(Number(a.cost_basis_cents ?? 0))} · Latest value {a.latestValueCents == null ? "not set" : `${usd(Number(a.latestValueCents))} (${fmtDate(a.latestValueDate)})`}{a.status && a.status !== "active" ? ` · ${nice(String(a.status))}` : ""}</p>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      {link ? <Badge variant={link.hasAgreement ? "secondary" : "outline"}>{link.hasAgreement ? "Agreement on file" : "No agreement yet"}</Badge> : null}
+                      {link && link.documents > 0 ? <Badge variant="outline">{link.documents} document{link.documents === 1 ? "" : "s"}</Badge> : null}
+                      {link?.bank ? <Badge variant="outline">{link.bank.count ? `${usd(link.bank.paidCents)} paid from the bank · ${link.bank.count} line${link.bank.count === 1 ? "" : "s"}` : "No bank lines matched"}</Badge> : null}
+                    </div>
+                  </div>
+                  <div className="flex shrink-0 flex-wrap gap-2"><Button size="sm" variant="outline" onClick={() => setMk({ assetId: a.id, value: "", date: today(), method: staff ? "third_party" : "manager_mark", note: "" })}>Record value</Button><Button size="sm" asChild><Link to="/manager/fund/$fundId/assets/$assetId" params={{ fundId, assetId: a.id }}>Open</Link></Button></div>
                 </div>
                 {a.pendingMark && (
                   <div className="flex flex-wrap items-center gap-2">
@@ -94,8 +117,11 @@ export function AssetManager({ fundId, assets }: { fundId: string; assets: any[]
                   </div>
                 )}
               </div>
-            ))}
+            ); })}
           </div>
+        )}
+        {!!links.data?.unconnectedBankLabels.length && (
+          <p className="text-xs text-muted-foreground">Bank lines name {links.data.unconnectedBankLabels.length === 1 ? "an asset" : "assets"} not in this list: {links.data.unconnectedBankLabels.slice(0, 6).join(", ")}{links.data.unconnectedBankLabels.length > 6 ? " and more" : ""}. Add the asset here with the same name, or choose a listed asset on those lines in Bank activity.</p>
         )}
       </CardContent>
     </Card>

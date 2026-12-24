@@ -356,7 +356,7 @@ export async function applyStatement(uid: string, fundId: string, uploadId: stri
 const ASSET_CLASSES = ["private_common", "private_preferred", "safe", "convertible_note", "debt", "fund_interest", "spv_interest", "real_estate", "digital_security", "cash_equivalent", "other"] as const;
 export type AssetClass = (typeof ASSET_CLASSES)[number];
 
-async function bookFor(uid: string, fundId: string) {
+export async function bookFor(uid: string, fundId: string) {
   const d = await db();
   const { data: b } = await d.from("ledger_books").select("id").eq("offering_id", fundId).eq("domain", "fund_accounting").maybeSingle();
   if (b) return String((b as any).id);
@@ -441,7 +441,7 @@ export async function decideMark(uid: string, fundId: string, valuationId: strin
 export async function assetsWithMarks(fundId: string) {
   const d = await db();
   const [{ data: assets }, { data: vals }, { data: legacy }] = await Promise.all([
-    d.from("portfolio_assets").select("id, issuer_name, asset_name, asset_class, instrument, acquisition_date, cost_basis_cents, status").eq("offering_id", fundId).order("acquisition_date", { ascending: false }),
+    d.from("portfolio_assets").select("id, issuer_name, asset_name, asset_class, instrument, acquisition_date, cost_basis_cents, ownership_pct, quantity, status").eq("offering_id", fundId).order("acquisition_date", { ascending: false }),
     d.from("portfolio_valuations").select("id, asset_id, value_cents, valuation_date, status, prepared_by_role, version").eq("offering_id", fundId).in("status", ["effective", "review"]).order("version", { ascending: false }),
     d.from("asset_valuations").select("asset_name, value_cents, valuation_date").eq("offering_id", fundId).eq("status", "approved").order("valuation_date", { ascending: false }),
   ]);

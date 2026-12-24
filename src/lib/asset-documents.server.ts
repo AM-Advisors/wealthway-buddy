@@ -16,14 +16,15 @@ import {
   type AssetDocumentKind,
 } from "@/lib/asset-documents";
 
-const BUCKET = "valuation-evidence";
+export const ASSET_BUCKET = "valuation-evidence";
+const BUCKET = ASSET_BUCKET;
 
 async function db() {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   return supabaseAdmin as any;
 }
 
-async function accessFor(uid: string, fundId: string) {
+export async function accessFor(uid: string, fundId: string) {
   const d = await db();
   const [{ fundAccessFor }, { auditorReadAccess }] = await Promise.all([
     import("@/lib/fund-access.server"),
@@ -41,7 +42,7 @@ async function accessFor(uid: string, fundId: string) {
   return { d, access };
 }
 
-async function requireWrite(uid: string, fundId: string) {
+export async function requireWrite(uid: string, fundId: string) {
   const found = await accessFor(uid, fundId);
   if (!found.access.write)
     throw new Error("Forbidden: you can view these records but not change them.");
@@ -60,7 +61,7 @@ async function assetIn(d: any, fundId: string, assetId: string) {
   return data as any;
 }
 
-async function note(
+export async function note(
   d: any,
   entry: {
     assetId: string;
@@ -249,7 +250,7 @@ export async function assetDocumentCounts(
   return counts;
 }
 
-async function sha256(bytes: Uint8Array) {
+export async function sha256(bytes: Uint8Array) {
   const digest = await crypto.subtle.digest("SHA-256", bytes as unknown as ArrayBuffer);
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }

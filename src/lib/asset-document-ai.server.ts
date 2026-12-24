@@ -1,6 +1,7 @@
 // Server-only AI call for one already-authorized asset document. Nothing is stored here.
 import { GatewayError, PaymentRequiredError, PermissionDeniedError, RateLimitError, streamResponse } from "@lovable.dev/ai-gateway";
 import { ASSET_DOCUMENT_AI_TEXT_LIMIT, ASSET_DOCUMENT_READER_INSTRUCTIONS, ASSET_DOCUMENT_READER_SCHEMA, normalizeAssetDocumentReading, type AssetDocumentReading } from "@/lib/asset-document-reader";
+import { ASSET_INTAKE_INSTRUCTIONS, ASSET_INTAKE_SCHEMA, normalizeAssetIntake, type IntakeReading } from "@/lib/asset-intake";
 import { officeTextParts, wordXmlToText } from "@/lib/office-text";
 
 const MODEL = "openai/gpt-6.1-sol";
@@ -38,15 +39,8 @@ export async function assetDocumentTextForReading(bytes: Uint8Array, contentType
 
 class ReaderRefusal extends Error {}
 
-/** Reads the supplied bytes in memory. Authorization and storage download happen in the caller. */
-export async function readAssetDocumentWithAi(input: {
-  bytes: Uint8Array;
-  contentType: string;
-  fileName: string;
-  documentTitle: string;
-  documentKind: string;
-  assetName: string;
-}): Promise<AssetDocumentReading> {
+/** One strict-JSON reading of the supplied bytes, held in memory only. Authorization happens in the caller. */
+async function readJson(input: { bytes: Uint8Array; contentType: string; fileName: string; instructions: string; schema: unknown; schemaName: string; context: string }): Promise<{ json: unknown; truncated: boolean }> {
   const direct = input.contentType === "application/pdf" || input.contentType.startsWith("image/");
   const converted = direct ? null : await assetDocumentTextForReading(input.bytes, input.contentType, input.fileName);
   const encoded = direct ? base64(input.bytes) : null;
@@ -55,14 +49,14 @@ export async function readAssetDocumentWithAi(input: {
     : direct
       ? { type: "input_image" as const, image_url: `data:${input.contentType};base64,${encoded ?? ""}`, detail: "high" as const }
       : { type: "input_text" as const, text: `Document text:\n${converted?.text ?? ""}` };
-  const context = `Asset: ${input.assetName.slice(0, 200)}\nDocument title: ${input.documentTitle.slice(0, 200)}\nRecorded document type: ${input.documentKind.slice(0, 100)}\nFile name: ${input.fileName.slice(0, 200)}${converted?.truncated ? `\nOnly the first ${ASSET_DOCUMENT_AI_TEXT_LIMIT} text characters were supplied. State in reviewPoints that the reading is partial.` : ""}\nReturn the reading as JSON.`;
+  const context = `${input.context}${converted?.truncated ? `\nOnly the first ${ASSET_DOCUMENT_AI_TEXT_LIMIT} text characters were supplied. State in reviewPoints that the reading is partial.` : ""}\nReturn the reading as JSON.`;
   try {
     const stream = await streamResponse({
       model: MODEL,
       reasoning: { effort: "low" },
-      instructions: ASSET_DOCUMENT_READER_INSTRUCTIONS,
+      instructions: input.instructions,
       input: [{ role: "user", content: [file, { type: "input_text", text: context }] }],
-      text: { format: { type: "json_schema", name: "asset_document_reading", strict: true, schema: ASSET_DOCUMENT_READER_SCHEMA as unknown as Record<string, unknown> } },
+      text: { format: { type: "json_schema", name: input.schemaName, strict: true, schema: input.schema as Record<string, unknown> } },
     });
     let text = "";
     let done = "";
@@ -79,8 +73,8 @@ export async function readAssetDocumentWithAi(input: {
     }
     if (!completed) throw new Error("The reading did not finish. Please try again.");
     const output = done || text;
-    if (!output.trim()) throw new Error("The document reader returned no summary. Open the original instead.");
-    return normalizeAssetDocumentReading(JSON.parse(output), input.documentKind, converted?.truncated ?? false);
+    if (!output.trim()) throw new Error("The document reader returned nothing. Open the original instead.");
+    return { json: JSON.parse(output), truncated: converted?.truncated ?? false };
   } catch (error) {
     if (error instanceof ReaderRefusal) throw new Error("This document can't be read automatically. Open the original instead.");
     if (error instanceof PaymentRequiredError) throw new Error("Document reading is paused because AI credits have run out.");
@@ -94,4 +88,31 @@ export async function readAssetDocumentWithAi(input: {
     if (error instanceof SyntaxError) throw new Error("The reading couldn't be understood. Open the original or try again.");
     throw error;
   }
+}
+
+/** Reads the supplied bytes in memory. Authorization and storage download happen in the caller. */
+export async function readAssetDocumentWithAi(input: {
+  bytes: Uint8Array;
+  contentType: string;
+  fileName: string;
+  documentTitle: string;
+  documentKind: string;
+  assetName: string;
+}): Promise<AssetDocumentReading> {
+  const { json, truncated } = await readJson({
+    bytes: input.bytes, contentType: input.contentType, fileName: input.fileName,
+    instructions: ASSET_DOCUMENT_READER_INSTRUCTIONS, schema: ASSET_DOCUMENT_READER_SCHEMA, schemaName: "asset_document_reading",
+    context: `Asset: ${input.assetName.slice(0, 200)}\nDocument title: ${input.documentTitle.slice(0, 200)}\nRecorded document type: ${input.documentKind.slice(0, 100)}\nFile name: ${input.fileName.slice(0, 200)}`,
+  });
+  return normalizeAssetDocumentReading(json, input.documentKind, truncated);
+}
+
+/** Suggested asset details from one agreement. Nothing is saved; a person reviews every answer. */
+export async function readAssetIntakeWithAi(input: { bytes: Uint8Array; contentType: string; fileName: string; fundName: string }): Promise<IntakeReading> {
+  const { json, truncated } = await readJson({
+    bytes: input.bytes, contentType: input.contentType, fileName: input.fileName,
+    instructions: ASSET_INTAKE_INSTRUCTIONS, schema: ASSET_INTAKE_SCHEMA, schemaName: "asset_intake_reading",
+    context: `The fund reading this document: ${input.fundName.slice(0, 200)}\nFile name: ${input.fileName.slice(0, 200)}`,
+  });
+  return normalizeAssetIntake(json, truncated);
 }

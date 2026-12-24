@@ -498,7 +498,17 @@ export async function tagTransaction(uid: string, fundId: string, t: { bankTrans
     countedOnboardingId: (counted as any[] | null)?.[0]?.onboarding_id ? String((counted as any[])[0].onboarding_id) : null,
   });
   if (action === "refuse_counted_elsewhere") throw new Error("This wire already counts toward an investor's funding, so the investor can't be changed here.");
-  await d.from("fund_transaction_tags").upsert({ bank_transaction_id: t.bankTransactionId, offering_id: fundId, onboarding_id: t.onboardingId, asset_label: t.assetLabel, tagged_by: uid, updated_at: new Date().toISOString() });
+  // The asset on a bank line is the fund's own asset record whenever the name means exactly one of them.
+  const [{ data: fundAssets }, { data: priorTag }] = await Promise.all([
+    d.from("portfolio_assets").select("id, asset_name").eq("offering_id", fundId),
+    d.from("fund_transaction_tags").select("asset_label, portfolio_asset_id").eq("bank_transaction_id", t.bankTransactionId).maybeSingle(),
+  ]);
+  const { assetIdForLabel } = await import("@/lib/asset-intake");
+  const assetLabel = t.assetLabel?.trim() || null;
+  const portfolioAssetId = !assetLabel ? null
+    : (priorTag as any)?.portfolio_asset_id && (priorTag as any)?.asset_label === assetLabel ? String((priorTag as any).portfolio_asset_id)
+    : assetIdForLabel(assetLabel, ((fundAssets ?? []) as any[]).map((a) => ({ id: String(a.id), assetName: String(a.asset_name), issuerName: null })));
+  await d.from("fund_transaction_tags").upsert({ bank_transaction_id: t.bankTransactionId, offering_id: fundId, onboarding_id: t.onboardingId, asset_label: assetLabel, portfolio_asset_id: portfolioAssetId, tagged_by: uid, updated_at: new Date().toISOString() });
   if (action !== "count" || !t.onboardingId) return { ok: true, funding: action === "already_counted" ? "already_counted" as const : "label_only" as const, note: null as string | null };
   // Harmonious picking the investor on an incoming wire counts it through the one receipt path, the
   // same as Match wire on the investor's page. If that path refuses, the label stays and the reason is shown.

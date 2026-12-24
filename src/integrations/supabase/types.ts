@@ -24833,6 +24833,7 @@ export type Database = {
           id: string
           issuer_name: string | null
           offering_id: string
+          portfolio_asset_id: string | null
           purchase_agreement_name: string | null
           purchase_agreement_path: string | null
         }
@@ -24848,6 +24849,7 @@ export type Database = {
           id?: string
           issuer_name?: string | null
           offering_id: string
+          portfolio_asset_id?: string | null
           purchase_agreement_name?: string | null
           purchase_agreement_path?: string | null
         }
@@ -24862,6 +24864,7 @@ export type Database = {
           id?: string
           issuer_name?: string | null
           offering_id?: string
+          portfolio_asset_id?: string | null
           purchase_agreement_name?: string | null
           purchase_agreement_path?: string | null
         }
@@ -24871,6 +24874,13 @@ export type Database = {
             columns: ["offering_id"]
             isOneToOne: false
             referencedRelation: "offerings"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "fund_proposed_assets_portfolio_asset_id_fkey"
+            columns: ["portfolio_asset_id"]
+            isOneToOne: false
+            referencedRelation: "portfolio_assets"
             referencedColumns: ["id"]
           },
         ]
@@ -26888,6 +26898,7 @@ export type Database = {
           issuer_approval_status: string
           issuer_name: string | null
           notes: string | null
+          portfolio_asset_id: string | null
           price_per_unit_cents: number | null
           purchase_agreement_document_id: string | null
           purchase_amount_cents: number | null
@@ -26910,6 +26921,7 @@ export type Database = {
           issuer_approval_status?: string
           issuer_name?: string | null
           notes?: string | null
+          portfolio_asset_id?: string | null
           price_per_unit_cents?: number | null
           purchase_agreement_document_id?: string | null
           purchase_amount_cents?: number | null
@@ -26931,6 +26943,7 @@ export type Database = {
           issuer_approval_status?: string
           issuer_name?: string | null
           notes?: string | null
+          portfolio_asset_id?: string | null
           price_per_unit_cents?: number | null
           purchase_agreement_document_id?: string | null
           purchase_amount_cents?: number | null
@@ -26943,6 +26956,13 @@ export type Database = {
           valuation_cents?: number | null
         }
         Relationships: [
+          {
+            foreignKeyName: "fund_target_assets_portfolio_asset_id_fkey"
+            columns: ["portfolio_asset_id"]
+            isOneToOne: false
+            referencedRelation: "portfolio_assets"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "fund_target_assets_purchase_agreement_document_id_fkey"
             columns: ["purchase_agreement_document_id"]

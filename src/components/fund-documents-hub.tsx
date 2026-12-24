@@ -1,3 +1,4 @@
+import { SharedFundAssetDocuments } from "@/components/shared-fund-records";
 import { useState } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { DocumentsTab } from "@/components/fund-tabs/documents-tab";
@@ -17,6 +18,7 @@ export function FundDocumentsHub({ fundId, staff }: { fundId: string; staff: boo
       <TabsList className="h-auto flex-wrap">
         <TabsTrigger value="files">Fund files</TabsTrigger>
         <TabsTrigger value="library">By section</TabsTrigger>
+        <TabsTrigger value="assets">Asset documents</TabsTrigger>
         <TabsTrigger value="approve">Review &amp; approve</TabsTrigger>
         <TabsTrigger value="send">Send to investors</TabsTrigger>
         <TabsTrigger value="review">Investor signatures</TabsTrigger>
@@ -24,6 +26,7 @@ export function FundDocumentsHub({ fundId, staff }: { fundId: string; staff: boo
       </TabsList>
       <TabsContent value="files">{tab === "files" && <DocumentsTab fundId={fundId} />}</TabsContent>
       <TabsContent value="library">{tab === "library" && <DocumentLibrary scope={{ offeringId: fundId }} />}</TabsContent>
+      <TabsContent value="assets">{tab === "assets" && <div className="space-y-3"><p className="text-sm text-muted-foreground">Agreements and other files kept on each of the fund's assets. Add or replace them from the asset on the Assets tab; each file is stored once.</p><SharedFundAssetDocuments fundId={fundId} /></div>}</TabsContent>
       <TabsContent value="approve">{tab === "approve" && <OfferingDocumentsSetup offeringId={fundId} />}</TabsContent>
       <TabsContent value="send">{tab === "send" && <SendFundDocuments offeringId={fundId} onOpenTab={setTab} />}</TabsContent>
       <TabsContent value="review">{tab === "review" && <div className="space-y-3"><p className="text-sm text-muted-foreground">Document approval permits signing; approval to fund remains a separate review.</p><InvestorDocumentReview offeringId={fundId} /></div>}</TabsContent>

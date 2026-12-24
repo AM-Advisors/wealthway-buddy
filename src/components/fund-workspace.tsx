@@ -257,38 +257,7 @@ export function FundWorkspace({ fundId, tab: rawTab, onTab, mode = "client", ext
               </CardContent></Card>
             </div>
           )}
-          <Card>
-            <CardHeader>
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div><CardTitle className="text-base">Assets</CardTitle>
-                <CardDescription>For your information. Values show the latest approved valuation.</CardDescription></div>
-                {!staff && <RequestHarmoniousButton fundId={fundId} fundName={String(f.name ?? "Fund")} item="an additional asset" serviceKeys={["additional_asset"]} />}
-              </div>
-            </CardHeader>
-            <CardContent>
-              {tq.isLoading ? <p className="text-sm text-muted-foreground">Loading…</p> :
-               !td?.assets.length ? <Empty text="No portfolio assets recorded yet." /> : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
-                    <thead className="text-left text-xs text-muted-foreground"><tr><th className="py-2">Asset</th><th>Type</th><th>Acquired</th><th className="text-right">Cost</th><th className="text-right">Latest value</th><th>Status</th></tr></thead>
-                    <tbody>
-                      {td.assets.map((a: any) => (
-                        <tr key={a.id} className="border-t">
-                          <td className="py-2"><p className="font-medium">{a.asset_name}</p>{a.issuer_name && <p className="text-xs text-muted-foreground">{a.issuer_name}</p>}</td>
-                          <td className="capitalize">{[a.asset_class, a.instrument].filter(Boolean).join(" · ").replace(/_/g, " ") || "-"}</td>
-                          <td>{fmtDate(a.acquisition_date)}</td>
-                          <td className="text-right">{usd(a.cost_basis_cents == null ? null : Number(a.cost_basis_cents))}</td>
-                          <td className="text-right">{a.latestValueCents == null ? "-" : usd(Number(a.latestValueCents))}</td>
-                          <td className="capitalize">{a.status}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </CardContent>
-          </Card>
-          <AssetManager fundId={fundId} assets={td?.assets ?? []} />
+          <AssetManager fundId={fundId} assets={td?.assets ?? []} loading={tq.isLoading} headerAction={!staff ? <RequestHarmoniousButton fundId={fundId} fundName={String(f.name ?? "Fund")} item="an additional asset" serviceKeys={["additional_asset"]} /> : undefined} />
         </TabsContent>
 
         <TabsContent value="closes" className="space-y-4">

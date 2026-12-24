@@ -3564,6 +3564,13 @@
       "when": 1798071096856,
       "tag": "0508_party_amendment_no_access_grants",
       "breakpoints": true
+    },
+    {
+      "idx": 509,
+      "version": "7",
+      "when": 1798074031607,
+      "tag": "0509_link_planned_assets_to_fund_assets",
+      "breakpoints": true
     }
   ]
 }
