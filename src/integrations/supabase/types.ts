@@ -49850,6 +49850,48 @@ export type Database = {
           },
         ]
       }
+      signed_agreement_amounts: {
+        Row: {
+          amount_cents: number
+          created_at: string
+          found_in: string
+          id: string
+          offering_id: string
+          onboarding_id: string
+          reason: string | null
+          recorded_by: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount_cents: number
+          created_at?: string
+          found_in: string
+          id?: string
+          offering_id: string
+          onboarding_id: string
+          reason?: string | null
+          recorded_by: string
+        }
+        Update: {
+          amount_cents?: number
+          created_at?: string
+          found_in?: string
+          id?: string
+          offering_id?: string
+          onboarding_id?: string
+          reason?: string | null
+          recorded_by?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "signed_agreement_amounts_onboarding_id_fkey"
+            columns: ["onboarding_id"]
+            isOneToOne: false
+            referencedRelation: "investor_onboardings"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       signing_access_links: {
         Row: {
           created_at: string

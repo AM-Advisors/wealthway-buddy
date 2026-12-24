@@ -1,11 +1,11 @@
-import { investorAmounts } from "@/lib/investor-amounts";
+import { agreementAmountProblem, investorAmounts } from "@/lib/investor-amounts";
 import { amountAmendmentProblem, amountAmendmentStale, amountAmendmentText, type AmountAmendment, type AmountAmendmentInput } from "@/lib/subscription-amount-amendment";
 import { amendmentEmailDecision, AMENDMENT_EMAIL_SKIP } from "@/lib/amendment-email";
 import { QA_DATE_SOURCES } from "./date-amendment-fixture";
 import type { QaInvestorChanges } from "./investor-changes-fixture";
 
-export const QA_AMOUNT_AMENDMENT_FNS = ["amountAmendmentsFn", "requestAmountAmendmentFn", "signAmountAmendmentFn", "cancelAmountAmendmentFn", "amountAmendmentCopyFn", "amendmentEmailLogFn", "sendAmendmentEmailsFn"] as const;
-type Extra = { amountAmendments?: AmountAmendment[]; amendmentEmails?: { kind: string; id: string; signerKey: string; recipient: string; outcome: string; at: string }[] };
+export const QA_AMOUNT_AMENDMENT_FNS = ["amountAmendmentsFn", "recordAgreementAmountFn", "requestAmountAmendmentFn", "signAmountAmendmentFn", "cancelAmountAmendmentFn", "amountAmendmentCopyFn", "amendmentEmailLogFn", "sendAmendmentEmailsFn"] as const;
+type Extra = { agreement?: { amountCents: number; foundIn: string; recordedAt: string } | null; amountAmendments?: AmountAmendment[]; amendmentEmails?: { kind: string; id: string; signerKey: string; recipient: string; outcome: string; at: string }[] };
 const NAMES = { fund: "Example Fund LP", investor: "Jordan Example" };
 const SIGNED = 20_000_000, COMMITTED = 25_000_000, RECEIVED = 10_000_000, CALLED = 5_000_000;
 
@@ -24,9 +24,14 @@ export function handleQaAmountAmendment(fn: string, data: any, role: string, sta
   const list = (s.amountAmendments ??= []);
   const team = () => { if (!["staff", "manager"].includes(role)) throw new Error("Only the fund manager or Harmonious can prepare amendments."); };
   const signed = [...list].reverse().find((a) => a.status === "signed");
-  const amounts = investorAmounts({ signed: true, snapshotCents: SIGNED, amountAtSigningCents: null, amendedCents: signed?.newCents ?? null, committedCents: COMMITTED, receivedCents: RECEIVED });
+  const amounts = investorAmounts({ signed: true, snapshotCents: SIGNED, agreementCents: s.agreement?.amountCents ?? null, amendedCents: signed?.newCents ?? null, committedCents: COMMITTED, entrySource: "harmonious", receivedCents: RECEIVED, provenCents: RECEIVED });
   switch (fn) {
-    case "amountAmendmentsFn": return { canManage: true, canSign: true, amounts, calledCents: CALLED, names: NAMES, sources: QA_DATE_SOURCES.slice(0, 1), amendments: list };
+    case "recordAgreementAmountFn": {
+      team(); const problem = agreementAmountProblem({ signed: true, amountCents: data.amountCents, foundIn: data.foundIn, reason: data.reason ?? "", previousCents: s.agreement?.amountCents ?? null });
+      if (problem) throw new Error(problem);
+      s.agreement = { amountCents: data.amountCents, foundIn: data.foundIn, recordedAt: new Date().toISOString() }; return { ok: true };
+    }
+    case "amountAmendmentsFn": return { canManage: true, canSign: true, agreement: s.agreement ?? null, amounts, calledCents: CALLED, names: NAMES, sources: QA_DATE_SOURCES.slice(0, 1), amendments: list };
     case "requestAmountAmendmentFn": {
       team(); const input = data as AmountAmendmentInput;
       const problem = amountAmendmentProblem({ signedCents: amounts.signedCents, committedCents: amounts.committedCents, newAmountCents: input.newAmountCents, reason: input.reason, agreementCount: input.agreements.length, openAmendment: list.some((a) => a.status === "open") });

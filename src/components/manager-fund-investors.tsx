@@ -272,8 +272,8 @@ export function ManagerFundInvestors({ fundId, moreSections }: { fundId: string;
       </div>}
 
         {!showTests && activeItems.some((r) => r.amounts) ? <section aria-label="Fund amounts" className="space-y-1">
-          <InvestorAmountsFigures signedCents={totals.signedCents} committedCents={totals.committedCents} receivedCents={totals.receivedCents} remainingCents={Math.max(0, totals.committedCents - totals.receivedCents)} signedEmpty="$0" />
-          <p className="text-xs text-muted-foreground">Active investors only.{totals.unsigned ? ` ${totals.unsigned} ${totals.unsigned === 1 ? "investor has" : "investors have"} not signed yet, so Signed for does not include them.` : ""}{differCount ? ` ${differCount} ${differCount === 1 ? "investor has" : "investors have"} a commitment that differs from the signed amount.` : ""}</p>
+          <InvestorAmountsFigures signedCents={totals.signedCents} committedCents={totals.committedCents} receivedCents={totals.receivedCents} unprovenCents={totals.unprovenCents} remainingCents={Math.max(0, totals.committedCents - totals.receivedCents - totals.unprovenCents)} signedEmpty="$0" />
+          <p className="text-xs text-muted-foreground">Active investors only.{totals.unsigned ? ` ${totals.unsigned} ${totals.unsigned === 1 ? "investor has" : "investors have"} not signed yet, so Signed for does not include them.` : ""}{differCount ? ` ${differCount} ${differCount === 1 ? "investor has" : "investors have"} a commitment that differs from the signed amount.` : ""}{totals.signedMissing ? ` ${totals.signedMissing} signed ${totals.signedMissing === 1 ? "investor has" : "investors have"} no agreement amount recorded yet.` : ""}{totals.unprovenCents > 0 ? " Received counts only money proven by a bank wire." : ""}</p>
         </section> : null}
         <div className="space-y-3">
           <div className="flex flex-wrap items-center gap-2">
@@ -291,7 +291,7 @@ export function ManagerFundInvestors({ fundId, moreSections }: { fundId: string;
               {shown.map((r) => { const s = oneStatus(r); const body = (<>
                     <InvestorNameCell name={r.entityName ?? r.name} badges={r.isTestInvestor ? <TestInvestorBadge className="ml-2 border-accent text-foreground" /> : null}>
                       {r.entityName ? <EntityContacts r={r} /> : <p className="truncate text-xs text-muted-foreground">{r.nameMissing && r.profileLabel && r.profileLabel === r.name ? "Contact name needed" : (r.profileLabel ?? r.profileType ?? "Profile needed")}{r.claimState === "prepared" ? (r.invited ? " · Invited, not signed in yet" : " · Not signed in yet") : ""}</p>}</InvestorNameCell>
-                    <div><InvestorAmountsCell amounts={r.amounts} fallbackCents={r.amountCents} /><p className="mt-1 text-xs text-muted-foreground">Investment date: {r.investmentDate ? fmtDate(r.investmentDate) : "Not recorded"}</p></div>
+                    <div className="min-w-0"><InvestorAmountsCell amounts={r.amounts} fallbackCents={r.amountCents} /><p className="mt-1 text-xs text-muted-foreground">Investment date: {r.investmentDate ? fmtDate(r.investmentDate) : "Not recorded"}</p></div>
                     <div className="min-w-0"><Badge variant={s.tone}>{s.label}</Badge><p className="mt-1 truncate text-sm text-muted-foreground">{nextLine(s.rc)}</p>{progressBar(r.onboardingId)}{stageChips(r.onboardingId)}</div>
                   </>); const rowClass = "grid min-w-0 basis-full flex-1 gap-1 sm:basis-auto sm:grid-cols-[minmax(0,2fr)_minmax(11.5rem,1.2fr)_minmax(0,2fr)] sm:items-center sm:gap-4"; return (
                 <li key={r.onboardingId} className="flex flex-wrap items-center gap-3 p-3 hover:bg-muted/30 sm:flex-nowrap">

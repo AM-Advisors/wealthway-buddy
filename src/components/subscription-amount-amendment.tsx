@@ -11,7 +11,8 @@ import { Label } from "./ui/label";
 import { Textarea } from "./ui/textarea";
 import { AmendmentEmailStatus, amendmentEmailToast } from "./amendment-email-status";
 import { InvestorAmountsFigures } from "./investor-amounts";
-import { amountAmendmentsFn, requestAmountAmendmentFn, signAmountAmendmentFn, cancelAmountAmendmentFn, amountAmendmentCopyFn } from "@/lib/subscription-amount-amendment.functions";
+import { amountAmendmentsFn, requestAmountAmendmentFn, signAmountAmendmentFn, cancelAmountAmendmentFn, amountAmendmentCopyFn, recordAgreementAmountFn } from "@/lib/subscription-amount-amendment.functions";
+import { agreementAmountProblem, COMMITTED_SOURCE_LABEL } from "@/lib/investor-amounts";
 import { amountAmendmentProblem, amountAmendmentText, usdCentsText, type AmountAmendment } from "@/lib/subscription-amount-amendment";
 import type { AmendmentSource } from "@/lib/subscription-date-amendment";
 
@@ -20,18 +21,50 @@ const key = (id: string) => ["subscription-amount-amendments", id];
 /** Signed, committed and received for one investor, at the top of their record. */
 export function InvestorAmountsCard({ onboardingId }: { onboardingId: string }) {
   const load = useServerFn(amountAmendmentsFn);
+  const qc = useQueryClient();
+  const [recording, setRecording] = useState(false);
   const q = useQuery({ queryKey: key(onboardingId), queryFn: () => load({ data: { onboardingId } }), retry: false });
   if (q.isError) return <p role="alert">Amounts could not be loaded. Reload to try again.</p>;
   const a = q.data?.amounts;
   if (!a) return null;
   const open = q.data?.amendments.some((r) => r.status === "open");
+  const agreement = q.data?.agreement ?? null;
+  const signed = a.signedCents != null || a.signedMissing;
   return <Card><CardHeader><CardTitle className="text-lg">Amounts</CardTitle></CardHeader><CardContent className="space-y-3">
-    <InvestorAmountsFigures signedCents={a.signedCents} committedCents={a.committedCents} receivedCents={a.receivedCents} remainingCents={a.remainingCents} />
+    <InvestorAmountsFigures signedCents={a.signedCents} committedCents={a.committedCents} receivedCents={a.receivedCents} unprovenCents={a.unprovenCents} remainingCents={a.remainingCents} signedEmpty={a.signedMissing ? "Not recorded yet" : "Not signed"} />
     {a.notes.map((note) => <p key={note} role="status" className="text-sm font-medium text-destructive">{note}</p>)}
+    {a.signedMissing ? <p role="status" className="text-sm">The agreement is signed, but the amount written in it has not been recorded yet.</p> : null}
+    {a.unprovenCents > 0 ? <p role="status" className="text-sm">{usdCentsText(a.unprovenCents)} was recorded earlier with no bank wire behind it yet. It is not part of Received until a wire on Bank activity or Statement review is counted for this investor.</p> : null}
     {a.differs ? <p className="text-sm text-muted-foreground">{open ? "An amount amendment is waiting for the investor's signature." : "To bring the paperwork in line, prepare an amount amendment under Documents."}</p> : null}
+    {a.committedSource ? <p className="text-sm text-muted-foreground">Committed amount: {COMMITTED_SOURCE_LABEL[a.committedSource]}.</p> : null}
+    {agreement ? <p className="text-sm text-muted-foreground">Agreement amount {usdCentsText(agreement.amountCents)}, found in: {agreement.foundIn}. Recorded {agreement.recordedAt.slice(0, 10)}.</p> : null}
     {q.data?.calledCents ? <p className="text-sm text-muted-foreground">Capital called to date: {usdCentsText(q.data.calledCents)}</p> : null}
-    <p className="text-xs text-muted-foreground">Signed for comes from the signed subscription agreement or a signed amount amendment. Received counts matched wires and earlier recorded receipts.</p>
+    {q.data?.canManage && signed ? <Button variant="outline" onClick={() => setRecording(true)}>{agreement ? "Correct agreement amount" : "Record agreement amount"}</Button> : null}
+    <p className="text-xs text-muted-foreground">Signed for comes only from fund documents: the signed agreement or a signed amount amendment. Received counts only wires proven on Bank activity or Statement review.</p>
+    {recording ? <AgreementAmountDialog onboardingId={onboardingId} previousCents={agreement?.amountCents ?? null} onClose={() => setRecording(false)} onSaved={() => qc.invalidateQueries({ queryKey: key(onboardingId) })} /> : null}
   </CardContent></Card>;
+}
+
+function AgreementAmountDialog({ onboardingId, previousCents, onClose, onSaved }: { onboardingId: string; previousCents: number | null; onClose: () => void; onSaved: () => Promise<unknown> }) {
+  const record = useServerFn(recordAgreementAmountFn);
+  const qc = useQueryClient();
+  const [amount, setAmount] = useState(""); const [foundIn, setFoundIn] = useState(""); const [reason, setReason] = useState(""); const [busy, setBusy] = useState(false);
+  const amountCents = Math.round(Number(amount.replace(/[$,\s]/g, "")) * 100);
+  const issue = agreementAmountProblem({ signed: true, amountCents, foundIn, reason, previousCents });
+  async function save() {
+    if (issue || busy) return; setBusy(true);
+    try { await record({ data: { onboardingId, amountCents, foundIn, reason: reason || undefined } }); await onSaved(); await qc.invalidateQueries({ queryKey: ["fund-investor-records"] }); toast.success("Agreement amount saved."); onClose(); }
+    catch (e) { toast.error((e as Error).message); } finally { setBusy(false); }
+  }
+  return <Dialog open onOpenChange={(v) => { if (!v) onClose(); }}><DialogContent><DialogHeader><DialogTitle>{previousCents != null ? "Correct agreement amount" : "Record agreement amount"}</DialogTitle></DialogHeader>
+    <p className="text-sm">Enter the amount exactly as written in the investor's signed agreement. This changes only Signed for. It does not change the commitment, money received or the signed copy.</p>
+    {previousCents != null ? <p className="text-sm text-muted-foreground">Recorded now: {usdCentsText(previousCents)}. The earlier entry stays as history.</p> : null}
+    <div className="space-y-1"><Label htmlFor="agreement-amount">Amount in the signed agreement</Label><Input id="agreement-amount" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="$0" /></div>
+    <div className="space-y-1"><Label htmlFor="agreement-found">Where it appears</Label><Input id="agreement-found" value={foundIn} onChange={(e) => setFoundIn(e.target.value)} placeholder="For example: signature page, page 12" /></div>
+    {previousCents != null ? <div className="space-y-1"><Label htmlFor="agreement-reason">Reason for the correction</Label><Textarea id="agreement-reason" value={reason} onChange={(e) => setReason(e.target.value)} /></div> : null}
+    {issue && (amount || foundIn) ? <p role="alert" className="text-sm text-destructive">{issue}</p> : null}
+    <div className="flex flex-wrap justify-end gap-2"><Button variant="outline" onClick={onClose}>Cancel</Button><Button onClick={save} disabled={Boolean(issue) || busy}>{busy ? "Saving…" : "Save agreement amount"}</Button></div>
+  </DialogContent></Dialog>;
 }
 
 export function AmountAmendmentPanel({ onboardingId, audience }: { onboardingId: string; audience: "team" | "investor" }) {
@@ -49,7 +82,7 @@ export function AmountAmendmentPanel({ onboardingId, audience }: { onboardingId:
     <p className="text-sm text-muted-foreground">When the commitment differs from the amount the investor signed for, for example after capital calls, a separate amendment records the new amount. The investor signs it. Original agreements, calls and money received stay unchanged.</p>
     {can ? <>
       <Button onClick={() => setOpen(true)} disabled={!needed || hasOpen || !d.sources.length}>Prepare amount amendment</Button>
-      {!needed ? <p className="text-sm text-muted-foreground">{d.amounts?.signedCents == null ? "This investor has not signed a subscription agreement yet." : "The commitment equals the signed amount, so no amendment is needed."}</p> : hasOpen ? <p className="text-sm text-muted-foreground">One amendment is already waiting for signature.</p> : !d.sources.length ? <p className="text-sm text-muted-foreground">No signed subscription agreement is on file to amend. Add the signed copy first.</p> : null}
+      {!needed ? <p className="text-sm text-muted-foreground">{d.amounts?.signedMissing ? "Record the agreement amount under Amounts first, so there is a signed amount to compare." : d.amounts?.signedCents == null ? "This investor has not signed a subscription agreement yet." : "The commitment equals the signed amount, so no amendment is needed."}</p> : hasOpen ? <p className="text-sm text-muted-foreground">One amendment is already waiting for signature.</p> : !d.sources.length ? <p className="text-sm text-muted-foreground">No signed subscription agreement is on file to amend. Add the signed copy first.</p> : null}
     </> : null}
     {d.amendments.map((r) => <AmountCard key={r.id} row={r} onboardingId={onboardingId} canSign={audience === "investor" && d.canSign} canManage={can} onChanged={refresh} />)}
     {can && d.amounts?.signedCents != null && d.amounts.committedCents != null && d.names ? <AmountDialog open={open} onOpenChange={setOpen} onboardingId={onboardingId} sources={d.sources} signedCents={d.amounts.signedCents} committedCents={d.amounts.committedCents} calledCents={d.calledCents} names={d.names} onSaved={refresh} /> : null}

@@ -1,6 +1,7 @@
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { assertOnboardingAccess, investorDeskActor } from "./investor-onboarding.server";
 import { dateAmendmentSources } from "./subscription-date-amendment.server";
+import { agreementAmountProblem } from "./investor-amounts";
 import { amountAmendmentProblem, amountAmendmentStale, amountAmendmentText, type AmountAmendment, type AmountAmendmentInput } from "./subscription-amount-amendment";
 
 const db = () => supabaseAdmin as any;
@@ -32,7 +33,33 @@ export async function listAmountAmendments(userId: string, onboardingId: string)
   if (error) throw new Error("Amount amendments could not be loaded.");
   const f = await facts(a.row);
   const names = team ? await (await import("./subscription-commitment.server")).investmentNames(db(), a.row) : null;
-  return { canManage: team, canSign: a.row.investor_user_id === userId, amounts: f.amounts, calledCents: team ? f.calledCents : null, names, sources: team ? await dateAmendmentSources(a.row) : [], amendments: ((data ?? []) as any[]).map(view) };
+  return { canManage: team, canSign: a.row.investor_user_id === userId, agreement: team ? await latestAgreementAmount(onboardingId) : null, amounts: f.amounts, calledCents: team ? f.calledCents : null, names, sources: team ? await dateAmendmentSources(a.row) : [], amendments: ((data ?? []) as any[]).map(view) };
+}
+
+async function latestAgreementAmount(onboardingId: string) {
+  const { data, error } = await db().from("signed_agreement_amounts").select("amount_cents, found_in, created_at").eq("onboarding_id", onboardingId).order("created_at", { ascending: false }).order("id").limit(1);
+  if (error) throw new Error("The recorded agreement amount could not be loaded.");
+  const r = (data ?? [])[0];
+  return r ? { amountCents: Number(r.amount_cents), foundIn: String(r.found_in), recordedAt: String(r.created_at) } : null;
+}
+
+/**
+ * Records the amount written in the investor's signed agreement. Harmonious or this fund's manager only.
+ * Adds a new entry; earlier entries stay as history. Changes no commitment, receipt or signed copy.
+ */
+export async function recordAgreementAmount(userId: string, input: { onboardingId: string; amountCents: number; foundIn: string; reason?: string | null | undefined }) {
+  const a = await access(userId, input.onboardingId, true);
+  if (a.role !== "staff" && a.role !== "manager") throw new Error("Only the fund manager or Harmonious can record the agreement amount.");
+  const { docStatus } = await import("./fund-tabs.server");
+  const outside = await (await import("./prior-signed-documents.server")).outsideSubscriptionStates(db(), [a.row.id]);
+  const docs = docStatus(a.row, outside.get(a.row.id));
+  const previous = await latestAgreementAmount(input.onboardingId);
+  const problem = agreementAmountProblem({ signed: docs.startsWith("Signed") || docs.startsWith("Investor signed"), amountCents: input.amountCents, foundIn: input.foundIn, reason: input.reason ?? "", previousCents: previous?.amountCents ?? null });
+  if (problem) throw new Error(problem);
+  const { error } = await db().from("signed_agreement_amounts").insert({ offering_id: a.row.offering_id, onboarding_id: a.row.id, amount_cents: input.amountCents, found_in: input.foundIn.trim(), reason: (input.reason ?? "").trim() || null, recorded_by: userId });
+  if (error) throw new Error("The agreement amount could not be saved. Please try again.");
+  await db().from("investor_onboarding_events").insert({ onboarding_id: a.row.id, offering_id: a.row.offering_id, event: "agreement_amount_recorded", actor_user_id: userId, actor_role: a.role === "staff" ? "harmonious" : "fund_manager", detail: { amountCents: input.amountCents, previousCents: previous?.amountCents ?? null, foundIn: input.foundIn.trim() } }).then(() => null, () => null);
+  return { ok: true };
 }
 
 export async function requestAmountAmendment(userId: string, input: AmountAmendmentInput) {

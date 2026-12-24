@@ -1975,3 +1975,5 @@
 - [x] New statement reads and unassigned hand-entered wire-fee lines default to Wire transfer fee and that statement's recorded bank; do not infer an investor from fee descriptions.
 - [x] Existing unposted statement lines offer an explicit source-bank correction that also sets the fee category; unknown banks require a selection and applied history stays unchanged.
 - [x] 97 focused checks and fictional desktop/phone fee-category and source-bank saves passed. Real statement uploads and fund saves remain unverified; no live records changed and nothing published.
+- [ ] 1836: save the agreement amount for each signed investor from their documents. Waits on Alyssa's yes (list in Files: 1836-signed-committed-received-2026-12-24.md).
+- [ ] 1836: link wires already on Bank activity to earlier recorded money, and decide each investor who received more than committed. Waits on Alyssa's decision per investor.

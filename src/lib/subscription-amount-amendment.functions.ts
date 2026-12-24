@@ -20,3 +20,5 @@ export const cancelAmountAmendmentFn = createServerFn({ method: "POST" }).middle
   .handler(async ({ data, context }) => (await srv()).cancelAmountAmendment(context.userId, data));
 export const amountAmendmentCopyFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth]).validator(id.parse)
   .handler(async ({ data, context }) => (await srv()).amountAmendmentCopy(context.userId, data.id));
+export const recordAgreementAmountFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth]).validator(base.extend({ amountCents: z.number().int().positive().max(100_000_000_000_00), foundIn: z.string().trim().min(2).max(500), reason: z.string().trim().max(1000).optional() }).parse)
+  .handler(async ({ data, context }) => (await srv()).recordAgreementAmount(context.userId, data));
