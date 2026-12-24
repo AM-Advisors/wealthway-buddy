@@ -1,11 +1,24 @@
 import { describe, expect, it } from "vitest";
-import { assetChoices, enteredFeeManagers, feeLabelName, fundMoneyNamesModel, resolveMoneyName, uniqueNames } from "./fund-money-names";
+import { assetChoices, enteredFeeManagers, feeLabelName, fundMoneyNamesModel, moneyInvestorChoices, resolveMoneyName, uniqueNames } from "./fund-money-names";
 import { buildLedger, ledgerCsv, type LedgerEntry } from "./fund-ledger-model";
 import { filterLedgerLines } from "./fund-statements-model";
 import { createQaBankActivity, handleQaBankActivityCall } from "./qa-sandbox/bank-activity-fixture";
 import { createQaStatements, qaStatementDetail } from "./qa-sandbox/statements-fixture";
 
 describe("one shared list of names per fund", () => {
+  it("shows entities and trusts as the investing party while retaining their contact and exact investment id", () => {
+    expect(moneyInvestorChoices([
+      { id: "entity", name: "Casey Example", profileName: "Example Holdings LLC" },
+      { id: "trust", name: "Casey Example", profileName: "Example Family Trust" },
+      { id: "label", name: "Jordan Example", profileDisplayLabel: "Recorded Trust" },
+      { id: "individual", name: "Taylor Example", profileName: " " },
+    ])).toEqual([
+      { id: "entity", name: "Example Holdings LLC", contactName: "Casey Example" },
+      { id: "trust", name: "Example Family Trust", contactName: "Casey Example" },
+      { id: "label", name: "Recorded Trust", contactName: "Jordan Example" },
+      { id: "individual", name: "Taylor Example" },
+    ]);
+  });
   it("offers a vendor from any money screen once, in one spelling", () => {
     const names = fundMoneyNamesModel({
       documentManager: "Example GP LLC", recordedManagers: ["Example GP LLC", "Casey Example"], feeLines: [],

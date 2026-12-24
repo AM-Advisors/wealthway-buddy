@@ -20,6 +20,16 @@ export function enteredFeeManagers(lines: readonly { category?: string | null | 
 }
 
 export type MoneyNameAsset = { id: string; name: string };
+export type MoneyNameInvestor = { id: string; name: string; contactName?: string };
+
+/** Related to identifies the investing party, not the contact representing it. */
+export function moneyInvestorChoices(rows: readonly { id: string; name: string; profileName?: string | null; profileDisplayLabel?: string | null }[]): MoneyNameInvestor[] {
+  return rows.map((row) => {
+    const name = clean(row.profileName) || clean(row.profileDisplayLabel) || clean(row.name) || "Investor";
+    const contact = clean(row.name);
+    return { id: row.id, name, ...(contact && contact !== name ? { contactName: contact } : {}) };
+  });
+}
 type AssetRow = { id: string; issuer_name?: string | null | undefined; asset_name?: string | null | undefined };
 
 /** The same asset name on every money screen; the issuer is added only when two assets share a name. */

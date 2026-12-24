@@ -28,7 +28,7 @@ export function createQaBankActivity() {
       { ...line("qa-bank-earlier", "2026-01-04", "WIRE IN EXAMPLE INVESTOR TWO", 6000000, "in", "Capital contribution", { onboarding_id: "qa-investor-2" }), earlierImportedReceipt: true },
       line("qa-bank-10", "2026-01-05", "ORIG CO NAME:EXAMPLE LAW LLP", 300000, "out", null, { vendor_name: "Example Counsel" }),
     ],
-    investors: [{ id: "qa-investor-1", name: "Example Investor One" }, { id: "qa-investor-2", name: "Example Investor Two" }],
+    investors: [{ id: "qa-investor-1", name: "Example Investor One" }, { id: "qa-investor-2", name: "Example Investor Two" }, { id: "qa-entity", name: "Example Holdings LLC", contactName: "Casey Example" }, { id: "qa-trust", name: "Example Family Trust", contactName: "Casey Example" }],
     assets: ["Example Holdings", "Sample Ventures"],
     vendors: ["Fictional Bank"],
     // Names saved in the fictional Statement review, so both test screens offer one list.

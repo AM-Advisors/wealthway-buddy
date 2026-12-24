@@ -14,6 +14,7 @@ import { canonicalFundingState, CANONICAL_FUNDING_LABELS, recordedReceivedCents 
 import { FUND_OPERATIONS_ROLES } from "@/lib/staff-roles";
 import { bankActivitySummary } from "@/lib/bank-activity-model";
 import { readFundBankActivity } from "@/lib/bank-activity-read.server";
+import { moneyInvestorChoices } from "@/lib/fund-money-names";
 
 export const STAFF_ROLES: readonly string[] = FUND_OPERATIONS_ROLES;
 const SIGNED_STAGES = new Set(["harmonious_review", "accepted", "approved_to_fund", "awaiting_funds", "funded", "closed"]);
@@ -113,7 +114,7 @@ export async function investorGrid(fundId: string, onlyOnboardingId?: string, in
   const classApplicable = fund?.has_multiple_classes === true;
   const fundRelease = await (await import("@/lib/wire-release.server")).wireReleaseState(fundId).catch(() => ({ available: false }));
   let gridQuery = (await db()).from("investor_onboardings")
-    .select("id, offering_id, stage, is_test_investor, funding_status, commitment_amount_cents, accepted_amount_cents, requested_amount_cents, funded_amount_cents, approved_to_fund_at, funding_released_at, executed_snapshot, entry_source, last_activity_at, updated_at, person_id, investment_profile_id, application_id, investor_user_id, offering_class_key, questionnaire_submitted_at, questionnaire_version, questionnaire_responses, created_at, investment_profiles(legal_name, profile_type, tax_id_last4)")
+    .select("id, offering_id, stage, is_test_investor, funding_status, commitment_amount_cents, accepted_amount_cents, requested_amount_cents, funded_amount_cents, approved_to_fund_at, funding_released_at, executed_snapshot, entry_source, last_activity_at, updated_at, person_id, investment_profile_id, application_id, investor_user_id, offering_class_key, questionnaire_submitted_at, questionnaire_version, questionnaire_responses, created_at, investment_profiles(legal_name, display_label, profile_type, tax_id_last4)")
     .eq("offering_id", fundId).is("removed_at", null);
   // A single investor's detail reads only that row, not the whole fund.
   if (onlyOnboardingId) gridQuery = gridQuery.eq("id", onlyOnboardingId);
@@ -197,6 +198,7 @@ export async function investorGrid(fundId: string, onlyOnboardingId?: string, in
       // Invited investors may have only an email so far.
       name: personName(p) === "Unnamed investor" && o.investment_profiles?.legal_name ? o.investment_profiles.legal_name : personName(p) === "Unnamed investor" && p.email ? String(p.email) : personName(p),
       profileName: o.investment_profiles?.legal_name ?? null,
+      profileDisplayLabel: o.investment_profiles?.display_label ?? null,
       email: p.email ?? null,
       phone: p.phone ?? null,
       dateOfBirth,
@@ -484,7 +486,8 @@ export async function books(fundId: string, includeTests = true) {
     earlierImportedReceipt: Boolean(heldByEarlierReceipt && !t.countedOnboardingId && Number(t.amount_cents) > 0 && heldByEarlierReceipt(t.tag?.onboarding_id, Number(t.amount_cents))),
   }));
   // Bookkeeping entries point back to their bank line and statement.
-  const entryLinks = await (await import("./books-links.server")).bookEntryLinks(fundId, entries.map((e) => String(e.bank_transaction_id ?? "")), new Map(grid.map((g) => [String(g.id), String(g.name)])));
+  const investors = moneyInvestorChoices(grid);
+  const entryLinks = await (await import("./books-links.server")).bookEntryLinks(fundId, entries.map((e) => String(e.bank_transaction_id ?? "")), new Map(investors.map((g) => [g.id, g.name])));
   const { findRepeatCosts } = await import("@/lib/recurring-costs");
   return {
     transactions: withReceiptState,
@@ -501,7 +504,7 @@ export async function books(fundId: string, includeTests = true) {
     }))),
     entries,
     report: { income, expense, net: income - expense, byCategory: Object.entries(byCat).map(([category, v]) => ({ category, ...v })) },
-    investors: grid.map((g) => ({ id: g.id, name: g.name })),
+    investors,
     assets: names.assetNames,
     // Names this fund already uses on bank lines, statements and fund bills. Names only; never another fund's.
     vendors: names.vendors,

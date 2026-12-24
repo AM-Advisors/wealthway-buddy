@@ -6,12 +6,13 @@ import { Command, CommandGroup, CommandInput, CommandItem, CommandList, CommandE
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { vendorChoices } from "@/lib/bank-activity-model";
 import { managementFeeChoices } from "@/lib/management-fee-attribution";
+import type { MoneyNameInvestor } from "@/lib/fund-money-names";
 
 export type RelatedChoice = { investor: string | null; asset: string | null; vendor: string | null };
 export const relatedChoice = (value: string): RelatedChoice => ({ investor: value.startsWith("inv:") ? value.slice(4) : null, asset: value.startsWith("asset:") ? value.slice(6) : null, vendor: value.startsWith("vendor:") ? value.slice(7) : null });
 /** The one Related to picker for every money screen. `immediate` hands the choice straight to a form that saves it later. */
 export function BankRelatedPicker({ value, label, vendors, investors, assets, managers = [], category, counted = false, countedInvestor, immediate = false, onSave }: {
-  value: string; label?: string; vendors: string[]; investors: { id: string; name: string }[]; assets: { id: string; name: string }[]; counted?: boolean; countedInvestor?: string | undefined;
+  value: string; label?: string; vendors: string[]; investors: MoneyNameInvestor[]; assets: { id: string; name: string }[]; counted?: boolean; countedInvestor?: string | undefined;
   managers?: string[]; category?: string | null | undefined; immediate?: boolean;
   onSave: (choice: RelatedChoice) => Promise<unknown>;
 }) {
@@ -34,7 +35,7 @@ export function BankRelatedPicker({ value, label, vendors, investors, assets, ma
           <CommandEmpty>No matching names.</CommandEmpty>
           <CommandGroup><CommandItem value="Not assigned" onSelect={() => pick("none")}>Not assigned</CommandItem></CommandGroup>
           {managerChoices.length > 0 && <CommandGroup heading="Fund managers">{managerChoices.map((name) => <CommandItem key={name} value={`Fund manager ${name}`} onSelect={() => pick(`vendor:${name}`)}>{name}</CommandItem>)}</CommandGroup>}
-          <CommandGroup heading="Investors">{investors.map((i) => <CommandItem key={i.id} value={`Investor ${i.name}`} onSelect={() => pick(`inv:${i.id}`)}>{i.name}</CommandItem>)}</CommandGroup>
+          <CommandGroup heading="Investors">{investors.map((i) => <CommandItem key={i.id} value={`Investor ${i.name} ${i.contactName ?? ""} ${i.id}`} onSelect={() => pick(`inv:${i.id}`)}><span className="min-w-0 break-words"><span className="block">{i.name}</span>{i.contactName && <span className="block text-xs text-muted-foreground">Contact: {i.contactName}</span>}</span></CommandItem>)}</CommandGroup>
           <CommandGroup heading="Assets">{assets.map((a) => <CommandItem key={a.id} value={`Asset ${a.name}`} onSelect={() => pick(`asset:${a.id}`)}>{a.name}</CommandItem>)}</CommandGroup>
           <CommandGroup heading="Vendors">{choices.vendors.map((v) => <CommandItem key={v} value={`Vendor ${v}`} onSelect={() => pick(`vendor:${v}`)}>{v}</CommandItem>)}</CommandGroup>
           <CommandGroup heading="Suggested vendors">{choices.suggestions.map((v) => <CommandItem key={v.name} value={`Vendor ${v.name}`} onSelect={() => pick(`vendor:${v.name}`)}>{v.name}</CommandItem>)}</CommandGroup>
