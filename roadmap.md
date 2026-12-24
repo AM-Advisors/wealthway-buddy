@@ -1964,3 +1964,8 @@
 - [x] Update approval/overview/email links and legacy capital-call addresses without moving bank account setup.
 - [x] Exercise the shared section and existing detail opens as fictional staff/manager at desktop/phone sizes; focused navigation and read-only checks pass.
 - Real fund screens remain unverified; no live records changed, no emails sent, nothing published.
+
+## Statement review name recognition
+- [x] Suggest What it is and Related to from the fund's shared saved names and exact-description statement history; review vendor, investor, asset and fee-label matches individually.
+- [x] Retain saved assignments, confirmed categories, applied-line controls and existing receipt/apply safeguards; show competing matches rather than silently choosing.
+- [x] 80 focused checks and fictional desktop/phone name-suggestion saves passed; preview build OK. Real fund screens remain unverified; no live records changed, no emails sent and nothing published.

@@ -17,6 +17,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { managementFeeRecipient } from "@/lib/management-fee-attribution";
 import { feeLabelName } from "@/lib/fund-money-names";
+import { statementNameSuggestions, type StatementNameSuggestion } from "@/lib/statement-name-suggestions";
 import { STATEMENT_CATEGORIES } from "@/lib/fund-books-model";
 import { activityAssetLabel, activityNote, assignmentLabel } from "@/lib/statement-activity-link";
 import { applyStatementFn, listStatementsFn, removeStatementFn, statementDetailFn, updateStatementLineFn } from "@/lib/fund-books.functions";
@@ -301,7 +302,23 @@ function StatementDetail({ statement, summary, fundId, investors, canEnter, read
 }
 
 function StatementLineCard({ line, statement, investors, editable, canEnter, mutation, editableNote = false }: { editableNote?: boolean; line: any; statement: any; investors: { id: string; name: string }[]; editable: boolean; canEnter: boolean; mutation: { mutate: (input: any) => void; mutateAsync: (input: any) => Promise<unknown> } }) {
+  const [savingSuggestion, setSavingSuggestion] = useState(false);
   const category = line.confirmed_category ?? line.suggested_category ?? "";
+  const suggestions = editable ? statementNameSuggestions(line, { vendors: statement.vendors ?? [], managers: statement.managers ?? [], investors, assets: statement.investments ?? [] }, statement.lines ?? []) : [];
+  async function useSuggestion(suggestion: StatementNameSuggestion) {
+    setSavingSuggestion(true);
+    try {
+      const assignment = suggestion.kind !== "category";
+      await mutation.mutateAsync({ lineId: line.id, skip: line.skip,
+        category: suggestion.kind === "category" ? suggestion.value : suggestion.kind === "manager" ? "Management fee" : category || null,
+        ...(assignment ? { assignmentChanged: true, expectedAssignment: { investor: line.matched_onboarding_id ?? null, asset: line.matched_asset_id ?? null, vendor: line.matched_vendor ?? null },
+          onboardingId: suggestion.kind === "investor" ? suggestion.value : null, assetId: suggestion.kind === "asset" ? suggestion.value : null,
+          vendor: suggestion.kind === "vendor" || suggestion.kind === "manager" ? suggestion.value : null } : keep(line)),
+      });
+      toast.success("Suggestion saved. Apply the statement after reviewing all lines.");
+    } catch { /* The existing save handler shows the error; never claim a failed save succeeded. */ }
+    finally { setSavingSuggestion(false); }
+  }
   const attributedTo = managementFeeRecipient(line.confirmed_category, feeLabelName(line.matched_vendor, statement.managers ?? [], statement.managerName));
   const wireInvestor = line.activity ? (line.activity.countedOnboardingId ?? line.activity.onboardingId ?? null) : (line.matched_onboarding_id ?? null);
   const wire = line.skip ? null : wireFundingStatus({ incoming: line.direction === "in", investorId: wireInvestor, countedOnboardingId: line.activity?.countedOnboardingId ?? null, inBankActivity: Boolean(line.activity), earlierImportedReceipt: Boolean(line.activity?.earlierImportedReceipt), canCount: Boolean(statement.canCountFunding) });
@@ -318,6 +335,15 @@ function StatementLineCard({ line, statement, investors, editable, canEnter, mut
       <div className="space-y-1"><Label>Related to</Label>{editable ? <BankRelatedPicker value={assignValue(line)} label={`Assignment for ${line.description}`} vendors={statement.vendors ?? []} investors={investors} assets={statement.investments ?? []} managers={statement.managers ?? []} category={category} onSave={(choice) => mutation.mutateAsync({ lineId: line.id, category: line.confirmed_category ?? line.suggested_category ?? null, skip: line.skip, assignmentChanged: true, expectedAssignment: { investor: line.matched_onboarding_id ?? null, asset: line.matched_asset_id ?? null, vendor: line.matched_vendor ?? null }, onboardingId: choice.investor, assetId: choice.asset, vendor: choice.vendor })} /> : <p>{assignLabel(line, investors, statement)}</p>}</div>
       <div className="space-y-1"><Label>Skip this line</Label>{editable ? <div><Checkbox checked={Boolean(line.skip)} onCheckedChange={(checked) => mutation.mutate({ lineId: line.id, category: line.confirmed_category ?? line.suggested_category ?? null, ...keep(line), skip: checked === true })} aria-label={`Skip ${line.description}`} /></div> : <p>{line.skip ? "Yes" : "No"}</p>}</div>
     </div>
+    {suggestions.length > 0 && <section aria-label={`Matching suggestions for ${line.description}`} className="mt-3 space-y-3 rounded-md border border-primary/20 bg-primary/5 p-3">
+      <p className="font-medium">Review matching suggestions</p>
+      <p className="text-sm text-muted-foreground">From this fund’s saved names and matching statement lines. Choose one Related to match. Nothing is associated until you choose it; funding still requires applying the statement.</p>
+      {suggestions.filter((item) => item.kind !== "category").length > 1 && <p className="text-sm font-medium">More than one possible match. Check the intended person or item before choosing.</p>}
+      {suggestions.map((item) => <div key={`${item.kind}:${item.value}`} className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+        <div className="min-w-0"><p className="break-words">{item.kind === "category" ? "What it is" : "Related to"}: {item.label} <span className="text-muted-foreground">({item.kind === "manager" ? "Fund manager" : item.kind})</span></p><p className="text-xs text-muted-foreground">{item.evidence}</p></div>
+        <Button size="sm" variant="outline" className="h-auto min-h-9 whitespace-normal" disabled={savingSuggestion} onClick={() => void useSuggestion(item)}>Use suggested {item.kind === "manager" ? "fund manager" : item.kind}: {item.label}</Button>
+      </div>)}
+    </section>}
     {editable && canEnter && statement.entered_manually && <div className="mt-2"><RemoveManualLine fundId={statement.offering_id} lineId={line.id} /></div>}
   </article>;
 }

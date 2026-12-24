@@ -13,7 +13,13 @@ export function createQaStatements() {
     { ...line, id: "qa-line-e", line_no: 2, posted_on: "2025-03-16", description: "Fictional wire fee", amount_cents: 2500, direction: "out", suggested_category: "Wire transfer fee", matched_vendor: "Fictional bank", qa_recorded_tx: "qa-bank-4" },
     { ...line, id: "qa-line-f", line_no: 3, posted_on: "2025-03-17", description: "Unclassified duplicate", amount_cents: 5000, direction: "out", suggested_category: null, duplicate_of: "qa-existing" },
   ];
+  const nameLines: (typeof line & { id: string })[] = [
+    { ...line, id: "qa-name-vendor", description: "Fictional Bank wire transfer fee", direction: "out", amount_cents: 2500, suggested_category: "" },
+    { ...line, id: "qa-name-manager", line_no: 2, description: "Management fee Casey Example", direction: "out", amount_cents: 150000, suggested_category: "" },
+    { ...line, id: "qa-name-asset", line_no: 3, description: "Purchase Example Holdings", direction: "out", amount_cents: 250000, suggested_category: "" },
+  ];
   const special = [
+    { ...base, id: "qa-names", file_name: "Name matching.pdf", period_start: "2025-04-01", period_end: "2025-04-30", created_at: "2025-05-01T12:00:00Z", opening_balance_cents: 1000000, closing_balance_cents: 597500, lines: nameLines },
     { ...base, id: "qa-applied", file_name: "January original.pdf", status: "applied", lines: [{ ...line, id: "qa-line-a", applied_tx_id: "qa-bank-6" }] },
     { ...base, id: "qa-copy", file_name: "January copy.pdf", created_at: "2025-02-03T12:00:00Z", lines: [{ ...line, id: "qa-line-b" }] },
     { ...base, id: "qa-corrected", file_name: "January corrected.pdf", created_at: "2025-02-04T12:00:00Z", closing_balance_cents: 1700000, lines: [{ ...line, id: "qa-line-c", amount_cents: 1600000 }] },
