@@ -20,7 +20,7 @@ import { FundPersonPicker } from "@/components/fund-person-picker";
 import { inviteFundPersonFn, listFundPeopleFn } from "@/lib/fund-setup-canonical.functions";
 
 const roleLabel = (v: string) => TEAM_ROLES.find((r) => r.value === v)?.label ?? v;
-const permLabel = (v: string, teamRole?: string) => teamRole === "auditor" && v === "documents" ? "View documents" : TEAM_PERMISSIONS.find((r) => r.value === v)?.label ?? v;
+const permLabel = (v: string, teamRole?: string) => teamRole === "auditor" && v === "documents" ? "View documents" : teamRole === "auditor" && v === "investors" ? "View investors" : TEAM_PERMISSIONS.find((r) => r.value === v)?.label ?? v;
 const PROVIDERS = ["counsel", "auditor", "tax_preparer", "accountant"];
 
 export function TeamTab({ fundId }: { fundId: string }) {

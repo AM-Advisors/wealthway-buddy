@@ -183,9 +183,11 @@ export function fundOpenMode(f: {
  * on that exact fund. Never edits, removals, approvals, signing, banking or money.
  */
 export function listedTeamManagesInvestors(
-  row: { user_id?: string | null; removed_at?: string | null; permissions?: readonly string[] | null },
+  row: { user_id?: string | null; removed_at?: string | null; team_role?: string | null; permissions?: readonly string[] | null },
   userId: string,
 ): boolean {
   if (!userId || row.user_id !== userId || row.removed_at) return false;
+  // An auditor only ever looks: the badge never lets them add or invite investors.
+  if (row.team_role === "auditor") return false;
   return (row.permissions ?? []).includes("investors");
 }

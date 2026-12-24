@@ -157,7 +157,7 @@ export async function investorDeskActor(userId: string, offeringId: string): Pro
   const actor = await onboardingActor(userId);
   if (actor.isStaff || actor.managedOfferingIds.includes(offeringId)) return { ...actor, viaTeam: false };
   const { listedTeamManagesInvestors } = await import("@/lib/fund-team-access");
-  const { data } = await db().from("fund_team_members").select("user_id, removed_at, permissions")
+  const { data } = await db().from("fund_team_members").select("user_id, removed_at, team_role, permissions")
     .eq("offering_id", offeringId).eq("user_id", actor.userId).is("removed_at", null);
   if (((data ?? []) as any[]).some((r) => listedTeamManagesInvestors(r, actor.userId))) return { ...actor, viaTeam: true };
   forbid("you do not manage that fund.");

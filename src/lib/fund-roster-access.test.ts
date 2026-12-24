@@ -37,6 +37,9 @@ describe("Manage investors on the fund team", () => {
     expect(fundRosterAccess({ ...none, teamRosterView: hasFundTeamPermission(role, "fund.roster.view") })).toBe("view");
     expect(listedTeamManagesInvestors(row, "brittany")).toBe(true);
   });
+  it("an auditor with the same badge only looks, never adds or invites", () => {
+    expect(listedTeamManagesInvestors({ user_id: "nathan", removed_at: null, team_role: "auditor", permissions: ["view", "banking", "documents", "investors"] }, "nathan")).toBe(false);
+  });
   it("View fund alone does not allow adding or inviting", () => {
     expect(listedTeamManagesInvestors({ user_id: "sam", removed_at: null, permissions: ["view", "documents"] }, "sam")).toBe(false);
   });
