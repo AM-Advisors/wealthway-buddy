@@ -75,6 +75,7 @@ export const getMyIdentity = createServerFn({ method: "GET" })
         ? db
             .from("investment_profile_relationships")
             .select("id, profile_id, person_id, role, ownership_percent, is_authorized_signer, status, verification_status")
+            .eq("amendment_proposed", false)
             .in("profile_id", profileIds)
         : { data: [] as any[] },
       profileIds.length

@@ -3557,6 +3557,13 @@
       "when": 1798070874268,
       "tag": "0507_protect_proposed_party_marker",
       "breakpoints": true
+    },
+    {
+      "idx": 508,
+      "version": "7",
+      "when": 1798071096856,
+      "tag": "0508_party_amendment_no_access_grants",
+      "breakpoints": true
     }
   ]
 }

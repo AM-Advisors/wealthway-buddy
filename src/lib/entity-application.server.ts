@@ -20,7 +20,7 @@ async function applicant(userId: string, profileId: string) {
   if (!profile || !isEntityProfileType(profile.profile_type)) throw new Error("That business or trust was not found.");
   if (profile.owner_user_id !== userId) {
     const { data: rels } = await db.from("investment_profile_relationships")
-      .select("role, is_authorized_signer, persons!inner(user_id)").eq("profile_id", profileId).eq("status", "active").eq("persons.user_id", userId);
+      .select("role, is_authorized_signer, persons!inner(user_id)").eq("profile_id", profileId).eq("amendment_contract_only", false).eq("status", "active").eq("persons.user_id", userId);
     const ok = ((rels ?? []) as any[]).some((r) => r.is_authorized_signer || APPLICANT_ROLES.includes(String(r.role)));
     if (!ok) throw new Error("That business or trust was not found.");
   }

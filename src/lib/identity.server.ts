@@ -251,6 +251,8 @@ export async function canInvest(
     const { data: related } = await db()
       .from("investment_profile_relationships")
       .select("id, persons!inner(user_id)")
+      .eq("amendment_proposed", false)
+      .eq("amendment_contract_only", false)
       .eq("profile_id", profileId)
       .eq("persons.user_id", actorUserId)
       .maybeSingle();

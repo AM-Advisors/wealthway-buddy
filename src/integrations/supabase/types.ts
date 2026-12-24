@@ -28919,6 +28919,7 @@ export type Database = {
       investment_profile_relationships: {
         Row: {
           added_by: string | null
+          amendment_contract_only: boolean
           amendment_proposed: boolean
           created_at: string
           id: string
@@ -28936,6 +28937,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           added_by?: string | null
+          amendment_contract_only?: boolean
           amendment_proposed?: boolean
           created_at?: string
           id?: string
@@ -28952,6 +28954,7 @@ export type Database = {
         }
         Update: {
           added_by?: string | null
+          amendment_contract_only?: boolean
           amendment_proposed?: boolean
           created_at?: string
           id?: string

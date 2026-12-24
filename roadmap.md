@@ -1,10 +1,11 @@
 # Roadmap
 
 ## Approved transfer and party amendments
-- [ ] New-holder saved details, optional Harmonious template and $1,500 payer selection.
-- [ ] Private template copy and existing billing-review integration, without automatic collection.
-- [ ] Separate add/remove party amendments with exact signatures, reviewed inability evidence and verification before effectiveness.
-- [ ] Focused rules and fictional desktop/phone checks; production verification remains pending.
+- [x] New-holder saved details, optional Harmonious template and $1,500 payer selection.
+- [x] Private template copy, retained fee/payer history and existing invoice-review sources; investor-paid fees stay in staff billing review, never billed to the client automatically.
+- [x] Separate add/remove party amendments with exact signatures, reviewed inability evidence and verification before effectiveness; proposed parties remain outside active records and account permissions.
+- [x] 268 focused regression checks and complete fictional desktop/phone workflows passed, including template/amendment downloads. Private tables have RLS and no direct browser grants; zero live amendment/signature/proposed-party rows.
+- Real signed-in verification, actual signature requests and billing review remain untested; nothing published. Template wording is a newly drafted administrative form, not a reviewed legal precedent. Shared profiles need separate exact-investment review; replacing the main investing holder uses membership transfer.
 
 ## Fund manager investor contact corrections
 - [x] Exact-fund managers can directly correct investor and investing-profile email, phone and address fields after signing or funding when the record is not shared.

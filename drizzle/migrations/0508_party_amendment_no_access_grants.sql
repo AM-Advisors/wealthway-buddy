@@ -1,0 +1,3 @@
+ALTER TABLE public.investment_profile_relationships ADD COLUMN amendment_contract_only boolean NOT NULL DEFAULT false;
+CREATE FUNCTION public.guard_contract_only_party() RETURNS trigger LANGUAGE plpgsql SET search_path=public AS $$ BEGIN IF TG_OP='INSERT' AND NEW.amendment_proposed THEN NEW.amendment_contract_only=true; END IF; IF TG_OP='UPDATE' AND OLD.amendment_contract_only AND (NOT NEW.amendment_contract_only OR NEW.is_authorized_signer OR NEW.is_tax_form_signer) THEN RAISE EXCEPTION 'Contract amendment does not grant signing or account authority'; END IF; RETURN NEW; END $$;
+CREATE TRIGGER contract_only_party_guard BEFORE INSERT OR UPDATE ON public.investment_profile_relationships FOR EACH ROW EXECUTE FUNCTION public.guard_contract_only_party();

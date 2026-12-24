@@ -80,6 +80,8 @@ export async function fundInvestorChanges(userId: string, offeringId: string) {
   const names = await namesFor(all);
   const { loadReadinessInputs, transferRecipientVerification } = await import("@/lib/investor-onboarding.server");
   const pendingRecipients = all.filter((r) => ((transfers.data ?? []) as any[]).some((t) => t.status === "requested" && t.to_onboarding_id === r.id));
+  const correctionRows = pendingRecipients.length ? must(await db().from("investor_record_suggestions").select("onboarding_id").in("onboarding_id", pendingRecipients.map(r => r.id)).eq("subject_table", "persons").in("status", ["open", "review_later"]).in("field", ["legal_first_name", "legal_last_name", "email"]), "Couldn't load new-holder corrections.") as any[] : [];
+  const correctionIds = new Set(correctionRows.map(r => String(r.onboarding_id)));
   const inputs = pendingRecipients.length ? await loadReadinessInputs(pendingRecipients) : undefined;
   const verification = new Map(await Promise.all(pendingRecipients.map(async (r) => [String(r.id), await transferRecipientVerification(r, inputs)] as const)));
 
@@ -96,7 +98,7 @@ export async function fundInvestorChanges(userId: string, offeringId: string) {
       fromName: names.get(String(t.from_onboarding_id)) ?? "Investor", toName: (t.to_onboarding_id && names.get(String(t.to_onboarding_id))) || partyName(cleanDetails(t.recipient_details)) || "New holder",
       kind: t.kind as TransferKind, commitmentCents: Number(t.commitment_cents), fundedCents: Number(t.funded_cents), effectiveDate: String(t.effective_date), reason: String(t.reason),
       detailsMode: (t.details_mode ?? null) as DetailMode | null, invitationSent: t.invitation_sent as boolean | null, status: String(t.status), requestedAt: String(t.requested_at),
-      approvalProblem: t.status === "requested" ? (verification.has(String(t.to_onboarding_id)) ? verification.get(String(t.to_onboarding_id)) ?? null : "Add and verify the new holder before approving this transfer.") : null,
+      approvalProblem: t.status === "requested" ? (correctionIds.has(String(t.to_onboarding_id)) ? "Harmonious must review the new holder's personal corrections before approving this transfer." : verification.has(String(t.to_onboarding_id)) ? verification.get(String(t.to_onboarding_id)) ?? null : "Add and verify the new holder before approving this transfer.") : null,
       paperwork: t.recipient_details?.paperwork ? { documentId: String(t.recipient_details.paperwork.documentId), fileName: String(t.recipient_details.paperwork.fileName), requirements: t.recipient_details.paperwork.requirements as { label: string; source: string; answer: string }[] } : null,
       templateFee: t.paperwork_source === "template" ? { cents: Number(t.template_fee_cents), payer: String(t.template_fee_payer), status: templateFeeStatus("template", t.status) } : null,
       requestedByMe: t.requested_by === actor.userId, decidedAt: t.decided_at as string | null, decisionNote: t.decision_note as string | null, selfApproved: t.self_approved === true,

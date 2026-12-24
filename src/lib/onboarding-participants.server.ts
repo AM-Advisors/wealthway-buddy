@@ -52,7 +52,7 @@ async function listedOnInvestment(userId: string, email: string, onboardingId: s
   const { data: row } = await db().from("investor_onboardings").select("investment_profile_id, investment_profiles(profile_type)").eq("id", onboardingId).maybeSingle();
   const profileType = (row as any)?.investment_profiles?.profile_type ?? null;
   if (!row?.investment_profile_id) return { profileType, listed: false };
-  const { data: rel } = await db().from("investment_profile_relationships").select("status, persons(user_id, email)").eq("profile_id", row.investment_profile_id).neq("status", "removed");
+  const { data: rel } = await db().from("investment_profile_relationships").select("status, persons(user_id, email)").eq("profile_id", row.investment_profile_id).eq("amendment_contract_only", false).neq("status", "removed");
   const listed = ((rel ?? []) as any[]).some((r) => r.persons?.user_id === userId || (!!email && String(r.persons?.email ?? "").trim().toLowerCase() === email));
   return { profileType, listed };
 }
