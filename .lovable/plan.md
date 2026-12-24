@@ -29,7 +29,7 @@ All 68 live investors in 1836 HC1 MASTER, LLC (Series 1), against the signed agr
 - A wire is larger than what is recorded: Jacob Plawner $62,500 on statements vs $25,000; Jill Tananbaum $70,000 vs $50,000 (covers the two joint Tananbaum records); Craig Phillips $20,000 vs $10,000.
 - Wires are proven but still sit beside the migration record instead of being linked to it: Gregory Echt $500,000, Scott Ross $175,000.
 
-The other 34 investors agree on all three amounts and are proven by a bank line.
+The remaining investors agree across committed and received, and a bank line proves their money.
 
 ## What I will build
 
