@@ -1,10 +1,25 @@
 import { describe, expect, it } from "vitest";
-import { bankAssignmentSuggestions, suggestionFingerprint, validateSuggestionApproval, suggestedVendor, type BankActivityRow } from "./bank-activity-model";
+import { bankAssignmentSuggestions, unfinishedBankMatches, suggestionFingerprint, validateSuggestionApproval, suggestedVendor, type BankActivityRow } from "./bank-activity-model";
 const row = (id: string, extra: Partial<BankActivityRow> = {}): BankActivityRow => ({ id, posted_on: "2026-01-01", amount_cents: 1000, direction: "out", name: "Same bank description 009", ...extra });
 const target = row("target");
 const source = row("source", { tag: { vendor_name: "Example Bank", onboarding_id: "investor-1", asset_label: "Example Asset" }, books: { category: "Wire transfer fee" } });
 const approval = (values: { vendor?: string; investor?: string; asset?: string; category?: string }) => ({ id: target.id, fingerprint: suggestionFingerprint(target), values });
 describe("reviewed bank assignments", () => {
+  it("offers matching unfinished lines after saving a related name, even when amounts differ", () => {
+    const saved = row("saved", { tag: { vendor_name: "Example Vendor" } });
+    expect(unfinishedBankMatches(saved, [saved, row("unfinished", { name: " SAME BANK  DESCRIPTION 009 ", amount_cents: 4000 }), row("assigned", { tag: { asset_label: "Existing Asset" } }), row("counted", { countedOnboardingId: "investor-1" }), row("other-description", { name: "Different 009" }), row("opposite", { direction: "in" })]).map((item) => item.id)).toEqual(["unfinished"]);
+  });
+  it("does not offer completion from an unassigned or conflicting saved line", () => {
+    expect(unfinishedBankMatches(target, [row("unfinished")])).toEqual([]);
+    expect(unfinishedBankMatches(source, [row("unfinished")])).toEqual([]);
+  });
+  it("offers investor and asset completion for individual review without changing existing records", () => {
+    for (const tag of [{ onboarding_id: "investor-1" }, { asset_label: "Example Asset" }]) {
+      const saved = row("saved", { tag });
+      expect(unfinishedBankMatches(saved, [target])).toEqual([target]);
+      expect(target.tag).toBeUndefined();
+    }
+  });
   it("suggests all four blank fields from saved exact matches", () => {
     expect(bankAssignmentSuggestions(target, [source]).map((item) => item.field)).toEqual(["vendor", "category", "investor", "asset"]);
   });

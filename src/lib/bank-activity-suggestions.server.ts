@@ -1,4 +1,4 @@
-import { assignmentValues, bankAssignmentSuggestions, exactBankDescription, suggestionFingerprint, validateSuggestionReview, type BankActivityRow, type BankSuggestionReview, type SuggestionApproval } from "./bank-activity-model";
+import { assignmentValues, bankAssignmentSuggestions, exactBankDescription, unfinishedBankMatches, suggestionFingerprint, validateSuggestionReview, type BankActivityRow, type BankSuggestionReview, type SuggestionApproval } from "./bank-activity-model";
 import { bankTxDirection } from "./fund-accounting-model";
 import { db, categorizeTransaction, setTransactionVendor, tagTransaction } from "./fund-tabs.server";
 
@@ -44,6 +44,12 @@ async function matchingHistory(fundId: string, row: BankActivityRow) {
   }
   return matches;
 }
+export async function bankCompletionMatches(fundId: string, sourceId: string) {
+  const source = (await targets(fundId, [sourceId]))[0]!;
+  const matches = unfinishedBankMatches(source, await matchingHistory(fundId, source));
+  return { ids: matches.slice(0, 20).map((row) => row.id), total: matches.length };
+}
+
 export async function bankSuggestions(fundId: string, ids: string[]): Promise<BankSuggestionReview[]> {
   const rows = await targets(fundId, [...new Set(ids)]);
   const history = new Map<string, BankActivityRow[]>();

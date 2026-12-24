@@ -1917,3 +1917,8 @@
 - [x] Unified Bank activity and Statement review picker, filters and cleanup list
 - [x] Exclusive suggestions and safe batch edits
 - [x] Focused tests and isolated desktop/phone validation: 99 focused tests passed; fictional bank and statement walkthroughs passed on desktop and phone. Real fund screens remain unverified; no historical assignments changed and nothing published.
+
+## Related to matching-line completion
+- [x] Discover same-fund unfinished matches after saving Related to, without overwriting assignments.
+- [x] Offer individual approval with existing funding safeguards and shared statement refresh.
+- [x] 68 focused checks and fictional desktop/phone completion walkthroughs passed. Real fund screens remain unverified; no live changes or publishing.

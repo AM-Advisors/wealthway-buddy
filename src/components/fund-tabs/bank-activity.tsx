@@ -6,7 +6,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { ArrowDown, ArrowDownLeft, ArrowUp, ArrowUpDown, ArrowUpRight, Check, ChevronLeft, ChevronRight, ChevronsUpDown, Plus, Search, X } from "lucide-react";
 import { toast } from "sonner";
 
-import { BankActivitySuggestions } from "@/components/bank-activity-suggestions";
+import { BankActivitySuggestions, BankCompletionMatches } from "@/components/bank-activity-suggestions";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -58,6 +58,7 @@ export function Transactions({ fundId, d, readOnly = false, staff = false, canCo
   const [bulkReview, setBulkReview] = useState<string[] | null>(null);
   const [reviewSuggestions, setReviewSuggestions] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
+  const [completionSource, setCompletionSource] = useState<string | null>(null);
 
   const loadConflicts = useServerFn(bankAssignmentConflictsFn);
   const conflicts = useInfiniteQuery({ queryKey: ["bank-assignment-conflicts", fundId], initialPageParam: null as string | null,
@@ -106,8 +107,11 @@ export function Transactions({ fundId, d, readOnly = false, staff = false, canCo
   const tag = useServerFn(assignBankLineFn);
   const m = useMutation({
     mutationFn: (v: { row: any; choice: RelatedChoice }) => tag({ data: { fundId, bankTransactionId: v.row.id, ...v.choice, expected: bankAssignmentFromTag(v.row.tag) } }),
-    onSuccess: (r: any) => {
+    onSuccess: (r: any, v) => {
       refreshBooks();
+      void qc.invalidateQueries({ queryKey: ["bank-suggestions", fundId] });
+      void qc.invalidateQueries({ queryKey: ["bank-completion-matches", fundId] });
+      setCompletionSource(v.choice.vendor || v.choice.investor || v.choice.asset ? v.row.id : null);
       if (r?.funding === "funded") toast.success("Wire counted. This investor is now funded.");
       else if (r?.funding === "counted") toast.success("Wire counted toward this investor. The amount doesn't equal their commitment yet.");
       else if (r?.funding === "not_counted") toast.error(`Investor saved on this line, but the wire was not counted toward funding. ${r.note ?? ""}`.trim());
@@ -154,6 +158,7 @@ export function Transactions({ fundId, d, readOnly = false, staff = false, canCo
         <CardDescription>Choose one related vendor, investor or asset per line. Category describes how it appears in the books. Original bank descriptions stay unchanged.{!readOnly && canCount ? " Confirming an incoming investor wire counts it toward funding through the existing checks." : ""}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
+        {!readOnly && completionSource && !open && <BankCompletionMatches key={completionSource} fundId={fundId} sourceId={completionSource} investors={investors} canCount={canCount} onClose={() => setCompletionSource(null)} />}
         {view.show === "conflicts" && <div className="space-y-2"><Button variant="outline" onClick={() => setView({ show: "all" })}>Back to all lines</Button>{!readOnly && conflicts.isPending && <p role="status">Loading conflicting assignments…</p>}{!readOnly && conflicts.isError && <p role="alert">Could not load conflicting assignments. <Button variant="outline" onClick={() => void conflicts.refetch()}>Try again</Button></p>}{conflicts.hasNextPage && <Button variant="outline" disabled={conflicts.isFetchingNextPage} onClick={() => void conflicts.fetchNextPage()}>Load more assignments</Button>}</div>}
         {all.length === 0 && !(view.show === "conflicts" && (conflicts.isPending || conflicts.isError)) ? <p className="py-6 text-center text-sm text-muted-foreground">{view.show === "conflicts" ? "No conflicting assignments in the loaded review list." : readOnly ? "No bank transactions have been recorded." : "No transactions yet. Apply a statement or add one below."}</p> : <>
           <div className="grid grid-cols-2 gap-2 lg:grid-cols-4" aria-label="Bank activity summary">
@@ -276,8 +281,9 @@ export function Transactions({ fundId, d, readOnly = false, staff = false, canCo
             </SheetHeader>
             <div className="mt-4 space-y-5">
               <div className="rounded-md bg-muted/40 p-3 text-sm"><p className="text-xs text-muted-foreground">From the bank</p><p className="break-words font-medium">{rowDescription(open) || "No description"}</p>{open.name && open.description && open.description !== open.name && <p className="mt-1 break-words text-xs text-muted-foreground">{open.description}</p>}{String(open.description ?? "").startsWith("From statement ") && <p className="mt-1 text-xs text-muted-foreground">{readOnly ? "Statement review shows this same record." : "Changes here show in Statement review too."}</p>}</div>
-              {!readOnly && <div className="space-y-3"><Button variant="outline" size="sm" onClick={() => setReviewSuggestions(!reviewSuggestions)}>{reviewSuggestions ? "Hide suggestions" : "Review matching suggestions"}</Button>{reviewSuggestions && <BankActivitySuggestions key={open.id} fundId={fundId} ids={[open.id]} investors={investors} staff={staff} />}</div>}
+              {!readOnly && <div className="space-y-3"><Button variant="outline" size="sm" onClick={() => setReviewSuggestions(!reviewSuggestions)}>{reviewSuggestions ? "Hide suggestions" : "Review matching suggestions"}</Button>{bankAssignmentCount(bankAssignmentFromTag(open.tag)) === 1 && completionSource !== open.id && <Button variant="outline" size="sm" onClick={() => setCompletionSource(open.id)}>Find unfinished matching lines</Button>}{reviewSuggestions && <BankActivitySuggestions key={open.id} fundId={fundId} ids={[open.id]} investors={investors} staff={staff} />}</div>}
               <Field label="Related to" help="Choose one vendor, investor or asset. Changes replace the previous assignment.">{view.show === "conflicts" && <p className="mb-2 break-words text-xs">Recorded: {recordedChoices(open)}</p>}{related(open)}</Field>
+              {!readOnly && completionSource && <BankCompletionMatches key={completionSource} fundId={fundId} sourceId={completionSource} investors={investors} canCount={canCount} onClose={() => setCompletionSource(null)} />}
               <Field label="Category" help={readOnly ? undefined : "How this line shows in the books."}>{readOnly ? plain(open.books?.category ?? null, "No category") : <>{editors.category(open)}{hints.category(open)}</>}</Field>
               <div className="flex items-center justify-between gap-2 border-t pt-4">
                 <Button variant="outline" size="sm" disabled={openIndex <= 0} onClick={() => setOpenId(rows[openIndex - 1]?.id ?? null)}><ChevronLeft className="mr-1 size-4" aria-hidden />Previous</Button>

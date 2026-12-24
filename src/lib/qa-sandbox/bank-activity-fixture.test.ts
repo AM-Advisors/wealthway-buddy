@@ -24,6 +24,11 @@ describe("fictional bank activity", () => {
 });
 
 describe("fictional reviewed matching suggestions", () => {
+  it("discovers other unfinished lines without assigning them until approved", () => {
+    const state = createQaBankActivity();
+    expect(handleQaBankActivityCall("bankCompletionMatchesFn", { sourceId: "qa-bank-1" }, "staff", state)).toEqual({ ids: ["qa-bank-4"], total: 1 });
+    expect(state.transactions.find((row) => row.id === "qa-bank-4")?.tag).toBeNull();
+  });
   it("reviews and approves vendor and category without counting funding", () => {
     const state = createQaBankActivity();
     const review = handleQaBankActivityCall("bankSuggestionsFn", { ids: ["qa-bank-4"] }, "staff", state) as { fingerprint: string }[];

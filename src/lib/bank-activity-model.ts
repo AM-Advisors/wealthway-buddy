@@ -222,6 +222,14 @@ export const exactBankDescription = (row: BankActivityRow) => rowDescription(row
 export const assignmentValues = (row: BankActivityRow): AssignmentValues => ({ vendor: rowVendor(row), category: row.books?.category || null, investor: rowInvestorId(row), asset: rowAsset(row) });
 export const suggestionFingerprint = (row: BankActivityRow) => JSON.stringify([row.id, exactBankDescription(row), row.direction, row.amount_cents, assignmentValues(row)]);
 
+/** An explicit saved assignment offers completion, never replacement or receipt reassignment. */
+export function unfinishedBankMatches(source: BankActivityRow, candidates: readonly BankActivityRow[]): BankActivityRow[] {
+  if (bankAssignmentCount(bankAssignmentFromTag(source.tag)) !== 1 || !exactBankDescription(source)) return [];
+  return candidates.filter((row) => row.id !== source.id && exactBankDescription(row) === exactBankDescription(source)
+    && row.direction === source.direction && !row.countedOnboardingId
+    && bankAssignmentCount(bankAssignmentFromTag(row.tag)) === 0);
+}
+
 /** Caller supplies same-fund authorized records. Every disagreeing value remains visible for review. */
 export function bankAssignmentSuggestions(row: BankActivityRow, candidates: readonly BankActivityRow[]): AssignmentSuggestion[] {
   const key = exactBankDescription(row);

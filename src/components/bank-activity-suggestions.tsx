@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { SearchableSelect } from "@/components/ui/searchable-select";
-import { bankSuggestionsFn, approveBankSuggestionsFn } from "@/lib/fund-tabs.functions";
+import { bankSuggestionsFn, approveBankSuggestionsFn, bankCompletionMatchesFn } from "@/lib/fund-tabs.functions";
 import { rowDescription, type BankSuggestionReview, type SuggestionApproval, type SuggestionField } from "@/lib/bank-activity-model";
 import { invalidateFund } from "@/lib/fund-query-keys";
 import { fmtDate, usd } from "@/components/fund-tabs/shared";
@@ -31,6 +31,7 @@ export function BankActivitySuggestions({ fundId, ids, investors, staff, bulk = 
       void qc.invalidateQueries({ queryKey: ["fund-books", fundId] });
       void qc.invalidateQueries({ queryKey: ["bank-statement-detail", fundId] });
       void qc.invalidateQueries({ queryKey: ["bank-suggestions", fundId] });
+      void qc.invalidateQueries({ queryKey: ["bank-completion-matches", fundId] });
       void qc.invalidateQueries({ predicate: (item) => ["investment-readiness", "onboarding-review", "onboarding-queue", "fund-investor", "fund-investor-records", "investor-record", "onboarding"].includes(String(item.queryKey[0])) });
     },
     onError: (error: Error) => { toast.error(error.message); void query.refetch(); setChoices({}); },
@@ -67,5 +68,24 @@ export function BankActivitySuggestions({ fundId, ids, investors, staff, bulk = 
     {selected.some((item) => item.values.investor) && <p className="rounded-md border bg-background p-3 text-sm">{staff ? "Approving an investor match on an incoming wire counts it toward funding through the existing receipt checks. This cannot be undone here." : "Investor matches are labels only. Harmonious must confirm the deposit before it counts toward funding."}</p>}
     {outcomes && <div role="status" className="space-y-2 text-sm">{outcomes.map((item) => <p key={item.id}>{rowDescription(reviews.find((review) => review.row.id === item.id)?.row ?? { id: item.id, posted_on: "", amount_cents: 0, name: "Bank line" })}: {item.saved ? "Labels saved." : "Check this line."} {item.funding === "counted" || item.funding === "funded" ? "Wire counted toward funding." : item.funding === "already_counted" ? "Wire was already counted; no additional funding recorded." : "No new funding counted."} {item.note}</p>)}</div>}
     <div className="flex flex-wrap justify-end gap-2"><Button size="sm" variant="outline" disabled={mutation.isPending} onClick={() => { setChoices({}); setOutcomes(null); void query.refetch(); }}>Refresh suggestions</Button>{onDone && <Button size="sm" variant="outline" onClick={onDone}>Done</Button>}<Button size="sm" disabled={!selected.length || query.isFetching || mutation.isPending} onClick={() => mutation.mutate(selected)}>{mutation.isPending ? "Approving…" : bulk ? "Approve selected suggestions" : "Approve suggestions"}</Button></div>
+  </section>;
+}
+
+/** Saved-line follow-up discovers beyond the visible page, but each match is approved separately. */
+export function BankCompletionMatches({ fundId, sourceId, investors, canCount, onClose }: { fundId: string; sourceId: string; investors: { id: string; name: string }[]; canCount: boolean; onClose: () => void }) {
+  const load = useServerFn(bankCompletionMatchesFn);
+  const query = useQuery({ queryKey: ["bank-completion-matches", fundId, sourceId], queryFn: () => load({ data: { fundId, sourceId } }) });
+  const [reviewing, setReviewing] = useState(false);
+  const [index, setIndex] = useState(0);
+  const ids = query.data?.ids ?? [];
+  const target = ids[Math.min(index, Math.max(0, ids.length - 1))];
+  return <section aria-label="Complete matching lines" className="space-y-3 rounded-lg border border-primary/20 bg-primary/5 p-4">
+    <h3 className="font-semibold">Complete matching lines</h3>
+    <p className="text-sm text-muted-foreground">Your saved Related to choice can help complete other unassigned lines with the same description and money direction. Existing assignments stay unchanged. Review and approve each line.</p>
+    {query.isPending ? <p role="status">Looking for unfinished matches…</p> : query.isError ? <><p role="alert">Could not load matching lines. Your saved assignment is unchanged.</p><Button variant="outline" onClick={() => void query.refetch()}>Try again</Button></> : <p role="status" className="text-sm">{query.data?.total ? `${query.data.total} unfinished matching line${query.data.total === 1 ? "" : "s"}.` : "No unfinished matching lines."}</p>}
+    {(query.data?.total ?? 0) > 20 && <p className="text-xs text-muted-foreground">Reviewing the first 20 matches. More become available as these are completed.</p>}
+    {target && !reviewing && <Button variant="outline" onClick={() => setReviewing(true)}>Review matching lines</Button>}
+    {target && reviewing && <><BankActivitySuggestions key={target} fundId={fundId} ids={[target]} investors={investors} staff={canCount} /><div className="flex flex-wrap items-center gap-2"><Button variant="outline" disabled={index <= 0} onClick={() => setIndex(index - 1)}>Previous match</Button><p className="text-sm">{Math.min(index + 1, ids.length)} of {ids.length}</p><Button variant="outline" disabled={index >= ids.length - 1} onClick={() => setIndex(index + 1)}>Next match</Button></div></>}
+    <Button variant="ghost" onClick={onClose}>Dismiss matching lines</Button>
   </section>;
 }

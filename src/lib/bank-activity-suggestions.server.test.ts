@@ -23,7 +23,7 @@ vi.mock("./fund-tabs.server", () => ({
   } }),
   categorizeTransaction: state.category, setTransactionVendor: state.vendor, tagTransaction: state.tag,
 }));
-import { bankSuggestions, approveBankSuggestions } from "./bank-activity-suggestions.server";
+import { bankSuggestions, bankCompletionMatches, approveBankSuggestions } from "./bank-activity-suggestions.server";
 const fund = "fund";
 const tx = (id: string, offering_id = fund, name = "SAME DESCRIPTION") => ({ id, offering_id, name, description: null, direction: "out", amount_cents: -1000, posted_on: "2026-01-01" });
 beforeEach(() => {
@@ -32,6 +32,23 @@ beforeEach(() => {
   state.tag.mockResolvedValue({ funding: "label_only", note: null });
 });
 describe("same-fund server suggestion readers and approvals", () => {
+  it("discovers unfinished same-fund matches without writes or replacing assigned lines", async () => {
+    state.tables['fund_transaction_tags'] = [{ offering_id: fund, bank_transaction_id: "source", vendor_name: "Saved Vendor" }];
+    state.tables['bank_transactions']!.push(tx("assigned"), tx("counted"), tx("different", fund, "DIFFERENT"));
+    state.tables['fund_transaction_tags']!.push({ offering_id: fund, bank_transaction_id: "assigned", vendor_name: "Keep Vendor" });
+    state.tables['investor_onboarding_events']!.push({ event: "bank_transaction_matched", subject_id: "counted", onboarding_id: "investor" });
+    expect(await bankCompletionMatches(fund, "source")).toEqual({ ids: ["target"], total: 1 });
+    expect(state.vendor).not.toHaveBeenCalled(); expect(state.tag).not.toHaveBeenCalled();
+  });
+  it("refuses completion discovery for a source outside the fund", async () => {
+    await expect(bankCompletionMatches(fund, "other-fund")).rejects.toThrow(/not in this fund/);
+  });
+  it("caps review at 20 while reporting all discovered matches", async () => {
+    state.tables['fund_transaction_tags'] = [{ offering_id: fund, bank_transaction_id: "source", vendor_name: "Saved Vendor" }];
+    state.tables['bank_transactions'] = [tx("source"), ...Array.from({ length: 25 }, (_, i) => tx(`target-${i}`))];
+    const result = await bankCompletionMatches(fund, "source");
+    expect(result.total).toBe(25); expect(result.ids).toHaveLength(20);
+  });
   it("reads only source records from the authorized fund", async () => {
     const [review] = await bankSuggestions(fund, ["target"]);
     expect(review?.suggestions.find((item) => item.field === "vendor")?.choices.map((choice) => choice.value)).toEqual(["Saved Vendor"]);

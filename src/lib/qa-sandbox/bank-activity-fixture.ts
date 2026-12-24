@@ -1,8 +1,8 @@
 import { bankAssignmentFromTag, bankAssignmentProblem, bankAssignmentCount } from "@/lib/bank-line-assignment";
-import { bankAssignmentSuggestions, suggestionFingerprint, validateSuggestionApproval, type SuggestionApproval, resolveVendorName } from "@/lib/bank-activity-model";
+import { bankAssignmentSuggestions, unfinishedBankMatches, suggestionFingerprint, validateSuggestionApproval, type SuggestionApproval, resolveVendorName } from "@/lib/bank-activity-model";
 import { STATEMENT_CATEGORIES } from "@/lib/fund-books-model";
 
-export const QA_BANK_ACTIVITY_FNS = ["fundBooksFn", "categorizeTransactionFn", "categorizeTransactionsFn", "setTransactionVendorFn", "tagTransactionFn", "assignBankLineFn", "bankAssignmentConflictsFn", "bankSuggestionsFn", "approveBankSuggestionsFn"] as const;
+export const QA_BANK_ACTIVITY_FNS = ["fundBooksFn", "categorizeTransactionFn", "categorizeTransactionsFn", "setTransactionVendorFn", "tagTransactionFn", "assignBankLineFn", "bankAssignmentConflictsFn", "bankSuggestionsFn", "bankCompletionMatchesFn", "approveBankSuggestionsFn"] as const;
 
 /** Invented bank lines only. Calls never reach the real backend. */
 export function createQaBankActivity() {
@@ -39,6 +39,7 @@ export function handleQaBankActivityCall(fnName: string, data: any, role: "staff
     find(id).books = value ? { id: `e-${id}`, category: value } : null;
   };
   switch (fnName) {
+    case "bankCompletionMatchesFn": { const matches = unfinishedBankMatches(find(data.sourceId), state.transactions); return { ids: matches.slice(0, 20).map((row) => row.id), total: matches.length }; }
     case "bankAssignmentConflictsFn": return structuredClone(state.transactions.filter((row) => bankAssignmentCount(bankAssignmentFromTag(row.tag)) > 1 && (!data.after || row.id > data.after)).sort((a,b) => a.id.localeCompare(b.id)).slice(0,50));
     case "bankSuggestionsFn": return data.ids.map((id: string) => { const row = find(id); return structuredClone({ row, fingerprint: suggestionFingerprint(row), suggestions: bankAssignmentSuggestions(row, state.transactions) }); });
     case "approveBankSuggestionsFn": {

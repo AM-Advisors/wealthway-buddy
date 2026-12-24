@@ -172,6 +172,10 @@ export const bankSuggestionsFn = createServerFn({ method: "POST" }).middleware([
   .validator(fund.extend({ ids: z.array(uuid).min(1).max(20) }).parse)
   .handler(async ({ data, context }) => { const s = await srv(); await s.assertFund(context.userId, data.fundId); return (await import("./bank-activity-suggestions.server")).bankSuggestions(data.fundId, data.ids); });
 
+export const bankCompletionMatchesFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
+  .validator(fund.extend({ sourceId: uuid }).parse)
+  .handler(async ({ data, context }) => { const s = await srv(); await s.assertFund(context.userId, data.fundId); return (await import("./bank-activity-suggestions.server")).bankCompletionMatches(data.fundId, data.sourceId); });
+
 export const approveBankSuggestionsFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
   .validator(fund.extend({ bulk: z.boolean(), approvals: z.array(z.object({ id: uuid, fingerprint: z.string().max(3000), values: z.object({ vendor: z.string().trim().min(1).max(120).optional(), category: z.string().max(80).optional(), investor: uuid.optional(), asset: z.string().max(200).optional() }) })).min(1).max(20) }).parse)
   .handler(async ({ data, context }) => { const s = await srv(); await s.assertFund(context.userId, data.fundId); return (await import("./bank-activity-suggestions.server")).approveBankSuggestions(context.userId, data.fundId, data.approvals, data.bulk); });
