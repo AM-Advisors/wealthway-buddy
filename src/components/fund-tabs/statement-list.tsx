@@ -12,6 +12,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { managementFeeRecipient } from "@/lib/management-fee-attribution";
 import { STATEMENT_CATEGORIES } from "@/lib/fund-books-model";
 import { activityAssetLabel, activityNote, assignmentLabel } from "@/lib/statement-activity-link";
 import { applyStatementFn, listStatementsFn, removeStatementFn, statementDetailFn, updateStatementLineFn } from "@/lib/fund-books.functions";
@@ -292,9 +293,10 @@ function StatementDetail({ statement, summary, fundId, investors, canEnter, read
 
 function StatementLineCard({ line, statement, investors, editable, canEnter, mutation, editableNote = false }: { editableNote?: boolean; line: any; statement: any; investors: { id: string; name: string }[]; editable: boolean; canEnter: boolean; mutation: { mutate: (input: any) => void } }) {
   const category = line.confirmed_category ?? line.suggested_category ?? "";
+  const attributedTo = managementFeeRecipient(line.confirmed_category, statement.managerName);
   return <article className={`rounded-md border p-3 text-sm ${line.skip ? "opacity-60" : ""}`}>
     <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-3">
-      <div className="min-w-0"><p className="break-words font-medium">{line.description}</p><p className="mt-1 text-xs text-muted-foreground">{fmtDate(line.posted_on)} · {lineReviewLabel(line)}</p></div>
+      <div className="min-w-0"><p className="break-words font-medium">{line.description}</p>{attributedTo && <p className="text-xs text-muted-foreground">{attributedTo}</p>}<p className="mt-1 text-xs text-muted-foreground">{fmtDate(line.posted_on)} · {lineReviewLabel(line)}</p></div>
       <p className="text-right whitespace-nowrap font-medium">{line.direction === "in" ? "+" : "−"}{usd(Number(line.amount_cents))}</p>
     </div>
     {line.duplicate_of && !line.activity && <p className="mt-2 text-xs text-muted-foreground">A matching line is already in the books.</p>}

@@ -393,6 +393,8 @@ export async function saveGenerated(uid: string, fundId: string, g: { templateKe
 
 export async function books(fundId: string, includeTests = true) {
   const d = await db();
+  const { data: manager, error: managerError } = await d.from("offerings").select("gp_entity_name").eq("id", fundId).maybeSingle();
+  if (managerError) throw new Error("Could not read the fund manager. Try again.");
   const [{ data: txns }, { data: tags }, { data: entries }, grid, { data: assets }, { data: proposed }, { data: expenseVendors }] = await Promise.all([
     d.from("bank_transactions").select("id, posted_on, amount_cents, name, description, direction").eq("offering_id", fundId).order("posted_on", { ascending: false }).limit(300),
     d.from("fund_transaction_tags").select("*").eq("offering_id", fundId),
@@ -422,6 +424,7 @@ export async function books(fundId: string, includeTests = true) {
   const transactions = ((txns ?? []) as any[]).map((t) => ({ ...t, direction: bankTxDirection(t), tag: tagMap.get(t.id) ?? null, books: catByTx.get(String(t.id)) ?? null, countedOnboardingId: countedByTx.get(String(t.id)) ?? null }));
   return {
     transactions,
+    managerName: manager?.gp_entity_name ?? null,
     repeatCosts: findRepeatCosts(transactions.map((t) => ({ ...t, category: t.books?.category ?? null }))),
     entries: (entries ?? []) as any[],
     report: { income, expense, net: income - expense, byCategory: Object.entries(byCat).map(([category, v]) => ({ category, ...v })) },

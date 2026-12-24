@@ -56,8 +56,8 @@ export function SummaryTiles({ total }: { total: ReturnType<typeof totals> }) {
     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
       <Tile icon={Wallet} label="Harmonious costs" value={money(total.costInvoiced)} hint={`${money(total.costPaid)} paid`} />
       <Tile icon={Landmark} label="Capital raised" value={money(total.committed)} hint={`${money(total.funded)} funded`} />
-      <Tile icon={Coins} label="Fees and carry earned" value={money(total.earned)} hint={`${money(total.fees)} fees · ${money(total.carry)} carry`} />
-      <Tile icon={TrendingUp} label="Net after Harmonious costs" value={money(total.net)} hint="Summary, not accounting statements" />
+      <Tile icon={Coins} label="Fund manager earnings" value={money(total.earned)} hint={`${money(total.fees)} management fees · ${money(total.carry)} carry`} />
+      <Tile icon={TrendingUp} label="Manager net after Harmonious costs" value={money(total.net)} hint="Summary, not accounting statements" />
     </div>
   );
 }
@@ -67,10 +67,10 @@ export function InsightCharts({ buckets }: { buckets: ReturnType<typeof bucketiz
   return (
     <div className="grid gap-4 lg:grid-cols-2">
       <Card>
-        <CardHeader className="pb-2"><CardTitle className="text-base">Earned vs. Harmonious costs</CardTitle><CardDescription>Management fees and carry recorded in the fund books, against invoiced services. Carry appears only once recorded.</CardDescription></CardHeader>
+        <CardHeader className="pb-2"><CardTitle className="text-base">Fund manager earnings vs. Harmonious costs</CardTitle><CardDescription>Management fees belong to the fund managers, not Harmonious. Recorded fees and carry are shown separately from Harmonious service charges. Carry appears only once recorded.</CardDescription></CardHeader>
         <CardContent className="h-64 overflow-x-auto"><ResponsiveContainer width="100%" height="100%" minWidth={360}>
           <BarChart data={buckets}><CartesianGrid strokeDasharray="3 3" stroke="var(--border)" /><XAxis dataKey="label" fontSize={11} /><YAxis tickFormatter={short} fontSize={11} width={56} /><Tooltip {...tip} /><Legend wrapperStyle={{ fontSize: 12 }} />
-            <Bar dataKey="fees" name="Management fees" stackId="e" fill="var(--primary)" /><Bar dataKey="carry" name="Carry" stackId="e" fill="var(--accent)" radius={[4, 4, 0, 0]} />
+            <Bar dataKey="fees" name="Fund manager management fees" stackId="e" fill="var(--primary)" /><Bar dataKey="carry" name="Carry" stackId="e" fill="var(--accent)" radius={[4, 4, 0, 0]} />
             <Bar dataKey="costInvoiced" name="Harmonious costs" fill="var(--muted-foreground)" radius={[4, 4, 0, 0]} /></BarChart>
         </ResponsiveContainer></CardContent>
       </Card>
@@ -105,11 +105,11 @@ export function ServiceCosts({ rows }: { rows: ReturnType<typeof byService> }) {
 export function FundComparison({ deals }: { deals: ReturnType<typeof bucketize> }) {
   return (
     <Card>
-      <CardHeader className="pb-2"><CardTitle className="text-base">By fund / deal</CardTitle><CardDescription>Each figure shown separately; net = fees and carry earned minus Harmonious costs.</CardDescription></CardHeader>
+      <CardHeader className="pb-2"><CardTitle className="text-base">By fund / deal</CardTitle><CardDescription>Management fees are fund manager earnings. Net is recorded fees and carry minus Harmonious service charges.</CardDescription></CardHeader>
       <CardContent className="overflow-x-auto">
         {!deals.length ? <p className="text-sm text-muted-foreground">No fund activity yet.</p> : (
           <table className="w-full min-w-[640px] text-sm">
-            <thead><tr className="border-b text-left text-xs text-muted-foreground"><th className="py-2">Fund</th><th className="text-right">Raised</th><th className="text-right">Funded</th><th className="text-right">Fees</th><th className="text-right">Carry</th><th className="text-right">Harmonious costs</th><th className="text-right">Net</th></tr></thead>
+            <thead><tr className="border-b text-left text-xs text-muted-foreground"><th className="py-2">Fund</th><th className="text-right">Raised</th><th className="text-right">Funded</th><th className="text-right">Manager fees</th><th className="text-right">Carry</th><th className="text-right">Harmonious costs</th><th className="text-right">Net</th></tr></thead>
             <tbody>{deals.map((d) => (
               <tr key={d.key} className="border-b last:border-0"><td className="py-2 font-medium">{d.label}</td><td className="text-right">{money(d.committed)}</td><td className="text-right">{money(d.funded)}</td><td className="text-right">{money(d.fees)}</td><td className="text-right">{money(d.carry)}</td><td className="text-right">{money(d.costInvoiced)}</td>
                 <td className={`text-right font-semibold ${d.net < 0 ? "text-destructive" : ""}`}>{money(d.net)}</td></tr>))}</tbody>

@@ -211,6 +211,8 @@ export async function statementDetail(uid: string, fundId: string, uploadId: str
     d.from("fund_expense_records").select("vendor").eq("offering_id", fundId).limit(500),
   ]);
   if (lineError) throw new Error("Couldn't load statement lines. Try again.");
+  const { data: manager, error: managerError } = await d.from("offerings").select("gp_entity_name").eq("id", fundId).maybeSingle();
+  if (managerError) throw new Error("Could not read the fund manager. Try again.");
   const storedLines = (lineRows ?? []) as any[];
   // One record, two screens: applied lines show what Bank activity holds now, and lines Bank activity already has are marked.
   const recordedByLine = await recordedTransactions(fundId, storedLines);
@@ -232,6 +234,7 @@ export async function statementDetail(uid: string, fundId: string, uploadId: str
   const vendors = [...new Set([...((vend ?? []) as any[]).map((record) => String(record.vendor ?? "").trim()), ...lines.map((line) => String(line.matched_vendor ?? "").trim())].filter(Boolean))].sort();
   return {
     ...(upload as any),
+    managerName: manager?.gp_entity_name ?? null,
     copyOf: statementCopyOf(upload as StatementCopyIdentity, (appliedRows ?? []) as StatementCopyIdentity[]),
     lines,
     investments,
@@ -762,6 +765,8 @@ export async function fundLedger(uid: string, fundId: string, i: { start: string
   await assertFundBankingRead(await db(), uid, fundId);
   if (i.end < i.start) throw new Error("The period end must be on or after the start.");
   const d = await db();
+  const { data: manager, error: managerError } = await d.from("offerings").select("gp_entity_name").eq("id", fundId).maybeSingle();
+  if (managerError) throw new Error("Could not read the fund manager. Try again.");
   const rows: any[] = [];
   for (let from = 0; ; from += 1000) {
     const { data, error } = await d.from("fund_ledger_entries").select("id, entry_date, description, category, direction, amount_cents, bank_transaction_id, voided_at, void_reason")
@@ -775,7 +780,7 @@ export async function fundLedger(uid: string, fundId: string, i: { start: string
   const ledger = buildLedger(rows.map((r) => ({
     id: String(r.id), entry_date: String(r.entry_date), description: String(r.description ?? ""), category: String(r.category), direction: r.direction === "in" ? "in" as const : "out" as const,
     amount_cents: Number(r.amount_cents), bank_transaction_id: r.bank_transaction_id ? String(r.bank_transaction_id) : null, voided: Boolean(r.voided_at), void_reason: (r.void_reason as string | null) ?? null,
-  })), i.start, i.end);
+  })), i.start, i.end, manager?.gp_entity_name ?? null);
   const [assets, { data: liabs, error: liabError }] = await Promise.all([
     assetsWithMarks(fundId),
     d.from("fund_liabilities").select("id, description, kind, amount_cents, incurred_on, settled_on").eq("offering_id", fundId).order("incurred_on"),

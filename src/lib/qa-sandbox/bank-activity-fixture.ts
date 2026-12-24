@@ -8,6 +8,7 @@ export function createQaBankActivity() {
   const line = (id: string, posted_on: string, name: string, cents: number, direction: "in" | "out", category: string | null, tag: { onboarding_id?: string | null; asset_label?: string | null; vendor_name?: string | null } | null = null) =>
     ({ id, posted_on, name, description: "From statement Fictional.pdf", amount_cents: direction === "in" ? cents : -cents, direction, books: category ? { id: `e-${id}`, category } : null, tag, countedOnboardingId: null as string | null });
   return {
+    managerName: "Example GP LLC",
     transactions: [
       line("qa-bank-1", "2026-03-04", "WIRE FEE 0031", 2500, "out", "Wire transfer fee", { vendor_name: "Fictional Bank" }),
       line("qa-bank-2", "2026-03-02", "ORIG CO NAME:EXAMPLE LAW LLP", 480000, "out", null),
@@ -18,6 +19,7 @@ export function createQaBankActivity() {
       line("qa-bank-7", "2026-01-08", "WIRE IN EXAMPLE INVESTOR ONE", 5000000, "in", null),
       line("qa-bank-8", "2026-01-07", "PURCHASE EXAMPLE HOLDINGS", 2500000, "out", null),
       line("qa-bank-9", "2026-01-06", "ORIG CO NAME:EXAMPLE LAW LLP", 200000, "out", null, { vendor_name: "Example Legal" }),
+      line("qa-management-fee", "2026-03-05", "RECORDED MANAGEMENT FEE", 150000, "out", "Management fee"),
       line("qa-bank-10", "2026-01-05", "ORIG CO NAME:EXAMPLE LAW LLP", 300000, "out", null, { vendor_name: "Example Counsel" }),
     ],
     investors: [{ id: "qa-investor-1", name: "Example Investor One" }, { id: "qa-investor-2", name: "Example Investor Two" }],

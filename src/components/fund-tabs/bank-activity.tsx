@@ -22,6 +22,7 @@ import {
   rowVendor, similarWithoutVendor, sortBankActivity, suggestedVendor, vendorChoices, VENDOR_SUGGESTION_GROUPS,
   type BankActivityShow, type BankActivitySort, type BankActivityView,
 } from "@/lib/bank-activity-model";
+import { managementFeeRecipient } from "@/lib/management-fee-attribution";
 import { ruleCategory } from "@/lib/fund-books-model";
 import { invalidateFund } from "@/lib/fund-query-keys";
 import { categorizeTransactionFn, categorizeTransactionsFn, setTransactionVendorFn, tagTransactionFn } from "@/lib/fund-tabs.functions";
@@ -130,6 +131,7 @@ export function Transactions({ fundId, d, readOnly = false, staff = false, canCo
   const toggle = (id: string, on: boolean) => setPicked((prev) => { const next = new Set(prev); if (on) next.add(id); else next.delete(id); return next; });
   const pickedIds = [...picked].filter((id) => rows.some((t) => t.id === id));
   const allVisiblePicked = visible.length > 0 && visible.every((t) => picked.has(t.id));
+  const attribution = (t: any) => managementFeeRecipient(t.books?.category, d.managerName);
   const amount = (t: any) => <span className={cn("whitespace-nowrap font-medium tabular-nums", t.direction !== "out" && "text-success")}>{t.direction === "out" ? "-" : "+"}{usd(Math.abs(Number(t.amount_cents)))}</span>;
 
   const editors = {
@@ -227,6 +229,7 @@ export function Transactions({ fundId, d, readOnly = false, staff = false, canCo
                       <td className="max-w-56 px-3 py-2">
                         <button type="button" className="block w-full rounded-sm py-1 text-left hover:underline focus-visible:outline-hidden focus-visible:ring-3 focus-visible:ring-ring" onClick={() => { setReviewSuggestions(false); setOpenId(t.id); }}>
                           <span className="block break-words font-medium">{rowDescription(t) || "No description"}</span>
+                          {attribution(t) && <span className="block text-xs text-muted-foreground">{attribution(t)}</span>}
                           <span className="text-xs text-primary">{readOnly ? "View details" : "Details and suggestions"}</span><span className="sr-only">Open details</span>
                         </button>
                       </td>
@@ -252,6 +255,7 @@ export function Transactions({ fundId, d, readOnly = false, staff = false, canCo
                     </span>
                     <span className="mt-2 flex flex-wrap gap-1">
                       {t.books?.category && <Badge variant="secondary">{t.books.category}</Badge>}
+                      {attribution(t) && <Badge variant="outline">{attribution(t)}</Badge>}
                       {investor && <Badge variant="outline">{nameOf(investor)}</Badge>}
                       {rowAsset(t) && <Badge variant="outline">{rowAsset(t)}</Badge>}
                       {needs.map((n) => <Badge key={n} variant="outline" className="border-warning text-warning">Needs {n.toLowerCase()}</Badge>)}

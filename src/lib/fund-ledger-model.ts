@@ -1,5 +1,6 @@
 // Pure general ledger built from the fund's bookkeeping entries. No I/O.
 // Uses the same income, expense and cash rules as the statements, so the two cannot disagree.
+import { managementFeeRecipient } from "./management-fee-attribution";
 import { TRANSFER_CATEGORY, isExpenseCategory } from "@/lib/fund-books-model";
 
 export type LedgerEntry = {
@@ -61,6 +62,7 @@ export function ledgerAccountFor(category: string): {
 }
 
 export type LedgerLine = {
+  attributedTo?: string | null;
   id: string;
   date: string;
   description: string;
@@ -84,7 +86,7 @@ export type LedgerAccount = {
 };
 
 /** Accounts for a period. Voided entries are listed for the record and never counted. Transfers are left out, as in the statements. */
-export function buildLedger(entries: LedgerEntry[], start: string, end: string) {
+export function buildLedger(entries: LedgerEntry[], start: string, end: string, manager?: string | null) {
   const accounts = new Map<string, LedgerAccount>();
   const account = (key: string, name: string, kind: LedgerAccountKind) => {
     let a = accounts.get(key);
@@ -124,6 +126,7 @@ export function buildLedger(entries: LedgerEntry[], start: string, end: string) 
         date: e.entry_date,
         description: e.description,
         category: e.category,
+        attributedTo: managementFeeRecipient(e.category, manager),
         inCents: e.direction === "in" ? e.amount_cents : 0,
         outCents: e.direction === "out" ? e.amount_cents : 0,
         balanceCents: e.voided ? null : a.openingCents + a.closingCents,
@@ -237,10 +240,10 @@ const dollars = (c: number) => (c / 100).toFixed(2);
 /** Spreadsheet of every counted entry, by account, with running balances. */
 export function ledgerCsv(accounts: LedgerAccount[]): string {
   const rows: (string | number)[][] = [
-    ["Account", "Date", "Description", "Money in", "Money out", "Balance"],
+    ["Account", "Date", "Description", "Money in", "Money out", "Balance", "Attributed to"],
   ];
   for (const a of accounts) {
-    rows.push([a.name, "", "Opening balance", "", "", dollars(a.openingCents)]);
+    rows.push([a.name, "", "Opening balance", "", "", dollars(a.openingCents), ""]);
     for (const l of a.lines.filter((x) => !x.voided))
       rows.push([
         a.name,
@@ -249,6 +252,7 @@ export function ledgerCsv(accounts: LedgerAccount[]): string {
         l.inCents ? dollars(l.inCents) : "",
         l.outCents ? dollars(l.outCents) : "",
         dollars(l.balanceCents ?? 0),
+        l.attributedTo ?? "",
       ]);
     rows.push([
       a.name,
@@ -257,6 +261,7 @@ export function ledgerCsv(accounts: LedgerAccount[]): string {
       dollars(a.inCents),
       dollars(a.outCents),
       dollars(a.closingCents),
+      "",
     ]);
   }
   return rows.map((r) => r.map(csvCell).join(",")).join("\n");

@@ -1,5 +1,10 @@
 # Roadmap
 
+## Management fee attribution
+- [x] Associate management fee lines with the recorded fund manager without changing amounts, vendors or history.
+- [x] Clarify manager earnings separately from Harmonious charges; 65 focused checks and fictional desktop/phone working/read-only views pass.
+- Real fund screens and downloads remain unverified; no live records changed and nothing published.
+
 ## Approved transfer and party amendments
 - [x] New-holder saved details, optional Harmonious template and $1,500 payer selection.
 - [x] Private template copy, retained fee/payer history and existing invoice-review sources; investor-paid fees stay in staff billing review, never billed to the client automatically.

@@ -174,7 +174,7 @@ export async function downloadFinancialPdf(s: FinancialSnapshot, status: string)
       for (const l of a.lines.filter((x) => !x.voided))
         line(
           l.date,
-          l.description || l.category,
+          `${l.description || l.category}${l.attributedTo ? ` · ${l.attributedTo}` : ""}`,
           l.inCents ? statementMoney(l.inCents) : "",
           l.outCents ? statementMoney(l.outCents) : "",
           statementMoney(l.balanceCents ?? 0),

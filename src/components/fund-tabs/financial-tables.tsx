@@ -251,7 +251,7 @@ export function LedgerEntries({
   const lines = filterLedgerLines(account.lines, query, showVoided);
   const showCategory = account.key === "cash" || account.key === "investments";
   const text = (l: (typeof lines)[number]) =>
-    `${l.description || l.category}${showCategory && l.description && l.description !== l.category ? ` · ${l.category}` : ""}`;
+    `${l.description || l.category}${showCategory && l.description && l.description !== l.category ? ` · ${l.category}` : ""}${l.attributedTo ? ` · ${l.attributedTo}` : ""}`;
   if (lines.length === 0)
     return (
       <p className="text-sm text-muted-foreground">
