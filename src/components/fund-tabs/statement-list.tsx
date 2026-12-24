@@ -22,7 +22,8 @@ import { statementNameSuggestions, type StatementNameSuggestion } from "@/lib/st
 import { STATEMENT_CATEGORIES, isWireTransferFee } from "@/lib/fund-books-model";
 import { activityAssetLabel, activityNote, assignmentLabel } from "@/lib/statement-activity-link";
 import { applyStatementFn, listStatementsFn, removeStatementFn, statementDetailFn, updateStatementLineFn } from "@/lib/fund-books.functions";
-import { invalidateFund } from "@/lib/fund-query-keys";
+import { invalidateFund, invalidateFundMoney } from "@/lib/fund-query-keys";
+import { patchRows, restoreRows, withStatementLine } from "@/lib/money-optimistic";
 import {
   filterStatements, lineNeedsAttention, lineReviewLabel, normalizeStatementListOptions, sortStatementLines,
   statementAccountLabel, statementDate, statementDateSource, statementReviewLabel, statementSourceLabel,
@@ -256,7 +257,24 @@ function StatementDetail({ statement, summary, fundId, investors, canEnter, read
   const update = useServerFn(updateStatementLineFn);
   const apply = useServerFn(applyStatementFn);
   const refresh = () => { void invalidateFund(qc, fundId); };
-  const lineMutation = useMutation({ mutationFn: (input: { lineId: string; category: string | null; onboardingId: string | null; assetId?: string | null; vendor?: string | null; skip: boolean }) => update({ data: { fundId, ...input } }), onSuccess: refresh, onError: (error: Error) => toast.error(error.message) });
+  // A line change shows straight away and reloads the money screens only; applying the statement still reloads the fund.
+  const detailKey = ["bank-statement-detail", fundId, statement.id];
+  const saveKey = ["fund-money-save", fundId];
+  const [savingLines, setSavingLines] = useState<Set<string>>(new Set());
+  const markSaving = (id: string, on: boolean) => setSavingLines((prev) => { const next = new Set(prev); if (on) next.add(id); else next.delete(id); return next; });
+  const lineMutation = useMutation({
+    mutationKey: saveKey,
+    mutationFn: (input: { lineId: string; category: string | null; onboardingId: string | null; assetId?: string | null; vendor?: string | null; skip: boolean; assignmentChanged?: boolean }) => update({ data: { fundId, ...input } }),
+    onMutate: async (input) => {
+      markSaving(input.lineId, true);
+      await qc.cancelQueries({ queryKey: detailKey });
+      let previous: any[] = [];
+      qc.setQueryData(detailKey, (old: any) => { if (!old?.lines) return old; const r = patchRows(old.lines as any[], [input.lineId], (line) => withStatementLine(line, input)); previous = r.previous; return { ...old, lines: r.next }; });
+      return { previous };
+    },
+    onError: (error: Error, _input, ctx) => { if (ctx) qc.setQueryData(detailKey, (old: any) => old?.lines ? { ...old, lines: restoreRows(old.lines as any[], ctx.previous) } : old); toast.error(error.message); },
+    onSettled: (_r, _e, input) => { markSaving(input.lineId, false); if (qc.isMutating({ mutationKey: saveKey }) <= 1) void invalidateFundMoney(qc, fundId); },
+  });
   const applyMutation = useMutation({ mutationFn: () => apply({ data: { fundId, uploadId: statement.id } }), onSuccess: (result: any) => { toast.success(`${result.applied} line(s) added to the books and Banking.${result.connected ? ` ${result.connected} already in Bank activity ${result.connected === 1 ? "was" : "were"} connected, not added again.` : ""}${(result.receiptNotes ?? []).length ? "" : " Investor deposits are recorded on their investments."}`); for (const note of (result.receiptNotes ?? []) as string[]) toast.warning(note); refresh(); }, onError: (error: Error) => toast.error(error.message) });
   const open = statement.status !== "applied";
   const lineSort = typeof search["lineSort"] === "string" ? search["lineSort"] : "posted_on";
@@ -297,7 +315,7 @@ function StatementDetail({ statement, summary, fundId, investors, canEnter, read
     </div>}
     {!readOnly && open && <StatementSuggestionsReview fundId={fundId} statement={statement} investors={investors} />}
     <p className="text-sm text-muted-foreground" aria-live="polite">Showing {lines.length} of {statement.lines.length} transactions</p>
-    <div className="space-y-2" aria-label="Statement transactions">{lines.map((line: any) => <StatementLineCard key={line.id} line={line} statement={statement} investors={investors} editable={!readOnly && open && !line.applied_tx_id && line.activity?.state !== "recorded"} editableNote={!readOnly} canEnter={canEnter && !readOnly} mutation={lineMutation} />)}</div>
+    <div className="space-y-2" aria-label="Statement transactions">{lines.map((line: any) => <StatementLineCard key={line.id} line={line} statement={statement} investors={investors} editable={!readOnly && open && !line.applied_tx_id && line.activity?.state !== "recorded"} editableNote={!readOnly} canEnter={canEnter && !readOnly} mutation={lineMutation} saving={savingLines.has(line.id)} />)}</div>
     {!statement.lines.length && <p className="text-sm text-muted-foreground">No lines yet.</p>}
     {statement.lines.length > 0 && !lines.length && <p className="rounded-md border border-dashed p-4 text-center text-sm text-muted-foreground">No transactions need attention in this statement.</p>}
     {!readOnly && open && statement.entered_manually && canEnter && <ManualLineForm fundId={fundId} uploadId={statement.id} names={{ vendors: statement.vendors ?? [], investors, assets: statement.investments ?? [], managers: statement.managers ?? [] }} />}
@@ -305,8 +323,10 @@ function StatementDetail({ statement, summary, fundId, investors, canEnter, read
   </div>;
 }
 
-function StatementLineCard({ line, statement, investors, editable, canEnter, mutation, editableNote = false }: { editableNote?: boolean; line: any; statement: any; investors: { id: string; name: string }[]; editable: boolean; canEnter: boolean; mutation: { mutate: (input: any) => void; mutateAsync: (input: any) => Promise<unknown> } }) {
+function StatementLineCard({ line, statement, investors, editable: canEdit, canEnter, mutation, editableNote = false, saving = false }: { editableNote?: boolean; saving?: boolean; line: any; statement: any; investors: { id: string; name: string }[]; editable: boolean; canEnter: boolean; mutation: { mutate: (input: any) => void; mutateAsync: (input: any) => Promise<unknown> } }) {
   const [savingSuggestion, setSavingSuggestion] = useState(false);
+  // Only this line waits while it saves; the picked values already show.
+  const editable = canEdit && !saving;
   const category = line.confirmed_category ?? line.suggested_category ?? "";
   const suggestions = editable ? statementNameSuggestions(line, { bankName: statement.bank_name, vendors: statement.vendors ?? [], managers: statement.managers ?? [], investors, assets: statement.investments ?? [] }, statement.lines ?? []) : [];
   async function useSuggestion(suggestion: StatementNameSuggestion) {
@@ -324,7 +344,7 @@ function StatementLineCard({ line, statement, investors, editable, canEnter, mut
   const wire = line.skip ? null : wireFundingStatus({ incoming: line.direction === "in", investorId: wireInvestor, countedOnboardingId: line.activity?.countedOnboardingId ?? null, inBankActivity: Boolean(line.activity), earlierImportedReceipt: Boolean(line.activity?.earlierImportedReceipt), canCount: Boolean(statement.canCountFunding) });
   return <article className={`rounded-md border p-3 text-sm ${line.skip ? "opacity-60" : ""}`}>
     <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-3">
-      <div className="min-w-0"><p className="break-words font-medium">{line.description}</p>{attributedTo && <p className="text-xs text-muted-foreground">{attributedTo}</p>}<p className="mt-1 text-xs text-muted-foreground">{fmtDate(line.posted_on)} · {lineReviewLabel(line)}</p></div>
+      <div className="min-w-0"><p className="break-words font-medium">{line.description}</p>{attributedTo && <p className="text-xs text-muted-foreground">{attributedTo}</p>}<p className="mt-1 text-xs text-muted-foreground">{fmtDate(line.posted_on)} · {lineReviewLabel(line)}{saving && <span role="status" className="ml-2">Saving…</span>}</p></div>
       <p className="text-right whitespace-nowrap font-medium">{line.direction === "in" ? "+" : "−"}{usd(Number(line.amount_cents))}</p>
     </div>
     {line.duplicate_of && !line.activity && <p className="mt-2 text-xs text-muted-foreground">A matching line is already in the books.</p>}

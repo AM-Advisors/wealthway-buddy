@@ -12,7 +12,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { STATEMENT_CATEGORIES } from "@/lib/fund-books-model";
 import { addManualLineFn, addManualTransactionFn, createManualStatementFn, removeManualLineFn } from "@/lib/fund-books.functions";
-import { invalidateFund } from "@/lib/fund-query-keys";
+import { invalidateFund, invalidateFundMoney } from "@/lib/fund-query-keys";
 
 const today = () => new Date().toISOString().slice(0, 10);
 export const toCents = (s: string) => { const n = Number(String(s).replace(/[$,\s]/g, "")); return Number.isFinite(n) ? Math.round(n * 100) : NaN; };
@@ -29,7 +29,7 @@ export function ManualStatementForm({ fundId }: { fundId: string }) {
       if (!Number.isFinite(o) || !Number.isFinite(c)) throw new Error("Enter the opening and closing balances.");
       return create({ data: { fundId, bankName: f.bankName.trim() || null, accountMask: f.mask.trim() || null, periodStart: f.start, periodEnd: f.end, openingCents: o, closingCents: c } });
     },
-    onSuccess: () => { toast.success("Statement started. Add its lines below."); setOpen(false); setF({ bankName: "", mask: "", start: "", end: "", opening: "", closing: "" }); void invalidateFund(qc, fundId); },
+    onSuccess: () => { toast.success("Statement started. Add its lines below."); setOpen(false); setF({ bankName: "", mask: "", start: "", end: "", opening: "", closing: "" }); void invalidateFundMoney(qc, fundId); },
     onError: (e: Error) => toast.error(e.message),
   });
   if (!open) return <Button size="sm" variant="outline" onClick={() => setOpen(true)}>Enter a statement by hand</Button>;
@@ -65,7 +65,7 @@ export function ManualLineForm({ fundId, uploadId, names }: { fundId: string; up
   const [f, setF] = useState({ date: "", description: "", direction: "in" as "in" | "out", amount: "", category: "", related: "none" });
   const m = useMutation({
     mutationFn: () => { const c = relatedChoice(f.related); return add({ data: { fundId, uploadId, postedOn: f.date, description: f.description, direction: f.direction, amountCents: toCents(f.amount), category: f.category || null, onboardingId: c.investor, assetId: c.asset, vendor: c.vendor } }); },
-    onSuccess: (r) => { toast.success(r.duplicate ? "Line added. It matches a line already in the books, so it's set to skip." : "Line added."); setF({ ...f, description: "", amount: "", related: "none" }); void invalidateFund(qc, fundId); },
+    onSuccess: (r) => { toast.success(r.duplicate ? "Line added. It matches a line already in the books, so it's set to skip." : "Line added."); setF({ ...f, description: "", amount: "", related: "none" }); void invalidateFundMoney(qc, fundId); },
     onError: (e: Error) => toast.error(e.message),
   });
   return (
@@ -86,7 +86,7 @@ export function ManualLineForm({ fundId, uploadId, names }: { fundId: string; up
 export function RemoveManualLine({ fundId, lineId }: { fundId: string; lineId: string }) {
   const qc = useQueryClient();
   const rm = useServerFn(removeManualLineFn);
-  const m = useMutation({ mutationFn: () => rm({ data: { fundId, lineId } }), onSuccess: () => void invalidateFund(qc, fundId), onError: (e: Error) => toast.error(e.message) });
+  const m = useMutation({ mutationFn: () => rm({ data: { fundId, lineId } }), onSuccess: () => void invalidateFundMoney(qc, fundId), onError: (e: Error) => toast.error(e.message) });
   return <button type="button" className="text-xs text-destructive underline" disabled={m.isPending} onClick={() => m.mutate()}>Remove</button>;
 }
 

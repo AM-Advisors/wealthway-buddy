@@ -29,7 +29,8 @@ import {
 import { managementFeeRecipient } from "@/lib/management-fee-attribution";
 import { feeLabelName } from "@/lib/fund-money-names";
 import { ruleCategory } from "@/lib/fund-books-model";
-import { invalidateFund } from "@/lib/fund-query-keys";
+import { invalidateFund, invalidateFundMoney } from "@/lib/fund-query-keys";
+import { patchRows, restoreRows, withBankCategory, withBankRelated, withBankVendor } from "@/lib/money-optimistic";
 import { categorizeTransactionFn, categorizeTransactionsFn, setTransactionVendorFn, assignBankLineFn, bankAssignmentConflictsFn } from "@/lib/fund-tabs.functions";
 import { cn } from "@/lib/utils";
 import { fmtDate, usd } from "./shared";
@@ -90,55 +91,73 @@ export function Transactions({ fundId, d, readOnly = false, staff = false, canCo
   const filtered = view.query !== "" || view.show !== "all" || view.flow !== "all" || view.category !== "all";
   const usedCategories = [...new Set(all.map((t) => t.books?.category).filter(Boolean))].sort() as string[];
 
-  const refreshBooks = () => { void qc.invalidateQueries({ queryKey: ["bank-assignment-conflicts", fundId] }); void invalidateFund(qc, fundId); void qc.invalidateQueries({ queryKey: ["fund-books", fundId] }); };
+  // A label or category change reloads the money screens only; the whole fund reloads when a wire is counted.
+  const refreshBooks = () => { void invalidateFundMoney(qc, fundId); };
+  const booksKey = ["fund-books", fundId];
+  const saveKey = ["fund-money-save", fundId];
+  const [saving, setSaving] = useState<Set<string>>(new Set());
+  const markSaving = (ids: string[], on: boolean) => setSaving((prev) => { const next = new Set(prev); for (const id of ids) { if (on) next.add(id); else next.delete(id); } return next; });
+  type Preview = { ids: string[]; previous: any[] };
+  /** Show the picked value on its line straight away. The save below stays the authority. */
+  const preview = async (ids: string[], patch: (row: any) => any): Promise<Preview> => {
+    markSaving(ids, true);
+    await qc.cancelQueries({ queryKey: booksKey });
+    let previous: any[] = [];
+    qc.setQueryData(booksKey, (old: any) => { if (!old?.transactions) return old; const r = patchRows(old.transactions as any[], ids, patch); previous = r.previous; return { ...old, transactions: r.next }; });
+    return { ids, previous };
+  };
+  const undo = (ctx: Preview | undefined) => { if (ctx) qc.setQueryData(booksKey, (old: any) => old?.transactions ? { ...old, transactions: restoreRows(old.transactions as any[], ctx.previous) } : old); };
+  // Reload once the last save in a run finishes, so an earlier reload cannot overwrite a later pick.
+  const settled = (ctx: Preview | undefined) => { if (ctx) markSaving(ctx.ids, false); if (qc.isMutating({ mutationKey: saveKey }) <= 1) refreshBooks(); };
   const categorize = useServerFn(categorizeTransactionFn);
   const cm = useMutation({
+    mutationKey: saveKey,
     mutationFn: (v: { id: string; category: string | null }) => categorize({ data: { fundId, bankTransactionId: v.id, category: v.category } }),
-    onSuccess: refreshBooks, onError: (e: Error) => toast.error(e.message),
+    onMutate: (v) => preview([v.id], (row) => withBankCategory(row, v.category)),
+    onError: (e: Error, _v, ctx) => { undo(ctx); toast.error(e.message); },
+    onSettled: (_r, _e, _v, ctx) => settled(ctx),
   });
   const categorizeMany = useServerFn(categorizeTransactionsFn);
   const bulkCategory = useMutation({
     mutationFn: (v: { ids: string[]; category: string | null }) => categorizeMany({ data: { fundId, bankTransactionIds: v.ids, category: v.category } }),
-    onSuccess: (_r, v) => { toast.success(`Category saved on ${v.ids.length} line${v.ids.length === 1 ? "" : "s"}.`); setPicked(new Set()); refreshBooks(); },
-    onError: (e: Error) => toast.error(e.message),
+    mutationKey: saveKey,
+    onMutate: (v) => preview(v.ids, (row) => withBankCategory(row, v.category)),
+    onSuccess: (_r, v) => { toast.success(`Category saved on ${v.ids.length} line${v.ids.length === 1 ? "" : "s"}.`); setPicked(new Set()); },
+    onError: (e: Error, _v, ctx) => { undo(ctx); toast.error(e.message); },
+    onSettled: (_r, _e, _v, ctx) => settled(ctx),
   });
   const saveVendor = useServerFn(setTransactionVendorFn);
   const vm = useMutation({
     mutationFn: (v: { ids: string[]; vendor: string | null; from?: any }) => saveVendor({ data: { fundId, bankTransactionIds: v.ids, vendor: v.vendor } }),
-    onSuccess: (r: any, v) => {
-      void qc.invalidateQueries({ queryKey: ["fund-books", fundId] });
-      // Statement review shows the same record, so it reloads too.
-      void qc.invalidateQueries({ queryKey: ["bank-statement-detail", fundId] });
-      if (v.ids.length > 1) { toast.success(`Vendor saved on ${r.count} lines. ${r.skipped ?? 0} investor or asset lines left unchanged.`); setPicked(new Set()); refreshBooks(); return; }
-      refreshBooks();
-    },
-    onError: (e: Error) => toast.error(e.message),
+    mutationKey: saveKey,
+    onMutate: (v) => preview(v.ids, (row) => withBankVendor(row, v.vendor)),
+    onSuccess: (r: any, v) => { if (v.ids.length > 1) { toast.success(`Vendor saved on ${r.count} lines. ${r.skipped ?? 0} investor or asset lines left unchanged.`); setPicked(new Set()); } },
+    onError: (e: Error, _v, ctx) => { undo(ctx); toast.error(e.message); },
+    onSettled: (_r, _e, _v, ctx) => settled(ctx),
   });
   const tag = useServerFn(assignBankLineFn);
   const m = useMutation({
     mutationFn: (v: { row: any; choice: RelatedChoice }) => tag({ data: { fundId, bankTransactionId: v.row.id, ...v.choice, expected: bankAssignmentFromTag(v.row.tag) } }),
+    mutationKey: saveKey,
+    onMutate: (v) => preview([v.row.id], (row) => withBankRelated(row, v.choice)),
+    onSettled: (_r, _e, _v, ctx) => settled(ctx),
     onSuccess: (r: any, v) => {
-      refreshBooks();
-      void qc.invalidateQueries({ queryKey: ["bank-suggestions", fundId] });
-      void qc.invalidateQueries({ queryKey: ["bank-completion-matches", fundId] });
       setCompletionSource(v.choice.vendor || v.choice.investor || v.choice.asset ? v.row.id : null);
       if (r?.funding === "funded") toast.success("Wire counted. This investor is now funded.");
       else if (r?.funding === "counted") toast.success("Wire counted toward this investor. The amount doesn't equal their commitment yet.");
       else if (r?.funding === "not_counted") toast.error(`Investor saved on this line, but the wire was not counted toward funding. ${r.note ?? ""}`.trim());
-      void qc.invalidateQueries({ queryKey: ["fund-books", fundId] });
-      // Statement review shows the same record, so it reloads too.
-      void qc.invalidateQueries({ queryKey: ["bank-statement-detail", fundId] });
       if (r?.funding === "funded" || r?.funding === "counted") {
         void invalidateFund(qc, fundId);
         void qc.invalidateQueries({ predicate: (x) => ["onboarding-review", "onboarding-queue", "fund-investor", "fund-investor-records", "investor-record", "investment-readiness", "onboarding"].includes(String(x.queryKey[0])) });
       }
     },
-    onError: (e: Error) => toast.error(e.message),
+    onError: (e: Error, _v, ctx) => { undo(ctx); toast.error(e.message); },
   });
+  const savingNote = <span role="status" className="ml-2 text-xs text-muted-foreground">Saving…</span>;
   const valueOf = (t: any) => bankAssignmentCount(bankAssignmentFromTag(t.tag)) > 1 ? "conflict" : rowInvestorId(t) ? `inv:${rowInvestorId(t)}` : rowAsset(t) ? `asset:${rowAsset(t)}` : rowVendor(t) ? `vendor:${rowVendor(t)}` : "none";
   const recordedChoices = (t: any) => [t.tag?.onboarding_id ? `Investor: ${nameOf(t.tag.onboarding_id)}` : null, rowAsset(t) ? `Asset: ${rowAsset(t)}` : null, rowVendor(t) ? `Vendor: ${rowVendor(t)}` : null].filter(Boolean).join(" · ");
   const relatedName = (t: any) => bankAssignmentCount(bankAssignmentFromTag(t.tag)) > 1 ? "Review assignments" : rowInvestorId(t) ? nameOf(rowInvestorId(t)!) : rowAsset(t) ?? rowVendor(t) ?? "Not assigned";
-  const related = (t: any) => readOnly ? <span className="break-words">{relatedName(t)}</span> : <BankRelatedPicker key={`${t.id}-${valueOf(t)}`} value={valueOf(t)} label={`Related to ${rowDescription(t)}`} vendors={vendors} investors={investors} assets={(d.assets as string[]).map((a) => ({ id: a, name: a }))} managers={d.managers ?? []} category={t.books?.category} counted={!!t.countedOnboardingId} countedInvestor={t.countedOnboardingId ?? undefined} onSave={async (choice) => {
+  const related = (t: any) => readOnly ? <span className="break-words">{relatedName(t)}</span> : saving.has(t.id) ? <p className="min-h-9 break-words px-2 py-1.5">{relatedName(t)}{savingNote}</p> : <BankRelatedPicker key={`${t.id}-${valueOf(t)}`} value={valueOf(t)} label={`Related to ${rowDescription(t)}`} vendors={vendors} investors={investors} assets={(d.assets as string[]).map((a) => ({ id: a, name: a }))} managers={d.managers ?? []} category={t.books?.category} counted={!!t.countedOnboardingId} countedInvestor={t.countedOnboardingId ?? undefined} onSave={async (choice) => {
     if (canCount && choice.investor && t.direction !== "out" && Number(t.amount_cents) > 0 && !t.countedOnboardingId && !window.confirm(`Count this ${usd(Math.abs(Number(t.amount_cents)))} wire toward ${nameOf(choice.investor)}'s funding? This cannot be undone here.`)) throw new Error("Assignment not saved. Funding confirmation was canceled.");
     return m.mutateAsync({ row: t, choice });
   }} />;
@@ -158,10 +177,10 @@ export function Transactions({ fundId, d, readOnly = false, staff = false, canCo
   const amount = (t: any) => <span className={cn("whitespace-nowrap font-medium tabular-nums", t.direction !== "out" && "text-success")}>{t.direction === "out" ? "-" : "+"}{usd(Math.abs(Number(t.amount_cents)))}</span>;
 
   const editors = {
-    category: (t: any, className?: string) => <SearchableSelect aria-label="Category" placeholder="Add category" searchPlaceholder="Search categories…" className={className ?? ""} options={categoryOptions(t)} value={t.books?.category ?? ""} disabled={cm.isPending} onValueChange={(v) => cm.mutate({ id: t.id, category: v === NONE ? null : v })} />,
+    category: (t: any, className?: string) => <SearchableSelect aria-label="Category" placeholder="Add category" searchPlaceholder="Search categories…" className={className ?? ""} options={categoryOptions(t)} value={t.books?.category ?? ""} disabled={saving.has(t.id)} onValueChange={(v) => cm.mutate({ id: t.id, category: v === NONE ? null : v })} />,
   };
   const hints = {
-    category: (t: any) => { const sug = suggestedCategory(t); return sug ? <button type="button" className="ml-2 mt-0.5 text-left text-xs text-primary underline" disabled={cm.isPending} onClick={() => cm.mutate({ id: t.id, category: sug })}>Use suggested: {sug}</button> : null; },
+    category: (t: any) => { if (saving.has(t.id)) return savingNote; const sug = suggestedCategory(t); return sug ? <button type="button" className="ml-2 mt-0.5 text-left text-xs text-primary underline" onClick={() => cm.mutate({ id: t.id, category: sug })}>Use suggested: {sug}</button> : null; },
   };
   const plain = (value: string | null, empty: string) => value ?? <span className="text-muted-foreground">{empty}</span>;
 

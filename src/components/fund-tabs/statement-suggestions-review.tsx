@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { updateStatementLinesFn } from "@/lib/fund-books.functions";
-import { invalidateFund } from "@/lib/fund-query-keys";
+import { invalidateFundMoney } from "@/lib/fund-query-keys";
 import { statementNameSuggestions, type StatementNameSuggestion } from "@/lib/statement-name-suggestions";
 import { STATEMENT_BATCH_LIMIT, statementSuggestionSave, suggestionKey, unambiguousStatementPick, type StatementPick } from "@/lib/statement-suggestion-batch";
 import { fmtDate, usd } from "./shared";
@@ -44,7 +44,7 @@ export function StatementSuggestionsReview({ fundId, statement, investors }: { f
       const saved = result.outcomes.length - unsaved.size;
       if (saved) toast.success(`Suggestions saved on ${saved} line${saved === 1 ? "" : "s"}. Apply the statement after reviewing all lines.`);
       if (unsaved.size) toast.warning(`${unsaved.size} line${unsaved.size === 1 ? " was" : "s were"} not saved. Check the results below.`);
-      void invalidateFund(qc, fundId);
+      void invalidateFundMoney(qc, fundId);
     },
     onError: (error: Error) => toast.error(error.message),
   });
