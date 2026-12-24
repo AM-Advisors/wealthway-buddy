@@ -51742,6 +51742,113 @@ export type Database = {
         }
         Relationships: []
       }
+      subscription_amendment_emails: {
+        Row: {
+          amendment_id: string
+          amendment_kind: string
+          created_at: string
+          id: string
+          note: string | null
+          offering_id: string
+          onboarding_id: string
+          outcome: string
+          recipient_email: string
+          sent_by: string | null
+          signer_key: string
+        }
+        ComputedFields: never
+        Insert: {
+          amendment_id: string
+          amendment_kind: string
+          created_at?: string
+          id?: string
+          note?: string | null
+          offering_id: string
+          onboarding_id: string
+          outcome: string
+          recipient_email: string
+          sent_by?: string | null
+          signer_key: string
+        }
+        Update: {
+          amendment_id?: string
+          amendment_kind?: string
+          created_at?: string
+          id?: string
+          note?: string | null
+          offering_id?: string
+          onboarding_id?: string
+          outcome?: string
+          recipient_email?: string
+          sent_by?: string | null
+          signer_key?: string
+        }
+        Relationships: []
+      }
+      subscription_amount_amendments: {
+        Row: {
+          agreements: NonNullable<Json>
+          amendment_text: string
+          cancellation_reason: string | null
+          cancelled_at: string | null
+          cancelled_by: string | null
+          id: string
+          new_amount_cents: number
+          offering_id: string
+          onboarding_id: string
+          reason: string
+          requested_at: string
+          requested_by: string
+          signature: Json | null
+          signed_amount_cents: number
+          signed_at: string | null
+          signed_by: string | null
+          signer_name: string | null
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          agreements: NonNullable<Json>
+          amendment_text: string
+          cancellation_reason?: string | null
+          cancelled_at?: string | null
+          cancelled_by?: string | null
+          id?: string
+          new_amount_cents: number
+          offering_id: string
+          onboarding_id: string
+          reason: string
+          requested_at?: string
+          requested_by: string
+          signature?: Json | null
+          signed_amount_cents: number
+          signed_at?: string | null
+          signed_by?: string | null
+          signer_name?: string | null
+          status?: string
+        }
+        Update: {
+          agreements?: NonNullable<Json>
+          amendment_text?: string
+          cancellation_reason?: string | null
+          cancelled_at?: string | null
+          cancelled_by?: string | null
+          id?: string
+          new_amount_cents?: number
+          offering_id?: string
+          onboarding_id?: string
+          reason?: string
+          requested_at?: string
+          requested_by?: string
+          signature?: Json | null
+          signed_amount_cents?: number
+          signed_at?: string | null
+          signed_by?: string | null
+          signer_name?: string | null
+          status?: string
+        }
+        Relationships: []
+      }
       subscription_commitment_updates: {
         Row: {
           actor_user_id: string | null

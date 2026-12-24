@@ -11,6 +11,8 @@ export type ActivityRecord = {
   assetLabel: string | null;
   vendor: string | null;
   countedOnboardingId: string | null;
+  /** The labelled investment holds earlier imported money, so this deposit waits for review. */
+  earlierImportedReceipt?: boolean;
 };
 
 export type LineActivity = ActivityRecord & {

@@ -1,4 +1,7 @@
 import { InviteInvestorButton, InviteInvestorMenuItem } from "@/components/personal-investment-link";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { InvestorAmountsCell, InvestorAmountsFigures } from "@/components/investor-amounts";
+import { AMOUNT_FILTERS, amountFilterValue, amountTotals, matchesAmountFilter, type AmountFilter } from "@/lib/investor-amounts";
 import { TestInvestorBadge } from "@/components/test-investor-control";
 import { InvestorSortControls, useInvestorSort } from "@/components/investor-sort-controls";
 import { sortInvestorRows } from "@/lib/investor-list-sort";
@@ -69,6 +72,7 @@ export function ManagerFundInvestors({ fundId, moreSections }: { fundId: string;
   const [chooser, setChooser] = useState(false);
   const [filter, setFilter] = useState<RosterFilter>("all");
   const [showTests, setShowTests] = useState(false);
+  const [amountFilter, setAmountFilter] = useState<AmountFilter>("all");
   const [moreOpen, setMoreOpen] = useState(false);
   const [change, setChange] = useState<{ kind: "transfer" | "signature"; onboardingId: string; name: string } | null>(null);
   const qc = useQueryClient();
@@ -120,6 +124,8 @@ export function ManagerFundInvestors({ fundId, moreSections }: { fundId: string;
   const activeItems = items.filter((r) => !r.isTestInvestor);
   const testItems = items.filter((r) => r.isTestInvestor);
   const linkedRecords = linkedInvestorRecords(fundId, items);
+  const totals = amountTotals(activeItems.flatMap((r) => r.amounts ? [r.amounts] : []));
+  const differCount = activeItems.filter((r) => r.amounts?.differs).length;
   // Invitations: onboarding invites not yet opened + fund-access invitees who haven't started. Never shown as investments.
   // Display-only de-duplication: the same person can appear as an investment, an earlier application and an invitation.
   // Investments are the canonical roster; other rows show only when they don't match an investment already listed.
@@ -144,8 +150,8 @@ export function ManagerFundInvestors({ fundId, moreSections }: { fundId: string;
     const fact = { onboardingId, offeringId: fundId, fundingStatus: null, intendedCents: null, readiness: rr.readiness };
     return (!drill.stage || funnelStageOf(fact) === drill.stage) && (!drill.bucket || managerBucketOf(fact) === drill.bucket);
   };
-  const shown = sortInvestorRows((showTests ? testItems : activeItems).filter((r) => drillMatch(r.onboardingId)).filter((r) => showTests || rosterFilterMatches(filter, readinessById.get(r.onboardingId))).filter((r) => !term || r.name.toLowerCase().includes(term) || (r.profileLabel ?? "").toLowerCase().includes(term) || (r.entityName ?? "").toLowerCase().includes(term) || (r.contacts ?? []).some((c) => c.name.toLowerCase().includes(term))), sort, direction, (r) => ({ id: r.onboardingId, name: r.entityName ?? r.name, date: r.investmentDate, amount: r.amountCents, progress: rosterProgress(readinessById.get(r.onboardingId)) }));
-  const shownLegacy = sortInvestorRows(showTests ? [] : legacy.filter(() => !drill.stage && !drill.bucket && filter === "all").filter((a) => !term || String(a.name ?? "").toLowerCase().includes(term)), sort, direction, (r: any) => ({ id: String(r.applicationId), name: managerRowFromApplication(r).investor, date: r.investmentDate ?? null, amount: r.commitmentCents ?? null }));
+  const shown = sortInvestorRows((showTests ? testItems : activeItems).filter((r) => drillMatch(r.onboardingId)).filter((r) => showTests || rosterFilterMatches(filter, readinessById.get(r.onboardingId))).filter((r) => amountFilter === "all" || (r.amounts ? matchesAmountFilter(r.amounts, amountFilter) : false)).filter((r) => !term || r.name.toLowerCase().includes(term) || (r.profileLabel ?? "").toLowerCase().includes(term) || (r.entityName ?? "").toLowerCase().includes(term) || (r.contacts ?? []).some((c) => c.name.toLowerCase().includes(term))), sort, direction, (r) => ({ id: r.onboardingId, name: r.entityName ?? r.name, date: r.investmentDate, amount: r.amountCents, signed: r.amounts?.signedCents ?? null, received: r.amounts?.receivedCents ?? null, remaining: r.amounts?.remainingCents ?? null, progress: rosterProgress(readinessById.get(r.onboardingId)) }));
+  const shownLegacy = sortInvestorRows(showTests ? [] : legacy.filter(() => !drill.stage && !drill.bucket && filter === "all" && amountFilter === "all").filter((a) => !term || String(a.name ?? "").toLowerCase().includes(term)), sort, direction, (r: any) => ({ id: String(r.applicationId), name: managerRowFromApplication(r).investor, date: r.investmentDate ?? null, amount: r.commitmentCents ?? null }));
 
   if (records.isLoading) return <p className="text-sm text-muted-foreground">Loading investors…</p>;
   if (records.error) return <p className="text-sm text-destructive">{(records.error as Error).message}</p>;
@@ -265,27 +271,35 @@ export function ManagerFundInvestors({ fundId, moreSections }: { fundId: string;
         ))}
       </div>}
 
+        {!showTests && activeItems.some((r) => r.amounts) ? <section aria-label="Fund amounts" className="space-y-1">
+          <InvestorAmountsFigures signedCents={totals.signedCents} committedCents={totals.committedCents} receivedCents={totals.receivedCents} remainingCents={Math.max(0, totals.committedCents - totals.receivedCents)} signedEmpty="$0" />
+          <p className="text-xs text-muted-foreground">Active investors only.{totals.unsigned ? ` ${totals.unsigned} ${totals.unsigned === 1 ? "investor has" : "investors have"} not signed yet, so Signed for does not include them.` : ""}{differCount ? ` ${differCount} ${differCount === 1 ? "investor has" : "investors have"} a commitment that differs from the signed amount.` : ""}</p>
+        </section> : null}
         <div className="space-y-3">
           <div className="flex flex-wrap items-center gap-2">
             <Input className="sm:w-64" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search investors" aria-label="Search investors" />
             <InvestorSortControls />
+            <Select value={amountFilter} onValueChange={(value) => setAmountFilter(amountFilterValue(value))}>
+              <SelectTrigger aria-label="Filter investors by amounts" className="w-64"><SelectValue /></SelectTrigger>
+              <SelectContent>{AMOUNT_FILTERS.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}</SelectContent>
+            </Select>
             {drill.stage || drill.bucket ? <p className="text-sm">Showing: <b>{drill.stage ? (FUNNEL_LABELS as any)[drill.stage] ?? drill.stage : (MANAGER_BUCKET_LABELS as any)[drill.bucket!] ?? drill.bucket}</b> · <Link to="/manager/fund/$fundId/investors" params={{ fundId }} className="underline">Show all</Link></p> : null}
           </div>
-          {shown.length === 0 && shownLegacy.length === 0 && shownInvites === 0 ? <p className="rounded-md border py-8 text-center text-sm text-muted-foreground">{term ? "No investors match your search." : drill.stage || drill.bucket || (!showTests && filter !== "all") ? "No investors match the selected filters. Show all investors to see the full list." : showTests ? "No test investors in this fund. Harmonious can mark one from the investor's account." : activeItems.length > 0 || legacy.length > 0 || pendingCount > 0 ? "No investors to display in this view." : canAdd ? "No active investors yet. Use Add investor to begin." : "No active investors yet."}</p> :
+          {shown.length === 0 && shownLegacy.length === 0 && shownInvites === 0 ? <p className="rounded-md border py-8 text-center text-sm text-muted-foreground">{term ? "No investors match your search." : drill.stage || drill.bucket || amountFilter !== "all" || (!showTests && filter !== "all") ? "No investors match the selected filters. Show all investors to see the full list." : showTests ? "No test investors in this fund. Harmonious can mark one from the investor's account." : activeItems.length > 0 || legacy.length > 0 || pendingCount > 0 ? "No investors to display in this view." : canAdd ? "No active investors yet. Use Add investor to begin." : "No active investors yet."}</p> :
             <div className="overflow-hidden rounded-xl border bg-card">
             <ul className="divide-y">
               {shown.map((r) => { const s = oneStatus(r); const body = (<>
                     <InvestorNameCell name={r.entityName ?? r.name} badges={r.isTestInvestor ? <TestInvestorBadge className="ml-2 border-accent text-foreground" /> : null}>
                       {r.entityName ? <EntityContacts r={r} /> : <p className="truncate text-xs text-muted-foreground">{r.nameMissing && r.profileLabel && r.profileLabel === r.name ? "Contact name needed" : (r.profileLabel ?? r.profileType ?? "Profile needed")}{r.claimState === "prepared" ? (r.invited ? " · Invited, not signed in yet" : " · Not signed in yet") : ""}</p>}</InvestorNameCell>
-                    <div><p className="text-base font-medium">{r.amountCents != null ? money(r.amountCents) : <span className="text-sm font-normal text-muted-foreground">No amount yet</span>}</p><p className="mt-1 text-xs text-muted-foreground">Investment date: {r.investmentDate ? fmtDate(r.investmentDate) : "Not recorded"}</p></div>
+                    <div><InvestorAmountsCell amounts={r.amounts} fallbackCents={r.amountCents} /><p className="mt-1 text-xs text-muted-foreground">Investment date: {r.investmentDate ? fmtDate(r.investmentDate) : "Not recorded"}</p></div>
                     <div className="min-w-0"><Badge variant={s.tone}>{s.label}</Badge><p className="mt-1 truncate text-sm text-muted-foreground">{nextLine(s.rc)}</p>{progressBar(r.onboardingId)}{stageChips(r.onboardingId)}</div>
-                  </>); const rowClass = "grid min-w-0 basis-full flex-1 gap-1 sm:basis-auto sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,2fr)] sm:items-center sm:gap-4"; return (
+                  </>); const rowClass = "grid min-w-0 basis-full flex-1 gap-1 sm:basis-auto sm:grid-cols-[minmax(0,2fr)_minmax(11.5rem,1.2fr)_minmax(0,2fr)] sm:items-center sm:gap-4"; return (
                 <li key={r.onboardingId} className="flex flex-wrap items-center gap-3 p-3 hover:bg-muted/30 sm:flex-nowrap">
                   {readOnly ? <><div className={rowClass}>{body}</div>{records.data?.canViewPerspective && <InvestorPerspectiveButton onboardingId={r.onboardingId} label={r.isTestInvestor ? "Test walkthrough" : "View client perspective"} />}{teamMember && !r.hasAccount ? <InviteInvestorButton onboardingId={r.onboardingId} compact /> : null}</> : <><Link to={recordTo} params={{ fundId, onboardingId: r.onboardingId }} className={rowClass}>{body}</Link><FillForInvestorButton onboardingId={r.onboardingId} name={r.name} /><InvestorPerspectiveButton onboardingId={r.onboardingId} label={r.isTestInvestor ? "Test walkthrough" : "View client perspective"} />{rowMenu(r)}</>}
                 </li>); })}
               {shownLegacy.map((row: any) => { const s = managerRowFromApplication(row); const linked = linkedRecords.get(row.applicationId); return (
                 <li key={row.applicationId} className="flex items-center gap-3 p-3 hover:bg-muted/30">
-                  <Link {...(linked ? { to: recordTo, params: { fundId, onboardingId: linked.onboardingId } } : { to: applicationTo, params: { applicationId: row.applicationId } })} className="grid min-w-0 flex-1 gap-1 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,2fr)] sm:items-center sm:gap-4">
+                  <Link {...(linked ? { to: recordTo, params: { fundId, onboardingId: linked.onboardingId } } : { to: applicationTo, params: { applicationId: row.applicationId } })} className="grid min-w-0 flex-1 gap-1 sm:grid-cols-[minmax(0,2fr)_minmax(11.5rem,1.2fr)_minmax(0,2fr)] sm:items-center sm:gap-4">
                     <InvestorNameCell name={s.investor}><p className="truncate text-xs text-muted-foreground">{prettyStatus(s.investingAs)} · Earlier application</p></InvestorNameCell>
                     <p className="text-base font-medium">{s.commitmentCents ? money(s.commitmentCents) : <span className="text-sm font-normal text-muted-foreground">No amount yet</span>}</p>
                     <div className="min-w-0"><Badge variant="outline">{prettyStatus(row.stage)}</Badge><p className="mt-1 truncate text-sm text-muted-foreground">{s.nextAction}</p></div>

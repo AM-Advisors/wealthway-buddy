@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { AmendmentEmailStatus, amendmentEmailToast } from "./amendment-email-status";
 import { Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -36,7 +37,7 @@ function PrepareDialog({ open, onOpenChange, onboardingId, data, refresh }: { op
   const input = { onboardingId, agreements, addedIds, removedIds, reason, effectiveDate: date, reviewed };
   const issue = partyAmendmentProblem(input, data.parties);
   const text = partyAmendmentText(input, data.parties, data.sources.filter(s => agreements.some(a => a.key === s.key)));
-  const mutation = useMutation({ mutationFn: () => save({ data: input }), onSuccess: async () => { await refresh(); onOpenChange(false); toast.success("Amendment saved for the required people to sign."); }, onError: e => toast.error(e.message) });
+  const mutation = useMutation({ mutationFn: () => save({ data: input }), onSuccess: async (r) => { await refresh(); onOpenChange(false); amendmentEmailToast("Amendment saved.", r.emails); }, onError: e => toast.error(e.message) });
   const addMutation = useMutation({ mutationFn: () => add({ data: { onboardingId, firstName: first, lastName: last, email, role } }), onSuccess: async r => { await refresh(); setAdded(v => [...v, r.relationshipId]); setFirst(""); setLast(""); setEmail(""); setReviewed(false); toast.success(r.underReview ? "Proposed party saved. Harmonious must review a possible existing match." : "Proposed party saved, not yet added to the subscription."); }, onError: e => toast.error(e.message) });
   return <Dialog open={open} onOpenChange={onOpenChange}><DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto"><DialogHeader><DialogTitle>Prepare subscription party amendment</DialogTitle></DialogHeader>
     <div className="space-y-4" onChangeCapture={() => setReviewed(false)}>
@@ -73,6 +74,7 @@ function PartyAmendmentCard({ row, canManage, canReview, refresh }: { row: Party
     {row.status === "open" && row.mySignerKeys.length ? <><Label htmlFor={`party-sign-name-${row.id}`}>Your full legal name</Label><Input id={`party-sign-name-${row.id}`} value={name} onChange={e => { setName(e.target.value); setAgreed(false); }} /><label className="flex gap-2"><Checkbox checked={agreed} onCheckedChange={v => setAgreed(v === true)} />I read and agree to this exact amendment and consent to sign electronically.</label></> : null}
     {row.problem ? <p role="status" className="text-sm">{row.problem}</p> : null}
     <Button variant="outline" onClick={() => mutation.mutate(async () => { const r = await copy({ data: { id: row.id } }); const response = await fetch(r.url); if (!response.ok) throw new Error("Couldn't download the amendment."); const blob = await response.blob(); const url = URL.createObjectURL(blob); const a = document.createElement("a"); a.href = url; a.download = "subscription-party-amendment.pdf"; a.click(); setTimeout(() => URL.revokeObjectURL(url), 30000); })}>Download party amendment</Button>
+    {canManage && row.status === "open" ? <AmendmentEmailStatus kind="party" id={row.id} onboardingId={row.onboardingId} /> : null}
     {canManage ? <Button variant="outline" className="ml-2" onClick={() => { void navigator.clipboard.writeText(`${window.location.origin}/subscription-amendment/${row.id}`).then(() => toast.success("Signing page copied. Each designated person signs in to their own account."), () => toast.error("Could not copy the signing page.")); }}>Copy signing page</Button> : null}
     {canManage ? <Link className="ml-3 text-primary underline" to="/subscription-amendment/$amendmentId" params={{ amendmentId: row.id }}>Open signing page</Link> : null}
     {canManage && row.status === "open" ? <div className="flex flex-wrap gap-2"><Button disabled={Boolean(row.problem) || mutation.isPending} onClick={() => { if (window.confirm("Apply this signed amendment to the party records? Investment amounts and account access stay unchanged.")) mutation.mutate(() => finish({ data: { id: row.id, cancel: false, reason: "" } })); }}>Make amendment effective</Button><Button variant="outline" onClick={() => { const reason = window.prompt("Reason for cancelling the amendment"); if (reason) mutation.mutate(() => finish({ data: { id: row.id, cancel: true, reason } })); }}>Cancel party amendment</Button></div> : null}

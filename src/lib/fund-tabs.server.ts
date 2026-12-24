@@ -34,6 +34,51 @@ export async function canCountFunding(uid: string, fundId: string) {
   return mayCountFunding({ staff, listedManagerOfFund: managed.includes(fundId) });
 }
 
+/**
+ * Whether a deposit labelled to each investment would be held for review because that investment
+ * holds earlier imported money no reviewed wire accounts for. Read only; the decision itself stays in applyBankActivity.
+ */
+export async function earlierReceiptCheck(onboardingIds: string[]) {
+  const ids = [...new Set(onboardingIds.filter(Boolean))];
+  const byOnboarding = new Map<string, any[]>();
+  const d = await db();
+  for (let start = 0; start < ids.length; start += 100) {
+    const { data, error } = await d.from("investor_onboarding_events").select("id, onboarding_id, event, detail, subject_id")
+      .in("onboarding_id", ids.slice(start, start + 100)).in("event", ["manual_receipt_recorded", "manual_receipt_removed", "bank_transaction_matched"]).order("id").limit(5000);
+    if (error) throw new Error("Couldn't check earlier receipts for these wires. Try again.");
+    for (const e of (data ?? []) as any[]) { const list = byOnboarding.get(String(e.onboarding_id)) ?? []; list.push(e); byOnboarding.set(String(e.onboarding_id), list); }
+  }
+  const { liveManualReceipts } = await import("@/lib/receipt-removal");
+  const { additionalDepositReview } = await import("@/lib/manual-receipt-match");
+  return (onboardingId: string | null | undefined, depositCents: number) => {
+    const events = byOnboarding.get(String(onboardingId ?? "")) ?? [];
+    if (!events.length) return false;
+    const receipts = liveManualReceipts(events).filter((e: any) => e.event === "manual_receipt_recorded").map((e: any) => ({ id: String(e.id), amountCents: Number(e.detail?.amountCents ?? 0), source: e.detail?.source ?? null }));
+    const matches = events.filter((e) => e.event === "bank_transaction_matched").map((e) => ({ confirmsManualReceiptId: e.detail?.confirmsManualReceiptId ? String(e.detail.confirmsManualReceiptId) : null, coversHistoricalCents: Number(e.detail?.coversHistoricalCents ?? 0) }));
+    return additionalDepositReview(receipts, matches, 0, Math.abs(depositCents)) !== null;
+  };
+}
+
+/**
+ * The one step that counts a labelled deposit toward an investor, shared by Bank activity, Statement review and
+ * hand-entered lines. Only Harmonious or this fund's listed manager counts; if the receipt path refuses, the label stays and the reason is returned.
+ */
+export async function countLabelledDeposit(uid: string, fundId: string, bankTransactionId: string, onboardingId: string, trigger: string) {
+  if (!(await canCountFunding(uid, fundId))) return { funding: "label_only" as const, note: "Harmonious or this fund's manager reviews this wire before it counts toward the investor." };
+  const d = await db();
+  try {
+    const engine = await import("@/lib/investor-onboarding.server");
+    const out: any = await engine.applyBankActivity(uid, { bankTransactionId, onboardingId });
+    const { data: ob } = await d.from("investor_onboardings").select("application_id").eq("id", onboardingId).maybeSingle();
+    await d.from("bank_transactions").update({ matched_application_id: (ob as any)?.application_id ?? null, matched_by: uid, matched_at: new Date().toISOString() }).eq("id", bankTransactionId);
+    await engine.reconcileInvestmentReadiness(onboardingId, { actorUserId: uid, trigger });
+    return { funding: out?.fundingStatus === "funded" ? "funded" as const : "counted" as const, note: null as string | null };
+  } catch (e) {
+    const message = e instanceof Error ? e.message.replace(/^Forbidden:\s*/, "") : "";
+    return { funding: "not_counted" as const, note: message || "This wire could not be counted toward the investor." };
+  }
+}
+
 export async function assertFund(uid: string, fundId: string) {
   const { requireFundAccess } = await import("@/lib/fund-access.server");
   const a = await requireFundAccess(await db(), uid, fundId, "manage");
@@ -112,6 +157,8 @@ export async function investorGrid(fundId: string, onlyOnboardingId?: string, in
   const human = (s: string | null | undefined) => s ? s.replace(/[_-]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()) : null;
   const classSplits = classApplicable ? await (await import("@/lib/class-split.server")).liveClassSplits(fundId) : new Map<string, { classKey: string; amountCents: number }[]>();
   const { splitLabel } = await import("@/lib/class-split");
+  // Signed, committed and received side by side, read once for the whole fund.
+  const amountsBy = await (await import("@/lib/investor-amounts.server")).investorAmountsFor(await db(), (data ?? []) as any[]);
   return ((data ?? []) as any[]).map((o) => {
     const p = byId.get(o.person_id) ?? (!o.person_id && o.investor_user_id ? byUser.get(o.investor_user_id) : null) ?? {};
     const entity = isEntityProfile(o.investment_profiles?.profile_type);
@@ -159,6 +206,7 @@ export async function investorGrid(fundId: string, onlyOnboardingId?: string, in
       missing,
       committedCents,
       receivedCents: recordedReceivedCents(o.funding_status, Number(o.funded_amount_cents ?? 0)),
+      amounts: amountsBy.get(o.id) ?? null,
       kycLabel: `${entity ? "KYB" : "KYC"}: ${identityScreeningSummary(kyc, aml).label}`,
       kycOk,
       docs,
@@ -437,7 +485,11 @@ export async function books(fundId: string, includeTests = true) {
   const txIds = ((txns ?? []) as any[]).map((t) => String(t.id));
   const { data: countedRows } = txIds.length ? await d.from("investor_onboarding_events").select("subject_id, onboarding_id").eq("event", "bank_transaction_matched").in("subject_id", txIds) : { data: [] as any[] };
   const countedByTx = new Map(((countedRows ?? []) as any[]).map((c) => [String(c.subject_id), String(c.onboarding_id)]));
-  const transactions = ((txns ?? []) as any[]).map((t) => ({ ...t, direction: bankTxDirection(t), tag: tagMap.get(t.id) ?? null, books: catByTx.get(String(t.id)) ?? null, countedOnboardingId: countedByTx.get(String(t.id)) ?? null }));
+  // Labelled deposits that do not count yet say why, on the line itself.
+  const uncounted = ((txns ?? []) as any[]).filter((t) => !countedByTx.has(String(t.id)) && tagMap.get(t.id)?.onboarding_id && Number(t.amount_cents) > 0);
+  const heldByEarlierReceipt = uncounted.length ? await earlierReceiptCheck(uncounted.map((t) => String(tagMap.get(t.id).onboarding_id))) : null;
+  const transactions = ((txns ?? []) as any[]).map((t) => ({ ...t, direction: bankTxDirection(t), tag: tagMap.get(t.id) ?? null, books: catByTx.get(String(t.id)) ?? null, countedOnboardingId: countedByTx.get(String(t.id)) ?? null,
+    earlierImportedReceipt: Boolean(heldByEarlierReceipt && !countedByTx.has(String(t.id)) && Number(t.amount_cents) > 0 && heldByEarlierReceipt(tagMap.get(t.id)?.onboarding_id, Number(t.amount_cents))) }));
   return {
     transactions,
     ...feeManagers,
@@ -549,17 +601,8 @@ export async function tagTransaction(uid: string, fundId: string, t: { bankTrans
   if (action !== "count" || !t.onboardingId) return { ok: true, funding: action === "already_counted" ? "already_counted" as const : "label_only" as const, note: null as string | null };
   // Harmonious or the fund's own listed manager picking the investor on an incoming wire counts it through the one receipt path, the
   // same as Match wire on the investor's page. If that path refuses, the label stays and the reason is shown.
-  try {
-    const engine = await import("@/lib/investor-onboarding.server");
-    const out: any = await engine.applyBankActivity(uid, { bankTransactionId: t.bankTransactionId, onboardingId: t.onboardingId });
-    const { data: ob } = await d.from("investor_onboardings").select("application_id").eq("id", t.onboardingId).maybeSingle();
-    await d.from("bank_transactions").update({ matched_application_id: (ob as any)?.application_id ?? null, matched_by: uid, matched_at: new Date().toISOString() }).eq("id", t.bankTransactionId);
-    await engine.reconcileInvestmentReadiness(t.onboardingId, { actorUserId: uid, trigger: "bank_activity_investor_pick" });
-    return { ok: true, funding: out?.fundingStatus === "funded" ? "funded" as const : "counted" as const, note: null as string | null };
-  } catch (e) {
-    const message = e instanceof Error ? e.message.replace(/^Forbidden:\s*/, "") : "";
-    return { ok: true, funding: "not_counted" as const, note: message || "This wire could not be counted toward the investor." };
-  }
+  const out = await countLabelledDeposit(uid, fundId, t.bankTransactionId, t.onboardingId, "bank_activity_investor_pick");
+  return { ok: true, funding: out.funding, note: out.note };
 }
 
 export async function addEntry(uid: string, fundId: string, e: { entryDate: string; description: string; category: string; direction: "in" | "out"; amountCents: number; bankTransactionId: string | null }) {

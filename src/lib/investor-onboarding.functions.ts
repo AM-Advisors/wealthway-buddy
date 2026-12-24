@@ -303,7 +303,7 @@ export const openExceptionsFn = createServerFn({ method: "POST" })
 export const applyBankActivityFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator(
-    z.object({ bankTransactionId: z.string().min(1), onboardingId: z.string().nullish(), additionalDepositConfirmation: z.object({ receiptKey: z.string().min(1), currentCents: z.number().int().nonnegative(), depositCents: z.number().int().positive() }).nullish() }).parse,
+    z.object({ bankTransactionId: z.string().min(1), onboardingId: z.string().nullish(), additionalDepositConfirmation: z.object({ receiptKey: z.string().min(1), currentCents: z.number().int().nonnegative(), depositCents: z.number().int().positive() }).nullish(), coverEarlierReceipt: z.object({ receiptKey: z.string().min(1), currentCents: z.number().int().nonnegative(), depositCents: z.number().int().positive() }).nullish() }).parse,
   )
   .handler(async ({ data, context }) => {
     const out = await (await engine()).applyBankActivity(context.userId, {
@@ -311,6 +311,7 @@ export const applyBankActivityFn = createServerFn({ method: "POST" })
       onboardingId: data.onboardingId ?? null,
       requestHistoricalReview: true,
       additionalDepositConfirmation: data.additionalDepositConfirmation ?? null,
+      coverEarlierReceipt: data.coverEarlierReceipt ?? null,
     });
     if (out.matched && data.onboardingId) await (await engine()).reconcileAfter([data.onboardingId], { actorUserId: context.userId, trigger: "applyBankActivity" });
     // An automatic match names its investment only in the result; reconcile that one too.

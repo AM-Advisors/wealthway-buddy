@@ -1,4 +1,6 @@
 import { BankRelatedPicker, type RelatedChoice } from "@/components/bank-related-picker";
+import { WireFundingStatus } from "@/components/wire-funding-status";
+import { wireFundingStatus } from "@/lib/bank-activity-funding";
 import { bankAssignmentFromTag, bankAssignmentCount } from "@/lib/bank-line-assignment";
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQueryClient, useInfiniteQuery } from "@tanstack/react-query";
@@ -132,6 +134,10 @@ export function Transactions({ fundId, d, readOnly = false, staff = false, canCo
     if (canCount && choice.investor && t.direction !== "out" && Number(t.amount_cents) > 0 && !t.countedOnboardingId && !window.confirm(`Count this ${usd(Math.abs(Number(t.amount_cents)))} wire toward ${nameOf(choice.investor)}'s funding? This cannot be undone here.`)) throw new Error("Assignment not saved. Funding confirmation was canceled.");
     return m.mutateAsync({ row: t, choice });
   }} />;
+  const wireStatus = (t: any) => {
+    const st = wireFundingStatus({ incoming: t.direction !== "out" && Number(t.amount_cents) > 0, investorId: t.tag?.onboarding_id ?? null, countedOnboardingId: t.countedOnboardingId ?? null, inBankActivity: true, earlierImportedReceipt: !!t.earlierImportedReceipt, canCount });
+    return st ? <WireFundingStatus fundId={fundId} status={st.status} reason={st.reason} bankTransactionId={t.id} onboardingId={t.tag?.onboarding_id ?? null} investorName={t.tag?.onboarding_id ? nameOf(t.tag.onboarding_id) : undefined} amountCents={Number(t.amount_cents)} canCount={canCount && !readOnly} staff={staff} /> : null;
+  };
   const categoryOptions = (t: any): SearchableOption[] => [{ value: NONE, label: "No category" }, ...categoryChoices(t.direction === "out" ? "out" : "in").map((c) => ({ value: c.value, label: c.label, detail: c.group }))];
   const suggestedCategory = (t: any) => t.books ? null : ruleCategory(rowDescription(t), t.direction === "out" ? "out" : "in");
 
@@ -239,7 +245,7 @@ export function Transactions({ fundId, d, readOnly = false, staff = false, canCo
                         </button>
                       </td>
                       <td className="px-3 py-3 text-right">{amount(t)}</td>
-                      <td className="w-64 px-2 py-2">{related(t)}{view.show === "conflicts" && <p className="mt-1 break-words text-xs text-muted-foreground">Recorded: {recordedChoices(t)}</p>}{t.countedOnboardingId && <Badge className="mt-1">Counted toward funding</Badge>}</td>
+                      <td className="w-64 px-2 py-2">{related(t)}{view.show === "conflicts" && <p className="mt-1 break-words text-xs text-muted-foreground">Recorded: {recordedChoices(t)}</p>}{wireStatus(t)}</td>
                       <td className="w-48 px-1 py-2">{readOnly ? <span className="px-2">{plain(t.books?.category ?? null, "No category")}</span> : <>{editors.category(t, CELL)}{hints.category(t)}</>}</td>
 
                     </tr>
@@ -264,6 +270,7 @@ export function Transactions({ fundId, d, readOnly = false, staff = false, canCo
                       {needs.map((n) => <Badge key={n} variant="outline" className="border-warning text-warning">Needs {n.toLowerCase()}</Badge>)}
                     </span>
                   </button>
+                  {wireStatus(t)}
                 </li>;
               })}
             </ul>

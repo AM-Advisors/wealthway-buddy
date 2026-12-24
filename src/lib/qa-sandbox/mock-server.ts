@@ -85,6 +85,10 @@ import { transferHolderChoicesFn, readTransferPaperworkFn, cancelSignatureUpdate
 import { createQaInvestorChanges, handleQaInvestorChangeCall, QA_INVESTOR_CHANGE_FNS, type QaInvestorChanges } from "./investor-changes-fixture";
 import { dateAmendmentsFn, requestDateAmendmentFn, signDateAmendmentFn, cancelDateAmendmentFn, dateAmendmentCopyFn } from "@/lib/subscription-date-amendment.functions";
 import { handleQaDateAmendment, QA_DATE_AMENDMENT_FNS } from "./date-amendment-fixture";
+import { handleQaAmountAmendment, QA_AMOUNT_AMENDMENT_FNS } from "./amount-amendment-fixture";
+import { amountAmendmentsFn, requestAmountAmendmentFn, signAmountAmendmentFn, cancelAmountAmendmentFn, amountAmendmentCopyFn } from "@/lib/subscription-amount-amendment.functions";
+import { amendmentEmailLogFn, sendAmendmentEmailsFn } from "@/lib/amendment-email.functions";
+import { mayCoverEarlierReceipt } from "@/lib/manual-receipt-match";
 import { fundK1ReportsFn } from "@/lib/fund-k1-report.functions";
 import { fundServiceAccessFn, setFundServiceAccessFn } from "@/lib/fund-paid-services.functions";
 import { createQaPaidServices, handleQaPaidServicesCall, QA_PAID_SERVICE_FNS, type QaPaidServices } from "./paid-services-fixture";
@@ -163,7 +167,7 @@ const KNOWN_FNS = [
   ...QA_INVESTOR_CHANGE_FNS,
   ...QA_PARTY_FNS,
   ...QA_SIGNATURE_FNS,
-  ...QA_BANK_ACTIVITY_FNS,
+  ...QA_BANK_ACTIVITY_FNS, ...QA_AMOUNT_AMENDMENT_FNS,
   ...QA_DISTRIBUTION_INFO_FNS,
   ...QA_ASSET_READER_FNS,
   ...QA_INVESTOR_ASSETS_FNS,
@@ -174,7 +178,7 @@ const KNOWN_FNS = [
 
 /** Map a server-function URL to the export name it was built from. Ids are base64 JSON: { file, export }. */
 function resolveFnName(url: string): string | null {
-  for (const [name, fn] of Object.entries({ fundServiceAccessFn, setFundServiceAccessFn, investorFundAssetsFn, fundSharingSettingsFn, saveFundSharingFn, readAssetAgreementFn, saveAssetWithAgreementFn, assetConnectionsFn, assetBankActivityFn, fundK1ReportsFn, distributionInfoStatusFn, resendDistributionInfoRequestFn, myDistributionInfoRequestsFn, infoConfirmationStatusFn, requestInfoConfirmationsFn, myInfoConfirmationsFn, confirmMyInformationFn, releaseConfirmationHoldFn, partyAmendmentsFn, partyAmendmentDetailFn, addAmendmentPartyFn, requestPartyAmendmentFn, signPartyAmendmentFn, excuseAmendmentSignerFn, finishPartyAmendmentFn, partyAmendmentCopyFn, transferHolderChoicesFn, dateAmendmentsFn, requestDateAmendmentFn, signDateAmendmentFn, cancelDateAmendmentFn, dateAmendmentCopyFn, fundBooksFn, categorizeTransactionFn, categorizeTransactionsFn, setTransactionVendorFn, tagTransactionFn, assignBankLineFn, bankAssignmentConflictsFn, bankSuggestionsFn, bankCompletionMatchesFn, approveBankSuggestionsFn, fundTeamFn, checkTeamInviteDeliveryFn, resendTeamInviteFn, reviewDetailFn, taggedDepositsFn, applyBankActivityFn, getWealthPortfolioView, listWealthPortfolioSubjects, saveWealthPortfolioRecord, previewWealthImport, commitWealthImport, listWealthReports, getWealthReportSnapshot, publishWealthReport, getWealthAuditTrail, getWealthFinancialRecords, saveWealthFinancialRecord, saveWealthHolding, listMyFamilies, createWealthFamily, addWealthFamilyMember, respondToFamilyInvitation, setMyFamilySharing, removeWealthFamilyMember, changeWealthFamilyLead, getWealthFamilyView, saveHoldingForFamilyMember, resendAccountConfirmation, issueAccountConfirmationCode, listStatementsFn, statementDetailFn, updateStatementLineFn, applyStatementFn, readTransferPaperworkFn, cancelSignatureUpdateFn, decideTransferFn, fundInvestorChangesFn, investmentSignatureUpdatesFn, investorSavedDetailsFn, requestSignatureUpdateFn, requestTransferFn, signSignatureUpdateFn, assetDetailFn, readAssetDocumentFn, uploadAssetDocumentFn, addAssetDocumentLinkFn, openAssetDocumentLinkFn, withdrawAssetDocumentLinkFn, updateInvestorRecordFn })) {
+  for (const [name, fn] of Object.entries({ amountAmendmentsFn, requestAmountAmendmentFn, signAmountAmendmentFn, cancelAmountAmendmentFn, amountAmendmentCopyFn, amendmentEmailLogFn, sendAmendmentEmailsFn, fundServiceAccessFn, setFundServiceAccessFn, investorFundAssetsFn, fundSharingSettingsFn, saveFundSharingFn, readAssetAgreementFn, saveAssetWithAgreementFn, assetConnectionsFn, assetBankActivityFn, fundK1ReportsFn, distributionInfoStatusFn, resendDistributionInfoRequestFn, myDistributionInfoRequestsFn, infoConfirmationStatusFn, requestInfoConfirmationsFn, myInfoConfirmationsFn, confirmMyInformationFn, releaseConfirmationHoldFn, partyAmendmentsFn, partyAmendmentDetailFn, addAmendmentPartyFn, requestPartyAmendmentFn, signPartyAmendmentFn, excuseAmendmentSignerFn, finishPartyAmendmentFn, partyAmendmentCopyFn, transferHolderChoicesFn, dateAmendmentsFn, requestDateAmendmentFn, signDateAmendmentFn, cancelDateAmendmentFn, dateAmendmentCopyFn, fundBooksFn, categorizeTransactionFn, categorizeTransactionsFn, setTransactionVendorFn, tagTransactionFn, assignBankLineFn, bankAssignmentConflictsFn, bankSuggestionsFn, bankCompletionMatchesFn, approveBankSuggestionsFn, fundTeamFn, checkTeamInviteDeliveryFn, resendTeamInviteFn, reviewDetailFn, taggedDepositsFn, applyBankActivityFn, getWealthPortfolioView, listWealthPortfolioSubjects, saveWealthPortfolioRecord, previewWealthImport, commitWealthImport, listWealthReports, getWealthReportSnapshot, publishWealthReport, getWealthAuditTrail, getWealthFinancialRecords, saveWealthFinancialRecord, saveWealthHolding, listMyFamilies, createWealthFamily, addWealthFamilyMember, respondToFamilyInvitation, setMyFamilySharing, removeWealthFamilyMember, changeWealthFamilyLead, getWealthFamilyView, saveHoldingForFamilyMember, resendAccountConfirmation, issueAccountConfirmationCode, listStatementsFn, statementDetailFn, updateStatementLineFn, applyStatementFn, readTransferPaperworkFn, cancelSignatureUpdateFn, decideTransferFn, fundInvestorChangesFn, investmentSignatureUpdatesFn, investorSavedDetailsFn, requestSignatureUpdateFn, requestTransferFn, signSignatureUpdateFn, assetDetailFn, readAssetDocumentFn, uploadAssetDocumentFn, addAssetDocumentLinkFn, openAssetDocumentLinkFn, withdrawAssetDocumentLinkFn, updateInvestorRecordFn })) {
     if (url.split("?")[0]?.endsWith(fn.url.split("?")[0] ?? fn.url)) return name;
   }
   const match = (text: string) => KNOWN_FNS.find((name) => text.includes(name)) ?? null;
@@ -206,6 +210,7 @@ export function handleQaServerCall(fnName: string, data: any, state: QaState): u
   if ((QA_FUND_SUBMISSION_FNS as readonly string[]).includes(fnName)) return handleQaFundSubmissionCall(fnName, data, (state.fundSubmissions ??= createQaFundSubmissions()));
   if ((QA_DISTRIBUTION_INFO_FNS as readonly string[]).includes(fnName)) return handleQaDistributionInfoCall(fnName, data, (state.distributionInfo ??= createQaDistributionInfo()), state.role === "staff" ? "staff" : "manager");
   if ((QA_PARTY_FNS as readonly string[]).includes(fnName)) return handleQaPartyAmendment(fnName, data, state.role, (state.investorChanges ??= createQaInvestorChanges()));
+  if ((QA_AMOUNT_AMENDMENT_FNS as readonly string[]).includes(fnName)) return handleQaAmountAmendment(fnName, data, state.role, (state.investorChanges ??= createQaInvestorChanges()));
   if ((QA_DATE_AMENDMENT_FNS as readonly string[]).includes(fnName)) return handleQaDateAmendment(fnName, data, state.role, (state.investorChanges ??= createQaInvestorChanges()));
   if ((QA_INVESTOR_CHANGE_FNS as readonly string[]).includes(fnName)) return handleQaInvestorChangeCall(fnName, data, state.role, (state.investorChanges ??= createQaInvestorChanges()));
   if ((QA_POA_FNS as readonly string[]).includes(fnName)) return handleQaPowerOfAttorneyCall(fnName, data, (state.powerOfAttorney ??= createQaPowerOfAttorney()));
@@ -216,12 +221,28 @@ export function handleQaServerCall(fnName: string, data: any, state: QaState): u
   if ((QA_ASSET_READER_FNS as readonly string[]).includes(fnName)) return handleQaAssetReaderCall(fnName, data, QA_FUND_ID, (state.assetReader ??= createQaAssetReader()));
   if ((QA_INVESTOR_CONTACT_FNS as readonly string[]).includes(fnName)) return handleQaInvestorContactCall(fnName, data, (state.investorContact ??= createQaInvestorContact()));
   if ((QA_SIGNATURE_FNS as readonly string[]).includes(fnName)) return handleQaSignatureCall(fnName, data, state.role, (state.signatures ??= createQaSignatures()));
+  if (fnName === "applyBankActivityFn" && String(data?.bankTransactionId ?? "").startsWith("qa-bank-")) {
+    // Fictional wire review from Bank activity or Statement review: an invented investment already holds $100,000 of earlier recorded money.
+    if (state.role !== "staff") throw new QaBlockedError("This investment has earlier imported receipts, so Harmonious reviews this wire before it is counted.");
+    const bank = (state.bankActivity ??= createQaBankActivity());
+    const row = bank.transactions.find((t) => t.id === data.bankTransactionId) as any;
+    if (!row || row.countedOnboardingId || row.direction !== "in") throw new QaBlockedError("Deposit unavailable or already counted.");
+    const covered = Number((state as any).qaCoveredCents ?? 0);
+    const review = row.earlierImportedReceipt ? additionalDepositReview([{ id: "qa-earlier", amountCents: 10000000, source: "wix_import" }], [{ confirmsManualReceiptId: null, coversHistoricalCents: covered }], 10000000, Math.abs(Number(row.amount_cents))) : null;
+    const covers = Boolean(review && additionalDepositConfirmed(review, data.coverEarlierReceipt));
+    if (covers && review && !mayCoverEarlierReceipt(review)) throw new QaBlockedError("This wire is larger than the earlier recorded money that is still unaccounted for. Review it as an additional deposit instead.");
+    if (review && !covers && !additionalDepositConfirmed(review, data.additionalDepositConfirmation)) return { matched: false, needsHistoricalConfirmation: true, historicalReview: review, bankTransactionId: row.id, onboardingId: data.onboardingId };
+    if (covers) (state as any).qaCoveredCents = covered + Math.abs(Number(row.amount_cents));
+    row.countedOnboardingId = data.onboardingId; row.earlierImportedReceipt = false;
+    return { matched: true, onboardingId: data.onboardingId, fundingStatus: "partially_funded", fundedAmountCents: review ? review.currentCents + (covers ? 0 : review.depositCents) : Math.abs(Number(row.amount_cents)), addedCents: covers ? 0 : Math.abs(Number(row.amount_cents)) };
+  }
   if (["reviewDetailFn", "taggedDepositsFn", "applyBankActivityFn"].includes(fnName)) {
     if (data?.onboardingId !== "qa-additional-wire" || state.role !== "staff") throw new QaBlockedError("Only the fictional staff receipt check is available.");
     if (fnName === "reviewDetailFn") return { onboarding: { funded_amount_cents: state.additionalWireCounted ? 17500000 : 10000000, accepted_amount_cents: 17500000, funding_status: state.additionalWireCounted ? "funded" : "partially_funded", stage: "awaiting_funds" }, canAdmit: false };
     if (fnName === "taggedDepositsFn") return { deposits: [{ bankTransactionId: "qa-additional-deposit", amountCents: 7500000, postedOn: "2026-12-21", description: "Fictional additional deposit", source: "Example", matched: Boolean(state.additionalWireCounted), matchedHere: Boolean(state.additionalWireCounted) }] };
     if (data.bankTransactionId !== "qa-additional-deposit" || state.additionalWireCounted) throw new QaBlockedError("Deposit unavailable or already counted.");
     const historicalReview = additionalDepositReview([{ id: "qa-historical", amountCents: 10000000, source: "wix_import" }], [], 10000000, 7500000)!;
+    if (additionalDepositConfirmed(historicalReview, data.coverEarlierReceipt)) { (state as any).additionalWireCovered = true; return { matched: true, fundingStatus: "partially_funded", fundedAmountCents: 10000000, addedCents: 0 }; }
     if (!additionalDepositConfirmed(historicalReview, data.additionalDepositConfirmation)) return { matched: false, needsHistoricalConfirmation: true, historicalReview, bankTransactionId: data.bankTransactionId };
     state.additionalWireCounted = true;
     return { matched: true, fundingStatus: "funded", fundedAmountCents: 17500000 };

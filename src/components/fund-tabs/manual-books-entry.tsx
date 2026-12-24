@@ -93,7 +93,12 @@ export function ManualTransactionForm({ fundId, investors }: { fundId: string; i
   const [f, setF] = useState(blank);
   const m = useMutation({
     mutationFn: () => add({ data: { fundId, postedOn: f.date, description: f.description, direction: f.direction, amountCents: toCents(f.amount), reference: f.reference.trim() || null, category: f.category || null, onboardingId: f.investor === "none" ? null : f.investor } }),
-    onSuccess: () => { toast.success("Bank transaction recorded."); setF(blank); void invalidateFund(qc, fundId); qc.invalidateQueries({ queryKey: ["fund-books", fundId] }); },
+    onSuccess: (r: any) => {
+      if (r?.funding === "funded") toast.success("Bank transaction recorded and counted. This investor is now funded.");
+      else if (r?.funding === "counted") toast.success("Bank transaction recorded and counted toward this investor.");
+      else if (r?.note) toast.warning(`Bank transaction recorded, but it does not count toward the investor yet. ${r.note}`);
+      else toast.success("Bank transaction recorded.");
+      setF(blank); void invalidateFund(qc, fundId); qc.invalidateQueries({ queryKey: ["fund-books", fundId] }); },
     onError: (e: Error) => toast.error(e.message),
   });
   return (

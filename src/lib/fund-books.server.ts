@@ -175,6 +175,13 @@ async function activityRecords(fundId: string, txIds: string[]): Promise<Map<str
     for (const t of (tags.data ?? []) as any[]) { const r = out.get(String(t.bank_transaction_id)); if (r) { r.onboardingId = t.onboarding_id ?? null; r.assetId = t.portfolio_asset_id ?? null; r.assetLabel = t.asset_label ?? null; r.vendor = t.vendor_name ?? null; } }
     for (const c of (counted.data ?? []) as any[]) { const r = out.get(String(c.subject_id)); if (r) r.countedOnboardingId = String(c.onboarding_id); }
   }
+  const open = [...out.values()].filter((r) => r.onboardingId && !r.countedOnboardingId);
+  if (open.length) {
+    const held = await (await import("@/lib/fund-tabs.server")).earlierReceiptCheck(open.map((r) => String(r.onboardingId)));
+    const { data: amounts } = await d.from("bank_transactions").select("id, amount_cents").eq("offering_id", fundId).in("id", open.map((r) => r.bankTransactionId).slice(0, 500));
+    const cents = new Map(((amounts ?? []) as any[]).map((a) => [String(a.id), Number(a.amount_cents)]));
+    for (const r of open) r.earlierImportedReceipt = (cents.get(r.bankTransactionId) ?? 0) > 0 && held(r.onboardingId, cents.get(r.bankTransactionId) ?? 0);
+  }
   return out;
 }
 
@@ -236,6 +243,8 @@ export async function statementDetail(uid: string, fundId: string, uploadId: str
     ...feeManagers,
     copyOf: statementCopyOf(upload as StatementCopyIdentity, (appliedRows ?? []) as StatementCopyIdentity[]),
     lines,
+    canCountFunding: await (await import("@/lib/fund-tabs.server")).canCountFunding(uid, fundId),
+    viewerIsStaff: await (await import("@/lib/fund-tabs.server")).isStaff(uid),
     investments,
     vendors,
     tie: balanceTie((upload as any).opening_balance_cents == null ? null : Number((upload as any).opening_balance_cents), (upload as any).closing_balance_cents == null ? null : Number((upload as any).closing_balance_cents), storedLines.map((line) => ({ amount_cents: Number(line.amount_cents), direction: line.direction }))),
@@ -288,7 +297,6 @@ export async function applyStatement(uid: string, fundId: string, uploadId: stri
   let applied = 0;
   let connected = 0;
   const receiptNotes: string[] = [];
-  const staffActor = await (await import("@/lib/fund-tabs.server")).canCountFunding(uid, fundId);
   // Identical lines on one statement (two wire fees on the same day) each get their own identity; a repeat of an already recorded line is still refused.
   const lineKeys = statementLineKeys(fundId, lines.map((l) => ({ id: String(l.id), line_no: Number(l.line_no), posted_on: String(l.posted_on), amount_cents: Number(l.amount_cents), direction: String(l.direction), description: String(l.description ?? "") })));
   for (const l of todo) {
@@ -341,19 +349,8 @@ export async function applyStatement(uid: string, fundId: string, uploadId: stri
     // Harmonious or the fund's own listed manager counts money toward an investor; anyone else leaves the deposit
     // tagged but unmatched so it stays in the review queue. The match is marked only after the receipt is counted.
     if (l.matched_onboarding_id && l.direction === "in") {
-      if (!staffActor) {
-        receiptNotes.push(`${l.description}: Harmonious will confirm this deposit before it counts toward the investor.`);
-      } else {
-        try {
-          const engine = await import("@/lib/investor-onboarding.server");
-          await engine.applyBankActivity(uid, { bankTransactionId: String(tx.id), onboardingId: String(l.matched_onboarding_id) });
-          const { data: ob } = await d.from("investor_onboardings").select("application_id").eq("id", l.matched_onboarding_id).maybeSingle();
-          await d.from("bank_transactions").update({ matched_application_id: (ob as any)?.application_id ?? null, matched_by: uid, matched_at: new Date().toISOString() }).eq("id", tx.id);
-          await engine.reconcileInvestmentReadiness(String(l.matched_onboarding_id), { actorUserId: uid, trigger: "statement_applied" });
-        } catch (e) {
-          receiptNotes.push(`${l.description}: ${e instanceof Error ? e.message : "receipt needs Harmonious review"}`);
-        }
-      }
+      const counted = await (await import("@/lib/fund-tabs.server")).countLabelledDeposit(uid, fundId, String(tx.id), String(l.matched_onboarding_id), "statement_applied");
+      if (counted.note) receiptNotes.push(`${l.description}: ${counted.note}`);
     }
     applied++;
   }
@@ -673,10 +670,12 @@ export async function addManualTransaction(uid: string, fundId: string, t: { pos
   }).select("id").single();
   if (error) throw new Error(error.code === "23505" ? "DUPLICATE - REVIEW REQUIRED: this bank line is already recorded." : "Couldn't record the bank line.");
   if (t.onboardingId) await (await import("./bank-line-assignment.server")).saveBankAssignment(uid, fundId, tx.id, { investor: t.onboardingId, asset: null, label: null, vendor: null });
+  // A hand-entered deposit with an investor goes through the same counting step as an imported line.
+  const counted = t.onboardingId && t.direction === "in" ? await (await import("@/lib/fund-tabs.server")).countLabelledDeposit(uid, fundId, String(tx.id), t.onboardingId, "manual_bank_line") : null;
   if (t.category && statementLineBooksAction({ category: t.category, alreadyBooked: false }) === "ledger") {
     await d.from("fund_ledger_entries").insert({ offering_id: fundId, entry_date: t.postedOn, description: t.description, category: t.category, direction: t.direction, amount_cents: t.amountCents, bank_transaction_id: tx.id, created_by: uid });
   }
-  return { id: String(tx.id) };
+  return { id: String(tx.id), funding: counted?.funding ?? null, note: counted?.note ?? null };
 }
 
 /** Attach a copy of a fund bill (private storage). Replacing is refused once one is attached. */

@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ApprovalButton } from "@/components/approval-button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
+import { WireReviewDialog } from "@/components/wire-funding-status";
 import type { AdditionalDepositReview } from "@/lib/manual-receipt-match";
 import { fundingGap } from "@/lib/funding-gap";
 
@@ -26,11 +26,12 @@ export function AcceptCloseCard({ onboardingId }: { onboardingId: string }) {
   const err = (e: unknown) => toast.error(String((e as Error)?.message ?? e).replace(/^Forbidden:\s*/, ""));
   const [historical, setHistorical] = useState<{ bankTransactionId: string; review: AdditionalDepositReview } | null>(null);
   const match = useMutation({
-    mutationFn: (input: { bankTransactionId: string; additionalDepositConfirmation?: AdditionalDepositReview }) => matchFn({ data: { ...input, onboardingId } }),
+    mutationFn: (input: { bankTransactionId: string; additionalDepositConfirmation?: AdditionalDepositReview; coverEarlierReceipt?: AdditionalDepositReview }) => matchFn({ data: { ...input, onboardingId } }),
     onSuccess: (r: any) => {
       if (r?.needsHistoricalConfirmation) { setHistorical({ bankTransactionId: r.bankTransactionId, review: r.historicalReview }); return; }
       setHistorical(null);
       if (r?.matched === false) toast.error(r.reason ?? "This wire couldn't be matched.");
+      else if (r?.addedCents === 0 && r?.matched) toast.success("Wire linked. Total received is unchanged.");
       else toast.success(r?.fundingStatus === "funded" ? "Wire matched. Funds reconciled." : "Wire matched. The amount doesn't equal the commitment yet; an exception was raised.");
       refresh();
     },
@@ -52,17 +53,9 @@ export function AcceptCloseCard({ onboardingId }: { onboardingId: string }) {
 
   return (
     <Card id="accept-admit-card" className="md:col-span-2 scroll-mt-16">
-      <Dialog open={Boolean(historical)} onOpenChange={(open) => { if (!open && !match.isPending) setHistorical(null); }}>
-        <DialogContent>
-          <DialogHeader><DialogTitle>Add this wire as an additional deposit?</DialogTitle>
-            <DialogDescription>This investment has imported historical receipts of {money(historical?.review.historicalCents)}. Current total received is {money(historical?.review.currentCents)}. Add this {money(historical?.review.depositCents)} wire as a separate deposit, bringing total received to {money(historical?.review.totalCents)}? Confirm only if this wire is not included in the historical receipts. The historical records will stay unchanged.</DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" disabled={match.isPending} onClick={() => setHistorical(null)}>Cancel</Button>
-            <Button disabled={match.isPending || !historical} onClick={() => { if (historical) match.mutate({ bankTransactionId: historical.bankTransactionId, additionalDepositConfirmation: historical.review }); }}>{match.isPending ? "Adding…" : "Add additional deposit"}</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <WireReviewDialog review={historical?.review ?? null} pending={match.isPending} onCancel={() => setHistorical(null)}
+        onCover={() => { if (historical) match.mutate({ bankTransactionId: historical.bankTransactionId, coverEarlierReceipt: historical.review }); }}
+        onAdd={() => { if (historical) match.mutate({ bankTransactionId: historical.bankTransactionId, additionalDepositConfirmation: historical.review }); }} />
       <CardHeader><CardTitle className="text-base">Funding & admission</CardTitle></CardHeader>
       <CardContent className="space-y-3 text-sm">
         <div className="flex flex-wrap gap-2">

@@ -1944,3 +1944,11 @@
 ## 1836 membership-transfer approval and Kyle handoff
 - [ ] Approve transfer 5626c9da-16d5-41a0-876f-500212db09c5 through the canonical action only after its verification requirements pass. Submitted request remains pending; new-holder person checks are not started and Kyle has no account identity-check rows.
 - [ ] Send Kyle Hoedebecke the exact-investment completion request at his recorded fund address. Authenticated action is blocked by the required second sign-in step; no approval or email performed.
+
+## Wires, investor amounts and amendments (plan approved Dec 24 2026)
+- [x] Bank activity and Statement review: one status per investor match, wire review in place (link to earlier money or count as new), hand-entered lines count, waiting-to-apply summary with Apply statement.
+- [x] Signed for, Committed, Received and Still to receive on the investor's record and the main investors list, with totals, sorting and two filters.
+- [x] Date, party and amount amendments are emailed for signature on save, with Resend and Sent on.
+- [x] Amount amendment: prepare, preview, email, investor signs; originals, commitments, calls and receipts untouched.
+- Fictional desktop and phone walkthroughs and focused checks passed. Real 1836 screens, real wire reviews and real emails are unverified; no live records changed, no email sent, nothing published.
+- [ ] Review the 7 uncounted 1836 wires ($552,500) one by one on Bank activity, and apply the statement holding 16 waiting deposits ($1.6M). Waits on Alyssa or an authorized reviewer; never automatic.

@@ -25,6 +25,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { approveToFundFn } from "@/lib/investor-onboarding.functions";
 import { DateAmendmentPanel } from "@/components/subscription-date-amendment";
+import { AmountAmendmentPanel, InvestorAmountsCard } from "@/components/subscription-amount-amendment";
 import { SubscriptionAgreementRecord } from "@/components/subscription-agreement-record";
 import { ClassAgreementsCard } from "@/components/class-agreements-card";
 import { investorRecordDetailFn, resolveSuggestionFn, updateInvestorRecordFn } from "@/lib/investor-record.functions";
@@ -199,6 +200,7 @@ export function InvestorRecordPage({ fundId, onboardingId, initial }: { fundId: 
 
       {tab === "overview" ? <>
       <h3 id="ir-sec-overview" className="scroll-mt-28 pt-2 text-lg font-semibold">Overview</h3>
+      <InvestorAmountsCard onboardingId={onboardingId} />
       <div className="grid gap-4 md:grid-cols-2">
         {!data.overview.removed && <PersonalInvestmentLinkCard onboardingId={onboardingId} email={p?.email ?? undefined} noAccount={!data.investorHasAccount} />}
         <Card className="md:col-span-2"><CardHeader><CardTitle className="text-base">Status, review & actions</CardTitle></CardHeader><CardContent><InvestorReviewPanel fundId={fundId} id={onboardingId} embedded onOpenItem={openItem} initialAccreditationReview={initial === "accreditation"} /></CardContent></Card>
@@ -310,7 +312,7 @@ export function InvestorRecordPage({ fundId, onboardingId, initial }: { fundId: 
 
       {tab === "documents" ? <>
       <h3 id="ir-sec-documents" className="scroll-mt-28 pt-2 text-lg font-semibold">Documents</h3>
-      <div className="space-y-4">{!data.overview.removed ? <UploadForInvestor onboardingId={onboardingId} identityStatus={(p as any)?.kycStatus} /> : null}{staff ? <InvestorDocumentAi onboardingId={onboardingId} fundId={fundId} /> : null}<ClassAgreementsCard onboardingId={onboardingId} audience="team" onChanged={refresh} /><SubscriptionAgreementRecord onboardingId={onboardingId} audience="team" onChanged={refresh} /><DateAmendmentPanel onboardingId={onboardingId} audience="team" /><PartyAmendmentPanel onboardingId={onboardingId} audience="team" /><InvestorRecordDocuments offeringId={fundId} onboardingId={onboardingId} /><Card><CardContent className="pt-6 text-sm text-muted-foreground">Values read from imported documents show up as suggested updates for Harmonious to review; they never overwrite this record automatically.
+      <div className="space-y-4">{!data.overview.removed ? <UploadForInvestor onboardingId={onboardingId} identityStatus={(p as any)?.kycStatus} /> : null}{staff ? <InvestorDocumentAi onboardingId={onboardingId} fundId={fundId} /> : null}<ClassAgreementsCard onboardingId={onboardingId} audience="team" onChanged={refresh} /><SubscriptionAgreementRecord onboardingId={onboardingId} audience="team" onChanged={refresh} /><AmountAmendmentPanel onboardingId={onboardingId} audience="team" /><DateAmendmentPanel onboardingId={onboardingId} audience="team" /><PartyAmendmentPanel onboardingId={onboardingId} audience="team" /><InvestorRecordDocuments offeringId={fundId} onboardingId={onboardingId} /><Card><CardContent className="pt-6 text-sm text-muted-foreground">Values read from imported documents show up as suggested updates for Harmonious to review; they never overwrite this record automatically.
         <div className="mt-2"><Link to={onOps ? "/ops/fund/$fundId" : "/manager/fund/$fundId/documents"} params={{ fundId }} className="text-primary hover:underline">Open Fund documents</Link></div></CardContent></Card></div>
       </> : null}
 

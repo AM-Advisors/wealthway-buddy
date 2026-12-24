@@ -939,9 +939,11 @@ export async function fundInvestorRecords(userId: string, offeringId: string) {
   const { canOpenInvestorPerspective } = await import("./investor-perspective");
   const canViewPerspective = canOpenInvestorPerspective(await fundAccessFor(db(), userId, offeringId));
   const { data: rows } = await db().from("investor_onboardings")
-    .select("id, application_id, offering_id, person_id, investor_user_id, investment_profile_id, stage, requested_amount_cents, commitment_amount_cents, accepted_amount_cents, investment_date, entry_source, investor_confirmed_at, invitation_id, created_at, is_test_investor")
+    .select("id, application_id, offering_id, person_id, investor_user_id, investment_profile_id, stage, requested_amount_cents, commitment_amount_cents, accepted_amount_cents, funded_amount_cents, funding_status, executed_snapshot, investment_date, entry_source, investor_confirmed_at, invitation_id, created_at, is_test_investor")
     .eq("offering_id", offeringId).is("removed_at", null).not("stage", "in", "(declined,cancelled)").order("created_at", { ascending: false });
   const list = (rows ?? []) as any[];
+  // Signed, committed and received for the whole roster in a fixed number of reads.
+  const amountsBy = await (await import("./investor-amounts.server")).investorAmountsFor(db(), list);
   const personIds = [...new Set(list.map((r) => r.person_id).filter(Boolean))];
   const userIds = [...new Set(list.filter((r) => !r.person_id).map((r) => r.investor_user_id).filter(Boolean))];
   const profileIds = [...new Set(list.map((r) => r.investment_profile_id).filter(Boolean))];
@@ -988,6 +990,7 @@ export async function fundInvestorRecords(userId: string, offeringId: string) {
         contacts: pr ? (contactsBy.get(pr.id) ?? []) : [],
         contactName: personName(p) ?? null, contactEmail: hideContact ? null : (p?.email ?? null),
         amountCents: investmentAmountCents(r), commitmentCents: r.commitment_amount_cents, investmentDate: (r.investment_date as string | null) ?? null,
+        amounts: amountsBy.get(String(r.id)) ?? null,
         ...(actor.isStaff ? { acceptedCents: r.accepted_amount_cents } : {}),
         stage: r.stage, hasAccount: Boolean(r.investor_user_id), invited: Boolean(r.invitation_id),
         isTestInvestor: r.is_test_investor === true,

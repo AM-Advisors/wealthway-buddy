@@ -15,3 +15,12 @@ describe("Investor list sorting", () => {
   it("places zero-total progress and invalid dates last", () => { const data = [{ id: "a", name: "Alpha", date: "bad", progress: { done: 0, total: 0 } }, { id: "b", name: "Bravo", date: "2026-01-01", progress: { done: 0, total: 4 } }]; for (const sort of ["date", "progress"] as const) expect(sortInvestorRows(data, sort, "desc", (r) => r).map((r) => r.id)).toEqual(["b", "a"]); });
   it("defaults invalid address choices to name ascending", () => { expect(investorSortValue("bad")).toBe("name"); expect(investorSortDirection("bad")).toBe("asc"); });
 });
+import { sortInvestorRows as sortRows } from "./investor-list-sort";
+describe("amount sorting", () => {
+  const rows = [{ id: "a", name: "A", signed: 5, received: null, remaining: 2 }, { id: "b", name: "B", signed: null, received: 9, remaining: 0 }, { id: "c", name: "C", signed: 1, received: 3, remaining: 7 }];
+  it("sorts by signed, received and still to receive, missing values last", () => {
+    expect(sortRows(rows, "signed", "desc", (r) => r).map((r) => r.id)).toEqual(["a", "c", "b"]);
+    expect(sortRows(rows, "received", "asc", (r) => r).map((r) => r.id)).toEqual(["c", "b", "a"]);
+    expect(sortRows(rows, "remaining", "desc", (r) => r).map((r) => r.id)).toEqual(["c", "a", "b"]);
+  });
+});

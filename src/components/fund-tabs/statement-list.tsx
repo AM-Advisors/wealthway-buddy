@@ -1,4 +1,6 @@
 import { BankRelatedPicker } from "@/components/bank-related-picker";
+import { WireFundingStatus } from "@/components/wire-funding-status";
+import { waitingStatementDeposits, wireFundingStatus } from "@/lib/bank-activity-funding";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
@@ -261,6 +263,7 @@ function StatementDetail({ statement, summary, fundId, investors, canEnter, read
     return sortStatementLines(attentionOnly ? labeled.filter(lineNeedsAttention) : labeled, lineSort, lineDirection);
   }, [statement, investors, attentionOnly, lineSort, lineDirection]);
   const listItem = summary ?? statement as StatementListItem;
+  const waiting = waitingStatementDeposits(statement.lines as any[]);
 
   return <div className="space-y-4">
     <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
@@ -283,6 +286,10 @@ function StatementDetail({ statement, summary, fundId, investors, canEnter, read
       <Button size="sm" variant="outline" onClick={() => setLineParams({ lineDirection: lineDirection === "asc" ? "desc" : "asc" })}>{lineDirection === "asc" ? <ArrowUp className="mr-1 size-4" aria-hidden /> : <ArrowDown className="mr-1 size-4" aria-hidden />}{lineDirection === "asc" ? "Ascending" : "Descending"}</Button>
       <label className="flex min-h-9 items-center gap-2 text-sm"><Checkbox checked={attentionOnly} onCheckedChange={(checked) => setLineParams({ lineAttention: checked === true ? true : undefined })} aria-label="Needs attention only" />Needs attention</label>
     </div>
+    {open && waiting.count > 0 && <div role="status" className="grid gap-3 rounded-lg border border-primary/30 bg-primary/5 p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+      <p className="text-sm"><span className="font-medium">{waiting.count} investor {waiting.count === 1 ? "deposit" : "deposits"} ({usd(waiting.totalCents)}) {waiting.count === 1 ? "is" : "are"} waiting.</span> {waiting.count === 1 ? "It counts" : "They count"} toward funding only after this statement is applied.</p>
+      {!readOnly && statement.copyOf?.kind !== "exact" && <Button size="sm" disabled={applyMutation.isPending || (statement.tie.known && !statement.tie.ties)} onClick={() => applyMutation.mutate()}>{applyMutation.isPending ? "Applying…" : "Apply statement"}</Button>}
+    </div>}
     <p className="text-sm text-muted-foreground" aria-live="polite">Showing {lines.length} of {statement.lines.length} transactions</p>
     <div className="space-y-2" aria-label="Statement transactions">{lines.map((line: any) => <StatementLineCard key={line.id} line={line} statement={statement} investors={investors} editable={!readOnly && open && !line.applied_tx_id && line.activity?.state !== "recorded"} editableNote={!readOnly} canEnter={canEnter && !readOnly} mutation={lineMutation} />)}</div>
     {!statement.lines.length && <p className="text-sm text-muted-foreground">No lines yet.</p>}
@@ -295,13 +302,16 @@ function StatementDetail({ statement, summary, fundId, investors, canEnter, read
 function StatementLineCard({ line, statement, investors, editable, canEnter, mutation, editableNote = false }: { editableNote?: boolean; line: any; statement: any; investors: { id: string; name: string }[]; editable: boolean; canEnter: boolean; mutation: { mutate: (input: any) => void; mutateAsync: (input: any) => Promise<unknown> } }) {
   const category = line.confirmed_category ?? line.suggested_category ?? "";
   const attributedTo = managementFeeRecipient(line.confirmed_category, (statement.managers ?? []).includes(line.matched_vendor) ? line.matched_vendor : statement.managerName);
+  const wireInvestor = line.activity ? (line.activity.countedOnboardingId ?? line.activity.onboardingId ?? null) : (line.matched_onboarding_id ?? null);
+  const wire = line.skip ? null : wireFundingStatus({ incoming: line.direction === "in", investorId: wireInvestor, countedOnboardingId: line.activity?.countedOnboardingId ?? null, inBankActivity: Boolean(line.activity), earlierImportedReceipt: Boolean(line.activity?.earlierImportedReceipt), canCount: Boolean(statement.canCountFunding) });
   return <article className={`rounded-md border p-3 text-sm ${line.skip ? "opacity-60" : ""}`}>
     <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-3">
       <div className="min-w-0"><p className="break-words font-medium">{line.description}</p>{attributedTo && <p className="text-xs text-muted-foreground">{attributedTo}</p>}<p className="mt-1 text-xs text-muted-foreground">{fmtDate(line.posted_on)} · {lineReviewLabel(line)}</p></div>
       <p className="text-right whitespace-nowrap font-medium">{line.direction === "in" ? "+" : "−"}{usd(Number(line.amount_cents))}</p>
     </div>
     {line.duplicate_of && !line.activity && <p className="mt-2 text-xs text-muted-foreground">A matching line is already in the books.</p>}
-    {activityNote(line.activity) && <p className="mt-2 text-xs text-muted-foreground">{activityNote(line.activity)}{line.activity?.countedOnboardingId ? " Counted toward the investor's funding." : ""}{line.activity?.state === "applied" && editableNote ? " To change it, use Bank activity." : ""}</p>}
+    {activityNote(line.activity) && <p className="mt-2 text-xs text-muted-foreground">{activityNote(line.activity)}{line.activity?.state === "applied" && editableNote ? " To change it, use Bank activity." : ""}</p>}
+    {wire && <WireFundingStatus fundId={statement.offering_id} status={wire.status} reason={wire.reason} bankTransactionId={line.activity?.bankTransactionId ?? null} onboardingId={wireInvestor} investorName={investors.find((item) => item.id === wireInvestor)?.name} amountCents={Number(line.amount_cents)} canCount={Boolean(statement.canCountFunding) && editableNote} staff={Boolean(statement.viewerIsStaff)} />}
     <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
       <div className="space-y-1"><Label>What it is</Label>{editable ? <Select value={category} onValueChange={(value) => mutation.mutate({ lineId: line.id, category: value, ...keep(line), skip: line.skip })}><SelectTrigger aria-label={`Category for ${line.description}`}><SelectValue placeholder="Pick one" /></SelectTrigger><SelectContent>{STATEMENT_CATEGORIES.map((item) => <SelectItem key={item} value={item}>{item}</SelectItem>)}</SelectContent></Select> : <p>{category || "Not categorized"}</p>}</div>
       <div className="space-y-1"><Label>Related to</Label>{editable ? <BankRelatedPicker value={assignValue(line)} label={`Assignment for ${line.description}`} vendors={statement.vendors ?? []} investors={investors} assets={statement.investments ?? []} managers={statement.managers ?? []} category={category} onSave={(choice) => mutation.mutateAsync({ lineId: line.id, category: line.confirmed_category ?? line.suggested_category ?? null, skip: line.skip, assignmentChanged: true, expectedAssignment: { investor: line.matched_onboarding_id ?? null, asset: line.matched_asset_id ?? null, vendor: line.matched_vendor ?? null }, onboardingId: choice.investor, assetId: choice.asset, vendor: choice.vendor })} /> : <p>{assignLabel(line, investors, statement)}</p>}</div>

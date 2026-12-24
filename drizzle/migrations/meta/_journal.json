@@ -3620,6 +3620,13 @@
       "when": 1798084124360,
       "tag": "0516_information_confirmation_payment_hold_override",
       "breakpoints": true
+    },
+    {
+      "idx": 517,
+      "version": "7",
+      "when": 1798088956503,
+      "tag": "0517_subscription_amount_amendments_and_amendment_emails",
+      "breakpoints": true
     }
   ]
 }

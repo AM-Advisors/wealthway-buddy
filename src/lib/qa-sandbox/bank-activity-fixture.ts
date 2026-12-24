@@ -7,7 +7,7 @@ export const QA_BANK_ACTIVITY_FNS = ["fundBooksFn", "categorizeTransactionFn", "
 /** Invented bank lines only. Calls never reach the real backend. */
 export function createQaBankActivity() {
   const line = (id: string, posted_on: string, name: string, cents: number, direction: "in" | "out", category: string | null, tag: { onboarding_id?: string | null; asset_label?: string | null; vendor_name?: string | null } | null = null) =>
-    ({ id, posted_on, name, description: "From statement Fictional.pdf", amount_cents: direction === "in" ? cents : -cents, direction, books: category ? { id: `e-${id}`, category } : null, tag, countedOnboardingId: null as string | null });
+    ({ id, posted_on, name, description: "From statement Fictional.pdf", amount_cents: direction === "in" ? cents : -cents, direction, books: category ? { id: `e-${id}`, category } : null, tag, countedOnboardingId: null as string | null, earlierImportedReceipt: false });
   return {
     managerName: "Example GP LLC",
     managers: ["Example GP LLC", "Casey Example"],
@@ -23,6 +23,8 @@ export function createQaBankActivity() {
       line("qa-bank-9", "2026-01-06", "ORIG CO NAME:EXAMPLE LAW LLP", 200000, "out", null, { vendor_name: "Example Legal" }),
       line("qa-management-fee", "2026-03-05", "RECORDED MANAGEMENT FEE", 150000, "out", "Management fee"),
       line("qa-conflict", "2026-03-06", "LEGACY MULTIPLE ASSIGNMENTS", 12300, "out", "Other expense", { vendor_name: "Legacy Vendor", asset_label: "Example Holdings" }),
+      // Labelled to an investor whose money was recorded before wires were matched: shows Needs review.
+      { ...line("qa-bank-earlier", "2026-01-04", "WIRE IN EXAMPLE INVESTOR TWO", 6000000, "in", "Capital contribution", { onboarding_id: "qa-investor-2" }), earlierImportedReceipt: true },
       line("qa-bank-10", "2026-01-05", "ORIG CO NAME:EXAMPLE LAW LLP", 300000, "out", null, { vendor_name: "Example Counsel" }),
     ],
     investors: [{ id: "qa-investor-1", name: "Example Investor One" }, { id: "qa-investor-2", name: "Example Investor Two" }],
@@ -57,7 +59,7 @@ export function handleQaBankActivityCall(fnName: string, data: any, role: "staff
         return { id: row.id, saved: true, funding: counted ? "counted" : "label_only", note: null };
       }) };
     }
-    case "fundBooksFn": return structuredClone(state);
+    case "fundBooksFn": return { ...structuredClone(state), canCountFunding: role === "staff" };
     case "categorizeTransactionFn": category(String(data.bankTransactionId), data.category ?? null); return { ok: true };
     case "categorizeTransactionsFn": for (const id of data.bankTransactionIds as string[]) category(id, data.category ?? null); return { ok: true, count: data.bankTransactionIds.length };
     case "setTransactionVendorFn": {

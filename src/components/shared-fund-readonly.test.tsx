@@ -17,10 +17,13 @@ vi.mock("@tanstack/react-query", () => ({
   useQueryClient: () => ({ invalidateQueries: vi.fn() }),
   useMutation: () => ({ mutate: vi.fn(), isPending: false }),
   useQuery: () => ({ data: { documents: state.documents }, isPending: false, error: null }),
+  useInfiniteQuery: () => ({ data: { pages: [] }, isPending: false, isLoading: false, error: null, hasNextPage: false, fetchNextPage: vi.fn() }),
 }));
-vi.mock("@/lib/fund-tabs.functions", () => ({
-  addLedgerEntryFn: {}, categorizeTransactionFn: {}, categorizeTransactionsFn: {}, setTransactionVendorFn: {}, fundBooksFn: {}, tagTransactionFn: {}, voidLedgerEntryFn: {},
-}));
+vi.mock("@/lib/fund-tabs.functions", async (importOriginal) => {
+  // Every export is replaced with an inert stand-in, so a newly added function never breaks this read-only check.
+  const actual = await importOriginal<Record<string, unknown>>();
+  return Object.fromEntries(Object.keys(actual).map((name) => [name, {}]));
+});
 vi.mock("@/lib/fund-books.functions", () => ({
   addLiabilityFn: {}, applyStatementFn: {}, booksFiguresFn: {}, listLiabilitiesFn: {}, listStatementsFn: {}, removeStatementFn: {}, saveStatementDraftFn: {}, settleLiabilityFn: {}, statementDetailFn: {}, updateStatementLineFn: {}, uploadStatementFn: {},
 }));
@@ -47,7 +50,9 @@ afterEach(async () => {
 });
 
 const books = {
-  transactions: [{ id: "t1", posted_on: "2026-12-01", name: "Audit fee", amount_cents: 250000, direction: "out", books: { category: "Audit fees" }, tag: { onboarding_id: "i1", asset_label: "Example Asset" } }],
+  transactions: [{ id: "t1", posted_on: "2026-12-01", name: "Audit fee", amount_cents: 250000, direction: "out", books: { category: "Audit fees" }, tag: { onboarding_id: "i1", asset_label: null } },
+    // One Related to choice per line: the asset sits on its own line.
+    { id: "t2", posted_on: "2026-12-02", name: "Purchase", amount_cents: 100000, direction: "out", books: { category: "Investment purchase" }, tag: { onboarding_id: null, asset_label: "Example Asset" } }],
   investors: [{ id: "i1", name: "Example Investor" }],
   assets: ["Example Asset"],
   entries: [{ id: "e1", entry_date: "2026-12-01", description: "Audit fee", category: "Audit fees", direction: "out", amount_cents: 250000, voided_at: null }],
