@@ -3,6 +3,22 @@ import { statementNameSuggestions, type NamedStatementLine } from "./statement-n
 const line: NamedStatementLine = { id: "target", description: "WIRE IN EXAMPLE INVESTOR ONE", direction: "in", posted_on: "2026-01-01", amount_cents: 10000 };
 const names = { vendors: ["Harmonious LLC"], managers: ["Casey Example"], investors: [{ id: "one", name: "Example Investor One" }], assets: [{ id: "asset", name: "Example Holdings" }] };
 describe("Statement review name suggestions", () => {
+  it.each(["Wire Fee", "Wire in fee", "Wire out fee"])("associates %s to the source bank, not names in the description", (description) => {
+    const suggestions = statementNameSuggestions({ ...line, description: `${description} Example Investor One` }, { ...names, bankName: "Texas Capital Bank" }, []);
+    expect(suggestions).toContainEqual(expect.objectContaining({ kind: "category", value: "Wire transfer fee" }));
+    expect(suggestions.filter((item) => item.kind !== "category")).toEqual([expect.objectContaining({ kind: "vendor", value: "Texas Capital Bank" })]);
+  });
+  it("offers an explicit correction for a wrong unposted wire-fee assignment", () => {
+    expect(statementNameSuggestions({ ...line, description: "Wire out fee", confirmed_category: "Capital contribution", matched_onboarding_id: "one" }, { ...names, bankName: "Customer's Bank" }, [])).toEqual([
+      expect.objectContaining({ kind: "category", value: "Wire transfer fee" }), expect.objectContaining({ kind: "vendor", value: "Customer's Bank" }),
+    ]);
+  });
+  it("does not repeat the source-bank suggestion for the same saved spelling", () => {
+    expect(statementNameSuggestions({ ...line, description: "Wire Fee", confirmed_category: "Wire transfer fee", matched_vendor: "TEXAS CAPITAL BANK" }, { ...names, bankName: "Texas Capital Bank" }, [])).toEqual([]);
+  });
+  it("does not choose a different saved bank when the statement bank is unknown", () => {
+    expect(statementNameSuggestions({ ...line, description: "Wire Fee Harmonious LLC" }, names, []).filter((item) => item.kind !== "category")).toEqual([]);
+  });
   it("recognizes the full investor name without saving or counting a receipt", () => {
     expect(statementNameSuggestions(line, names, [])).toContainEqual(expect.objectContaining({ kind: "investor", value: "one" }));
     expect(line.matched_onboarding_id).toBeUndefined();

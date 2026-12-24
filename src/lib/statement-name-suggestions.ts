@@ -1,5 +1,5 @@
 import { bankAssignmentSuggestions, type BankActivityRow } from "./bank-activity-model";
-import { ruleCategory } from "./fund-books-model";
+import { ruleCategory, statementWireFeeDefaults } from "./fund-books-model";
 
 export type NamedStatementLine = {
   id: string; description: string; direction: "in" | "out"; posted_on: string; amount_cents: number;
@@ -8,7 +8,7 @@ export type NamedStatementLine = {
   skip?: boolean; applied_tx_id?: string | null;
 };
 export type StatementNameSuggestion = { kind: "category" | "vendor" | "investor" | "asset" | "manager"; value: string; label: string; evidence: string };
-type Names = { vendors: readonly string[]; managers: readonly string[]; investors: readonly { id: string; name: string }[]; assets: readonly { id: string; name: string }[] };
+type Names = { bankName?: string | null | undefined; vendors: readonly string[]; managers: readonly string[]; investors: readonly { id: string; name: string }[]; assets: readonly { id: string; name: string }[] };
 const words = (value: string) => value.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 const containsName = (description: string, name: string) => {
   const normalized = words(name);
@@ -26,6 +26,12 @@ export function statementNameSuggestions(line: NamedStatementLine, names: Names,
   if (line.skip || line.applied_tx_id) return [];
   const result: StatementNameSuggestion[] = [];
   const category = line.confirmed_category ?? line.suggested_category ?? null;
+  const wireFee = statementWireFeeDefaults(line.description, names.bankName);
+  if (wireFee) {
+    if (category !== wireFee.category) result.push({ kind: "category", value: wireFee.category, label: wireFee.category, evidence: "Wire fees use this category for incoming and outgoing wires." });
+    if (wireFee.vendor && (words(line.matched_vendor ?? "") !== words(wireFee.vendor) || line.matched_onboarding_id || line.matched_asset_id)) result.push({ kind: "vendor", value: wireFee.vendor, label: wireFee.vendor, evidence: "Bank recorded on this source statement. Choosing it also sets Wire transfer fee." });
+    return result;
+  }
   const add = (suggestion: StatementNameSuggestion) => {
     if (!result.some((item) => item.kind === suggestion.kind && item.value === suggestion.value)) result.push(suggestion);
   };

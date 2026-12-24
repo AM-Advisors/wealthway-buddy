@@ -69,12 +69,23 @@ export function statementLineError(
   return `Couldn't record line ${line.line_no} ("${description}" on ${line.posted_on}) in ${step === "bank" ? "Banking" : "Bookkeeping"}: ${detail}`;
 }
 
+/** Wire fees are expenses for either wire direction; a principal wire is never a fee. */
+export function isWireTransferFee(description: string): boolean {
+  const normalized = description.toLowerCase().replace(/[^a-z0-9]+/g, " ");
+  return /\bwire(?: (?:transfer|in|out|incoming|outgoing)){0,2} fees?\b/.test(normalized);
+}
+
+/** Use only the source statement's bank, never another vendor guessed from its description. */
+export function statementWireFeeDefaults(description: string, bankName: string | null | undefined) {
+  return isWireTransferFee(description) ? { category: "Wire transfer fee", vendor: bankName?.replace(/\s+/g, " ").trim() || null } : null;
+}
+
 /** Simple rules first; the AI suggestion fills in when no rule fires. */
 export function ruleCategory(desc: string, dir: "in" | "out"): string | null {
   const d = desc.toLowerCase();
+  if (isWireTransferFee(desc)) return "Wire transfer fee";
   if (/interest/.test(d)) return dir === "in" ? "Interest income" : "Bank fees";
   if (/dividend/.test(d)) return "Dividend income";
-  if (/wire (transfer )?fee|outgoing wire fee|incoming wire fee/.test(d)) return "Wire transfer fee";
   if (/carried interest|carry (payment|distribution)/.test(d)) return "Carried interest";
   if (/admin(istration|istrative)? fee/.test(d)) return "Administration fee";
   if (/harmonious/.test(d)) return "Harmonious fees";

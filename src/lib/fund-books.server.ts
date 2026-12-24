@@ -3,7 +3,7 @@ import { bankTxDirection } from "./fund-accounting-model";
 // Records history only - never moves money, never files anything.
 import { assertFund, db, isStaff } from "@/lib/fund-tabs.server";
 import { assertFundBankingRead } from "@/lib/fund-team-read.server";
-import { STATEMENT_CATEGORIES, statementCopyOf, type StatementCopyIdentity, statementLineBooksAction, statementLineError, balanceTie, dedupeKey, fundLineKey, statementLineKeys, ruleCategory, type Entry } from "@/lib/fund-books-model";
+import { STATEMENT_CATEGORIES, statementCopyOf, type StatementCopyIdentity, statementLineBooksAction, statementLineError, balanceTie, dedupeKey, fundLineKey, statementLineKeys, ruleCategory, statementWireFeeDefaults, type Entry } from "@/lib/fund-books-model";
 import { statementAccountKey, statementAccountLabel, statementPage, type StatementListItem, type StatementListOptions } from "@/lib/statement-list-model";
 
 import { blanksToFill, withActivity, type ActivityRecord } from "@/lib/statement-activity-link";
@@ -99,11 +99,12 @@ export async function uploadStatement(uid: string, fundId: string, f: { fileName
     const dir = t.direction === "in" ? "in" : "out";
     if (!isDate(t.date) || amt <= 0) return null;
     const desc = String(t.description ?? "").slice(0, 500) || "Bank transaction";
+    const wireFee = statementWireFeeDefaults(desc, parsed.bank_name);
     const cat = ruleCategory(desc, dir) ?? (t.category && STATEMENT_CATEGORIES.includes(t.category) ? t.category : null);
-    const who = t.investor_name ? people.find((p) => p.names.some((n) => n.toLowerCase() === String(t.investor_name).toLowerCase())) : null;
+    const who = !wireFee && t.investor_name ? people.find((p) => p.names.some((n) => n.toLowerCase() === String(t.investor_name).toLowerCase())) : null;
     const dup = seen.get(dedupeKey(t.date, amt, dir, desc)) ?? seenLoose.get(`${t.date}|${amt}`) ?? null;
     return { upload_id: upload.id, offering_id: fundId, line_no: i + 1, posted_on: t.date, description: desc, amount_cents: amt, direction: dir,
-      suggested_category: who && dir === "in" ? "Capital contribution" : cat, confirmed_category: null, matched_onboarding_id: who?.id ?? null, duplicate_of: dup, skip: !!dup };
+      suggested_category: who && dir === "in" ? "Capital contribution" : cat, confirmed_category: null, matched_onboarding_id: who?.id ?? null, matched_vendor: wireFee?.vendor ?? null, duplicate_of: dup, skip: !!dup };
   }).filter(Boolean);
   if (rows.length) { const ins = await d.from("bank_statement_lines").insert(rows as any[]); if (ins.error) throw new Error("Couldn't save the statement lines."); }
   return { id: String(upload.id), lines: rows.length };
@@ -626,14 +627,17 @@ export async function addManualLine(uid: string, fundId: string, l: { uploadId: 
   const d = await db();
   if (l.onboardingId) { const { data } = await d.from("investor_onboardings").select("id").eq("id", l.onboardingId).eq("offering_id", fundId).maybeSingle(); if (!data) throw new Error("That investor is not in this fund."); }
   if (l.assetId) { const { data } = await d.from("portfolio_assets").select("id").eq("id", l.assetId).eq("offering_id", fundId).maybeSingle(); if (!data) throw new Error("That investment is not in this fund."); }
-  const lineVendor = l.vendor?.trim() ? (await import("./fund-money-names")).resolveMoneyName(l.vendor, await (await import("./fund-money-names.server")).fundMoneyNames(fundId)) : null;
+  const wireFee = statementWireFeeDefaults(l.description, u.bank_name);
+  if (wireFee && (l.onboardingId || l.assetId)) throw new Error("Wire fees belong to the statement’s bank, not an investor or asset. Choose the bank under Related to.");
+  if (wireFee?.vendor && l.vendor?.trim() && l.vendor.trim().toLowerCase() !== wireFee.vendor.toLowerCase()) throw new Error("For a wire fee, choose the bank named on this statement.");
+  const lineVendor = l.vendor?.trim() ? (await import("./fund-money-names")).resolveMoneyName(l.vendor, await (await import("./fund-money-names.server")).fundMoneyNames(fundId)) : !l.onboardingId && !l.assetId ? wireFee?.vendor ?? null : null;
   const { data: last } = await d.from("bank_statement_lines").select("line_no").eq("upload_id", l.uploadId).order("line_no", { ascending: false }).limit(1);
   const { data: existing } = await d.from("bank_transactions").select("id, posted_on, amount_cents, direction, name").eq("offering_id", fundId).eq("posted_on", l.postedOn);
   const key = dedupeKey(l.postedOn, l.amountCents, l.direction, l.description);
   const dup = ((existing ?? []) as any[]).find((t) => dedupeKey(String(t.posted_on), Math.abs(Number(t.amount_cents)), bankTxDirection(t), String(t.name ?? "")) === key);
   const { error } = await d.from("bank_statement_lines").insert({
     upload_id: l.uploadId, offering_id: fundId, line_no: Number(((last ?? [])[0] as any)?.line_no ?? 0) + 1, posted_on: l.postedOn, description: l.description.trim().slice(0, 500),
-    amount_cents: l.amountCents, direction: l.direction, suggested_category: l.category ?? ruleCategory(l.description, l.direction), confirmed_category: l.category, duplicate_of: dup?.id ?? null, skip: !!dup,
+    amount_cents: l.amountCents, direction: l.direction, suggested_category: wireFee?.category ?? l.category ?? ruleCategory(l.description, l.direction), confirmed_category: wireFee ? null : l.category, duplicate_of: dup?.id ?? null, skip: !!dup,
     matched_onboarding_id: l.onboardingId ?? null, matched_asset_id: l.assetId ?? null, matched_vendor: lineVendor,
   });
   if (error) throw new Error("Couldn't save the line.");

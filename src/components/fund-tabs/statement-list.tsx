@@ -18,7 +18,7 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrig
 import { managementFeeRecipient } from "@/lib/management-fee-attribution";
 import { feeLabelName } from "@/lib/fund-money-names";
 import { statementNameSuggestions, type StatementNameSuggestion } from "@/lib/statement-name-suggestions";
-import { STATEMENT_CATEGORIES } from "@/lib/fund-books-model";
+import { STATEMENT_CATEGORIES, isWireTransferFee } from "@/lib/fund-books-model";
 import { activityAssetLabel, activityNote, assignmentLabel } from "@/lib/statement-activity-link";
 import { applyStatementFn, listStatementsFn, removeStatementFn, statementDetailFn, updateStatementLineFn } from "@/lib/fund-books.functions";
 import { invalidateFund } from "@/lib/fund-query-keys";
@@ -304,13 +304,13 @@ function StatementDetail({ statement, summary, fundId, investors, canEnter, read
 function StatementLineCard({ line, statement, investors, editable, canEnter, mutation, editableNote = false }: { editableNote?: boolean; line: any; statement: any; investors: { id: string; name: string }[]; editable: boolean; canEnter: boolean; mutation: { mutate: (input: any) => void; mutateAsync: (input: any) => Promise<unknown> } }) {
   const [savingSuggestion, setSavingSuggestion] = useState(false);
   const category = line.confirmed_category ?? line.suggested_category ?? "";
-  const suggestions = editable ? statementNameSuggestions(line, { vendors: statement.vendors ?? [], managers: statement.managers ?? [], investors, assets: statement.investments ?? [] }, statement.lines ?? []) : [];
+  const suggestions = editable ? statementNameSuggestions(line, { bankName: statement.bank_name, vendors: statement.vendors ?? [], managers: statement.managers ?? [], investors, assets: statement.investments ?? [] }, statement.lines ?? []) : [];
   async function useSuggestion(suggestion: StatementNameSuggestion) {
     setSavingSuggestion(true);
     try {
       const assignment = suggestion.kind !== "category";
       await mutation.mutateAsync({ lineId: line.id, skip: line.skip,
-        category: suggestion.kind === "category" ? suggestion.value : suggestion.kind === "manager" ? "Management fee" : category || null,
+        category: isWireTransferFee(line.description) ? "Wire transfer fee" : suggestion.kind === "category" ? suggestion.value : suggestion.kind === "manager" ? "Management fee" : category || null,
         ...(assignment ? { assignmentChanged: true, expectedAssignment: { investor: line.matched_onboarding_id ?? null, asset: line.matched_asset_id ?? null, vendor: line.matched_vendor ?? null },
           onboardingId: suggestion.kind === "investor" ? suggestion.value : null, assetId: suggestion.kind === "asset" ? suggestion.value : null,
           vendor: suggestion.kind === "vendor" || suggestion.kind === "manager" ? suggestion.value : null } : keep(line)),
@@ -329,6 +329,7 @@ function StatementLineCard({ line, statement, investors, editable, canEnter, mut
     </div>
     {line.duplicate_of && !line.activity && <p className="mt-2 text-xs text-muted-foreground">A matching line is already in the books.</p>}
     {activityNote(line.activity) && <p className="mt-2 text-xs text-muted-foreground">{activityNote(line.activity)}{line.activity?.state === "applied" && editableNote ? " To change it, use Bank activity." : ""}</p>}
+    {editable && isWireTransferFee(line.description) && !statement.bank_name?.trim() && <p role="status" className="mt-2 text-sm text-muted-foreground">Wire transfer fee recognized. The statement’s bank is not recorded; choose the correct bank under Related to.</p>}
     {wire && <WireFundingStatus fundId={statement.offering_id} status={wire.status} reason={wire.reason} bankTransactionId={line.activity?.bankTransactionId ?? null} onboardingId={wireInvestor} investorName={investors.find((item) => item.id === wireInvestor)?.name} amountCents={Number(line.amount_cents)} canCount={Boolean(statement.canCountFunding) && editableNote} staff={Boolean(statement.viewerIsStaff)} />}
     <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
       <div className="space-y-1"><Label>What it is</Label>{editable ? <Select value={category} onValueChange={(value) => mutation.mutate({ lineId: line.id, category: value, ...keep(line), skip: line.skip })}><SelectTrigger aria-label={`Category for ${line.description}`}><SelectValue placeholder="Pick one" /></SelectTrigger><SelectContent>{STATEMENT_CATEGORIES.map((item) => <SelectItem key={item} value={item}>{item}</SelectItem>)}</SelectContent></Select> : <p>{category || "Not categorized"}</p>}</div>

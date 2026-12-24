@@ -1,5 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { balanceTie, buildStatements as bs2, deriveK1Totals, investorBasis, investorDistributions, liabilitiesAt } from "./fund-books-model";
+import { balanceTie, buildStatements as bs2, deriveK1Totals, investorBasis, investorDistributions, liabilitiesAt, ruleCategory, statementWireFeeDefaults } from "./fund-books-model";
+
+describe("wire fee recognition", () => {
+  it.each(["Wire Fee", "WIRE IN FEE", "wire out fee", "Incoming wire fee", "Outgoing wire transfer fee", "Wire-in fee", "Wire out transfer fee", "WIRE   TRANSFER   FEE", "Harmonious wire fee interest"])("categorizes %s as Wire transfer fee in either direction", (description) => {
+    for (const direction of ["in", "out"] as const) expect(ruleCategory(description, direction)).toBe("Wire transfer fee");
+  });
+  it("uses the source statement's bank even when another name appears in the fee", () => {
+    expect(statementWireFeeDefaults("Wire in fee Example Investor One", " Texas Capital Bank ")).toEqual({ category: "Wire transfer fee", vendor: "Texas Capital Bank" });
+    expect(statementWireFeeDefaults("Wire out fee", "Customer's Bank")).toEqual({ category: "Wire transfer fee", vendor: "Customer's Bank" });
+  });
+  it("never guesses an unknown bank", () => expect(statementWireFeeDefaults("Wire Fee", null)).toEqual({ category: "Wire transfer fee", vendor: null }));
+  it.each(["WIRE IN EXAMPLE INVESTOR", "OUTGOING WIRE PAYMENT", "Wire transfer", "Software fee"])("does not mistake %s for a wire fee", (description) => {
+    expect(statementWireFeeDefaults(description, "Texas Capital Bank")).toBeNull();
+  });
+});
 
 const e = (entry_date: string, category: string, direction: "in" | "out", amount_cents: number, onboarding_id: string | null = null) => ({ entry_date, category, direction, amount_cents, onboarding_id });
 

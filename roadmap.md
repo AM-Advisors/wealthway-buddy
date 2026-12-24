@@ -1969,3 +1969,9 @@
 - [x] Suggest What it is and Related to from the fund's shared saved names and exact-description statement history; review vendor, investor, asset and fee-label matches individually.
 - [x] Retain saved assignments, confirmed categories, applied-line controls and existing receipt/apply safeguards; show competing matches rather than silently choosing.
 - [x] 80 focused checks and fictional desktop/phone name-suggestion saves passed; preview build OK. Real fund screens remain unverified; no live records changed, no emails sent and nothing published.
+
+## Wire-fee category and source bank
+- [x] Recognize Wire Fee, wire-in fee and wire-out fee ahead of other categories, independent of money direction.
+- [x] New statement reads and unassigned hand-entered wire-fee lines default to Wire transfer fee and that statement's recorded bank; do not infer an investor from fee descriptions.
+- [x] Existing unposted statement lines offer an explicit source-bank correction that also sets the fee category; unknown banks require a selection and applied history stays unchanged.
+- [x] 97 focused checks and fictional desktop/phone fee-category and source-bank saves passed. Real statement uploads and fund saves remain unverified; no live records changed and nothing published.

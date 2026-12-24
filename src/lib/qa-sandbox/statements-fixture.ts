@@ -19,6 +19,8 @@ export function createQaStatements() {
     { ...line, id: "qa-name-asset", line_no: 3, description: "Purchase Example Holdings", direction: "out", amount_cents: 250000, suggested_category: "" },
   ];
   const special = [
+    { ...base, id: "qa-wire-fees", file_name: "Wire fees.pdf", bank_name: "Texas Capital Bank", period_start: "2025-05-01", period_end: "2025-05-31", created_at: "2025-06-01T12:00:00Z", opening_balance_cents: 10000, closing_balance_cents: 7500,
+      lines: ["Wire Fee", "WIRE IN FEE", "WIRE OUT FEE"].map((description, index) => ({ ...line, id: `qa-wire-fee-${index}`, line_no: index + 1, description, direction: index === 1 ? "in" : "out", amount_cents: 2500, suggested_category: "" })) },
     { ...base, id: "qa-names", file_name: "Name matching.pdf", period_start: "2025-04-01", period_end: "2025-04-30", created_at: "2025-05-01T12:00:00Z", opening_balance_cents: 1000000, closing_balance_cents: 597500, lines: nameLines },
     { ...base, id: "qa-applied", file_name: "January original.pdf", status: "applied", lines: [{ ...line, id: "qa-line-a", applied_tx_id: "qa-bank-6" }] },
     { ...base, id: "qa-copy", file_name: "January copy.pdf", created_at: "2025-02-03T12:00:00Z", lines: [{ ...line, id: "qa-line-b" }] },
