@@ -1893,3 +1893,9 @@
 - [x] Owner chose both date approaches per amendment and a separate investor signature.
 - [x] Implement exact-agreement selection, both date approaches, separate investor signing and retained history.
 - [x] Verify 45 focused checks and fictional staff/investor desktop/phone workflows, including the downloaded PDF. No real signatures or publishing.
+
+## Inline statements and reviewed Bank activity suggestions
+- [x] Expand Statement review beneath its own row/card with clearer summary and close/focus behavior.
+- [x] Add conflict-aware same-fund suggestions, reviewed single-line approvals and category/vendor batch review without bulk investor matching.
+- [x] Exercise model/server safeguards and fictional desktop/phone workflows; keep live records and publishing untouched.
+- 76 focused checks and nine fictional browser checks passed. Actual signed-in fund saves remain untested; no live records changed and nothing published. Matching uses full descriptions with only case/whitespace normalization, up to 20 review lines and a bounded history scan that fails visibly when too broad.

@@ -1,7 +1,7 @@
-import { resolveVendorName } from "@/lib/bank-activity-model";
+import { bankAssignmentSuggestions, suggestionFingerprint, validateSuggestionApproval, type SuggestionApproval, resolveVendorName } from "@/lib/bank-activity-model";
 import { STATEMENT_CATEGORIES } from "@/lib/fund-books-model";
 
-export const QA_BANK_ACTIVITY_FNS = ["fundBooksFn", "categorizeTransactionFn", "categorizeTransactionsFn", "setTransactionVendorFn", "tagTransactionFn"] as const;
+export const QA_BANK_ACTIVITY_FNS = ["fundBooksFn", "categorizeTransactionFn", "categorizeTransactionsFn", "setTransactionVendorFn", "tagTransactionFn", "bankSuggestionsFn", "approveBankSuggestionsFn"] as const;
 
 /** Invented bank lines only. Calls never reach the real backend. */
 export function createQaBankActivity() {
@@ -15,6 +15,10 @@ export function createQaBankActivity() {
       line("qa-bank-4", "2026-02-10", "WIRE FEE 0031", 2500, "out", null),
       line("qa-bank-5", "2026-01-22", "PURCHASE EXAMPLE HOLDINGS", 12000000, "out", "Investment purchase", { asset_label: "Example Holdings" }),
       line("qa-bank-6", "2026-01-09", "WIRE IN EXAMPLE INVESTOR TWO", 10000000, "in", null),
+      line("qa-bank-7", "2026-01-08", "WIRE IN EXAMPLE INVESTOR ONE", 5000000, "in", null),
+      line("qa-bank-8", "2026-01-07", "PURCHASE EXAMPLE HOLDINGS", 2500000, "out", null),
+      line("qa-bank-9", "2026-01-06", "ORIG CO NAME:EXAMPLE LAW LLP", 200000, "out", null, { vendor_name: "Example Legal" }),
+      line("qa-bank-10", "2026-01-05", "ORIG CO NAME:EXAMPLE LAW LLP", 300000, "out", null, { vendor_name: "Example Counsel" }),
     ],
     investors: [{ id: "qa-investor-1", name: "Example Investor One" }, { id: "qa-investor-2", name: "Example Investor Two" }],
     assets: ["Example Holdings", "Sample Ventures"],
@@ -31,6 +35,21 @@ export function handleQaBankActivityCall(fnName: string, data: any, role: "staff
     find(id).books = value ? { id: `e-${id}`, category: value } : null;
   };
   switch (fnName) {
+    case "bankSuggestionsFn": return data.ids.map((id: string) => { const row = find(id); return structuredClone({ row, fingerprint: suggestionFingerprint(row), suggestions: bankAssignmentSuggestions(row, state.transactions) }); });
+    case "approveBankSuggestionsFn": {
+      if (!data.bulk && data.approvals.length !== 1) throw new Error("Review each bank line once.");
+      for (const approval of data.approvals as SuggestionApproval[]) { const problem = validateSuggestionApproval(find(approval.id), state.transactions, approval, data.bulk); if (problem) throw new Error(problem); }
+      return { outcomes: data.approvals.map((approval: SuggestionApproval) => {
+        const row = find(approval.id); const values = approval.values;
+        if (values.vendor) { row.tag = { ...(row.tag ?? {}), vendor_name: values.vendor }; if (!state.vendors.includes(values.vendor)) state.vendors.push(values.vendor); }
+        if (values.category) category(row.id, values.category);
+        if (values.asset) row.tag = { ...(row.tag ?? {}), asset_label: values.asset };
+        if (values.investor) row.tag = { ...(row.tag ?? {}), onboarding_id: values.investor };
+        const counted = !!values.investor && role === "staff" && row.direction === "in";
+        if (counted) row.countedOnboardingId = values.investor!;
+        return { id: row.id, saved: true, funding: counted ? "counted" : "label_only", note: null };
+      }) };
+    }
     case "fundBooksFn": return structuredClone(state);
     case "categorizeTransactionFn": category(String(data.bankTransactionId), data.category ?? null); return { ok: true };
     case "categorizeTransactionsFn": for (const id of data.bankTransactionIds as string[]) category(id, data.category ?? null); return { ok: true, count: data.bankTransactionIds.length };

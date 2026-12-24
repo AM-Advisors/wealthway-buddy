@@ -167,6 +167,14 @@ export const setTransactionVendorFn = createServerFn({ method: "POST" }).middlew
   .validator(fund.extend({ bankTransactionIds: z.array(uuid).min(1).max(100), vendor: z.string().trim().max(120).nullable() }).parse)
   .handler(async ({ data, context }) => { const s = await srv(); await s.assertFund(context.userId, data.fundId); return s.setTransactionVendor(context.userId, data.fundId, data.bankTransactionIds, data.vendor); });
 
+export const bankSuggestionsFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
+  .validator(fund.extend({ ids: z.array(uuid).min(1).max(20) }).parse)
+  .handler(async ({ data, context }) => { const s = await srv(); await s.assertFund(context.userId, data.fundId); return (await import("./bank-activity-suggestions.server")).bankSuggestions(data.fundId, data.ids); });
+
+export const approveBankSuggestionsFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
+  .validator(fund.extend({ bulk: z.boolean(), approvals: z.array(z.object({ id: uuid, fingerprint: z.string().max(3000), values: z.object({ vendor: z.string().trim().min(1).max(120).optional(), category: z.string().max(80).optional(), investor: uuid.optional(), asset: z.string().max(200).optional() }) })).min(1).max(20) }).parse)
+  .handler(async ({ data, context }) => { const s = await srv(); await s.assertFund(context.userId, data.fundId); return (await import("./bank-activity-suggestions.server")).approveBankSuggestions(context.userId, data.fundId, data.approvals, data.bulk); });
+
 export const addLedgerEntryFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
   .validator(fund.extend({ entryDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), description: z.string().trim().min(2).max(300), category: z.string().max(80), direction: z.enum(["in", "out"]), amountCents: z.number().int().positive().max(1e13), bankTransactionId: uuid.nullable() }).parse)
   .handler(async ({ data, context }) => { const s = await srv(); await s.assertFund(context.userId, data.fundId); return s.addEntry(context.userId, data.fundId, data); });

@@ -4,6 +4,8 @@ import { useServerFn } from "@tanstack/react-start";
 import { ArrowDown, ArrowDownLeft, ArrowUp, ArrowUpDown, ArrowUpRight, Check, ChevronLeft, ChevronRight, ChevronsUpDown, Plus, Search, X } from "lucide-react";
 import { toast } from "sonner";
 
+import { BankActivitySuggestions } from "@/components/bank-activity-suggestions";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -48,6 +50,8 @@ export function Transactions({ fundId, d, readOnly = false, staff = false, view:
   useEffect(() => setQueryText((current) => current.trim() === view.query ? current : view.query), [view.query]);
   const [shown, setShown] = useState(PAGE);
   const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [bulkReview, setBulkReview] = useState<string[] | null>(null);
+  const [reviewSuggestions, setReviewSuggestions] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
 
   const all = d.transactions as any[];
@@ -194,6 +198,7 @@ export function Transactions({ fundId, d, readOnly = false, staff = false, view:
               <p className="px-1 text-sm font-medium">{pickedIds.length} selected</p>
               <div className="w-52"><SearchableSelect aria-label="Category for selected lines" placeholder="Set category" searchPlaceholder="Search categories…" options={categoryChoices("out").map((c) => ({ value: c.value, label: c.label, detail: c.group }))} value="" disabled={bulkCategory.isPending} onValueChange={(v) => bulkCategory.mutate({ ids: pickedIds.slice(0, 100), category: v })} /></div>
               <div className="w-52"><VendorPicker value={null} vendors={vendors} disabled={vm.isPending} placeholder="Set vendor" label="Vendor for selected lines" onChange={(v) => { if (v) vm.mutate({ ids: pickedIds.slice(0, 100), vendor: v }); }} /></div>
+              <Button size="sm" variant="outline" onClick={() => setBulkReview(pickedIds.slice(0, 20))}>Review matching suggestions</Button>
               <Button size="sm" variant="ghost" onClick={() => setPicked(new Set())}>Clear selection</Button>
               {pickedIds.length > 100 && <p className="text-xs text-muted-foreground">Saves the first 100 at a time.</p>}
             </div>
@@ -218,9 +223,9 @@ export function Transactions({ fundId, d, readOnly = false, staff = false, view:
                       {!readOnly && <td className="px-3 py-3"><Checkbox aria-label={`Select ${rowDescription(t) || "line"}`} checked={picked.has(t.id)} onCheckedChange={(on) => toggle(t.id, on === true)} /></td>}
                       <td className="px-3 py-3 whitespace-nowrap">{fmtDate(t.posted_on)}</td>
                       <td className="max-w-56 px-3 py-2">
-                        <button type="button" className="block w-full rounded-sm py-1 text-left hover:underline focus-visible:outline-hidden focus-visible:ring-3 focus-visible:ring-ring" onClick={() => setOpenId(t.id)}>
+                        <button type="button" className="block w-full rounded-sm py-1 text-left hover:underline focus-visible:outline-hidden focus-visible:ring-3 focus-visible:ring-ring" onClick={() => { setReviewSuggestions(false); setOpenId(t.id); }}>
                           <span className="block break-words font-medium">{rowDescription(t) || "No description"}</span>
-                          <span className="sr-only">Open details</span>
+                          <span className="text-xs text-primary">{readOnly ? "View details" : "Details and suggestions"}</span><span className="sr-only">Open details</span>
                         </button>
                       </td>
                       <td className="px-3 py-3 text-right">{amount(t)}</td>
@@ -238,7 +243,7 @@ export function Transactions({ fundId, d, readOnly = false, staff = false, view:
                 const investor = rowInvestorId(t);
                 const needs = readOnly ? [] : rowNeeds(t);
                 return <li key={t.id}>
-                  <button type="button" className="w-full rounded-md border p-3 text-left focus-visible:outline-hidden focus-visible:ring-3 focus-visible:ring-ring" onClick={() => setOpenId(t.id)}>
+                  <button type="button" className="w-full rounded-md border p-3 text-left focus-visible:outline-hidden focus-visible:ring-3 focus-visible:ring-ring" onClick={() => { setReviewSuggestions(false); setOpenId(t.id); }}>
                     <span className="grid grid-cols-[minmax(0,1fr)_auto] gap-3">
                       <span className="min-w-0"><span className="block break-words font-medium">{rowVendor(t) ?? (rowDescription(t) || "No description")}</span><span className="block text-xs text-muted-foreground">{fmtDate(t.posted_on)}{rowVendor(t) ? ` · ${rowDescription(t)}` : ""}</span></span>
                       {amount(t)}
@@ -267,6 +272,7 @@ export function Transactions({ fundId, d, readOnly = false, staff = false, view:
             </SheetHeader>
             <div className="mt-4 space-y-5">
               <div className="rounded-md bg-muted/40 p-3 text-sm"><p className="text-xs text-muted-foreground">From the bank</p><p className="break-words font-medium">{rowDescription(open) || "No description"}</p>{open.name && open.description && open.description !== open.name && <p className="mt-1 break-words text-xs text-muted-foreground">{open.description}</p>}{String(open.description ?? "").startsWith("From statement ") && <p className="mt-1 text-xs text-muted-foreground">{readOnly ? "Statement review shows this same record." : "Changes here show in Statement review too."}</p>}</div>
+              {!readOnly && <div className="space-y-3"><Button variant="outline" size="sm" onClick={() => setReviewSuggestions(!reviewSuggestions)}>{reviewSuggestions ? "Hide suggestions" : "Review matching suggestions"}</Button>{reviewSuggestions && <BankActivitySuggestions key={open.id} fundId={fundId} ids={[open.id]} investors={investors} staff={staff} />}</div>}
               <Field label="Vendor" help={readOnly ? undefined : "Who was paid or who paid. Pick one or type a new name."}>{readOnly ? plain(rowVendor(open), "No vendor") : <>{editors.vendor(open)}{hints.vendor(open)}</>}</Field>
               <Field label="Category" help={readOnly ? undefined : "How this line shows in the books."}>{readOnly ? plain(open.books?.category ?? null, "No category") : <>{editors.category(open)}{hints.category(open)}</>}</Field>
               <Field label="Investor" help={readOnly ? undefined : open.direction === "out" ? "For money paid to an investor, such as a distribution." : staff ? "The investor this wire came from. Picking one counts it toward their funding." : "The investor this wire came from. Harmonious confirms it before it counts toward funding."}>{readOnly ? plain(rowInvestorId(open) ? nameOf(rowInvestorId(open)!) : null, "Not matched") : <>{editors.investor(open)}{hints.investor(open)}</>}</Field>
@@ -280,6 +286,9 @@ export function Transactions({ fundId, d, readOnly = false, staff = false, view:
           </>}
         </SheetContent>
       </Sheet>
+      <Dialog open={Boolean(bulkReview)} onOpenChange={(next) => { if (!next) setBulkReview(null); }}>
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl"><DialogHeader><DialogTitle>Review selected bank lines</DialogTitle><DialogDescription>Approve category and vendor suggestions for the lines you selected. Investor and asset matches require individual review.</DialogDescription></DialogHeader>{bulkReview && <BankActivitySuggestions fundId={fundId} ids={bulkReview} investors={investors} staff={staff} bulk onDone={() => setBulkReview(null)} />}</DialogContent>
+      </Dialog>
     </Card>
   );
 }

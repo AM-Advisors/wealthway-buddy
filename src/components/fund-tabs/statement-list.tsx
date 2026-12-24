@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
@@ -95,6 +95,24 @@ export function StatementList({ fundId, investors = [], canEnter = false, readOn
   const accounts = (data?.accounts ?? []) as { value: string; label: string }[];
   const hasFilters = Boolean(options.query || options.status !== "all" || options.copies !== "all" || options.source !== "all" || options.account || options.from || options.to);
   const expanded = statements.find((statement) => statement.id === expandedId);
+  const opener = useRef<HTMLButtonElement | null>(null);
+  const toggleStatement = (id: string, button: HTMLButtonElement) => {
+    opener.current = button;
+    setParams({ statementOpen: id === expandedId ? undefined : id });
+  };
+  const closeStatement = () => {
+    setParams({ statementOpen: undefined });
+    opener.current?.focus({ preventScroll: true });
+    opener.current?.scrollIntoView({ block: "nearest" });
+  };
+  const openDetail = (layout: string) => expandedId && (
+    <section id={`statement-detail-${layout}-${expandedId}`} aria-label="Open statement" className="min-w-0 space-y-4 border-l-2 border-primary bg-muted/20 p-3 sm:p-5">
+      {detailQuery.isPending ? <p role="status" className="text-sm text-muted-foreground">Loading statement lines…</p> : detailQuery.isError ? <div className="space-y-2"><p role="alert" className="text-sm text-destructive">{detailQuery.error.message}</p><Button size="sm" variant="outline" onClick={() => void detailQuery.refetch()}>Try again</Button></div> : detailQuery.data ? (
+        <StatementDetail statement={detailQuery.data} summary={expanded} fundId={fundId} investors={investors} canEnter={canEnter} readOnly={readOnly} onOpenFile={onOpenFile} openPending={openPending} />
+      ) : null}
+      <div className="flex justify-end border-t pt-3"><Button size="sm" variant="outline" onClick={closeStatement}>Close statement</Button></div>
+    </section>
+  );
 
   return (
     <section aria-label="Statement history" className="space-y-4">
@@ -131,7 +149,8 @@ export function StatementList({ fundId, investors = [], canEnter = false, readOn
       ) : (
         <>
           <div className="hidden overflow-x-auto rounded-md border md:block">
-            <table className="w-full text-sm">
+            <table className="w-full table-fixed text-sm">
+              <colgroup><col className="w-[13%]" /><col className="w-[23%]" /><col className="w-[19%]" /><col className="w-[8%]" /><col className="w-[13%]" /><col className="w-[13%]" /><col className="w-[11%]" /></colgroup>
               <thead className="bg-muted/40 text-left"><tr>
                 <SortHeader label="Statement date" field="statement_date" sort={options.sort} direction={options.direction} onSort={sort} />
                 <SortHeader label="Name" field="file_name" sort={options.sort} direction={options.direction} onSort={sort} />
@@ -141,10 +160,16 @@ export function StatementList({ fundId, investors = [], canEnter = false, readOn
                 <SortHeader label="Closing balance" field="closing_balance" sort={options.sort} direction={options.direction} onSort={sort} className="text-right" />
                 <th className="px-3 py-2"><span className="sr-only">Open statement</span></th>
               </tr></thead>
-              <tbody>{statements.map((statement) => <StatementTableRow key={statement.id} statement={statement} expanded={statement.id === expandedId} onToggle={() => setParams({ statementOpen: statement.id === expandedId ? undefined : statement.id })} />)}</tbody>
+              <tbody>{statements.map((statement) => <Fragment key={statement.id}>
+                <StatementTableRow statement={statement} expanded={statement.id === expandedId} onToggle={(button) => toggleStatement(statement.id, button)} />
+                {statement.id === expandedId && <tr><td colSpan={7} className="p-0">{openDetail("table")}</td></tr>}
+              </Fragment>)}</tbody>
             </table>
           </div>
-          <div className="space-y-2 md:hidden">{statements.map((statement) => <StatementCard key={statement.id} statement={statement} expanded={statement.id === expandedId} onToggle={() => setParams({ statementOpen: statement.id === expandedId ? undefined : statement.id })} />)}</div>
+          <div className="space-y-2 md:hidden">{statements.map((statement) => <div key={statement.id} className={`overflow-hidden rounded-lg border ${statement.id === expandedId ? "border-primary/40" : ""}`}>
+            <StatementCard statement={statement} expanded={statement.id === expandedId} onToggle={(button) => toggleStatement(statement.id, button)} />
+            {statement.id === expandedId && openDetail("card")}
+          </div>)}</div>
         </>
       )}
 
@@ -154,11 +179,7 @@ export function StatementList({ fundId, investors = [], canEnter = false, readOn
         <Button size="sm" variant="outline" disabled={data.page >= data.pageCount} onClick={() => changeList({ statementPage: data.page + 1 })}>Next<ChevronRight className="ml-1 size-4" aria-hidden /></Button>
       </nav>}
 
-      {expandedId && <section aria-label="Open statement" className="rounded-lg border bg-card p-3 sm:p-4">
-        {detailQuery.isPending ? <p className="text-sm text-muted-foreground">Loading statement lines…</p> : detailQuery.isError ? <div className="space-y-2"><p role="alert" className="text-sm text-destructive">{detailQuery.error.message}</p><Button size="sm" variant="outline" onClick={() => void detailQuery.refetch()}>Try again</Button></div> : detailQuery.data ? (
-          <StatementDetail statement={detailQuery.data} summary={expanded} fundId={fundId} investors={investors} canEnter={canEnter} readOnly={readOnly} onOpenFile={onOpenFile} openPending={openPending} />
-        ) : null}
-      </section>}
+
     </section>
   );
 }
@@ -194,27 +215,27 @@ function StatementFacts({ statement }: { statement: StatementListItem }) {
   </>;
 }
 
-function StatementTableRow({ statement, expanded, onToggle }: { statement: StatementListItem; expanded: boolean; onToggle: () => void }) {
-  return <tr className="border-t align-top">
-    <td className="px-3 py-3 whitespace-nowrap">{statementDate(statement) ? fmtDate(statementDate(statement)) : "Not recorded"}</td>
+function StatementTableRow({ statement, expanded, onToggle }: { statement: StatementListItem; expanded: boolean; onToggle: (button: HTMLButtonElement) => void }) {
+  return <tr className={`border-t align-top ${expanded ? "bg-primary/5" : "hover:bg-muted/20"}`}>
+    <td className="px-3 py-3 break-words">{statementDate(statement) ? fmtDate(statementDate(statement)) : "Not recorded"}</td>
     <td className="max-w-64 px-3 py-3"><p className="break-words font-medium">{statement.file_name}</p></td>
     <td className="px-3 py-3">{statementAccountLabel(statement)}{statement.lineCount != null && <p className="mt-1 text-xs text-muted-foreground">{statement.lineCount} lines{statement.attentionCount ? ` · ${statement.attentionCount} need attention` : ""}</p>}</td>
-    <td className="px-3 py-3 whitespace-nowrap">{statementSourceLabel(statement)}</td>
+    <td className="px-3 py-3 break-words">{statementSourceLabel(statement)}</td>
     <td className="px-3 py-3"><StatusBadge statement={statement} /></td>
-    <td className="px-3 py-3 text-right whitespace-nowrap">{statement.closing_balance_cents == null ? "Not read" : usd(Number(statement.closing_balance_cents))}</td>
-    <td className="px-3 py-3 text-right"><Button size="sm" variant={expanded ? "secondary" : "outline"} aria-expanded={expanded} onClick={onToggle}>{expanded ? "Close" : "Open"}<span className="sr-only"> {statement.file_name}</span></Button></td>
+    <td className="px-3 py-3 text-right break-words tabular-nums">{statement.closing_balance_cents == null ? "Not read" : usd(Number(statement.closing_balance_cents))}</td>
+    <td className="px-3 py-3 text-right"><Button size="sm" variant={expanded ? "secondary" : "outline"} aria-expanded={expanded} aria-controls={expanded ? `statement-detail-table-${statement.id}` : undefined} onClick={(event) => onToggle(event.currentTarget)}>{expanded ? "Close" : "Open"}<span className="sr-only"> {statement.file_name}</span></Button></td>
   </tr>;
 }
 
-function StatementCard({ statement, expanded, onToggle }: { statement: StatementListItem; expanded: boolean; onToggle: () => void }) {
-  return <article className="rounded-md border p-3">
+function StatementCard({ statement, expanded, onToggle }: { statement: StatementListItem; expanded: boolean; onToggle: (button: HTMLButtonElement) => void }) {
+  return <article className={`p-3 ${expanded ? "bg-primary/5" : ""}`}>
     <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-3">
       <div className="min-w-0"><p className="break-words font-medium">{statement.file_name}</p><StatementFacts statement={statement} /></div>
       <StatusBadge statement={statement} />
     </div>
     <div className="mt-3 flex items-center justify-between gap-3">
       <p className="text-sm">Closing: {statement.closing_balance_cents == null ? "Not read" : usd(Number(statement.closing_balance_cents))}</p>
-      <Button size="sm" variant={expanded ? "secondary" : "outline"} aria-expanded={expanded} onClick={onToggle}>{expanded ? "Close" : "Open"}<span className="sr-only"> {statement.file_name}</span></Button>
+      <Button size="sm" variant={expanded ? "secondary" : "outline"} aria-expanded={expanded} aria-controls={expanded ? `statement-detail-card-${statement.id}` : undefined} onClick={(event) => onToggle(event.currentTarget)}>{expanded ? "Close" : "Open"}<span className="sr-only"> {statement.file_name}</span></Button>
     </div>
   </article>;
 }
@@ -241,7 +262,7 @@ function StatementDetail({ statement, summary, fundId, investors, canEnter, read
 
   return <div className="space-y-4">
     <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
-      <div className="min-w-0"><h3 className="break-words font-medium">{statement.file_name}</h3><p className="mt-1 text-xs text-muted-foreground">{[statement.bank_name, statement.account_mask ? `••••${statement.account_mask}` : null, statement.period_start ? `${fmtDate(statement.period_start)} to ${fmtDate(statement.period_end)}` : null].filter(Boolean).join(" · ")}</p></div>
+      <div className="min-w-0"><h3 className="break-words text-base font-semibold text-primary">{statement.file_name}</h3><p className="mt-1 text-xs text-muted-foreground">{[statement.bank_name, statement.account_mask ? `••••${statement.account_mask}` : null, statement.period_start ? `${fmtDate(statement.period_start)} to ${fmtDate(statement.period_end)}` : null].filter(Boolean).join(" · ")}</p></div>
       {onOpenFile && <Button size="sm" variant="outline" disabled={openPending} onClick={() => onOpenFile(statement.id)}>Open file</Button>}
     </div>
     <div className="flex flex-wrap items-center gap-2">
@@ -261,11 +282,11 @@ function StatementDetail({ statement, summary, fundId, investors, canEnter, read
       <label className="flex min-h-9 items-center gap-2 text-sm"><Checkbox checked={attentionOnly} onCheckedChange={(checked) => setLineParams({ lineAttention: checked === true ? true : undefined })} aria-label="Needs attention only" />Needs attention</label>
     </div>
     <p className="text-sm text-muted-foreground" aria-live="polite">Showing {lines.length} of {statement.lines.length} transactions</p>
-    <div className="space-y-2">{lines.map((line: any) => <StatementLineCard key={line.id} line={line} statement={statement} investors={investors} editable={!readOnly && open && !line.applied_tx_id && line.activity?.state !== "recorded"} editableNote={!readOnly} canEnter={canEnter && !readOnly} mutation={lineMutation} />)}</div>
+    <div className="space-y-2" aria-label="Statement transactions">{lines.map((line: any) => <StatementLineCard key={line.id} line={line} statement={statement} investors={investors} editable={!readOnly && open && !line.applied_tx_id && line.activity?.state !== "recorded"} editableNote={!readOnly} canEnter={canEnter && !readOnly} mutation={lineMutation} />)}</div>
     {!statement.lines.length && <p className="text-sm text-muted-foreground">No lines yet.</p>}
     {statement.lines.length > 0 && !lines.length && <p className="rounded-md border border-dashed p-4 text-center text-sm text-muted-foreground">No transactions need attention in this statement.</p>}
     {!readOnly && open && statement.entered_manually && canEnter && <ManualLineForm fundId={fundId} uploadId={statement.id} />}
-    {!readOnly && open && statement.copyOf?.kind !== "exact" && <Button size="sm" disabled={applyMutation.isPending || (statement.tie.known && !statement.tie.ties)} onClick={() => applyMutation.mutate()}>Apply to books</Button>}
+    {!readOnly && open && statement.copyOf?.kind !== "exact" && <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-background p-4"><p className="text-sm text-muted-foreground">Apply reviewed lines to the books. Existing Bank activity records stay connected.</p><Button size="sm" disabled={applyMutation.isPending || (statement.tie.known && !statement.tie.ties)} onClick={() => applyMutation.mutate()}>{applyMutation.isPending ? "Applying…" : "Apply to books"}</Button></div>}
   </div>;
 }
 

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { STATEMENT_CATEGORIES, isExpenseCategory, isIncomeCategory, normDesc } from "./fund-books-model";
+import { STATEMENT_CATEGORIES, isExpenseCategory, isIncomeCategory } from "./fund-books-model";
 
 /**
  * Bank activity list: sorting, search, filters, vendor naming and category
@@ -173,14 +173,13 @@ export function vendorChoices(existing: readonly string[], typed: string): { ven
 }
 
 const sameBankText = (a: BankActivityRow, b: BankActivityRow) => {
-  const key = normDesc(rowDescription(a));
-  return key.length >= 4 && key === normDesc(rowDescription(b));
+  return exactBankDescription(a).length > 0 && exactBankDescription(a) === exactBankDescription(b);
 };
 
 /** The vendor already named on another line with the same bank description. A suggestion only. */
 export function suggestedVendor(row: BankActivityRow, rows: BankActivityRow[]): string | null {
-  if (rowVendor(row)) return null;
-  return rows.map((other) => other.id !== row.id && sameBankText(row, other) ? rowVendor(other) : null).find(Boolean) ?? null;
+  const choices = bankAssignmentSuggestions(row, rows).find((item) => item.field === "vendor")?.choices;
+  return choices?.length === 1 ? choices[0]!.value : null;
 }
 
 /** Other lines with the same bank description and direction that have no vendor yet. */
@@ -200,4 +199,53 @@ export function categoryChoices(direction: "in" | "out"): { value: string; label
   return STATEMENT_CATEGORIES.map((category, index) => ({ value: category, label: category, group: categoryGroup(category), index }))
     .sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group) || a.index - b.index)
     .map(({ value, label, group }) => ({ value, label, group }));
+}
+
+export const SUGGESTION_FIELDS = ["vendor", "category", "investor", "asset"] as const;
+export type SuggestionField = (typeof SUGGESTION_FIELDS)[number];
+export type AssignmentValues = Record<SuggestionField, string | null>;
+export type SuggestionSource = { id: string; description: string; date: string; amountCents: number };
+export type AssignmentSuggestion = { field: SuggestionField; choices: { value: string; sources: SuggestionSource[] }[] };
+export type BankSuggestionReview = { row: BankActivityRow; fingerprint: string; suggestions: AssignmentSuggestion[] };
+export type SuggestionApproval = { id: string; fingerprint: string; values: Partial<Record<SuggestionField, string | undefined>> };
+
+/** Full descriptions: do not truncate, strip reference numbers or guess approximate matches. */
+export const exactBankDescription = (row: BankActivityRow) => rowDescription(row).toLowerCase().replace(/\s+/g, " ").trim();
+export const assignmentValues = (row: BankActivityRow): AssignmentValues => ({ vendor: rowVendor(row), category: row.books?.category || null, investor: rowInvestorId(row), asset: rowAsset(row) });
+export const suggestionFingerprint = (row: BankActivityRow) => JSON.stringify([row.id, exactBankDescription(row), row.direction, row.amount_cents, assignmentValues(row)]);
+
+/** Caller supplies same-fund authorized records. Every disagreeing value remains visible for review. */
+export function bankAssignmentSuggestions(row: BankActivityRow, candidates: readonly BankActivityRow[]): AssignmentSuggestion[] {
+  const key = exactBankDescription(row);
+  if (!key) return [];
+  const matches = candidates.filter((other) => other.id !== row.id && exactBankDescription(other) === key && other.direction === row.direction);
+  const current = assignmentValues(row);
+  return SUGGESTION_FIELDS.filter((field) => !current[field]).flatMap((field) => {
+    const byValue = new Map<string, { value: string; sources: SuggestionSource[] }>();
+    for (const other of matches) {
+      const value = assignmentValues(other)[field];
+      if (!value || (field === "category" && !STATEMENT_CATEGORIES.includes(value))) continue;
+      const found = byValue.get(value) ?? { value, sources: [] };
+      found.sources.push({ id: other.id, description: rowDescription(other), date: other.posted_on, amountCents: rowCents(other) });
+      byValue.set(value, found);
+    }
+    const choices = [...byValue.values()].sort((a, b) => a.value.localeCompare(b.value));
+    return choices.length ? [{ field, choices }] : [];
+  });
+}
+
+export function validateSuggestionApproval(row: BankActivityRow, candidates: readonly BankActivityRow[], approval: SuggestionApproval, bulk: boolean): string | null {
+  return validateSuggestionReview({ row, fingerprint: suggestionFingerprint(row), suggestions: bankAssignmentSuggestions(row, candidates) }, approval, bulk);
+}
+
+export function validateSuggestionReview(review: BankSuggestionReview, approval: SuggestionApproval, bulk: boolean): string | null {
+  if (review.row.id !== approval.id || review.fingerprint !== approval.fingerprint) return "This line changed. Refresh suggestions before approving.";
+  const suggestions = review.suggestions;
+  const fields = Object.entries(approval.values).filter((entry) => typeof entry[1] === "string") as [SuggestionField, string][];
+  if (!fields.length) return "Choose at least one suggestion.";
+  if (bulk && fields.some(([field]) => field === "investor" || field === "asset")) return "Review investor and asset matches one line at a time.";
+  for (const [field, value] of fields) {
+    if (!suggestions.find((item) => item.field === field)?.choices.some((choice) => choice.value === value)) return "A suggested match changed. Refresh suggestions before approving.";
+  }
+  return null;
 }

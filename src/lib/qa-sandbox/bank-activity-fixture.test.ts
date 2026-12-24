@@ -22,3 +22,18 @@ describe("fictional bank activity", () => {
     expect(() => handleQaBankActivityCall("setTransactionVendorFn", { bankTransactionIds: ["other"], vendor: "X" }, "staff", state)).toThrow(/not in this fund/);
   });
 });
+
+describe("fictional reviewed matching suggestions", () => {
+  it("reviews and approves vendor and category without counting funding", () => {
+    const state = createQaBankActivity();
+    const review = handleQaBankActivityCall("bankSuggestionsFn", { ids: ["qa-bank-4"] }, "staff", state) as { fingerprint: string }[];
+    expect(handleQaBankActivityCall("approveBankSuggestionsFn", { bulk: true, approvals: [{ id: "qa-bank-4", fingerprint: review[0]!.fingerprint, values: { vendor: "Fictional Bank", category: "Wire transfer fee" } }] }, "staff", state)).toMatchObject({ outcomes: [{ saved: true, funding: "label_only" }] });
+    expect(state.transactions.find((item) => item.id === "qa-bank-4")).toMatchObject({ tag: { vendor_name: "Fictional Bank" }, books: { category: "Wire transfer fee" }, countedOnboardingId: null });
+  });
+  it("individual investor approval stays a manager label", () => {
+    const state = createQaBankActivity();
+    const review = handleQaBankActivityCall("bankSuggestionsFn", { ids: ["qa-bank-7"] }, "manager", state) as { fingerprint: string }[];
+    expect(handleQaBankActivityCall("approveBankSuggestionsFn", { bulk: false, approvals: [{ id: "qa-bank-7", fingerprint: review[0]!.fingerprint, values: { investor: "qa-investor-1" } }] }, "manager", state)).toMatchObject({ outcomes: [{ funding: "label_only" }] });
+    expect(state.transactions.find((item) => item.id === "qa-bank-7")?.countedOnboardingId).toBeNull();
+  });
+});
