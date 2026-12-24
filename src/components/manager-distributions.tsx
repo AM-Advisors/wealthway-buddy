@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { DistributionInfoRequests } from "@/components/distribution-info-requests";
 import { DISTRIBUTION_TYPE_LABELS } from "@/lib/distributions-model";
 import {
   managerApproveDistributionFn,
@@ -30,9 +31,14 @@ export function ManagerDistributions({ offeringId, batchId }: { offeringId?: str
 
   const approveM = useMutation({
     mutationFn: (batchId: string) => approve({ data: { batchId } }),
-    onSuccess: () => {
-      toast.success("Approved. Harmonious gives the final approval before anything is sent.");
+    onSuccess: (r: any) => {
+      toast.success(
+        r?.informationNeeded
+          ? `Approved. ${r.informationRequested} of ${r.informationNeeded} investors missing information were emailed their notice and what is needed.`
+          : "Approved. Harmonious gives the final approval before anything is sent.",
+      );
       queryClient.invalidateQueries({ queryKey: ["manager-distributions"] });
+      queryClient.invalidateQueries({ queryKey: ["distribution-info-status"] });
       queryClient.invalidateQueries({ queryKey: ["distribution-sheet"] });
     },
     onError: (e: any) => toast.error(e?.message ?? "That approval didn't go through."),
@@ -79,6 +85,7 @@ export function ManagerDistributions({ offeringId, batchId }: { offeringId?: str
             <Button size="sm" disabled={b.managerApproved} onClick={() => approveM.mutate(b.id)}>
               {b.managerApproved ? "Approved" : "Approve this distribution"}
             </Button>
+            {b.managerApproved ? <DistributionInfoRequests batchId={b.id} /> : null}
             <ul className="text-sm text-muted-foreground">
               {lines.filter((l) => l.batchId === b.id).map((l) => (
                 <li key={l.id}>

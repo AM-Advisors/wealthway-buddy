@@ -1,3 +1,4 @@
+import { DistributionInfoRequests } from "@/components/distribution-info-requests";
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -203,6 +204,7 @@ export function DistributionsWorkspace({ batchId }: { batchId?: string } = {}) {
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
+            {b.managerApproved ? <DistributionInfoRequests batchId={b.id} /> : null}
             <ApprovalSteps
               steps={[
                 { label: "Prepared", done: true },

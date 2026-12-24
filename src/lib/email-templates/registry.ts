@@ -41,6 +41,7 @@ import { template as paymentReceived } from './payment-received'
 import { template as securityAlert } from './security-alert'
 import { template as saleSigned } from './sale-signed'
 import { template as identityReviewDecided } from './identity-review-decided'
+import { template as distributionInformationRequest } from './distribution-information-request'
 
 
 
@@ -87,6 +88,7 @@ export const TEMPLATES: Record<string, TemplateEntry> = {
   'ops-review-request': opsReviewRequest,
   'ops-review-decision': opsReviewDecision,
   'identity-review-decided': identityReviewDecided,
+  'distribution-information-request': distributionInformationRequest,
   'client-admin-alert': clientAdminAlert,
   'client-invitation': clientInvitation,
   'client-welcome': clientWelcome,

@@ -1,0 +1,59 @@
+import { describe, expect, it } from "vitest";
+import { countLabel, missingInfoItems, outcomeLabel, requestOpen, resendProblem, type InfoFacts } from "./distribution-info-request";
+
+const complete: InfoFacts = {
+  kind: "cash", netCents: 500_000, hasAccount: true, destinationVerified: true, approvedAccountOnFile: true, accountInReview: false,
+  confirmationRequired: false, confirmedAt: null, confirmationOpen: true, taxDocument: "clear", identity: "clear",
+};
+const keys = (f: Partial<InfoFacts>) => missingInfoItems({ ...complete, ...f }).map((i) => i.key);
+
+describe("distribution information request", () => {
+  it("asks for nothing when nothing is missing, so no email goes out", () => {
+    expect(keys({})).toEqual([]);
+  });
+  it("asks for a bank account only when cash is owed and none is on file or in review", () => {
+    expect(keys({ destinationVerified: false, approvedAccountOnFile: false })).toEqual(["bank_details"]);
+    expect(keys({ destinationVerified: false, approvedAccountOnFile: false, accountInReview: true })).toEqual([]);
+    expect(keys({ destinationVerified: false, approvedAccountOnFile: false, kind: "shares" })).toEqual([]);
+    expect(keys({ destinationVerified: false, approvedAccountOnFile: false, netCents: 0 })).toEqual([]);
+  });
+  it("asks for payout confirmation only while the investor can still confirm", () => {
+    expect(keys({ confirmationRequired: true })).toEqual(["payout_confirmation"]);
+    expect(keys({ confirmationRequired: true, confirmedAt: "2026-12-01T00:00:00Z" })).toEqual([]);
+    expect(keys({ confirmationRequired: true, confirmationOpen: false })).toEqual([]);
+  });
+  it("asks for a missing tax form and a renewal for an expired one", () => {
+    expect(keys({ taxDocument: "missing" })).toEqual(["tax_form"]);
+    expect(keys({ taxDocument: "expired" })).toEqual(["tax_form_renewal"]);
+  });
+  it("asks for the identity check when none is approved", () => {
+    expect(keys({ identity: "unknown" })).toEqual(["identity_check"]);
+    expect(keys({ identity: "expired" })).toEqual(["identity_check"]);
+  });
+  it("never turns a blocked result or a hold into a request to the investor", () => {
+    expect(keys({ identity: "blocked", taxDocument: "blocked" })).toEqual([]);
+    const text = JSON.stringify(missingInfoItems({ ...complete, identity: "unknown", taxDocument: "missing", destinationVerified: false, approvedAccountOnFile: false, hasAccount: false }));
+    expect(text).not.toMatch(/hold|sanction|screening|aml/i);
+  });
+  it("asks an investor without an account to set one up first", () => {
+    expect(keys({ hasAccount: false, confirmationRequired: true })).toEqual(["account"]);
+  });
+  it("allows one request a day", () => {
+    const now = new Date("2026-12-24T15:00:00Z");
+    expect(resendProblem("2026-12-24T01:00:00Z", now)).toMatch(/already emailed today/);
+    expect(resendProblem("2026-12-23T23:00:00Z", now)).toBeNull();
+    expect(resendProblem(null, now)).toBeNull();
+  });
+  it("is open only after manager approval and before the distribution is finished", () => {
+    expect(requestOpen({ managerApproved: false, status: "manager_approval" })).toBe(false);
+    expect(requestOpen({ managerApproved: true, status: "manager_approval" })).toBe(true);
+    expect(requestOpen({ managerApproved: true, status: "approved" })).toBe(true);
+    expect(requestOpen({ managerApproved: true, status: "completed" })).toBe(false);
+    expect(requestOpen({ managerApproved: true, status: "cancelled" })).toBe(false);
+  });
+  it("labels counts and outcomes in plain words", () => {
+    expect(countLabel(4)).toBe("4 investors still need to provide information");
+    expect(countLabel(1)).toBe("1 investor still needs to provide information");
+    expect(outcomeLabel("opted_out")).toBe("Investor opted out of emails");
+  });
+});

@@ -15,6 +15,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Link } from "@tanstack/react-router";
+import { myDistributionInfoRequestsFn } from "@/lib/distribution-info-request.functions";
 import {
   choosePayoutDateFn,
   investorConfirmDistributionFn,
@@ -57,6 +59,7 @@ export function InvestorDistributions() {
     onSuccess: () => {
       toast.success("Thank you, your confirmation has been recorded.");
       queryClient.invalidateQueries({ queryKey: ["my-distributions"] });
+      queryClient.invalidateQueries({ queryKey: ["my-distribution-info"] });
     },
     onError: (e: any) => toast.error(e?.message ?? "That didn't save."),
   });
@@ -75,6 +78,7 @@ export function InvestorDistributions() {
 
   return (
     <div className="space-y-6">
+      <InformationNeeded busy={confirmM.isPending} onConfirm={(lineId, shareDestination) => confirmM.mutate({ lineId, shareDestination })} />
       {rows.length === 0 ? (
         <p className="text-sm text-muted-foreground">You have no distributions yet.</p>
       ) : null}
@@ -113,6 +117,57 @@ export function InvestorDistributions() {
 
       <PaymentDestinations />
     </div>
+  );
+}
+
+/** What the investor still needs to provide before an approved distribution can be paid. */
+export function InformationNeeded({ busy, onConfirm }: { busy: boolean; onConfirm: (lineId: string, shareDestination: string | null) => void }) {
+  const load = useServerFn(myDistributionInfoRequestsFn);
+  const { data } = useQuery({ queryKey: ["my-distribution-info"], queryFn: () => load(), retry: false });
+  const requests = (data?.requests ?? []) as any[];
+  if (!requests.length) return null;
+  return (
+    <Card className="border-primary">
+      <CardHeader>
+        <CardTitle className="text-lg">Information needed for your upcoming distribution</CardTitle>
+        <CardDescription className="text-base">
+          Payment is pending. Nothing has been sent yet. Complete the items below so your distribution can be paid.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {requests.map((r) => (
+          <div key={r.lineId} className="space-y-3 rounded-md border p-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-medium">{r.fundName}</span>
+              <Badge variant="outline">{r.distributionType}</Badge>
+              <Badge variant="secondary">Upcoming, payment pending</Badge>
+            </div>
+            <p className="text-sm text-muted-foreground">
+              {money(r.grossCents)} gross · {money(r.withholdingCents)} tax withheld · {money(r.netCents)} net to you
+            </p>
+            <ol className="space-y-3">
+              {(r.items as Array<{ key: string; label: string }>).map((item, index) => (
+                <li key={item.key} className="space-y-2">
+                  <p className="text-base">{index + 1}. {item.label}</p>
+                  {item.key === "bank_details" ? (
+                    <Button asChild size="sm" variant="outline"><a href="#payout-account">Add bank account</a></Button>
+                  ) : item.key === "tax_form" || item.key === "tax_form_renewal" ? (
+                    <Button asChild size="sm" variant="outline"><Link to="/tax">Open tax forms</Link></Button>
+                  ) : item.key === "identity_check" ? (
+                    <Button asChild size="sm" variant="outline"><Link to="/verify-identity">Start identity check</Link></Button>
+                  ) : item.key === "payout_confirmation" ? (
+                    <ConfirmPayout line={r} busy={busy} onConfirm={(shareDestination) => onConfirm(r.lineId, shareDestination)} />
+                  ) : null}
+                </li>
+              ))}
+            </ol>
+          </div>
+        ))}
+        <p className="text-sm text-muted-foreground">
+          For your protection, bank details are confirmed with you before any payment is made.
+        </p>
+      </CardContent>
+    </Card>
   );
 }
 
@@ -159,7 +214,7 @@ function PaymentDestinations() {
   });
 
   return (
-    <Card>
+    <Card id="payout-account" className="scroll-mt-24">
       <CardHeader>
         <CardTitle className="text-base">Where your money is sent</CardTitle>
         <CardDescription>

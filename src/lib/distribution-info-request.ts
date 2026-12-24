@@ -1,0 +1,88 @@
+/**
+ * What an investor still needs to provide before an approved distribution can be paid.
+ * Pure and investor-safe: compliance holds and screening outcomes are never items here,
+ * and nothing in this file approves, verifies or pays anything.
+ */
+export type InfoEvidence = "clear" | "blocked" | "expired" | "missing" | "unknown";
+
+export type InfoItemKey = "account" | "bank_details" | "payout_confirmation" | "tax_form" | "tax_form_renewal" | "identity_check";
+
+export interface InfoFacts {
+  /** "cash", "shares" or a mix. Share-only lines need no bank account. */
+  kind: string;
+  netCents: number;
+  hasAccount: boolean;
+  /** The line already carries an independently verified destination. */
+  destinationVerified: boolean;
+  /** The investor has an approved payout account on file for this fund. */
+  approvedAccountOnFile: boolean;
+  /** Details were submitted and are still going through their safety checks. */
+  accountInReview: boolean;
+  confirmationRequired: boolean;
+  confirmedAt: string | null;
+  /** The investor can still confirm on their own (the distribution is not finally approved). */
+  confirmationOpen: boolean;
+  taxDocument: InfoEvidence;
+  identity: InfoEvidence;
+}
+
+export interface InfoItem {
+  key: InfoItemKey;
+  /** Plain wording for the investor's email and checklist. */
+  label: string;
+  /** Short wording for the fund team's status list. */
+  short: string;
+}
+
+const ITEMS: Record<InfoItemKey, Omit<InfoItem, "key">> = {
+  account: { label: "Set up your account with your personal link", short: "Account setup" },
+  bank_details: { label: "Add the bank account you want paid", short: "Bank account" },
+  payout_confirmation: { label: "Confirm your payout details for this distribution", short: "Payout confirmation" },
+  tax_form: { label: "Provide your tax form (W-9 or W-8)", short: "Tax form" },
+  tax_form_renewal: { label: "Renew your tax form (W-9 or W-8), the one on file has expired", short: "Tax form renewal" },
+  identity_check: { label: "Complete your identity check", short: "Identity check" },
+};
+
+const item = (key: InfoItemKey): InfoItem => ({ key, ...ITEMS[key] });
+
+/**
+ * Only things the investor can act on. A "blocked" result is a matter for Harmonious
+ * review, so it is never turned into a request to the investor.
+ */
+export function missingInfoItems(f: InfoFacts): InfoItem[] {
+  const out: InfoItem[] = [];
+  if (!f.hasAccount) out.push(item("account"));
+  const needsCash = f.kind !== "shares" && f.netCents > 0;
+  if (needsCash && !f.destinationVerified && !f.approvedAccountOnFile && !f.accountInReview) out.push(item("bank_details"));
+  if (f.hasAccount && f.confirmationRequired && !f.confirmedAt && f.confirmationOpen) out.push(item("payout_confirmation"));
+  if (f.taxDocument === "missing" || f.taxDocument === "unknown") out.push(item("tax_form"));
+  else if (f.taxDocument === "expired") out.push(item("tax_form_renewal"));
+  if (f.identity === "unknown" || f.identity === "missing" || f.identity === "expired") out.push(item("identity_check"));
+  return out;
+}
+
+export type InfoRequestOutcome = "sent" | "not_sent" | "opted_out" | "no_email";
+
+export function outcomeLabel(outcome: string | null | undefined): string {
+  if (outcome === "sent") return "Email sent";
+  if (outcome === "opted_out") return "Investor opted out of emails";
+  if (outcome === "no_email") return "No email address on file";
+  if (outcome === "not_sent") return "Email could not be sent";
+  return "Not requested yet";
+}
+
+/** One request per investor per day, whoever sends it. */
+export function resendProblem(lastSentAt: string | null | undefined, now = new Date()): string | null {
+  if (!lastSentAt) return null;
+  return lastSentAt.slice(0, 10) === now.toISOString().slice(0, 10) ? "This investor was already emailed today. You can send again tomorrow." : null;
+}
+
+/** Distributions an information request may go out for: manager approved and not finished. */
+export function requestOpen(batch: { managerApproved: boolean; status: string }): boolean {
+  return batch.managerApproved && ["manager_approval", "approved", "executing"].includes(batch.status);
+}
+
+export function countLabel(count: number): string {
+  if (count === 0) return "Every investor has provided what this distribution needs.";
+  return count === 1 ? "1 investor still needs to provide information" : `${count} investors still need to provide information`;
+}

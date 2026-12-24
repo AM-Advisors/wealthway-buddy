@@ -58,6 +58,7 @@ import {
   destinationFingerprint,
   distributionBucket,
   DISTRIBUTION_TREATMENT,
+  DISTRIBUTION_TYPE_LABELS,
   executionBlockers,
   instructionChangeBlockers,
   investorSafeLine,
@@ -1433,7 +1434,12 @@ export async function managerApproveDistribution(userId: string, batchId: string
     actorUserId: actor.userId,
     actorRole: role,
   });
-  return { ok: true };
+  // The approval stands whatever happens to the emails; each outcome is recorded per investor.
+  const info = await sendDistributionInfoRequests(String(batch.id), { userId: actor.userId, role }).catch((error) => {
+    console.error("[distribution-info-request] could not send after approval", batch.id, error);
+    return { needed: 0, sent: 0 };
+  });
+  return { ok: true, informationNeeded: info.needed, informationRequested: info.sent };
 }
 
 /** The investor confirms their own details where the workflow requires it. */
@@ -3241,4 +3247,247 @@ export async function requestDistributionBankDetails(userId: string, lineId: str
   });
   if (result && result.sent === false) return { sent: false, reason: result.reason ?? "not_sent" };
   return { sent: true };
+}
+
+// ------------------------------------------- information requests after approval
+
+/**
+ * Investor-safe list of what each investor in one distribution still needs to provide.
+ * Read-only and loaded in bulk. Holds and screening outcomes are never part of it.
+ */
+async function infoStateForBatch(batch: any, lines: any[]) {
+  const { missingInfoItems } = await import("@/lib/distribution-info-request");
+  const offeringId = String(batch.offering_id);
+  const userIds = [...new Set(lines.map((l) => l.investor_user_id).filter(Boolean).map(String))];
+  const profileIds = [...new Set(lines.map((l) => l.investment_profile_id).filter(Boolean).map(String))];
+  const positionIds = [...new Set(lines.map((l) => l.position_id).filter(Boolean).map(String))];
+  const none = { data: [] as any[] };
+  const [positions, onboardings, instructions, taxByProfile, taxByUser] = await Promise.all([
+    positionIds.length ? db().from("investor_positions").select("id, person_id").in("id", positionIds) : none,
+    db().from("investor_onboardings").select("id, person_id, investor_user_id, updated_at").eq("offering_id", offeringId).is("removed_at", null).order("updated_at", { ascending: false }),
+    userIds.length
+      ? db().from("investor_payment_instructions").select("investor_user_id, status, verification_status").eq("offering_id", offeringId).in("investor_user_id", userIds).is("revoked_at", null).is("superseded_at", null)
+      : none,
+    profileIds.length ? db().from("investor_tax_profiles").select("investment_profile_id, documentation_status, documentation_expires_on, updated_at").in("investment_profile_id", profileIds).order("updated_at", { ascending: false }) : none,
+    userIds.length ? db().from("investor_tax_profiles").select("investor_user_id, documentation_status, documentation_expires_on, updated_at").in("investor_user_id", userIds).order("updated_at", { ascending: false }) : none,
+  ]);
+  const personByPosition = new Map(((positions.data ?? []) as any[]).map((p) => [String(p.id), p.person_id ? String(p.person_id) : null]));
+  const obs = (onboardings.data ?? []) as any[];
+  const personFor = (l: any) =>
+    (l.investor_user_id ? obs.find((o) => String(o.investor_user_id ?? "") === String(l.investor_user_id) && o.person_id)?.person_id : null) ??
+    personByPosition.get(String(l.position_id ?? "")) ?? null;
+  const personIds = [...new Set(lines.map(personFor).filter(Boolean).map(String))];
+  const [checks, persons] = await Promise.all([
+    personIds.length ? db().from("identity_check_results").select("person_id, check_kind, harmonious_status, evaluated_at").in("person_id", personIds).eq("check_kind", "identity").order("evaluated_at", { ascending: false }) : none,
+    personIds.length ? db().from("persons").select("id, email").in("id", personIds) : none,
+  ]);
+  const emailByPerson = new Map(((persons.data ?? []) as any[]).map((p) => [String(p.id), String(p.email ?? "").trim().toLowerCase() || null]));
+  const taxState = (row: any): EvidenceState => {
+    if (!row) return "missing";
+    if (row.documentation_expires_on && String(row.documentation_expires_on) < today()) return "expired";
+    return evidenceFrom(row.documentation_status);
+  };
+  const confirmationOpen = !["approved", "executing", "completed", "superseded", "cancelled"].includes(String(batch.status));
+  return lines.map((l) => {
+    const personId = personFor(l);
+    const mine = ((instructions.data ?? []) as any[]).filter((i) => String(i.investor_user_id) === String(l.investor_user_id ?? ""));
+    const tax = l.investment_profile_id
+      ? ((taxByProfile.data ?? []) as any[]).find((t) => String(t.investment_profile_id) === String(l.investment_profile_id))
+      : ((taxByUser.data ?? []) as any[]).find((t) => String(t.investor_user_id) === String(l.investor_user_id ?? ""));
+    const check = ((checks.data ?? []) as any[]).find((c) => String(c.person_id) === String(personId ?? ""));
+    const onboarding = personId ? obs.find((o) => String(o.person_id ?? "") === String(personId)) : null;
+    const items = missingInfoItems({
+      kind: String(batch.distribution_kind ?? "cash"),
+      netCents: Number(l.cash_cents ?? l.net_cents ?? 0),
+      hasAccount: Boolean(l.investor_user_id),
+      destinationVerified: Boolean(l.payment_instruction_id) && l.destination_verified === true,
+      approvedAccountOnFile: mine.some((i) => ["active", "approved", "verified"].includes(String(i.status))),
+      accountInReview: mine.some((i) => ["draft", "pending_verification", "pending_review"].includes(String(i.status))),
+      confirmationRequired: Boolean(l.investor_confirmation_required),
+      confirmedAt: l.investor_confirmed_at ?? null,
+      confirmationOpen,
+      taxDocument: taxState(tax),
+      identity: evidenceFrom(check?.harmonious_status),
+    });
+    return { line: l, items, personEmail: personId ? emailByPerson.get(String(personId)) ?? null : null, onboardingId: onboarding ? String(onboarding.id) : null };
+  });
+}
+
+async function lastInfoRequests(lineIds: string[]) {
+  const latest = new Map<string, { at: string; outcome: string; items: string[] }>();
+  if (!lineIds.length) return latest;
+  const { data } = await db().from("distribution_events").select("distribution_line_id, detail, created_at")
+    .eq("event", "distribution_information_requested").in("distribution_line_id", lineIds).order("created_at", { ascending: false });
+  for (const e of (data ?? []) as any[]) {
+    const id = String(e.distribution_line_id);
+    if (!latest.has(id)) latest.set(id, { at: String(e.created_at), outcome: String(e.detail?.outcome ?? "not_sent"), items: (e.detail?.items as string[]) ?? [] });
+  }
+  return latest;
+}
+
+const usd = (cents: number) => (cents / 100).toLocaleString("en-US", { style: "currency", currency: "USD" });
+
+/** One email: the upcoming distribution and what is still needed. Asks only; changes nothing else. */
+async function sendInfoRequest(state: Awaited<ReturnType<typeof infoStateForBatch>>[number], batch: any, fundName: string, actor: { userId: string; role: string }, automatic: boolean) {
+  const l = state.line;
+  let email = state.personEmail;
+  if (l.investor_user_id) {
+    const { data: u } = await db().auth.admin.getUserById(String(l.investor_user_id));
+    email = u?.user?.email ?? email;
+  }
+  let outcome: "sent" | "not_sent" | "opted_out" | "no_email" = "no_email";
+  if (email) {
+    const { ONBOARD_ORIGIN } = await import("@/lib/onboard-portal-model");
+    const firstTime = !l.investor_user_id;
+    try {
+      const { sendTemplateEmail } = await import("@/lib/email-templates/send-email");
+      const result: any = await sendTemplateEmail("distribution-information-request", email, {
+        managed: true,
+        inboxForAnyUser: true,
+        idempotencyKey: `distribution-info:${l.id}:${today()}`,
+        templateData: {
+          recipientName: l.display_name || "there",
+          fundName,
+          distributionType: DISTRIBUTION_TYPE_LABELS[String(l.distribution_type) as DistributionType] ?? "Distribution",
+          gross: usd(Number(l.gross_cents ?? 0)),
+          withheld: usd(Number(l.withholding_cents ?? 0)),
+          fees: Number(l.fee_cents ?? 0) ? usd(Number(l.fee_cents)) : "",
+          net: usd(Number(l.net_cents ?? 0)),
+          timing: investorTimingLabel({
+            timing: batch.payout_timing ?? null,
+            dates: (batch.payout_dates as string[] | null) ?? [],
+            today: today(),
+            plannedDate: batch.payment_date ?? null,
+            choice: (l.payout_date_choice as string | null) ?? null,
+          }) ?? "",
+          items: state.items.map((i) => i.label),
+          ctaUrl: firstTime && state.onboardingId ? `${ONBOARD_ORIGIN}/onboard/i/${state.onboardingId}` : "https://app.harmonious.co/investor-distributions",
+          firstTime,
+        },
+      });
+      outcome = result && result.sent === false ? (result.reason === "recipient_suppressed" ? "opted_out" : "not_sent") : "sent";
+    } catch (error) {
+      console.error("[distribution-info-request] send failed", l.id, error);
+      outcome = "not_sent";
+    }
+  }
+  await recordEvent({
+    offeringId: l.offering_id,
+    batchId: l.batch_id,
+    distributionLineId: String(l.id),
+    event: "distribution_information_requested",
+    detail: { items: state.items.map((i) => i.key), outcome, automatic },
+    actorUserId: actor.userId,
+    actorRole: actor.role,
+  });
+  return outcome;
+}
+
+/** Most emails one approval sends in a single request; the rest stay listed with a Send button. */
+const INFO_REQUEST_LIMIT = 100;
+
+/**
+ * After manager approval: email each investor who is still missing something. Never throws
+ * into the approval; each outcome is recorded on the investor's row.
+ */
+async function sendDistributionInfoRequests(batchId: string, actor: { userId: string; role: string }) {
+  const batch = await batchRow(batchId);
+  const { data: lines } = await db().from("distribution_lines").select("*").eq("batch_id", batchId);
+  const states = (await infoStateForBatch(batch, (lines ?? []) as any[])).filter((s) => s.items.length > 0);
+  const already = await lastInfoRequests(states.map((s) => String(s.line.id)));
+  const due = states.filter((s) => !already.has(String(s.line.id))).slice(0, INFO_REQUEST_LIMIT);
+  const { data: fund } = await db().from("offerings").select("name").eq("id", batch.offering_id).maybeSingle();
+  let sent = 0;
+  for (let i = 0; i < due.length; i += 5) {
+    const outcomes = await Promise.all(due.slice(i, i + 5).map((s) => sendInfoRequest(s, batch, fund?.name ?? "your fund", actor, true)));
+    sent += outcomes.filter((o) => o === "sent").length;
+  }
+  return { needed: states.length, sent };
+}
+
+/** Fund team and Harmonious: who still owes information on one distribution, and what was asked. */
+export async function distributionInfoStatus(userId: string, batchId: string) {
+  const batch = await batchRow(batchId);
+  const { role } = await roleForOffering(userId, String(batch.offering_id));
+  if (role === "investor") forbid("that distribution is not one you manage.");
+  const { requestOpen, outcomeLabel } = await import("@/lib/distribution-info-request");
+  const open = requestOpen({ managerApproved: Boolean(batch.manager_approved_by), status: String(batch.status) });
+  if (!open) return { open, rows: [] };
+  const { data: lines } = await db().from("distribution_lines").select("*").eq("batch_id", batchId);
+  const states = (await infoStateForBatch(batch, (lines ?? []) as any[])).filter((s) => s.items.length > 0);
+  const last = await lastInfoRequests(states.map((s) => String(s.line.id)));
+  return {
+    open,
+    rows: states.map((s) => {
+      const request = last.get(String(s.line.id)) ?? null;
+      return {
+        lineId: String(s.line.id),
+        displayName: (s.line.display_name as string | null) ?? "Investor",
+        items: s.items.map((i) => i.short),
+        requestedAt: request?.at ?? null,
+        outcome: request?.outcome ?? null,
+        outcomeLabel: outcomeLabel(request?.outcome),
+      };
+    }),
+  };
+}
+
+/** Send again for one investor, once a day. That fund's managers or Harmonious only. */
+export async function resendDistributionInfoRequest(userId: string, lineId: string) {
+  const { data: line } = await db().from("distribution_lines").select("*").eq("id", lineId).maybeSingle();
+  if (!line) fail("That investor payment wasn't found.");
+  const batch = await batchRow(String(line.batch_id));
+  const { actor, role } = await roleForOffering(userId, String(batch.offering_id));
+  if (role === "investor") forbid("that distribution is not one you manage.");
+  const { requestOpen, resendProblem } = await import("@/lib/distribution-info-request");
+  if (!requestOpen({ managerApproved: Boolean(batch.manager_approved_by), status: String(batch.status) })) {
+    fail("Information can be requested once the fund manager has approved, and until the distribution is finished.");
+  }
+  const [state] = await infoStateForBatch(batch, [line]);
+  if (!state || state.items.length === 0) fail("This investor has nothing left to provide.");
+  const last = (await lastInfoRequests([lineId])).get(lineId);
+  const problem = last?.outcome === "sent" ? resendProblem(last.at) : null;
+  if (problem) fail(problem);
+  const { data: fund } = await db().from("offerings").select("name").eq("id", batch.offering_id).maybeSingle();
+  const outcome = await sendInfoRequest(state, batch, fund?.name ?? "your fund", { userId: actor.userId, role }, false);
+  return { outcome };
+}
+
+/** The investor's own checklist for manager-approved distributions that are not paid yet. */
+export async function myDistributionInfoRequests(userId: string) {
+  const { data: lines } = await db().from("distribution_lines").select("*").eq("investor_user_id", userId);
+  const mine = (lines ?? []) as any[];
+  const batchIds = [...new Set(mine.map((l) => String(l.batch_id)))];
+  if (!batchIds.length) return { requests: [] };
+  const { data: batches } = await db().from("distribution_batches").select("*").in("id", batchIds).not("manager_approved_by", "is", null).in("status", ["manager_approval", "approved", "executing"]);
+  const list = (batches ?? []) as any[];
+  if (!list.length) return { requests: [] };
+  const { data: funds } = await db().from("offerings").select("id, name").in("id", [...new Set(list.map((b) => String(b.offering_id)))]);
+  const fundName = new Map(((funds ?? []) as any[]).map((f) => [String(f.id), String(f.name ?? "Your fund")]));
+  const { data: paid } = await db().from("distribution_payments").select("distribution_line_id").in("distribution_line_id", mine.map((l) => String(l.id))).in("status", ["submitted", "confirmed"]);
+  const paidLines = new Set(((paid ?? []) as any[]).map((p) => String(p.distribution_line_id)));
+  const requests: Array<{
+    lineId: string; fundName: string; title: string | null; distributionType: string; grossCents: number; withholdingCents: number; netCents: number;
+    kind: string; shares: number | null; shareIssuer: string | null; items: Array<{ key: string; label: string }>;
+  }> = [];
+  for (const batch of list) {
+    const states = await infoStateForBatch(batch, mine.filter((l) => String(l.batch_id) === String(batch.id) && !paidLines.has(String(l.id))));
+    for (const s of states) {
+      if (!s.items.length) continue;
+      requests.push({
+        lineId: String(s.line.id),
+        fundName: fundName.get(String(batch.offering_id)) ?? "Your fund",
+        title: (batch.title as string | null) ?? null,
+        distributionType: DISTRIBUTION_TYPE_LABELS[String(s.line.distribution_type) as DistributionType] ?? "Distribution",
+        grossCents: Number(s.line.gross_cents ?? 0),
+        withholdingCents: Number(s.line.withholding_cents ?? 0),
+        netCents: Number(s.line.net_cents ?? 0),
+        kind: String(batch.distribution_kind ?? "cash"),
+        shares: s.line.shares_allocated == null ? null : Number(s.line.shares_allocated),
+        shareIssuer: (batch.share_issuer as string | null) ?? null,
+        items: s.items.map((i) => ({ key: i.key, label: i.label })),
+      });
+    }
+  }
+  return { requests };
 }
