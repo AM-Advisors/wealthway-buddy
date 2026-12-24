@@ -10,6 +10,7 @@ export function createQaBankActivity() {
     ({ id, posted_on, name, description: "From statement Fictional.pdf", amount_cents: direction === "in" ? cents : -cents, direction, books: category ? { id: `e-${id}`, category } : null, tag, countedOnboardingId: null as string | null });
   return {
     managerName: "Example GP LLC",
+    managers: ["Example GP LLC", "Casey Example"],
     transactions: [
       line("qa-bank-1", "2026-03-04", "WIRE FEE 0031", 2500, "out", "Wire transfer fee", { vendor_name: "Fictional Bank" }),
       line("qa-bank-2", "2026-03-02", "ORIG CO NAME:EXAMPLE LAW LLP", 480000, "out", null),

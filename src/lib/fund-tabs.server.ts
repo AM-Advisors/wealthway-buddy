@@ -391,10 +391,26 @@ export async function saveGenerated(uid: string, fundId: string, g: { templateKe
 
 /* ---------------- Banking & books ---------------- */
 
+/** Names only, called after the existing exact-fund banking authorization. No directory or access changes. */
+export async function fundFeeManagers(fundId: string) {
+  const d = await db();
+  const [offering, members, managers] = await Promise.all([
+    d.from("offerings").select("gp_entity_name, signatory_entity_name").eq("id", fundId).maybeSingle(),
+    d.from("fund_team_members").select("offering_id, full_name, team_role, removed_at").eq("offering_id", fundId).is("removed_at", null).in("team_role", ["gp", "manager"]).order("id").limit(201),
+    d.from("fund_managers").select("offering_id, user_id").eq("offering_id", fundId).order("user_id").limit(201),
+  ]);
+  if (offering.error || members.error || managers.error || (members.data?.length ?? 0) > 200 || (managers.data?.length ?? 0) > 200) throw new Error("Couldn't load this fund's manager names. Try again.");
+  const { loadAccountNames } = await import("@/lib/profile-name.server");
+  const accounts = (managers.data ?? []) as { offering_id: string; user_id: string }[];
+  const accountNames = await loadAccountNames(accounts.map((m) => m.user_id));
+  const documentManager = offering.data?.gp_entity_name || offering.data?.signatory_entity_name || null;
+  const { fundFeeManagerNames } = await import("./management-fee-attribution");
+  return { managerName: documentManager, managers: fundFeeManagerNames(fundId, documentManager, members.data ?? [], accounts.map((m) => ({ offering_id: m.offering_id, name: accountNames.get(m.user_id) ?? null }))) };
+}
+
 export async function books(fundId: string, includeTests = true) {
   const d = await db();
-  const { data: manager, error: managerError } = await d.from("offerings").select("gp_entity_name").eq("id", fundId).maybeSingle();
-  if (managerError) throw new Error("Could not read the fund manager. Try again.");
+  const feeManagers = await fundFeeManagers(fundId);
   const [{ data: txns }, { data: tags }, { data: entries }, grid, { data: assets }, { data: proposed }, { data: expenseVendors }] = await Promise.all([
     d.from("bank_transactions").select("id, posted_on, amount_cents, name, description, direction").eq("offering_id", fundId).order("posted_on", { ascending: false }).limit(300),
     d.from("fund_transaction_tags").select("*").eq("offering_id", fundId),
@@ -424,7 +440,7 @@ export async function books(fundId: string, includeTests = true) {
   const transactions = ((txns ?? []) as any[]).map((t) => ({ ...t, direction: bankTxDirection(t), tag: tagMap.get(t.id) ?? null, books: catByTx.get(String(t.id)) ?? null, countedOnboardingId: countedByTx.get(String(t.id)) ?? null }));
   return {
     transactions,
-    managerName: manager?.gp_entity_name ?? null,
+    ...feeManagers,
     repeatCosts: findRepeatCosts(transactions.map((t) => ({ ...t, category: t.books?.category ?? null }))),
     entries: (entries ?? []) as any[],
     report: { income, expense, net: income - expense, byCategory: Object.entries(byCat).map(([category, v]) => ({ category, ...v })) },

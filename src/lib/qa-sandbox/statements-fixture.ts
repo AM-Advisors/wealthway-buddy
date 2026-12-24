@@ -71,6 +71,8 @@ export function qaStatementDetail(rows: ReturnType<typeof createQaStatements>, u
   if (!upload) throw new Error("Statement not found.");
   return {
     ...upload,
+    managerName: bank?.managerName ?? "Example GP LLC",
+    managers: bank?.managers ?? ["Example GP LLC", "Casey Example"],
     lines: upload.lines.map((line) => withActivity(line, qaActivity(bank, line.applied_tx_id), line.skip ? undefined : qaActivity(bank, line.qa_recorded_tx))),
     copyOf: statementCopyOf(upload, rows),
     investments: [{ id: "qa-asset-one", name: "Example Holdings" }],

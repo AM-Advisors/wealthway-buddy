@@ -1,8 +1,22 @@
 import { describe, expect, it } from "vitest";
-import { managementFeeRecipient } from "./management-fee-attribution";
+import { fundFeeManagerNames, managementFeeChoices, managementFeeRecipient } from "./management-fee-attribution";
 import { buildLedger, ledgerCsv, type LedgerEntry } from "./fund-ledger-model";
 
 describe("management fees belong to the fund manager", () => {
+  it("combines the document manager with only current exact-fund manager and GP names", () => {
+    expect(fundFeeManagerNames("fund-a", "Example GP LLC", [
+      { offering_id: "fund-a", full_name: "Casey Manager", team_role: "gp" },
+      { offering_id: "fund-a", full_name: " casey  manager ", team_role: "manager" },
+      { offering_id: "fund-b", full_name: "Other Fund Manager", team_role: "gp" },
+      { offering_id: "fund-a", full_name: "Former Manager", team_role: "manager", removed_at: "2026-01-01" },
+      { offering_id: "fund-a", full_name: "Auditor", team_role: "auditor" },
+    ], [{ offering_id: "fund-a", name: "Signed-in Manager" }, { offering_id: "fund-b", name: "Other Account" }])).toEqual(["Example GP LLC", "Casey Manager", "Signed-in Manager"]);
+    expect(fundFeeManagerNames("fund-a", null, [])).toEqual([]);
+  });
+  it("offers the separate manager section only for Management fee", () => {
+    expect(managementFeeChoices("Management fee", ["Example GP LLC"])).toEqual(["Example GP LLC"]);
+    for (const category of [null, "Harmonious fees", "Administration fee", "Return of Capital"]) expect(managementFeeChoices(category, ["Example GP LLC"])).toEqual([]);
+  });
   it("uses the recorded manager, never Harmonious charges or an inferred person", () => {
     expect(managementFeeRecipient("Management fee", " Example GP LLC ")).toBe("Fund manager: Example GP LLC");
     expect(managementFeeRecipient("Management fee", null)).toBe("Fund manager: name not recorded");

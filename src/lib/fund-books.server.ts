@@ -211,8 +211,7 @@ export async function statementDetail(uid: string, fundId: string, uploadId: str
     d.from("fund_expense_records").select("vendor").eq("offering_id", fundId).limit(500),
   ]);
   if (lineError) throw new Error("Couldn't load statement lines. Try again.");
-  const { data: manager, error: managerError } = await d.from("offerings").select("gp_entity_name").eq("id", fundId).maybeSingle();
-  if (managerError) throw new Error("Could not read the fund manager. Try again.");
+  const feeManagers = await (await import("./fund-tabs.server")).fundFeeManagers(fundId);
   const storedLines = (lineRows ?? []) as any[];
   // One record, two screens: applied lines show what Bank activity holds now, and lines Bank activity already has are marked.
   const recordedByLine = await recordedTransactions(fundId, storedLines);
@@ -234,7 +233,7 @@ export async function statementDetail(uid: string, fundId: string, uploadId: str
   const vendors = [...new Set([...((vend ?? []) as any[]).map((record) => String(record.vendor ?? "").trim()), ...lines.map((line) => String(line.matched_vendor ?? "").trim())].filter(Boolean))].sort();
   return {
     ...(upload as any),
-    managerName: manager?.gp_entity_name ?? null,
+    ...feeManagers,
     copyOf: statementCopyOf(upload as StatementCopyIdentity, (appliedRows ?? []) as StatementCopyIdentity[]),
     lines,
     investments,

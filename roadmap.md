@@ -1930,3 +1930,8 @@
 
 ## 1836 confirmation notice send
 - [ ] Send the approved notice with Lyndsey and Kyle copied. Waiting on verified copy recipients and a reviewed send path; no notice has been sent.
+
+## Fund-manager fee assignments
+- [x] Read exact-fund document and team manager names into bank and statement choices.
+- [x] Add a Management fee-only Fund managers section using existing assignment saves.
+- [x] Check scope, existing safeguards and fictional desktop/phone selection. 44 focused tests and both Bank activity and Statement review walkthroughs passed. Real fund saves remain unverified; no live records changed and nothing published.

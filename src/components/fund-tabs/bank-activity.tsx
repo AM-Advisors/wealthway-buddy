@@ -128,7 +128,7 @@ export function Transactions({ fundId, d, readOnly = false, staff = false, canCo
   const valueOf = (t: any) => bankAssignmentCount(bankAssignmentFromTag(t.tag)) > 1 ? "conflict" : rowInvestorId(t) ? `inv:${rowInvestorId(t)}` : rowAsset(t) ? `asset:${rowAsset(t)}` : rowVendor(t) ? `vendor:${rowVendor(t)}` : "none";
   const recordedChoices = (t: any) => [t.tag?.onboarding_id ? `Investor: ${nameOf(t.tag.onboarding_id)}` : null, rowAsset(t) ? `Asset: ${rowAsset(t)}` : null, rowVendor(t) ? `Vendor: ${rowVendor(t)}` : null].filter(Boolean).join(" · ");
   const relatedName = (t: any) => bankAssignmentCount(bankAssignmentFromTag(t.tag)) > 1 ? "Review assignments" : rowInvestorId(t) ? nameOf(rowInvestorId(t)!) : rowAsset(t) ?? rowVendor(t) ?? "Not assigned";
-  const related = (t: any) => readOnly ? <span className="break-words">{relatedName(t)}</span> : <BankRelatedPicker key={`${t.id}-${valueOf(t)}`} value={valueOf(t)} label={`Related to ${rowDescription(t)}`} vendors={vendors} investors={investors} assets={(d.assets as string[]).map((a) => ({ id: a, name: a }))} counted={!!t.countedOnboardingId} countedInvestor={t.countedOnboardingId ?? undefined} onSave={async (choice) => {
+  const related = (t: any) => readOnly ? <span className="break-words">{relatedName(t)}</span> : <BankRelatedPicker key={`${t.id}-${valueOf(t)}`} value={valueOf(t)} label={`Related to ${rowDescription(t)}`} vendors={vendors} investors={investors} assets={(d.assets as string[]).map((a) => ({ id: a, name: a }))} managers={d.managers ?? []} category={t.books?.category} counted={!!t.countedOnboardingId} countedInvestor={t.countedOnboardingId ?? undefined} onSave={async (choice) => {
     if (canCount && choice.investor && t.direction !== "out" && Number(t.amount_cents) > 0 && !t.countedOnboardingId && !window.confirm(`Count this ${usd(Math.abs(Number(t.amount_cents)))} wire toward ${nameOf(choice.investor)}'s funding? This cannot be undone here.`)) throw new Error("Assignment not saved. Funding confirmation was canceled.");
     return m.mutateAsync({ row: t, choice });
   }} />;
@@ -140,7 +140,7 @@ export function Transactions({ fundId, d, readOnly = false, staff = false, canCo
   const pickedIds = [...picked].filter((id) => rows.some((t) => t.id === id));
   const bulkVendorExcluded = pickedIds.filter((id) => { const t = rows.find((r) => r.id === id); return t && (rowInvestorId(t) || rowAsset(t)); }).length;
   const allVisiblePicked = visible.length > 0 && visible.every((t) => picked.has(t.id));
-  const attribution = (t: any) => managementFeeRecipient(t.books?.category, d.managerName);
+  const attribution = (t: any) => managementFeeRecipient(t.books?.category, (d.managers ?? []).includes(rowVendor(t)) ? rowVendor(t) : d.managerName);
   const amount = (t: any) => <span className={cn("whitespace-nowrap font-medium tabular-nums", t.direction !== "out" && "text-success")}>{t.direction === "out" ? "-" : "+"}{usd(Math.abs(Number(t.amount_cents)))}</span>;
 
   const editors = {
@@ -155,7 +155,7 @@ export function Transactions({ fundId, d, readOnly = false, staff = false, canCo
     <Card>
       <CardHeader>
         <CardTitle className="text-base">Bank activity</CardTitle>
-        <CardDescription>Choose one related vendor, investor or asset per line. Category describes how it appears in the books. Original bank descriptions stay unchanged.{!readOnly && canCount ? " Confirming an incoming investor wire counts it toward funding through the existing checks." : ""}</CardDescription>
+        <CardDescription>Choose one related vendor, investor or asset per line. Management fee lines also offer this fund's managers. Category describes how it appears in the books. Original bank descriptions stay unchanged.{!readOnly && canCount ? " Confirming an incoming investor wire counts it toward funding through the existing checks." : ""}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         {!readOnly && completionSource && !open && <BankCompletionMatches key={completionSource} fundId={fundId} sourceId={completionSource} investors={investors} canCount={canCount} onClose={() => setCompletionSource(null)} />}
@@ -282,7 +282,7 @@ export function Transactions({ fundId, d, readOnly = false, staff = false, canCo
             <div className="mt-4 space-y-5">
               <div className="rounded-md bg-muted/40 p-3 text-sm"><p className="text-xs text-muted-foreground">From the bank</p><p className="break-words font-medium">{rowDescription(open) || "No description"}</p>{open.name && open.description && open.description !== open.name && <p className="mt-1 break-words text-xs text-muted-foreground">{open.description}</p>}{String(open.description ?? "").startsWith("From statement ") && <p className="mt-1 text-xs text-muted-foreground">{readOnly ? "Statement review shows this same record." : "Changes here show in Statement review too."}</p>}</div>
               {!readOnly && <div className="space-y-3"><Button variant="outline" size="sm" onClick={() => setReviewSuggestions(!reviewSuggestions)}>{reviewSuggestions ? "Hide suggestions" : "Review matching suggestions"}</Button>{bankAssignmentCount(bankAssignmentFromTag(open.tag)) === 1 && completionSource !== open.id && <Button variant="outline" size="sm" onClick={() => setCompletionSource(open.id)}>Find unfinished matching lines</Button>}{reviewSuggestions && <BankActivitySuggestions key={open.id} fundId={fundId} ids={[open.id]} investors={investors} staff={staff} />}</div>}
-              <Field label="Related to" help="Choose one vendor, investor or asset. Changes replace the previous assignment.">{view.show === "conflicts" && <p className="mb-2 break-words text-xs">Recorded: {recordedChoices(open)}</p>}{related(open)}</Field>
+              <Field label="Related to" help="Choose one related name. Management fees also offer this fund's managers. Changes replace the previous assignment.">{view.show === "conflicts" && <p className="mb-2 break-words text-xs">Recorded: {recordedChoices(open)}</p>}{related(open)}</Field>
               {!readOnly && completionSource && <BankCompletionMatches key={completionSource} fundId={fundId} sourceId={completionSource} investors={investors} canCount={canCount} onClose={() => setCompletionSource(null)} />}
               <Field label="Category" help={readOnly ? undefined : "How this line shows in the books."}>{readOnly ? plain(open.books?.category ?? null, "No category") : <>{editors.category(open)}{hints.category(open)}</>}</Field>
               <div className="flex items-center justify-between gap-2 border-t pt-4">

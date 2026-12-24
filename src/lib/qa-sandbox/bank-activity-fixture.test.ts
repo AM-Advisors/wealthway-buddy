@@ -2,6 +2,12 @@ import { describe, expect, it } from "vitest";
 import { createQaBankActivity, handleQaBankActivityCall } from "./bank-activity-fixture";
 
 describe("fictional bank activity", () => {
+  it("saves a selected fund manager on a fee line without changing its category, amount or funding", () => {
+    const state = createQaBankActivity();
+    const line = state.transactions.find((row) => row.id === "qa-management-fee")!;
+    handleQaBankActivityCall("assignBankLineFn", { bankTransactionId: line.id, investor: null, asset: null, vendor: "Casey Example" }, "manager", state);
+    expect(line).toMatchObject({ amount_cents: -150000, books: { category: "Management fee" }, tag: { vendor_name: "Casey Example", onboarding_id: null, asset_label: null }, countedOnboardingId: null });
+  });
   it("names a vendor once and reuses the saved spelling", () => {
     const state = createQaBankActivity();
     handleQaBankActivityCall("setTransactionVendorFn", { bankTransactionIds: ["qa-bank-2"], vendor: "Example Law LLP" }, "manager", state);
