@@ -14,7 +14,7 @@ import { fmtDate } from "@/components/fund-tabs/shared";
 import { StatementList } from "@/components/fund-tabs/statement-list";
 import { fundBooksFn } from "@/lib/fund-tabs.functions";
 import { BANK_VERSION_STATUS_LABELS } from "@/lib/fund-setup-phase3";
-import { assetShelfFn, openAssetDocumentFn } from "@/lib/asset-documents.functions";
+import { assetShelfFn, openAssetDocumentFn, openAssetDocumentLinkFn } from "@/lib/asset-documents.functions";
 import { assetDocumentLabel } from "@/lib/asset-documents";
 import { listSharedFundDocumentsFn, openSharedFundDocumentFn, openSharedFundStatementFn, sharedFundBankingFn } from "@/lib/shared-fund-records.functions";
 
@@ -184,9 +184,13 @@ export function SharedFundDocuments({ fundId }: { fundId: string }) {
 export function SharedFundAssetDocuments({ fundId }: { fundId: string }) {
   const load = useServerFn(assetShelfFn);
   const openFile = useServerFn(openAssetDocumentFn);
+  const openLink = useServerFn(openAssetDocumentLinkFn);
   const query = useQuery({ queryKey: ["shared-fund-asset-documents", fundId], queryFn: () => load({ data: { fundId } }), retry: false });
   const open = useMutation({
-    mutationFn: (input: { documentId: string; tab: Window | null }) => openFile({ data: { fundId, documentId: input.documentId } }),
+    mutationFn: (input: { documentId: string; sourceType: "file" | "link"; tab: Window | null }) =>
+      input.sourceType === "link"
+        ? openLink({ data: { fundId, documentId: input.documentId } })
+        : openFile({ data: { fundId, documentId: input.documentId } }),
     onSuccess: (result, input) => openInReservedTab(input.tab, result.url),
     onError: (error: Error, input) => { input.tab?.close(); toast.error(error.message); },
   });
@@ -195,7 +199,7 @@ export function SharedFundAssetDocuments({ fundId }: { fundId: string }) {
     <Card>
       <CardHeader>
         <CardTitle className="text-base">Asset documents</CardTitle>
-        <CardDescription>Read-only files kept on each of the fund's investments, such as purchase agreements, valuation reports and financial statements.</CardDescription>
+        <CardDescription>Read-only files and shared links kept on each of the fund's investments, such as purchase agreements, valuation reports and financial statements.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         {query.isPending ? <p className="text-sm text-muted-foreground">Loading asset documents…</p> : query.error ? <p role="alert" className="text-sm text-destructive">{query.error.message}</p> : assets.length === 0 ? <p className="text-sm text-muted-foreground">No asset documents are on file yet.</p> : assets.map((asset) => (
@@ -208,7 +212,7 @@ export function SharedFundAssetDocuments({ fundId }: { fundId: string }) {
                     <p className="break-words font-medium">{doc.title}</p>
                     <p className="mt-1 break-words text-xs text-muted-foreground">{assetDocumentLabel(doc.kind)}{doc.periodLabel ? ` · ${doc.periodLabel}` : ""}{doc.documentDate ? ` · ${fmtDate(doc.documentDate)}` : ""}</p>
                   </div>
-                  <Button size="sm" variant="outline" disabled={open.isPending} onClick={() => open.mutate({ documentId: doc.id, tab: reserveTab() })}>Open</Button>
+                  <Button size="sm" variant="outline" disabled={open.isPending} onClick={() => open.mutate({ documentId: doc.id, sourceType: doc.sourceType, tab: reserveTab() })}>Open</Button>
                 </div>
               ))}
             </div>

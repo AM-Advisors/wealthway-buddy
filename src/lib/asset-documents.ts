@@ -111,6 +111,23 @@ export function assetDocumentTitle(
   return ASSET_DOCUMENT_LABELS[kind];
 }
 
+/** Keep only complete secure web links. The hosting site still controls who may open the document. */
+export function normalizeAssetDocumentLink(raw: string): string {
+  const clean = raw.trim();
+  let parsed: URL;
+  try {
+    parsed = new URL(clean);
+  } catch {
+    throw new Error("Enter a complete secure web link starting with https://.");
+  }
+  if (parsed.protocol !== "https:" || !parsed.hostname || parsed.username || parsed.password) {
+    throw new Error("Enter a complete secure web link starting with https://, without sign-in details.");
+  }
+  const normalized = parsed.toString();
+  if (normalized.length > 2000) throw new Error("This link is too long. Use the shorter sharing link from the document.");
+  return normalized;
+}
+
 /** Null when the document may be replaced or withdrawn; otherwise the reason it may not. */
 export function assetDocumentChangeError(d: AssetDocumentState): string | null {
   const status = assetDocumentStatus(d);

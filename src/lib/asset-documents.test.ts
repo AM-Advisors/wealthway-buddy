@@ -8,6 +8,7 @@ import {
   assetDocumentTitle,
   assetDocumentWithdrawError,
   assetEditError,
+  normalizeAssetDocumentLink,
   supportingDocumentsError,
 } from "./asset-documents";
 
@@ -92,6 +93,20 @@ describe("asset documents", () => {
     });
     expect(assetAccess({ staff: false, manage: true, auditorDocuments: false }).write).toBe(true);
     expect(assetAccess({ staff: false, manage: false, auditorDocuments: false }).read).toBe(false);
+  });
+
+  it("accepts complete secure shared links without embedded sign-in details", () => {
+    expect(normalizeAssetDocumentLink(" https://docs.example.test/shared/abc ")).toBe(
+      "https://docs.example.test/shared/abc",
+    );
+    expect(() => normalizeAssetDocumentLink("http://docs.example.test/shared/abc")).toThrow(
+      /https:\/\//,
+    );
+    expect(() => normalizeAssetDocumentLink("javascript:alert(1)")).toThrow(/https:\/\//);
+    expect(() => normalizeAssetDocumentLink("https://user:secret@example.test/doc")).toThrow(
+      /sign-in details/,
+    );
+    expect(() => normalizeAssetDocumentLink("not a link")).toThrow(/https:\/\//);
   });
 
   it("accepts only current documents of the asset as support for a value", () => {

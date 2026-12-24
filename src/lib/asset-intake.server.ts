@@ -151,16 +151,17 @@ export async function assetConnections(uid: string, fundId: string) {
   const docs = await import("@/lib/asset-documents.server");
   const { d, access } = await docs.accessFor(uid, fundId);
   const assets = await knownAssets(d, fundId);
-  const [documents, proposed, planned] = await Promise.all([
+  const [documents, links, proposed, planned] = await Promise.all([
     d.from("portfolio_asset_documents").select("asset_id, kind").eq("offering_id", fundId).is("superseded_at", null).is("withdrawn_at", null),
+    d.from("portfolio_asset_document_links").select("asset_id, kind").eq("offering_id", fundId).is("superseded_at", null).is("withdrawn_at", null),
     d.from("fund_proposed_assets").select("id, asset_name, issuer_name, asset_type, amount_cents, purchase_agreement_name, portfolio_asset_id").eq("offering_id", fundId),
     d.from("fund_target_assets").select("id, asset_name, issuer_name, security_type, purchase_amount_cents, unit_count, closing_date, portfolio_asset_id, fund_setups!inner(offering_id)").eq("fund_setups.offering_id", fundId),
   ]);
-  if (documents.error) throw new Error("The fund's asset documents couldn't be read. Please try again.");
+  if (documents.error || links.error) throw new Error("The fund's asset documents couldn't be read. Please try again.");
   const bank = await bankLines(d, uid, fundId, assets);
   const byAsset: Record<string, { documents: number; hasAgreement: boolean; bank: { paidCents: number; receivedCents: number; count: number } | null }> = {};
   for (const a of assets) byAsset[a.id] = { documents: 0, hasAgreement: false, bank: bank ? assetBankTotals(bank.filter((l) => l.assetId === a.id)) : null };
-  for (const r of (documents.data ?? []) as any[]) {
+  for (const r of [...(documents.data ?? []), ...(links.data ?? [])] as any[]) {
     const entry = byAsset[String(r.asset_id)];
     if (!entry) continue;
     entry.documents += 1;

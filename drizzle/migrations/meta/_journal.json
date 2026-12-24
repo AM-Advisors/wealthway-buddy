@@ -3585,6 +3585,13 @@
       "when": 1798078859107,
       "tag": "0511_fund_service_access_overrides",
       "breakpoints": true
+    },
+    {
+      "idx": 512,
+      "version": "7",
+      "when": 1798079513276,
+      "tag": "0512_asset_shared_document_links",
+      "breakpoints": true
     }
   ]
 }

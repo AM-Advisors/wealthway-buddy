@@ -30,12 +30,15 @@ import {
   type AssetDocumentKind,
 } from "@/lib/asset-documents";
 import {
+  addAssetDocumentLinkFn,
   assetDetailFn,
   openAssetDocumentFn,
+  openAssetDocumentLinkFn,
   openValueDocumentFn,
   updateFundAssetFn,
   uploadAssetDocumentFn,
   withdrawAssetDocumentFn,
+  withdrawAssetDocumentLinkFn,
 } from "@/lib/asset-documents.functions";
 import { recordAssetMarkFn } from "@/lib/fund-books.functions";
 import { invalidateFund } from "@/lib/fund-query-keys";
@@ -94,19 +97,30 @@ export function AssetDetail({ fundId, assetId }: { fundId: string; assetId: stri
   const refresh = () => {
     void invalidateFund(qc, fundId);
   };
-  const [dialog, setDialog] = useState<null | "edit" | "document" | "value" | "agreement">(null);
+  const [dialog, setDialog] = useState<null | "edit" | "document" | "link" | "value" | "agreement">(null);
   const [replacing, setReplacing] = useState<Detail["documents"][number] | null>(null);
   const [withdrawing, setWithdrawing] = useState<Detail["documents"][number] | null>(null);
   const [reading, setReading] = useState<Detail["documents"][number] | null>(null);
   const [showEarlier, setShowEarlier] = useState(false);
 
   const openDoc = useServerFn(openAssetDocumentFn);
+  const openLink = useServerFn(openAssetDocumentLinkFn);
   const openValueDoc = useServerFn(openValueDocumentFn);
   const open = useMutation({
-    mutationFn: (input: { documentId?: string; evidenceId?: string; tab: Window | null }) =>
-      input.documentId
-        ? openDoc({ data: { fundId, documentId: input.documentId } })
-        : openValueDoc({ data: { fundId, evidenceId: input.evidenceId! } }),
+    mutationFn: (input: {
+      documentId?: string;
+      sourceType?: "file" | "link";
+      evidenceId?: string;
+      tab: Window | null;
+    }) => {
+      if (input.evidenceId)
+        return openValueDoc({ data: { fundId, evidenceId: input.evidenceId } });
+      if (input.documentId)
+        return input.sourceType === "link"
+          ? openLink({ data: { fundId, documentId: input.documentId } })
+          : openDoc({ data: { fundId, documentId: input.documentId } });
+      throw new Error("Choose a document to open.");
+    },
     onSuccess: (result, input) => sendTab(input.tab, result.url),
     onError: (error: Error, input) => {
       input.tab?.close();
@@ -206,7 +220,7 @@ export function AssetDetail({ fundId, assetId }: { fundId: string; assetId: stri
             <div>
               <CardTitle className="text-lg">Documents</CardTitle>
               <CardDescription>
-                Kept privately for the fund team and Harmonious. Investors do not see these files.
+                Kept privately for the fund team and Harmonious. Investors do not see these files or shared links.
               </CardDescription>
             </div>
             {access.write ? (
@@ -220,6 +234,15 @@ export function AssetDetail({ fundId, assetId }: { fundId: string; assetId: stri
                   }}
                 >
                   Add document
+                </Button>
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setReplacing(null);
+                    setDialog("link");
+                  }}
+                >
+                  Add shared link
                 </Button>
               </div>
             ) : null}
@@ -243,7 +266,7 @@ export function AssetDetail({ fundId, assetId }: { fundId: string; assetId: stri
           </div>
           {current.length === 0 ? (
             <p className="text-base text-muted-foreground">
-              No documents are on file for this asset yet.
+              No documents or shared links are on file for this asset yet.
             </p>
           ) : (
             ASSET_DOCUMENT_GROUPS.map((group) => {
@@ -258,12 +281,13 @@ export function AssetDetail({ fundId, assetId }: { fundId: string; assetId: stri
                     {docs.map((doc) => (
                       <div
                         key={doc.id}
-                        className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 p-3"
+                        className="grid grid-cols-[minmax(0,1fr)] gap-3 p-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center"
                       >
                         <div className="min-w-0">
                           <p className="break-words text-base font-medium">{doc.title}</p>
                           <p className="mt-1 break-words text-sm text-muted-foreground">
                             {assetDocumentLabel(doc.kind)}
+                            {doc.sourceType === "link" ? " · Shared link" : ""}
                             {doc.periodLabel ? ` · ${doc.periodLabel}` : ""}
                             {doc.documentDate ? ` · dated ${fmtDate(doc.documentDate)}` : ""} ·
                             added {fmtDate(doc.addedAt)} by {doc.addedBy}
@@ -273,25 +297,27 @@ export function AssetDetail({ fundId, assetId }: { fundId: string; assetId: stri
                               : ""}
                           </p>
                         </div>
-                        <div className="flex flex-wrap justify-end gap-2">
+                        <div className="flex flex-wrap justify-start gap-2 sm:justify-end">
                           <Button
                             size="sm"
                             variant="outline"
                             disabled={open.isPending}
-                            onClick={() => open.mutate({ documentId: doc.id, tab: reserveTab() })}
+                            onClick={() => open.mutate({ documentId: doc.id, sourceType: doc.sourceType, tab: reserveTab() })}
                           >
                             Open
                           </Button>
-                          <Button size="sm" variant="outline" onClick={() => setReading(doc)}>
-                            Read with AI
-                          </Button>
+                          {doc.sourceType === "file" ? (
+                            <Button size="sm" variant="outline" onClick={() => setReading(doc)}>
+                              Read with AI
+                            </Button>
+                          ) : null}
                           {access.write ? (
                             <Button
                               size="sm"
                               variant="outline"
                               onClick={() => {
                                 setReplacing(doc);
-                                setDialog("document");
+                                setDialog(doc.sourceType === "link" ? "link" : "document");
                               }}
                             >
                               Replace
@@ -325,33 +351,35 @@ export function AssetDetail({ fundId, assetId }: { fundId: string; assetId: stri
                   {earlier.map((doc) => (
                     <div
                       key={doc.id}
-                      className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 p-3"
+                      className="grid grid-cols-[minmax(0,1fr)] gap-3 p-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center"
                     >
                       <div className="min-w-0">
-                        <p className="break-words text-base">
+                        <div className="break-words text-base">
                           {doc.title}{" "}
                           <Badge variant="outline">
                             {doc.status === "withdrawn" ? "Withdrawn" : "Replaced"}
                           </Badge>
-                        </p>
+                        </div>
                         <p className="mt-1 break-words text-sm text-muted-foreground">
                           {assetDocumentLabel(doc.kind)} · version {doc.version} · added{" "}
                           {fmtDate(doc.addedAt)}
                           {doc.withdrawnReason ? ` · ${doc.withdrawnReason}` : ""}
                         </p>
                       </div>
-                      <div className="flex flex-wrap justify-end gap-2">
+                      <div className="flex flex-wrap justify-start gap-2 sm:justify-end">
                         <Button
                           size="sm"
                           variant="outline"
                           disabled={open.isPending}
-                          onClick={() => open.mutate({ documentId: doc.id, tab: reserveTab() })}
+                          onClick={() => open.mutate({ documentId: doc.id, sourceType: doc.sourceType, tab: reserveTab() })}
                         >
                           Open
                         </Button>
-                        <Button size="sm" variant="outline" onClick={() => setReading(doc)}>
-                          Read with AI
-                        </Button>
+                        {doc.sourceType === "file" ? (
+                          <Button size="sm" variant="outline" onClick={() => setReading(doc)}>
+                            Read with AI
+                          </Button>
+                        ) : null}
                       </div>
                     </div>
                   ))}
@@ -484,12 +512,24 @@ export function AssetDetail({ fundId, assetId }: { fundId: string; assetId: stri
           onSaved={refresh}
         />
       ) : null}
+      {dialog === "link" ? (
+        <LinkDialog
+          fundId={fundId}
+          assetId={assetId}
+          replacing={replacing}
+          onClose={() => {
+            setDialog(null);
+            setReplacing(null);
+          }}
+          onSaved={refresh}
+        />
+      ) : null}
       {dialog === "value" ? (
         <ValueDialog
           fundId={fundId}
           assetId={assetId}
           staff={access.staff}
-          documents={current}
+          documents={current.filter((doc) => doc.sourceType === "file")}
           onClose={() => setDialog(null)}
           onSaved={refresh}
         />
@@ -701,6 +741,143 @@ function DocumentDialog({
             <Button variant="ghost" onClick={onClose}>
               Cancel
             </Button>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function LinkDialog({
+  fundId,
+  assetId,
+  replacing,
+  onClose,
+  onSaved,
+}: {
+  fundId: string;
+  assetId: string;
+  replacing: Detail["documents"][number] | null;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const add = useServerFn(addAssetDocumentLinkFn);
+  const [kind, setKind] = useState<AssetDocumentKind>(
+    (replacing?.kind as AssetDocumentKind | undefined) ?? "purchase_agreement",
+  );
+  const [title, setTitle] = useState(replacing?.title ?? "");
+  const [url, setUrl] = useState("");
+  const [documentDate, setDocumentDate] = useState(replacing?.documentDate ?? "");
+  const [period, setPeriod] = useState(replacing?.periodLabel ?? "");
+  const needsTitle = kind === "other" && !title.trim();
+  const save = useMutation({
+    mutationFn: () =>
+      add({
+        data: {
+          fundId,
+          assetId,
+          kind,
+          title: title.trim() || null,
+          documentDate: documentDate || null,
+          periodLabel: period.trim() || null,
+          url: url.trim(),
+          replacesId: replacing?.id ?? null,
+        },
+      }),
+    onSuccess: () => {
+      toast.success(
+        replacing
+          ? "New shared link saved. The earlier version is kept in history."
+          : "Shared link added.",
+      );
+      onSaved();
+      onClose();
+    },
+    onError: (error: Error) => toast.error(error.message),
+  });
+  return (
+    <Dialog open onOpenChange={(value) => !value && onClose()}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>{replacing ? `Replace ${replacing.title}` : "Add shared link"}</DialogTitle>
+          <DialogDescription>
+            Save a secure link to a document kept elsewhere. The hosting site still controls who can open it.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-4">
+          {!replacing ? (
+            <div className="space-y-1">
+              <Label htmlFor="link-kind">Type of document</Label>
+              <select
+                id="link-kind"
+                className={select}
+                value={kind}
+                onChange={(event) => setKind(event.target.value as AssetDocumentKind)}
+              >
+                {ASSET_DOCUMENT_GROUPS.map((group) => (
+                  <optgroup key={group.label} label={group.label}>
+                    {group.kinds.map((item) => (
+                      <option key={item} value={item}>
+                        {ASSET_DOCUMENT_LABELS[item]}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+              </select>
+            </div>
+          ) : null}
+          <div className="space-y-1">
+            <Label htmlFor="link-url">Secure web link</Label>
+            <Input
+              id="link-url"
+              type="url"
+              value={url}
+              maxLength={2000}
+              placeholder="https://"
+              spellCheck={false}
+              onChange={(event) => setUrl(event.target.value)}
+            />
+            <p className="text-sm text-muted-foreground">The link must start with https://.</p>
+          </div>
+          <div className="space-y-1">
+            <Label htmlFor="link-title">{kind === "other" ? "Description" : "Title (optional)"}</Label>
+            <Input
+              id="link-title"
+              value={title}
+              maxLength={200}
+              onChange={(event) => setTitle(event.target.value)}
+              placeholder={kind === "other" ? "What is this document?" : "Uses the document type if left blank"}
+            />
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-1">
+              <Label htmlFor="link-date">Document date (optional)</Label>
+              <Input
+                id="link-date"
+                type="date"
+                value={documentDate}
+                onChange={(event) => setDocumentDate(event.target.value)}
+              />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="link-period">Period (optional)</Label>
+              <Input
+                id="link-period"
+                value={period}
+                maxLength={60}
+                onChange={(event) => setPeriod(event.target.value)}
+                placeholder="For example Q3 2026 or 2025"
+              />
+            </div>
+          </div>
+          {needsTitle ? (
+            <p className="text-sm text-muted-foreground">Describe the document so others know what it is.</p>
+          ) : null}
+          <div className="flex flex-wrap gap-2">
+            <Button disabled={!url.trim() || needsTitle || save.isPending} onClick={() => save.mutate()}>
+              {save.isPending ? "Saving…" : replacing ? "Save new link" : "Add shared link"}
+            </Button>
+            <Button variant="ghost" onClick={onClose}>Cancel</Button>
           </div>
         </div>
       </DialogContent>
@@ -1004,9 +1181,13 @@ function WithdrawDialog({
   onSaved: () => void;
 }) {
   const withdraw = useServerFn(withdrawAssetDocumentFn);
+  const withdrawLink = useServerFn(withdrawAssetDocumentLinkFn);
   const [reason, setReason] = useState("");
   const save = useMutation({
-    mutationFn: () => withdraw({ data: { fundId, documentId: doc.id, reason: reason.trim() } }),
+    mutationFn: () =>
+      doc.sourceType === "link"
+        ? withdrawLink({ data: { fundId, documentId: doc.id, reason: reason.trim() } })
+        : withdraw({ data: { fundId, documentId: doc.id, reason: reason.trim() } }),
     onSuccess: () => {
       toast.success("Document withdrawn. It stays in the asset's history.");
       onSaved();

@@ -12,6 +12,7 @@ import {
   assetDocumentTitle,
   assetDocumentWithdrawError,
   assetEditError,
+  normalizeAssetDocumentLink,
   supportingDocumentsError,
   type AssetDocumentKind,
 } from "@/lib/asset-documents";
@@ -103,6 +104,10 @@ const HISTORY_LABELS: Record<string, string> = {
   asset_document_withdrawn: "Document withdrawn",
   asset_document_opened: "Document opened",
   asset_document_ai_read: "Document read with AI",
+  asset_document_link_added: "Shared document link added",
+  asset_document_link_replaced: "Shared document link replaced",
+  asset_document_link_withdrawn: "Shared document link withdrawn",
+  asset_document_link_opened: "Shared document link opened",
   evidence_added: "Supporting document linked to a value",
   evidence_viewed: "Supporting document opened",
   valuation_proposed: "Value entered",
@@ -111,7 +116,7 @@ const HISTORY_LABELS: Record<string, string> = {
 export async function assetDetail(uid: string, fundId: string, assetId: string) {
   const { d, access } = await accessFor(uid, fundId);
   const asset = await assetIn(d, fundId, assetId);
-  const [docs, vals, events] = await Promise.all([
+  const [docs, vals, events, links] = await Promise.all([
     d
       .from("portfolio_asset_documents")
       .select("*")
@@ -130,8 +135,13 @@ export async function assetDetail(uid: string, fundId: string, assetId: string) 
       .eq("asset_id", assetId)
       .order("created_at", { ascending: false })
       .limit(100),
+    d
+      .from("portfolio_asset_document_links")
+      .select("*")
+      .eq("asset_id", assetId)
+      .order("created_at", { ascending: false }),
   ]);
-  if (docs.error || vals.error || events.error)
+  if (docs.error || vals.error || events.error || links.error)
     throw new Error("The asset's records couldn't be read. Please try again.");
   const valuations = (vals.data ?? []) as any[];
   const evidence = valuations.length
@@ -152,9 +162,11 @@ export async function assetDetail(uid: string, fundId: string, assetId: string) 
 
   const { loadAccountNames } = await import("@/lib/profile-name.server");
   const documents = (docs.data ?? []) as any[];
+  const linkRows = (links.data ?? []) as any[];
   const eventRows = (events.data ?? []) as any[];
   const names = await loadAccountNames([
     ...documents.map((r) => r.uploaded_by),
+    ...linkRows.map((r) => r.added_by),
     ...eventRows.map((r) => r.actor_user_id),
   ]);
   // Auditors see who acted only as a role, never an internal name.
@@ -189,20 +201,38 @@ export async function assetDetail(uid: string, fundId: string, assetId: string) 
     latest: effective
       ? { valueCents: Number(effective.value_cents), date: String(effective.valuation_date) }
       : null,
-    documents: documents.map((r) => ({
-      id: String(r.id),
-      kind: String(r.kind),
-      title: String(r.title),
-      documentDate: (r.document_date as string | null) ?? null,
-      periodLabel: (r.period_label as string | null) ?? null,
-      fileName: String(r.file_name),
-      version: Number(r.version),
-      addedAt: String(r.created_at),
-      addedBy: who(r.uploaded_by, null),
-      status: assetDocumentStatus(state(r)),
-      withdrawnReason: (r.withdrawn_reason as string | null) ?? null,
-      supportsValues: supports.get(r.id) ?? 0,
-    })),
+    documents: [
+      ...documents.map((r) => ({
+        id: String(r.id),
+        sourceType: "file" as const,
+        kind: String(r.kind),
+        title: String(r.title),
+        documentDate: (r.document_date as string | null) ?? null,
+        periodLabel: (r.period_label as string | null) ?? null,
+        fileName: String(r.file_name),
+        version: Number(r.version),
+        addedAt: String(r.created_at),
+        addedBy: who(r.uploaded_by, null),
+        status: assetDocumentStatus(state(r)),
+        withdrawnReason: (r.withdrawn_reason as string | null) ?? null,
+        supportsValues: supports.get(r.id) ?? 0,
+      })),
+      ...linkRows.map((r) => ({
+        id: String(r.id),
+        sourceType: "link" as const,
+        kind: String(r.kind),
+        title: String(r.title),
+        documentDate: (r.document_date as string | null) ?? null,
+        periodLabel: (r.period_label as string | null) ?? null,
+        fileName: null,
+        version: Number(r.version),
+        addedAt: String(r.created_at),
+        addedBy: who(r.added_by, null),
+        status: assetDocumentStatus(state(r)),
+        withdrawnReason: (r.withdrawn_reason as string | null) ?? null,
+        supportsValues: 0,
+      })),
+    ].sort((a, b) => b.addedAt.localeCompare(a.addedAt)),
     values: valuations.map((v) => ({
       id: String(v.id),
       version: Number(v.version),
@@ -238,15 +268,24 @@ export async function assetDocumentCounts(
   fundId: string,
 ): Promise<Record<string, number>> {
   const { d } = await accessFor(uid, fundId);
-  const { data, error } = await d
-    .from("portfolio_asset_documents")
-    .select("asset_id")
-    .eq("offering_id", fundId)
-    .is("superseded_at", null)
-    .is("withdrawn_at", null);
-  if (error) throw new Error("Document counts couldn't be read. Please try again.");
+  const [files, links] = await Promise.all([
+    d
+      .from("portfolio_asset_documents")
+      .select("asset_id")
+      .eq("offering_id", fundId)
+      .is("superseded_at", null)
+      .is("withdrawn_at", null),
+    d
+      .from("portfolio_asset_document_links")
+      .select("asset_id")
+      .eq("offering_id", fundId)
+      .is("superseded_at", null)
+      .is("withdrawn_at", null),
+  ]);
+  if (files.error || links.error) throw new Error("Document counts couldn't be read. Please try again.");
   const counts: Record<string, number> = {};
-  for (const r of (data ?? []) as any[]) counts[r.asset_id] = (counts[r.asset_id] ?? 0) + 1;
+  for (const r of [...(files.data ?? []), ...(links.data ?? [])] as any[])
+    counts[r.asset_id] = (counts[r.asset_id] ?? 0) + 1;
   return counts;
 }
 
@@ -348,6 +387,151 @@ export async function uploadAssetDocument(
     next: { id: row.id, kind, title },
   });
   return { id: String(row.id) };
+}
+
+export async function addAssetDocumentLink(
+  uid: string,
+  input: {
+    fundId: string;
+    assetId: string;
+    kind: AssetDocumentKind;
+    title: string | null;
+    documentDate: string | null;
+    periodLabel: string | null;
+    url: string;
+    replacesId: string | null;
+  },
+) {
+  const { d, access } = await requireWrite(uid, input.fundId);
+  const asset = await assetIn(d, input.fundId, input.assetId);
+  const url = normalizeAssetDocumentLink(input.url);
+  let previous: any = null;
+  if (input.replacesId) {
+    const { data, error } = await d
+      .from("portfolio_asset_document_links")
+      .select("*")
+      .eq("id", input.replacesId)
+      .eq("asset_id", asset.id)
+      .maybeSingle();
+    if (error) throw new Error("The shared link couldn't be checked. Please try again.");
+    if (!data) throw new Error("The shared link being replaced isn't on this asset.");
+    const blocked = assetDocumentChangeError(state(data));
+    if (blocked) throw new Error(blocked);
+    previous = data;
+  }
+  const kind = (previous?.kind as AssetDocumentKind | undefined) ?? input.kind;
+  const title = assetDocumentTitle(kind, input.title ?? previous?.title ?? null);
+  const { data: row, error } = await d
+    .from("portfolio_asset_document_links")
+    .insert({
+      asset_id: asset.id,
+      offering_id: input.fundId,
+      kind,
+      title,
+      document_date: input.documentDate ?? previous?.document_date ?? null,
+      period_label: input.periodLabel?.trim() || previous?.period_label || null,
+      url,
+      version: previous ? Number(previous.version) + 1 : 1,
+      supersedes_id: previous?.id ?? null,
+      added_by: uid,
+    })
+    .select("id")
+    .single();
+  if (error || !row)
+    throw new Error(
+      previous
+        ? "This shared link was already replaced. Refresh and try again."
+        : "The shared link couldn't be saved. Please try again.",
+    );
+  if (previous) {
+    const { error: markError } = await d
+      .from("portfolio_asset_document_links")
+      .update({ superseded_at: new Date().toISOString() })
+      .eq("id", previous.id)
+      .is("superseded_at", null);
+    if (markError)
+      throw new Error(
+        "The new link was saved, but the earlier one couldn't be marked as replaced. Please contact Harmonious.",
+      );
+  }
+  await note(d, {
+    assetId: asset.id,
+    fundId: input.fundId,
+    uid,
+    staff: access.staff,
+    action: previous ? "asset_document_link_replaced" : "asset_document_link_added",
+    previous: previous ? { id: previous.id, version: previous.version } : null,
+    next: { id: row.id, kind, title },
+  });
+  return { id: String(row.id) };
+}
+
+async function linkIn(d: any, fundId: string, documentId: string) {
+  const { data, error } = await d
+    .from("portfolio_asset_document_links")
+    .select("*")
+    .eq("id", documentId)
+    .eq("offering_id", fundId)
+    .maybeSingle();
+  if (error) throw new Error("The shared link couldn't be read. Please try again.");
+  if (!data) throw new Error("That shared link isn't in this fund.");
+  return data as any;
+}
+
+export async function withdrawAssetDocumentLink(
+  uid: string,
+  input: { fundId: string; documentId: string; reason: string },
+) {
+  const { d, access } = await requireWrite(uid, input.fundId);
+  const doc = await linkIn(d, input.fundId, input.documentId);
+  const blocked = assetDocumentWithdrawError(state(doc), {
+    reason: input.reason,
+    supportsValues: 0,
+  });
+  if (blocked) throw new Error(blocked);
+  const { data, error } = await d
+    .from("portfolio_asset_document_links")
+    .update({
+      withdrawn_at: new Date().toISOString(),
+      withdrawn_by: uid,
+      withdrawn_reason: input.reason.trim(),
+    })
+    .eq("id", doc.id)
+    .is("withdrawn_at", null)
+    .is("superseded_at", null)
+    .select("id")
+    .maybeSingle();
+  if (error || !data)
+    throw new Error("The shared link changed before it could be withdrawn. Refresh and try again.");
+  await note(d, {
+    assetId: doc.asset_id,
+    fundId: input.fundId,
+    uid,
+    staff: access.staff,
+    action: "asset_document_link_withdrawn",
+    reason: input.reason.trim(),
+    next: { id: doc.id, title: doc.title },
+  });
+  return { ok: true as const };
+}
+
+/** External links are returned only after the same exact-fund read check as uploaded files. */
+export async function openAssetDocumentLink(
+  uid: string,
+  input: { fundId: string; documentId: string },
+) {
+  const { d, access } = await accessFor(uid, input.fundId);
+  const doc = await linkIn(d, input.fundId, input.documentId);
+  const url = normalizeAssetDocumentLink(String(doc.url));
+  await note(d, {
+    assetId: doc.asset_id,
+    fundId: input.fundId,
+    uid,
+    staff: access.staff,
+    action: "asset_document_link_opened",
+    next: { id: doc.id, title: doc.title, reader: access.write ? "fund_team" : "auditor" },
+  });
+  return { url };
 }
 
 async function documentIn(d: any, fundId: string, documentId: string) {
@@ -584,7 +768,7 @@ export async function updateAsset(
 /** Each asset of the fund with its current documents, for the read-only auditor view. */
 export async function assetShelf(uid: string, fundId: string) {
   const { d } = await accessFor(uid, fundId);
-  const [assets, docs] = await Promise.all([
+  const [assets, docs, links] = await Promise.all([
     d
       .from("portfolio_assets")
       .select("id, asset_name, issuer_name")
@@ -597,17 +781,29 @@ export async function assetShelf(uid: string, fundId: string) {
       .is("superseded_at", null)
       .is("withdrawn_at", null)
       .order("created_at", { ascending: false }),
+    d
+      .from("portfolio_asset_document_links")
+      .select("id, asset_id, kind, title, document_date, period_label, created_at")
+      .eq("offering_id", fundId)
+      .is("superseded_at", null)
+      .is("withdrawn_at", null)
+      .order("created_at", { ascending: false }),
   ]);
-  if (assets.error || docs.error)
+  if (assets.error || docs.error || links.error)
     throw new Error("The fund's asset documents couldn't be read. Please try again.");
   return ((assets.data ?? []) as any[]).map((a) => ({
     id: String(a.id),
     assetName: String(a.asset_name),
     issuerName: String(a.issuer_name ?? ""),
-    documents: ((docs.data ?? []) as any[])
+    documents: [
+      ...((docs.data ?? []) as any[]).map((r) => ({ ...r, sourceType: "file" as const })),
+      ...((links.data ?? []) as any[]).map((r) => ({ ...r, sourceType: "link" as const })),
+    ]
       .filter((r) => r.asset_id === a.id)
+      .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))
       .map((r) => ({
         id: String(r.id),
+        sourceType: r.sourceType,
         kind: String(r.kind),
         title: String(r.title),
         documentDate: (r.document_date as string | null) ?? null,

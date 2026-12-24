@@ -42612,6 +42612,86 @@ export type Database = {
           },
         ]
       }
+      portfolio_asset_document_links: {
+        Row: {
+          added_by: string
+          asset_id: string
+          created_at: string
+          document_date: string | null
+          id: string
+          kind: Database["public"]["Enums"]["valuation_evidence_kind"]
+          offering_id: string
+          period_label: string | null
+          superseded_at: string | null
+          supersedes_id: string | null
+          title: string
+          url: string
+          version: number
+          withdrawn_at: string | null
+          withdrawn_by: string | null
+          withdrawn_reason: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          added_by: string
+          asset_id: string
+          created_at?: string
+          document_date?: string | null
+          id?: string
+          kind: Database["public"]["Enums"]["valuation_evidence_kind"]
+          offering_id: string
+          period_label?: string | null
+          superseded_at?: string | null
+          supersedes_id?: string | null
+          title: string
+          url: string
+          version?: number
+          withdrawn_at?: string | null
+          withdrawn_by?: string | null
+          withdrawn_reason?: string | null
+        }
+        Update: {
+          added_by?: string
+          asset_id?: string
+          created_at?: string
+          document_date?: string | null
+          id?: string
+          kind?: Database["public"]["Enums"]["valuation_evidence_kind"]
+          offering_id?: string
+          period_label?: string | null
+          superseded_at?: string | null
+          supersedes_id?: string | null
+          title?: string
+          url?: string
+          version?: number
+          withdrawn_at?: string | null
+          withdrawn_by?: string | null
+          withdrawn_reason?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "portfolio_asset_document_links_asset_id_fkey"
+            columns: ["asset_id"]
+            isOneToOne: false
+            referencedRelation: "portfolio_assets"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "portfolio_asset_document_links_offering_id_fkey"
+            columns: ["offering_id"]
+            isOneToOne: false
+            referencedRelation: "offerings"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "portfolio_asset_document_links_supersedes_id_fkey"
+            columns: ["supersedes_id"]
+            isOneToOne: false
+            referencedRelation: "portfolio_asset_document_links"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       portfolio_asset_documents: {
         Row: {
           asset_id: string

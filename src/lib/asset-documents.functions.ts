@@ -39,6 +39,31 @@ export const uploadAssetDocumentFn = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }) => (await srv()).uploadAssetDocument(context.userId, data));
 
+export const addAssetDocumentLinkFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator(
+    fund.extend({
+      assetId: uuid,
+      kind: z.enum(ASSET_DOCUMENT_KINDS),
+      title: z.string().trim().max(200).nullable(),
+      documentDate: date.nullable(),
+      periodLabel: z.string().trim().max(60).nullable(),
+      url: z.string().trim().min(1).max(2000),
+      replacesId: uuid.nullable(),
+    }).parse,
+  )
+  .handler(async ({ data, context }) => (await srv()).addAssetDocumentLink(context.userId, data));
+
+export const withdrawAssetDocumentLinkFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator(fund.extend({ documentId: uuid, reason: z.string().trim().min(5).max(500) }).parse)
+  .handler(async ({ data, context }) => (await srv()).withdrawAssetDocumentLink(context.userId, data));
+
+export const openAssetDocumentLinkFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator(fund.extend({ documentId: uuid }).parse)
+  .handler(async ({ data, context }) => (await srv()).openAssetDocumentLink(context.userId, data));
+
 export const withdrawAssetDocumentFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator(fund.extend({ documentId: uuid, reason: z.string().trim().min(5).max(500) }).parse)
