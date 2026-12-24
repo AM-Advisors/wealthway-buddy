@@ -1940,3 +1940,7 @@
 - [x] Include current exact-fund team members and allow entering another fee name through Related to, without granting access.
 - [x] Seventeen focused checks and fictional desktop/phone Bank activity and Statement review saves passed; preview build OK.
 - Alyssa confirmed fee labels only; no manager-access changes requested. Real fund saves remain unverified; no live records changed or publishing.
+
+## 1836 membership-transfer approval and Kyle handoff
+- [ ] Approve transfer 5626c9da-16d5-41a0-876f-500212db09c5 through the canonical action only after its verification requirements pass. Submitted request remains pending; new-holder person checks are not started and Kyle has no account identity-check rows.
+- [ ] Send Kyle Hoedebecke the exact-investment completion request at his recorded fund address. Authenticated action is blocked by the required second sign-in step; no approval or email performed.
