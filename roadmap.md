@@ -1977,3 +1977,9 @@
 - [x] 97 focused checks and fictional desktop/phone fee-category and source-bank saves passed. Real statement uploads and fund saves remain unverified; no live records changed and nothing published.
 - [ ] 1836: save the agreement amount for each signed investor from their documents. Waits on Alyssa's yes (list in Files: 1836-signed-committed-received-2026-12-24.md).
 - [ ] 1836: link wires already on Bank activity to earlier recorded money, and decide each investor who received more than committed. Waits on Alyssa's decision per investor.
+
+## 1836 amendments before the confirmation notice
+- [x] Alyssa selected amount and document-detail amendments. Checked current records: no amount, date or party amendments exist for this fund.
+- [ ] Prepare accurate amount/replacement amendments after Alyssa confirms Craig Phillips's intended amount, whether Trent Busch's agreements replace or add, and whether Sine Pari's later agreement replaces or adds.
+- [ ] Prepare supported document-detail corrections against exact original copies; date amendments require selected agreements and evidenced dates, party amendments require explicit added/removed parties. Keep signatures and originals untouched.
+- [ ] Hold all amendment emails and the confirmation notice until drafts are reviewed. Existing amendment-save actions email immediately, so do not use them merely to stage drafts.
