@@ -164,6 +164,13 @@ export function paymentInstructionTransitionError(
 
 // ------------------------------------------------------------ entitlement
 
+/** Draft calculations include pending positions; admission is not a prerequisite. */
+export const DISTRIBUTION_CALCULATION_POSITION_STATUSES = ["pending", "active"] as const;
+
+export function distributionCalculationIncludesPosition(status: string | null | undefined): boolean {
+  return (DISTRIBUTION_CALCULATION_POSITION_STATUSES as readonly string[]).includes(status ?? "");
+}
+
 export type EntitlementInput = {
   positionId: string;
   investorUserId: string | null;

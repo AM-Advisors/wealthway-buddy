@@ -57,6 +57,8 @@ import {
   correlateProviderEvent,
   destinationFingerprint,
   distributionBucket,
+  distributionCalculationIncludesPosition,
+  DISTRIBUTION_CALCULATION_POSITION_STATUSES,
   DISTRIBUTION_TREATMENT,
   DISTRIBUTION_TYPE_LABELS,
   executionBlockers,
@@ -865,13 +867,15 @@ export async function proposeDistribution(
       .from("investor_positions")
       .select("id, investor_user_id, investment_profile_id, display_name, class_id, status, is_gp")
       .eq("offering_id", input.offeringId)
-      .eq("status", "active"),
+      .in("status", [...DISTRIBUTION_CALCULATION_POSITION_STATUSES]),
     capitalAccountsFor(input.offeringId),
     taxFactsFor(input.offeringId),
   ]);
 
-  const rows = (positions ?? []) as any[];
-  if (rows.length === 0) fail("This fund has no admitted investors to distribute to.");
+  const rows = ((positions ?? []) as any[]).filter((r) =>
+    distributionCalculationIncludesPosition(r.status == null ? null : String(r.status)),
+  );
+  if (rows.length === 0) fail("This fund has no investors to distribute to.");
   const commitments = await commitmentStateFor(rows.map((r) => String(r.id)));
 
   let waterfall = new Map<string, number>();

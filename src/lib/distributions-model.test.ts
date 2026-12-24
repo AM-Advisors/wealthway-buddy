@@ -15,6 +15,7 @@ import {
   correlateProviderEvent,
   destinationFingerprint,
   distributionBucket,
+  distributionCalculationIncludesPosition,
   executionBlockers,
   instructionChangeBlockers,
   investorSafeLine,
@@ -77,6 +78,19 @@ const baseExecution = (over: Partial<ExecutionFacts> = {}): ExecutionFacts => ({
   activeHolds: [],
   nowIso: "2026-01-10T00:00:00.000Z",
   ...over,
+});
+
+describe("distribution calculation eligibility", () => {
+  it("includes pending investors without requiring admission", () => {
+    expect(distributionCalculationIncludesPosition("pending")).toBe(true);
+    expect(distributionCalculationIncludesPosition("active")).toBe(true);
+  });
+
+  it("keeps terminal positions out of a new calculation", () => {
+    for (const status of ["withdrawn", "transferred", "closed"]) {
+      expect(distributionCalculationIncludesPosition(status)).toBe(false);
+    }
+  });
 });
 
 describe("economic entitlement", () => {
