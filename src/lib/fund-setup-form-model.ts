@@ -5,6 +5,7 @@ export type FieldDef = {
   section?: "fund_details" | "fees_team";
   required?: boolean;
   type?: "text" | "date" | "number";
+  placeholder?: string;
   options?: readonly (readonly [string, string])[];
   disabled?: boolean;
   fixed?: string;
@@ -29,6 +30,7 @@ export const FORM_SECTIONS: { id: string; title: string; fields: FieldDef[] }[] 
     { key: "targetRaise", label: "Raise amount ($)", section: fd, type: "number" },
     { key: "minInvestment", label: "Minimum commitment ($)", section: fd, type: "number", required: true },
     { key: "formationDate", label: "Formation date", section: fd, type: "date" },
+    { key: "fiscalYearEnd", label: "Fiscal year end (MM-DD)", section: fd, placeholder: "12-31" },
     { key: "offeringOpenDate", label: "Open date", section: fd, type: "date" },
     { key: "offeringCloseDate", label: "Close Date", section: fd, type: "date" },
     { key: "arbitrationCity", label: "Arbitration city (Subscription Agreement)", section: fd },

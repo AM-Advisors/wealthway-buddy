@@ -40,7 +40,7 @@ async function setupOnFile(offeringId: string) {
     db().from("fund_fee_terms").select("management_fee_pct, carry_pct, hurdle_pct, status").eq("offering_id", offeringId).in("status", ["active", "approved"]).order("created_at", { ascending: false }).limit(1).maybeSingle(),
     db().from("offering_documents").select("title, doc_type").eq("offering_id", offeringId).limit(50),
     db().from("fund_economics_versions").select("terms, fund_setups!inner(offering_id)").eq("fund_setups.offering_id", offeringId).order("version", { ascending: false }).limit(1).maybeSingle() as any,
-    db().from("fund_setups").select("fund_term_months").eq("offering_id", offeringId).order("updated_at", { ascending: false }).limit(1).maybeSingle(),
+    db().from("fund_setups").select("fund_term_months, fiscal_year_end").eq("offering_id", offeringId).order("updated_at", { ascending: false }).limit(1).maybeSingle(),
   ]);
   let signer: string | null = null;
   if (o?.fund_signatory_person_id) {
@@ -51,7 +51,7 @@ async function setupOnFile(offeringId: string) {
   const s = (v: unknown) => (v == null ? "" : String(v));
   const addr = (await import("@/lib/address")).parseAddressParts(o?.principal_address);
   return {
-    fund_details: { legalName: s(o?.legal_entity_name), displayName: s(o?.name), entityType: s(o?.entity_type), jurisdiction: s(o?.state_formed), registeredAgent: s(o?.registered_agent), formationDate: s(o?.date_formed), principalAddress: s(o?.principal_address), addressLine1: addr.addressLine1, addressLine2: addr.addressLine2, addressCity: addr.addressCity, addressState: addr.addressState, addressZip: addr.addressZip, targetRaise: $(o?.target_raise_cents), minInvestment: $(o?.min_investment_cents), fundType: s(o?.fund_type), regType: s(o?.reg_type), gpName: s(o?.gp_entity_name), offeringOpenDate: s(o?.offering_open_date), offeringCloseDate: s(o?.offering_close_date), arbitrationCity: s(o?.arbitration_city), arbitrationState: s(o?.arbitration_state), contactPhone: s(o?.contact_phone), fundTermYears: setupRow?.fund_term_months ? String(Math.round((setupRow.fund_term_months / 12) * 100) / 100) : "", rollingCloses: o?.rolling_closes == null ? "" : o.rolling_closes ? "yes" : "no" },
+    fund_details: { legalName: s(o?.legal_entity_name), displayName: s(o?.name), entityType: s(o?.entity_type), jurisdiction: s(o?.state_formed), registeredAgent: s(o?.registered_agent), formationDate: s(o?.date_formed), principalAddress: s(o?.principal_address), addressLine1: addr.addressLine1, addressLine2: addr.addressLine2, addressCity: addr.addressCity, addressState: addr.addressState, addressZip: addr.addressZip, targetRaise: $(o?.target_raise_cents), minInvestment: $(o?.min_investment_cents), fundType: s(o?.fund_type), regType: s(o?.reg_type), gpName: s(o?.gp_entity_name), offeringOpenDate: s(o?.offering_open_date), offeringCloseDate: s(o?.offering_close_date), arbitrationCity: s(o?.arbitration_city), arbitrationState: s(o?.arbitration_state), contactPhone: s(o?.contact_phone), fundTermYears: setupRow?.fund_term_months ? String(Math.round((setupRow.fund_term_months / 12) * 100) / 100) : "", fiscalYearEnd: s(setupRow?.fiscal_year_end), rollingCloses: o?.rolling_closes == null ? "" : o.rolling_closes ? "yes" : "no" },
     fees_team: { managementFeePercent: s(fee?.management_fee_pct), managementFeeFrequency: s(econ?.terms?.managementFee?.frequency), carryPercent: s(fee?.carry_pct), preferredReturnPercent: s(fee?.hurdle_pct), gpName: s(o?.gp_entity_name), signers: signer ? `${signer}${o?.signatory_title ? `, ${o.signatory_title}` : ""}` : "" },
     bank: {} as Record<string, string>,
     /** Wire instructions already saved on the fund record (banking task complete). */
@@ -194,8 +194,10 @@ async function apply(sb: any, userId: string, s: any): Promise<unknown> {
     if (p.minInvestment !== undefined && p.minInvestment !== "") fields["minInvestmentCents"] = cents(p.minInvestment) ?? 0;
     // Fund term is entered in years and stored in months with the other setup terms.
     const years = num(p.fundTermYears);
-    const setupFields = years != null && years > 0 ? { fundTermMonths: Math.round(years * 12) } : undefined;
-    await canon.saveFundSetupFields(userId, { offeringId: s.offering_id, fields, setupFields });
+    const setupFields: { fundTermMonths?: number; fiscalYearEnd?: string } = {};
+    if (years != null && years > 0) setupFields.fundTermMonths = Math.round(years * 12);
+    if (typeof p.fiscalYearEnd === "string" && p.fiscalYearEnd.trim()) setupFields.fiscalYearEnd = p.fiscalYearEnd.trim();
+    await canon.saveFundSetupFields(userId, { offeringId: s.offering_id, fields, setupFields: Object.keys(setupFields).length ? setupFields : undefined });
     if (p.legalName) {
       const { data: o } = await db().from("offerings").select("legal_entity_name").eq("id", s.offering_id).maybeSingle();
       if ((o?.legal_entity_name ?? "") !== p.legalName) await (canon as any).changeLegalName(userId, { offeringId: s.offering_id, legalName: String(p.legalName), reason: s.reviewed_by === undefined ? "Saved by fund manager (self-serve)" : "Submitted by fund manager; approved by Harmonious" });

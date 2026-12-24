@@ -131,7 +131,7 @@ export function FundSetupForm({ offeringId, mode, staffExtras, workspace = false
         {label}<ChevronDown className="pointer-events-none absolute right-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
       </label>
     );
-    return <label className="relative block"><input className={cls} type={f.type ?? "text"} value={f.disabled ? f.fixed ?? "" : v(f.key)} disabled={locked || f.disabled} onChange={(e) => set(f.key, e.target.value)} />{label}</label>;
+    return <label className="relative block"><input className={cls} type={f.type ?? "text"} placeholder={f.placeholder} value={f.disabled ? f.fixed ?? "" : v(f.key)} disabled={locked || f.disabled} onChange={(e) => set(f.key, e.target.value)} />{label}</label>;
   };
 
   const fieldSection = (id: string) => {
