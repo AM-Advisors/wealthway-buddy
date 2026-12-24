@@ -31,7 +31,7 @@ export function MyInformationConfirmation() {
       <CardHeader>
         <CardTitle className="text-lg">Please confirm your information</CardTitle>
         <CardDescription className="text-base">
-          A distribution is on its way. Check that the details below are correct so yours reaches you without delay. Your payment waits until you confirm. No payment has been sent yet.
+          Your fund is preparing for an upcoming distribution. Check that the details below are correct so yours reaches you without delay. Your payment waits until you confirm. No payment has been sent yet.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -74,6 +74,28 @@ export function MyInformationConfirmation() {
             </p>
           </section>
         ))}
+      </CardContent>
+    </Card>
+  );
+}
+
+/** On the investor's personal onboarding page: points to the page where they confirm and add anything missing. */
+export function InformationConfirmationPrompt() {
+  const load = useServerFn(myInfoConfirmationsFn);
+  const { data } = useQuery({ queryKey: ["my-info-confirmations"], queryFn: () => load(), retry: false });
+  const requests = (data?.requests ?? []) as Request[];
+  if (!requests.length) return null;
+  const needed = requests.reduce((n, r) => n + r.items.length, 0);
+  return (
+    <Card className="mb-6 border-primary">
+      <CardHeader>
+        <CardTitle className="text-lg">Please confirm your information</CardTitle>
+        <CardDescription className="text-base">
+          Your fund is preparing for an upcoming distribution. Confirm your details{needed ? " and add what is still needed, such as the bank account you want paid and your tax form" : ""}. Your payment waits until you confirm.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <Button asChild size="lg"><Link to="/investor-distributions">Confirm my information</Link></Button>
       </CardContent>
     </Card>
   );

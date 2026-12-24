@@ -97,3 +97,32 @@ export function addressLine(p: { address_line1?: string | null; address_line2?: 
   const cityLine = [p.city, [p.region, p.postal_code].filter(Boolean).join(" ")].filter(Boolean).join(", ");
   return [p.address_line1, p.address_line2, cityLine, p.country].map((s) => String(s ?? "").trim()).filter(Boolean).join(", ");
 }
+
+export interface CopyChoice { email: string; name: string }
+
+/** Fund team members who may receive the summary copy: active entries with an email, one per address. */
+export function copyChoices(team: Array<{ email?: string | null; full_name?: string | null; removed_at?: string | null }>): CopyChoice[] {
+  const seen = new Map<string, CopyChoice>();
+  for (const m of team) {
+    const email = String(m.email ?? "").trim().toLowerCase();
+    if (!email || m.removed_at || seen.has(email)) continue;
+    seen.set(email, { email, name: String(m.full_name ?? "").trim() || email });
+  }
+  return [...seen.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** Copies go only to people already on this fund's team; anything else is refused, never dropped silently. */
+export function resolveCopyRecipients(requested: string[] | null | undefined, choices: CopyChoice[]): { recipients: CopyChoice[]; problem: string | null } {
+  const wanted = [...new Set((requested ?? []).map((e) => String(e).trim().toLowerCase()).filter(Boolean))];
+  const recipients = wanted.map((e) => choices.find((c) => c.email === e)).filter((c): c is CopyChoice => Boolean(c));
+  return recipients.length === wanted.length
+    ? { recipients, problem: null }
+    : { recipients: [], problem: "Copies can only go to people on this fund's team. Add them to the fund team first." };
+}
+
+/** One line per asked investor for the team summary. Names and missing items only, never a personal link. */
+export function copySummaryLines(rows: Array<{ name: string; outcome: string; items: string[] }>): string[] {
+  const status = (o: string) => (o === "sent" ? "Emailed" : o === "no_email" ? "Not emailed, no email on file" : o === "opted_out" ? "Not emailed, opted out of emails" : "Not emailed, the email did not go out");
+  return [...rows].sort((a, b) => a.name.localeCompare(b.name))
+    .map((r) => `${r.name}: ${status(r.outcome)}. ${r.items.length ? `Still needs: ${r.items.join(", ")}` : "Nothing missing"}`);
+}

@@ -7,7 +7,7 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/lib/require-auth";
 
 const fundInput = z.object({ offeringId: z.string().uuid() });
-const askInput = z.object({ offeringId: z.string().uuid(), onboardingIds: z.array(z.string().uuid()).min(1).max(100).nullable() });
+const askInput = z.object({ offeringId: z.string().uuid(), onboardingIds: z.array(z.string().uuid()).min(1).max(100).nullable(), copyTo: z.array(z.string().trim().email().max(254)).max(10).optional() });
 const releaseInput = z.object({ offeringId: z.string().uuid(), onboardingId: z.string().uuid(), reason: z.string().trim().min(10).max(500) });
 const confirmInput = z.object({ confirmationId: z.string().uuid() });
 
@@ -22,7 +22,7 @@ export const requestInfoConfirmationsFn = createServerFn({ method: "POST" }).mid
   .validator(askInput.parse)
   .handler(async ({ data, context }) => {
     const { requestInfoConfirmations } = await import("@/lib/investor-info-confirmation.server");
-    return requestInfoConfirmations(context.userId, data.offeringId, data.onboardingIds);
+    return requestInfoConfirmations(context.userId, data.offeringId, data.onboardingIds, data.copyTo ?? null);
   });
 
 export const releaseConfirmationHoldFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])

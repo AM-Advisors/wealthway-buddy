@@ -44,6 +44,7 @@ import { template as saleSigned } from './sale-signed'
 import { template as identityReviewDecided } from './identity-review-decided'
 import { template as distributionInformationRequest } from './distribution-information-request'
 import { template as investorInformationConfirmation } from './investor-information-confirmation'
+import { template as investorInformationConfirmationSummary } from './investor-information-confirmation-summary'
 
 
 
@@ -93,6 +94,7 @@ export const TEMPLATES: Record<string, TemplateEntry> = {
   'identity-review-decided': identityReviewDecided,
   'distribution-information-request': distributionInformationRequest,
   'investor-information-confirmation': investorInformationConfirmation,
+  'investor-information-confirmation-summary': investorInformationConfirmationSummary,
   'client-admin-alert': clientAdminAlert,
   'client-invitation': clientInvitation,
   'client-welcome': clientWelcome,

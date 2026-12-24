@@ -8,6 +8,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
@@ -23,7 +24,7 @@ type Row = {
 };
 
 /**
- * Fund team and Harmonious: tell investors a distribution is on its way and ask them to
+ * Fund team and Harmonious: tell investors the fund is preparing for an upcoming distribution and ask them to
  * confirm their information and provide anything missing. An asked investor's payment waits
  * until they confirm or Harmonious releases the hold with a reason.
  */
@@ -33,16 +34,18 @@ export function InvestorInfoConfirmations({ fundId, onChanged }: { fundId: strin
   const ask = useServerFn(requestInfoConfirmationsFn);
   const [confirmAll, setConfirmAll] = useState(false);
   const [showList, setShowList] = useState(false);
+  const [copyTo, setCopyTo] = useState<string[]>([]);
   const [releasing, setReleasing] = useState<Row | null>(null);
   const [reason, setReason] = useState("");
   const release = useServerFn(releaseConfirmationHoldFn);
   const { data, isPending, isError } = useQuery({ queryKey: ["info-confirmations", fundId], queryFn: () => load({ data: { offeringId: fundId } }), retry: false });
   const askM = useMutation({
-    mutationFn: (onboardingIds: string[] | null) => ask({ data: { offeringId: fundId, onboardingIds } }),
+    mutationFn: (onboardingIds: string[] | null) => ask({ data: { offeringId: fundId, onboardingIds, ...(onboardingIds === null && copyTo.length ? { copyTo } : {}) } }),
     onSuccess: (r: any) => {
       if (r.asked === 0) toast.message("No one needed an email right now.");
       else if (r.notSent === 0) toast.success(r.sent === 1 ? "Email sent to 1 investor." : `Emails sent to ${r.sent} investors.`);
       else toast.warning(`${r.sent} of ${r.asked} emails were sent. Open the investor list to see who could not be reached.`);
+      if (r.copyRequested > 0) (r.copied === r.copyRequested ? toast.success : toast.warning)(`Summary sent to ${r.copied} of ${r.copyRequested} fund team members.`);
       if (r.remaining > 0) toast.message(`${r.remaining} more investors are waiting. Choose Ask all investors again to continue.`);
       setShowList(true);
       queryClient.invalidateQueries({ queryKey: ["info-confirmations", fundId] });
@@ -70,7 +73,7 @@ export function InvestorInfoConfirmations({ fundId, onChanged }: { fundId: strin
         <div className="min-w-0">
           <CardTitle className="text-base">Confirm investor information</CardTitle>
           <CardDescription className="text-sm">
-            Before a distribution, email investors that one is on its way and ask them to confirm their details and provide anything missing. Once an investor is asked, their distribution payment waits until they confirm.
+            Before a distribution, email investors that the fund is preparing for one and ask them to confirm their details and provide anything missing. Once an investor is asked, their distribution payment waits until they confirm.
           </CardDescription>
         </div>
         <Button className="shrink-0" disabled={askM.isPending || data.askAllCount === 0} onClick={() => setConfirmAll(true)}>
@@ -115,9 +118,21 @@ export function InvestorInfoConfirmations({ fundId, onChanged }: { fundId: strin
           <AlertDialogHeader>
             <AlertDialogTitle>Email {data.askAllCount} {data.askAllCount === 1 ? "investor" : "investors"}?</AlertDialogTitle>
             <AlertDialogDescription>
-              Each investor is told a distribution is on its way and asked to confirm their information, with a list of anything still missing. Their distribution payment then waits until they confirm, or Harmonious releases the hold with a reason. Investors who confirmed in the last 30 days or were emailed today are skipped. Sent emails cannot be recalled.
+              Each investor is told the fund is preparing for an upcoming distribution and asked to confirm their information, with a list of anything still missing. Their distribution payment then waits until they confirm, or Harmonious releases the hold with a reason. Investors who confirmed in the last 30 days or were emailed today are skipped. Sent emails cannot be recalled.
             </AlertDialogDescription>
           </AlertDialogHeader>
+          {(data as any).copyChoices?.length ? (
+            <fieldset className="space-y-2">
+              <legend className="text-sm font-medium">Send a summary to</legend>
+              <p className="text-sm text-muted-foreground">One email listing who was asked and what each investor still needs. It never includes an investor's personal link.</p>
+              {((data as any).copyChoices as Array<{ email: string; name: string }>).map((c) => (
+                <label key={c.email} className="flex items-center gap-3 text-base">
+                  <Checkbox checked={copyTo.includes(c.email)} onCheckedChange={(on) => setCopyTo((prev) => (on ? [...new Set([...prev, c.email])] : prev.filter((e) => e !== c.email)))} />
+                  <span className="min-w-0 truncate">{c.name}</span>
+                </label>
+              ))}
+            </fieldset>
+          ) : null}
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction onClick={() => askM.mutate(null)}>Send emails</AlertDialogAction>

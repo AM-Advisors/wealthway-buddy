@@ -23,7 +23,7 @@ export function QaDistributionInfoCheck({ state }: { state: QaDistributionInfo }
         <div className="space-y-2 rounded-md border p-3">
           <p className="text-sm font-medium">Fictional confirmation emails sent</p>
           <ul className="space-y-1 text-sm text-muted-foreground">
-            {state.confirmationEmails.map((e, i) => <li key={i}>{e.to}: a distribution is on its way, please confirm{e.items.length ? `, plus ${e.items.join("; ")}` : ""}</li>)}
+            {state.confirmationEmails.map((e, i) => <li key={i}>{e.to}: preparing for an upcoming distribution, please confirm{e.items.length ? `, plus ${e.items.join("; ")}` : ""}</li>)}
           </ul>
           <p className="text-sm font-medium">What John Smith sees on his Payouts page</p>
           <MyInformationConfirmation />

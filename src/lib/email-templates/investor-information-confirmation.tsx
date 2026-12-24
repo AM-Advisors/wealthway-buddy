@@ -19,17 +19,17 @@ function InvestorInformationConfirmation({
   return (
     <Html lang="en" dir="ltr">
       <Head />
-      <Preview>{`A distribution from ${fundName} is on its way. Please confirm your information.`}</Preview>
+      <Preview>{`${fundName} is preparing for an upcoming distribution. Please confirm your information.`}</Preview>
       <Body style={{ backgroundColor: '#ffffff', fontFamily: 'Poppins, Helvetica, Arial, sans-serif', margin: 0, padding: '24px 0' }}>
         <Container style={{ backgroundColor: '#ffffff', border: '1px solid #e6ecf3', borderTop: '4px solid #5DC6D1', margin: '0 auto', maxWidth: '560px', padding: '40px' }}>
           <Section style={{ marginBottom: '24px' }}>
             <Img src="https://onboard.harmonious.co/__l5e/assets-v1/97373cb0-919a-4bb4-8395-b0b009111209/logo-navy.png" alt="Harmonious" height={28} style={{ display: 'block', height: '28px', width: 'auto' }} />
           </Section>
           <Heading as="h1" style={{ color: '#142647', fontFamily: 'Rubik, Poppins, Helvetica, Arial, sans-serif', fontSize: '20px', fontWeight: 700, margin: '0 0 16px' }}>
-            A distribution from {fundName} is on its way
+            {fundName} is preparing for an upcoming distribution
           </Heading>
           <Text style={text}>
-            Hi {recipientName}, {fundName} is preparing a distribution. So that yours reaches you without delay, please take a moment to confirm that the information we have for you is correct.
+            Hi {recipientName}, {fundName} is preparing for an upcoming distribution. So that yours reaches you without delay, please take a moment to confirm that the information we have for you is correct.
           </Text>
           <Section style={{ backgroundColor: '#f8fbfd', border: '1px solid #e6ecf3', padding: '16px 20px', margin: '8px 0 0' }}>
             <Text style={label}>What we ask you to do</Text>
@@ -70,7 +70,7 @@ const muted = { color: '#6b7a90', fontSize: '12px', lineHeight: '18px', margin: 
 
 export const template = {
   component: InvestorInformationConfirmation,
-  subject: (d: Record<string, any>) => `A distribution from ${d?.['fundName'] ?? 'your fund'} is on its way: please confirm your information`,
+  subject: (d: Record<string, any>) => `${d?.['fundName'] ?? 'Your fund'} is preparing for an upcoming distribution: please confirm your information`,
   displayName: 'Confirm your information before a distribution',
   previewData: {
     recipientName: 'Jordan',

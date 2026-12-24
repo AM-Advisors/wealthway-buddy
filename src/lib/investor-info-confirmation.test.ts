@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addressLine, askProblem, confirmationEligible, confirmationState, confirmationSummary, detailLine, includedInAskAll } from "./investor-info-confirmation";
+import { copyChoices, copySummaryLines, resolveCopyRecipients, addressLine, askProblem, confirmationEligible, confirmationState, confirmationSummary, detailLine, includedInAskAll } from "./investor-info-confirmation";
 
 const investor = { removedAt: null, mergedInto: null, isTest: false, fundedCents: 10_000_000, acceptedAt: null, closedAt: null };
 const now = new Date("2026-12-24T15:00:00Z");
@@ -54,5 +54,32 @@ describe("payment hold while a confirmation is open", () => {
     expect(confirmationHoldsPayment({ ...asked, holdOverriddenAt: "2026-12-22T00:00:00Z" })).toBe(false);
     expect(overrideReasonProblem("ok")).toMatch(/at least 10 characters/);
     expect(overrideReasonProblem("Confirmed by phone with the investor")).toBeNull();
+  });
+});
+
+describe("summary copies for the fund team", () => {
+  const team = [
+    { email: "Kyle@1836.test", full_name: "Kyle Example", removed_at: null },
+    { email: "lyndsey@1836.test", full_name: "Lyndsey Example", removed_at: null },
+    { email: "gone@1836.test", full_name: "Former Member", removed_at: "2026-01-01T00:00:00Z" },
+    { email: null, full_name: "No Email", removed_at: null },
+  ];
+  it("offers only current fund team members with an email", () => {
+    expect(copyChoices(team).map((c) => c.email)).toEqual(["kyle@1836.test", "lyndsey@1836.test"]);
+  });
+  it("refuses a copy to anyone not on the fund team, including removed members", () => {
+    const choices = copyChoices(team);
+    expect(resolveCopyRecipients(["KYLE@1836.test", "lyndsey@1836.test"], choices).recipients).toHaveLength(2);
+    expect(resolveCopyRecipients(["kyle@1836.test", "outsider@example.test"], choices)).toMatchObject({ recipients: [], problem: expect.stringMatching(/fund's team/) });
+    expect(resolveCopyRecipients(["gone@1836.test"], choices).problem).not.toBeNull();
+    expect(resolveCopyRecipients(null, choices)).toEqual({ recipients: [], problem: null });
+  });
+  it("summarizes who was asked and what is missing without any link", () => {
+    const lines = copySummaryLines([
+      { name: "Blake", outcome: "no_email", items: ["Account setup"] },
+      { name: "Avery", outcome: "sent", items: ["Bank account", "Tax form"] },
+    ]);
+    expect(lines).toEqual(["Avery: Emailed. Still needs: Bank account, Tax form", "Blake: Not emailed, no email on file. Still needs: Account setup"]);
+    expect(lines.join(" ")).not.toMatch(/http|onboard/);
   });
 });

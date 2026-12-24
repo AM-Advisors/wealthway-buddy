@@ -78,7 +78,7 @@ export function handleQaDistributionInfoCall(fn: string, data: any, state: QaDis
         };
       });
       const counts = { total: rows.length, confirmed: rows.filter((r) => r.state === "confirmed").length, asked: rows.filter((r) => r.state === "asked").length };
-      return { rows, counts, summary: confirmationSummary(counts), askAllCount: rows.filter((r) => r.inAskAll).length, canReleaseHold: role === "staff" };
+      return { rows, counts, summary: confirmationSummary(counts), askAllCount: rows.filter((r) => r.inAskAll).length, canReleaseHold: role === "staff", copyChoices: [{ email: "morgan@fablewood.example.test", name: "Morgan Fable" }, { email: "riley@fablewood.example.test", name: "Riley Wood" }] };
     }
     case "releaseConfirmationHoldFn": {
       if (role !== "staff") throw new Error("Forbidden: only Harmonious can release this payment hold.");
@@ -106,7 +106,8 @@ export function handleQaDistributionInfoCall(fn: string, data: any, state: QaDis
         state.confirmations.set(r.lineId, { requestedAt: previous && !previous.confirmedAt ? previous.requestedAt : at, lastEmailedAt: outcome === "sent" ? at : null, emailOutcome: outcome, confirmedAt: null, ...(previous && !previous.confirmedAt && previous.holdOverriddenAt ? { holdOverriddenAt: previous.holdOverriddenAt, releaseReason: previous.releaseReason } : {}) });
         if (outcome === "sent") { sent += 1; state.confirmationEmails.push({ to: r.email!, items: missingInfoItems(r.facts).map((i) => i.label) }); }
       }
-      return { asked: due.length, sent, notSent: due.length - sent, remaining: 0 };
+      const copyTo = (data.copyTo as string[] | undefined) ?? [];
+      return { asked: due.length, sent, notSent: due.length - sent, remaining: 0, ...(copyTo.length ? { copied: copyTo.length, copyRequested: copyTo.length } : {}) };
     }
     case "myInfoConfirmationsFn": {
       // The sandbox investor is John Smith.

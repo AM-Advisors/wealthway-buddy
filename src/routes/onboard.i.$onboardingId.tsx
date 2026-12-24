@@ -4,6 +4,7 @@ import { OnboardPortal, OnboardShell } from "@/components/onboard-portal";
 import { MyPersonalInvestmentLinks } from "@/components/personal-investment-link";
 import { AccountKycGate } from "@/components/account-kyc-gate";
 import { ProfileStep } from "@/components/profile-step";
+import { InformationConfirmationPrompt } from "@/components/my-information-confirmation";
 import { supabase } from "@/integrations/supabase/client";
 
 /** One investment's onboarding. Ownership is enforced on the server for every read. */
@@ -34,6 +35,7 @@ function PortalPage() {
       <AccountKycGate onSignOut={() => supabase.auth.signOut().then(() => undefined)}>
         {/* Same "Complete your profile" step as the portal: blank phone/address are asked first. */}
         <ProfileStep showLogo={false}>
+          <InformationConfirmationPrompt />
           <OnboardPortal onboardingId={onboardingId} />
           <div className="mt-6"><MyPersonalInvestmentLinks onlyOnboardingId={onboardingId} /></div>
         </ProfileStep>

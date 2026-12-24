@@ -6,7 +6,7 @@
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { infoStateForBatch, roleForOffering } from "@/lib/distributions.server";
 import {
-  addressLine, askProblem, confirmationEligible, confirmationHoldsPayment, overrideReasonProblem, confirmationState, confirmationStateLabel, confirmationSummary, detailLine, includedInAskAll,
+  addressLine, askProblem, confirmationEligible, confirmationHoldsPayment, copyChoices, copySummaryLines, overrideReasonProblem, confirmationState, confirmationStateLabel, confirmationSummary, detailLine, includedInAskAll, resolveCopyRecipients,
   type ConfirmationRecord,
 } from "@/lib/investor-info-confirmation";
 import { outcomeLabel } from "@/lib/distribution-info-request";
@@ -42,6 +42,12 @@ async function fundInvestors(offeringId: string, onboardingIds?: string[]) {
 
 type FundInvestor = Awaited<ReturnType<typeof fundInvestors>>[number];
 
+/** People on this exact fund's team who may be sent the summary copy. */
+async function fundCopyChoices(offeringId: string) {
+  const { data } = await db().from("fund_team_members").select("email, full_name, removed_at").eq("offering_id", offeringId).is("removed_at", null);
+  return copyChoices((data ?? []) as any[]);
+}
+
 /** What each investor is still missing, using the same investor-safe list distributions use. */
 async function missingFor(offeringId: string, investors: FundInvestor[]) {
   const lines = investors.map(({ onboarding: o }) => ({
@@ -74,7 +80,7 @@ export async function infoConfirmationStatus(userId: string, offeringId: string)
   const { role } = await teamRole(userId, offeringId);
   const investors = await fundInvestors(offeringId);
   const ids = investors.map((i) => String(i.onboarding.id));
-  const [missing, latest] = await Promise.all([missingFor(offeringId, investors), latestRecords(ids)]);
+  const [missing, latest, copies] = await Promise.all([missingFor(offeringId, investors), latestRecords(ids), fundCopyChoices(offeringId)]);
   const now = new Date();
   const rows = investors.map((i) => {
     const id = String(i.onboarding.id);
@@ -98,7 +104,7 @@ export async function infoConfirmationStatus(userId: string, offeringId: string)
     };
   }).sort((a, b) => a.name.localeCompare(b.name));
   const counts = { total: rows.length, confirmed: rows.filter((r) => r.state === "confirmed").length, asked: rows.filter((r) => r.state === "asked").length };
-  return { rows, counts, summary: confirmationSummary(counts), askAllCount: rows.filter((r) => r.inAskAll).length, canReleaseHold: role === "harmonious" };
+  return { rows, counts, summary: confirmationSummary(counts), askAllCount: rows.filter((r) => r.inAskAll).length, canReleaseHold: role === "harmonious", copyChoices: copies };
 }
 
 /** Harmonious only: let one investor's payment go ahead without their confirmation, with a reason. */
@@ -157,8 +163,10 @@ async function sendOne(i: FundInvestor, items: Array<{ key: string; label: strin
  * Ask investors to confirm. With no list it asks every investor who has not confirmed in
  * the last 30 days; with a list it asks exactly those investors. One email a day each.
  */
-export async function requestInfoConfirmations(userId: string, offeringId: string, onboardingIds: string[] | null) {
+export async function requestInfoConfirmations(userId: string, offeringId: string, onboardingIds: string[] | null, copyTo?: string[] | null) {
   const { actor, role } = await teamRole(userId, offeringId);
+  const copy = resolveCopyRecipients(copyTo, copyTo?.length ? await fundCopyChoices(offeringId) : []);
+  if (copy.problem) throw new Error(copy.problem);
   const investors = await fundInvestors(offeringId, onboardingIds ?? undefined);
   if (onboardingIds && investors.length !== new Set(onboardingIds).size) throw new Error("One of those investors is not a current investor in this fund.");
   const ids = investors.map((i) => String(i.onboarding.id));
@@ -190,7 +198,27 @@ export async function requestInfoConfirmations(userId: string, offeringId: strin
       return sendOne(i, items, open, fundName);
     })));
   }
+  let copied = 0;
+  if (batch.length && copy.recipients.length) {
+    const lines = copySummaryLines(batch.map((i, n) => ({ name: i.name, outcome: outcomes[n] ?? "not_sent", items: (missing.get(String(i.onboarding.id)) ?? []).map((m) => m.short) })));
+    const { sendTemplateEmail } = await import("@/lib/email-templates/send-email");
+    const stamp = new Date().toISOString().slice(0, 16);
+    for (const [n, to] of copy.recipients.entries()) {
+      try {
+        const result: any = await sendTemplateEmail("investor-information-confirmation-summary", to.email, {
+          managed: true,
+          idempotencyKey: `info-confirmation-summary:${offeringId}:${stamp}:${n}`,
+          templateData: { recipientName: to.name, fundName, asked: batch.length, sent: outcomes.filter((o) => o === "sent").length, lines },
+        });
+        if (!(result && result.sent === false)) copied += 1;
+      } catch (error) {
+        console.error("[info-confirmation] summary copy failed", offeringId, error);
+      }
+    }
+  }
   return {
+    copied,
+    copyRequested: copy.recipients.length,
     asked: batch.length,
     sent: outcomes.filter((o) => o === "sent").length,
     notSent: outcomes.filter((o) => o !== "sent").length,

@@ -1929,7 +1929,8 @@
 - [x] Focused tests and fictional desktop/phone checks passed; real fund screens and emails unverified; no real emails, live changes or publishing.
 
 ## 1836 confirmation notice send
-- [ ] Send the approved notice with Lyndsey and Kyle copied. Waiting on verified copy recipients and a reviewed send path; no notice has been sent.
+- [x] Notice wording now says the fund is preparing for an upcoming distribution; Ask all investors offers a fund-team summary copy (no personal links); personal-link page shows a Confirm my information prompt. 16 focused tests and fictional desktop/phone walkthrough passed.
+- [ ] Send to the 66 1836 investors with an email, with the summary to Lyndsey and Kyle. Waits on Alyssa's go-ahead and on publishing so investors get the new wording and prompt. Norm Rowe has no email; KYLASOAN excluded until its transfer completes. No notice has been sent.
 
 ## Fund-manager fee assignments
 - [x] Read exact-fund document and team manager names into bank and statement choices.
