@@ -1980,6 +1980,11 @@
 
 ## 1836 amendments before the confirmation notice
 - [x] Alyssa selected amount and document-detail amendments. Checked current records: no amount, date or party amendments exist for this fund.
-- [ ] Prepare accurate amount/replacement amendments after Alyssa confirms Craig Phillips's intended amount, whether Trent Busch's agreements replace or add, and whether Sine Pari's later agreement replaces or adds.
+- [x] Craig Phillips: Alyssa chose an amendment to $20,000, retaining the recorded commitment and requesting signature on the additional $10,000. Decision recorded; no amendment saved or email sent.
+- [x] Trent Busch: Alyssa confirmed two $10,000 agreements count, totaling $20,000, not a replacement. Decision recorded; no investment amounts changed.
+- [ ] Review Trent's recorded $10,000 commitment against the confirmed $20,000 signed total; any correction remains separate from amendment preparation.
+- [x] Sine Pari Holdings: Alyssa confirmed the $40,000 agreement replaces the earlier $25,000 agreement, $40,000 total. Retain the earlier signed copy as history; no amounts changed.
+- [ ] Create Craig's $20,000 amount amendment only after an unsent preparation path or explicit signature-email approval is available. Existing save actions send immediately; do not use them to stage a draft.
+- [ ] Review exact original copies for any remaining document-detail corrections. Trent's two agreements both count; Sine Pari's later agreement replaces the earlier one. Neither decision alone authorizes a new party/date amendment or rewriting signed history.
 - [ ] Prepare supported document-detail corrections against exact original copies; date amendments require selected agreements and evidenced dates, party amendments require explicit added/removed parties. Keep signatures and originals untouched.
 - [ ] Hold all amendment emails and the confirmation notice until drafts are reviewed. Existing amendment-save actions email immediately, so do not use them merely to stage drafts.
