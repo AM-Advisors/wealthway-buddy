@@ -19,6 +19,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { LoadError } from "@/components/load-error";
 import { AssetDocumentReader } from "@/components/asset-document-reader";
+import { assetUploadName, type AssetUploadNameMode } from "@/lib/asset-upload-name";
 import { AssetAgreementDialog, AssetBankActivity } from "@/components/asset-intake";
 import { fileToBase64, fmtDate, toCents, usd } from "@/components/fund-tabs/shared";
 import {
@@ -583,20 +584,17 @@ function DocumentDialog({
   const [kind, setKind] = useState<AssetDocumentKind>(
     (replacing?.kind as AssetDocumentKind | undefined) ?? "purchase_agreement",
   );
-  const [title, setTitle] = useState(replacing?.title ?? "");
+  const [names, setNames] = useState<Record<number, { mode: AssetUploadNameMode; edited: string }>>({});
   const [documentDate, setDocumentDate] = useState(replacing?.documentDate ?? "");
   const [period, setPeriod] = useState(replacing?.periodLabel ?? "");
   const [files, setFiles] = useState<File[]>([]);
   const tooBig = files.find((f) => f.size > MAX_ASSET_DOCUMENT_BYTES);
-  const needsTitle = kind === "other" && files.length === 1 && !title.trim();
+  const nameFor = (file: File, index: number) => assetUploadName(file.name, kind, names[index]?.mode ?? "original", names[index]?.edited ?? "");
+  const needsTitle = files.some((file, index) => !nameFor(file, index) || nameFor(file, index).length > 200);
   const save = useMutation({
     mutationFn: async () => {
-      for (const file of files) {
-        // With several files each keeps its own file name as its title.
-        const own =
-          files.length > 1
-            ? file.name.replace(/\.[^.]+$/, "")
-            : title.trim() || file.name.replace(/\.[^.]+$/, "");
+      for (const [index, file] of files.entries()) {
+        const own = nameFor(file, index);
         await upload({
           data: {
             fundId,
@@ -668,32 +666,39 @@ function DocumentDialog({
               type="file"
               multiple={!replacing}
               accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.png,.jpg,.jpeg,.csv,.txt"
-              onChange={(e) => setFiles(Array.from(e.target.files ?? []))}
+              onChange={(e) => {
+                setFiles(Array.from(e.target.files ?? []));
+                setNames({});
+              }}
             />
             <p className="text-sm text-muted-foreground">
               PDF, Word, Excel, PowerPoint, image, CSV or text. Up to 20 MB each.
             </p>
           </div>
-          {files.length <= 1 ? (
-            <div className="space-y-1">
-              <Label htmlFor="doc-title">
-                {kind === "other" ? "Description" : "Title (optional)"}
-              </Label>
-              <Input
-                id="doc-title"
-                value={title}
-                maxLength={200}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder={
-                  kind === "other" ? "What is this document?" : "Uses the file name if left blank"
-                }
-              />
-            </div>
-          ) : (
-            <p className="text-sm text-muted-foreground">
-              Each of the {files.length} files will be listed under its own file name.
-            </p>
-          )}
+          {files.map((file, index) => {
+            const choice = names[index] ?? { mode: "original" as const, edited: file.name };
+            return (
+              <div key={`${index}-${file.name}`} className="min-w-0 space-y-2 rounded-lg border p-3">
+                <p className="break-all text-sm text-muted-foreground">Original file: {file.name}</p>
+                <Label htmlFor={`doc-name-mode-${index}`}>Naming choice for {file.name}</Label>
+                <select id={`doc-name-mode-${index}`} className={select} value={choice.mode}
+                  onChange={(e) => setNames((previous) => ({ ...previous, [index]: { ...choice, mode: e.target.value as AssetUploadNameMode } }))}>
+                  <option value="original">Keep original name</option>
+                  <option value="edited">Edit document name</option>
+                  <option value="type">Use document type</option>
+                </select>
+                {choice.mode === "edited" ? (
+                  <div className="space-y-1">
+                    <Label htmlFor={`doc-name-${index}`}>Document name for {file.name}</Label>
+                    <Input id={`doc-name-${index}`} value={choice.edited} maxLength={200}
+                      onChange={(e) => setNames((previous) => ({ ...previous, [index]: { ...choice, edited: e.target.value } }))} />
+                  </div>
+                ) : null}
+                <p className="break-all text-sm">Saved name: {nameFor(file, index) || "Enter a document name"}</p>
+              </div>
+            );
+          })}
+          {files.length ? <p className="text-sm text-muted-foreground">Choose a name for each document. The original filename is always kept with the file.</p> : null}
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1">
               <Label htmlFor="doc-date">Document date (optional)</Label>
@@ -722,7 +727,7 @@ function DocumentDialog({
           ) : null}
           {needsTitle ? (
             <p className="text-sm text-muted-foreground">
-              Describe the document so others know what it is.
+              Enter a document name of 1 to 200 characters for each file.
             </p>
           ) : null}
           <div className="flex flex-wrap gap-2">
