@@ -85,7 +85,7 @@ import { createQaFundSubmissions, handleQaFundSubmissionCall, QA_FUND_SUBMISSION
 import { createQaPowerOfAttorney, handleQaPowerOfAttorneyCall, QA_POA_FNS, type QaPowerOfAttorney } from "./poa-fixture";
 import { createQaSignatures, handleQaSignatureCall, QA_SIGNATURE_FNS, type QaSignatures } from "./signatures-fixture";
 import { issueAccountConfirmationCode, resendAccountConfirmation } from "@/lib/user-access.functions";
-import { applyStatementFn, listStatementsFn, statementDetailFn, updateStatementLineFn } from "@/lib/fund-books.functions";
+import { applyStatementFn, listStatementsFn, statementDetailFn, updateStatementLineFn, updateStatementLinesFn } from "@/lib/fund-books.functions";
 import { transferHolderChoicesFn, readTransferPaperworkFn, cancelSignatureUpdateFn, decideTransferFn, fundInvestorChangesFn, investmentSignatureUpdatesFn, investorSavedDetailsFn, requestSignatureUpdateFn, requestTransferFn, signSignatureUpdateFn } from "@/lib/investor-changes.functions";
 import { createQaInvestorChanges, handleQaInvestorChangeCall, QA_INVESTOR_CHANGE_FNS, type QaInvestorChanges } from "./investor-changes-fixture";
 import { dateAmendmentsFn, requestDateAmendmentFn, signDateAmendmentFn, cancelDateAmendmentFn, dateAmendmentCopyFn } from "@/lib/subscription-date-amendment.functions";
@@ -179,12 +179,12 @@ const KNOWN_FNS = [
   ...QA_INVESTOR_ASSETS_FNS,
   ...QA_INVESTOR_CONTACT_FNS,
   "reviewDetailFn", "taggedDepositsFn", "applyBankActivityFn",
-  "updateStatementLineFn", "listStatementsFn", "statementDetailFn", "removeStatementFn", "applyStatementFn", "resendAccountConfirmation", "issueAccountConfirmationCode",
+  "updateStatementLineFn", "updateStatementLinesFn", "listStatementsFn", "statementDetailFn", "removeStatementFn", "applyStatementFn", "resendAccountConfirmation", "issueAccountConfirmationCode",
 ] as const;
 
 /** Map a server-function URL to the export name it was built from. Ids are base64 JSON: { file, export }. */
 function resolveFnName(url: string): string | null {
-  for (const [name, fn] of Object.entries({ capitalCallBoardFn, capitalCallDetailForStaffFn, fundDistributionsFn, distributionSheetFn, managerDistributionBoardFn, distributionsWorkspaceFn, amountAmendmentsFn, requestAmountAmendmentFn, signAmountAmendmentFn, cancelAmountAmendmentFn, amountAmendmentCopyFn, recordAgreementAmountFn, amendmentEmailLogFn, sendAmendmentEmailsFn, fundServiceAccessFn, setFundServiceAccessFn, investorFundAssetsFn, fundSharingSettingsFn, saveFundSharingFn, readAssetAgreementFn, saveAssetWithAgreementFn, assetConnectionsFn, assetBankActivityFn, fundK1ReportsFn, distributionInfoStatusFn, resendDistributionInfoRequestFn, myDistributionInfoRequestsFn, infoConfirmationStatusFn, requestInfoConfirmationsFn, myInfoConfirmationsFn, confirmMyInformationFn, releaseConfirmationHoldFn, partyAmendmentsFn, partyAmendmentDetailFn, addAmendmentPartyFn, requestPartyAmendmentFn, signPartyAmendmentFn, excuseAmendmentSignerFn, finishPartyAmendmentFn, partyAmendmentCopyFn, transferHolderChoicesFn, dateAmendmentsFn, requestDateAmendmentFn, signDateAmendmentFn, cancelDateAmendmentFn, dateAmendmentCopyFn, fundBooksFn, categorizeTransactionFn, categorizeTransactionsFn, setTransactionVendorFn, tagTransactionFn, assignBankLineFn, bankAssignmentConflictsFn, bankSuggestionsFn, bankCompletionMatchesFn, approveBankSuggestionsFn, fundTeamFn, checkTeamInviteDeliveryFn, resendTeamInviteFn, reviewDetailFn, taggedDepositsFn, applyBankActivityFn, getWealthPortfolioView, listWealthPortfolioSubjects, saveWealthPortfolioRecord, previewWealthImport, commitWealthImport, listWealthReports, getWealthReportSnapshot, publishWealthReport, getWealthAuditTrail, getWealthFinancialRecords, saveWealthFinancialRecord, saveWealthHolding, listMyFamilies, createWealthFamily, addWealthFamilyMember, respondToFamilyInvitation, setMyFamilySharing, removeWealthFamilyMember, changeWealthFamilyLead, getWealthFamilyView, saveHoldingForFamilyMember, resendAccountConfirmation, issueAccountConfirmationCode, listStatementsFn, statementDetailFn, updateStatementLineFn, applyStatementFn, readTransferPaperworkFn, cancelSignatureUpdateFn, decideTransferFn, fundInvestorChangesFn, investmentSignatureUpdatesFn, investorSavedDetailsFn, requestSignatureUpdateFn, requestTransferFn, signSignatureUpdateFn, assetDetailFn, readAssetDocumentFn, uploadAssetDocumentFn, addAssetDocumentLinkFn, openAssetDocumentLinkFn, withdrawAssetDocumentLinkFn, updateInvestorRecordFn })) {
+  for (const [name, fn] of Object.entries({ capitalCallBoardFn, capitalCallDetailForStaffFn, fundDistributionsFn, distributionSheetFn, managerDistributionBoardFn, distributionsWorkspaceFn, amountAmendmentsFn, requestAmountAmendmentFn, signAmountAmendmentFn, cancelAmountAmendmentFn, amountAmendmentCopyFn, recordAgreementAmountFn, amendmentEmailLogFn, sendAmendmentEmailsFn, fundServiceAccessFn, setFundServiceAccessFn, investorFundAssetsFn, fundSharingSettingsFn, saveFundSharingFn, readAssetAgreementFn, saveAssetWithAgreementFn, assetConnectionsFn, assetBankActivityFn, fundK1ReportsFn, distributionInfoStatusFn, resendDistributionInfoRequestFn, myDistributionInfoRequestsFn, infoConfirmationStatusFn, requestInfoConfirmationsFn, myInfoConfirmationsFn, confirmMyInformationFn, releaseConfirmationHoldFn, partyAmendmentsFn, partyAmendmentDetailFn, addAmendmentPartyFn, requestPartyAmendmentFn, signPartyAmendmentFn, excuseAmendmentSignerFn, finishPartyAmendmentFn, partyAmendmentCopyFn, transferHolderChoicesFn, dateAmendmentsFn, requestDateAmendmentFn, signDateAmendmentFn, cancelDateAmendmentFn, dateAmendmentCopyFn, fundBooksFn, categorizeTransactionFn, categorizeTransactionsFn, setTransactionVendorFn, tagTransactionFn, assignBankLineFn, bankAssignmentConflictsFn, bankSuggestionsFn, bankCompletionMatchesFn, approveBankSuggestionsFn, fundTeamFn, checkTeamInviteDeliveryFn, resendTeamInviteFn, reviewDetailFn, taggedDepositsFn, applyBankActivityFn, getWealthPortfolioView, listWealthPortfolioSubjects, saveWealthPortfolioRecord, previewWealthImport, commitWealthImport, listWealthReports, getWealthReportSnapshot, publishWealthReport, getWealthAuditTrail, getWealthFinancialRecords, saveWealthFinancialRecord, saveWealthHolding, listMyFamilies, createWealthFamily, addWealthFamilyMember, respondToFamilyInvitation, setMyFamilySharing, removeWealthFamilyMember, changeWealthFamilyLead, getWealthFamilyView, saveHoldingForFamilyMember, resendAccountConfirmation, issueAccountConfirmationCode, listStatementsFn, statementDetailFn, updateStatementLineFn, updateStatementLinesFn, applyStatementFn, readTransferPaperworkFn, cancelSignatureUpdateFn, decideTransferFn, fundInvestorChangesFn, investmentSignatureUpdatesFn, investorSavedDetailsFn, requestSignatureUpdateFn, requestTransferFn, signSignatureUpdateFn, assetDetailFn, readAssetDocumentFn, uploadAssetDocumentFn, addAssetDocumentLinkFn, openAssetDocumentLinkFn, withdrawAssetDocumentLinkFn, updateInvestorRecordFn })) {
     if (url.split("?")[0]?.endsWith(fn.url.split("?")[0] ?? fn.url)) return name;
   }
   const match = (text: string) => KNOWN_FNS.find((name) => text.includes(name)) ?? null;
@@ -264,22 +264,27 @@ export function handleQaServerCall(fnName: string, data: any, state: QaState): u
       return { ok: true };
     }
     case "listStatementsFn": return qaStatementList(state.statements ??= createQaStatements(), data ?? {});
-    case "updateStatementLineFn": {
-      const rows = state.statements ??= createQaStatements();
-      const line = rows.flatMap((u) => u.lines).find((l) => l.id === data.lineId);
-      if (!line || line.applied_tx_id) throw new Error("This line is already in Bank activity or not in this fund.");
-      const target = line as any;
-      if (data.assignmentChanged) {
-        if ([data.onboardingId, data.assetId, data.vendor].filter(Boolean).length > 1) throw new Error("Choose one vendor, investor or asset.");
-        const old = { investor: target.matched_onboarding_id ?? null, asset: target.matched_asset_id ?? null, vendor: target.matched_vendor ?? null };
-        if (data.expectedAssignment && JSON.stringify(old) !== JSON.stringify(data.expectedAssignment)) throw new Error("This line changed. Refresh before saving.");
-        const bank = (state.bankActivity ??= createQaBankActivity());
-        const vendor = data.vendor ? resolveMoneyName(data.vendor, qaMoneyNames(bank)) : null;
-        target.matched_onboarding_id = data.onboardingId; target.matched_asset_id = data.assetId; target.matched_vendor = vendor;
-        if (vendor) { bank.statementVendors.push(vendor); if (data.category === "Management fee") bank.statementFeeNames.push(vendor); }
-      }
-      target.confirmed_category = data.category; target.skip = data.skip;
-      return { ok: true };
+    case "updateStatementLineFn": case "updateStatementLinesFn": {
+      const saveLine = (data: any) => {
+        const rows = state.statements ??= createQaStatements();
+        const line = rows.flatMap((u) => u.lines).find((l) => l.id === data.lineId);
+        if (!line || line.applied_tx_id) throw new Error("This line is already in Bank activity or not in this fund.");
+        const target = line as any;
+        if (data.assignmentChanged) {
+          if ([data.onboardingId, data.assetId, data.vendor].filter(Boolean).length > 1) throw new Error("Choose one vendor, investor or asset.");
+          const old = { investor: target.matched_onboarding_id ?? null, asset: target.matched_asset_id ?? null, vendor: target.matched_vendor ?? null };
+          if (data.expectedAssignment && JSON.stringify(old) !== JSON.stringify(data.expectedAssignment)) throw new Error("This line changed. Refresh before saving.");
+          const bank = (state.bankActivity ??= createQaBankActivity());
+          const vendor = data.vendor ? resolveMoneyName(data.vendor, qaMoneyNames(bank)) : null;
+          target.matched_onboarding_id = data.onboardingId; target.matched_asset_id = data.assetId; target.matched_vendor = vendor;
+          if (vendor) { bank.statementVendors.push(vendor); if (data.category === "Management fee") bank.statementFeeNames.push(vendor); }
+        }
+        target.confirmed_category = data.category; target.skip = data.skip;
+        return { ok: true };
+      };
+      if (fnName === "updateStatementLineFn") return saveLine(data);
+      // Same per-line checks as one save; each selected line reports its own result.
+      return { outcomes: (data.lines as any[]).map((item) => { try { saveLine(item); return { lineId: item.lineId, saved: true, note: null }; } catch (error) { return { lineId: item.lineId, saved: false, note: error instanceof Error ? error.message : "This line was not saved." }; } }) };
     }
     case "statementDetailFn": return qaStatementDetail(state.statements ??= createQaStatements(), String(data?.uploadId ?? ""), (state.bankActivity ??= createQaBankActivity()));
     case "removeStatementFn": {

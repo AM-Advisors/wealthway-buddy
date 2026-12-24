@@ -45,6 +45,6 @@ describe("single bank-line assignment", () => {
   });
   it("suggestion approval rejects two assignment choices", () => {
     const row: BankActivityRow = { id: "x", posted_on: "", amount_cents: 1 };
-    expect(validateSuggestionApproval(row, [], { id: row.id, fingerprint: suggestionFingerprint(row), values: { investor: "i", vendor: "v" } }, false)).toMatch(/Choose one/);
+    expect(validateSuggestionApproval(row, [], { id: row.id, fingerprint: suggestionFingerprint(row), values: { investor: "i", vendor: "v" } })).toMatch(/Choose one/);
   });
 });

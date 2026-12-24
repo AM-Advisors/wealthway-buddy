@@ -20,9 +20,16 @@ export const statementDetailFn = createServerFn({ method: "POST" }).middleware([
   .validator(fund.extend({ uploadId: uuid }).parse)
   .handler(async ({ data, context }) => (await srv()).statementDetail(context.userId, data.fundId, data.uploadId) as Promise<any>);
 
+const statementLineSave = z.object({ lineId: uuid, category: z.string().max(60).nullable(), onboardingId: uuid.nullable(), assetId: uuid.nullable().optional(), vendor: z.string().trim().max(120).nullable().optional(), assignmentChanged: z.boolean().optional(), expectedAssignment: z.object({ investor: uuid.nullable(), asset: uuid.nullable(), vendor: z.string().nullable() }).optional(), skip: z.boolean() });
+
 export const updateStatementLineFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
-  .validator(fund.extend({ lineId: uuid, category: z.string().max(60).nullable(), onboardingId: uuid.nullable(), assetId: uuid.nullable().optional(), vendor: z.string().trim().max(120).nullable().optional(), assignmentChanged: z.boolean().optional(), expectedAssignment: z.object({ investor: uuid.nullable(), asset: uuid.nullable(), vendor: z.string().nullable() }).optional(), skip: z.boolean() }).parse)
+  .validator(fund.extend(statementLineSave.shape).parse)
   .handler(async ({ data, context }) => (await srv()).updateLine(context.userId, data.fundId, data));
+
+/** Selected reviewed suggestions saved together; the same per-line checks, one result per line. */
+export const updateStatementLinesFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
+  .validator(fund.extend({ lines: z.array(statementLineSave).min(1).max(20) }).parse)
+  .handler(async ({ data, context }) => (await srv()).updateLines(context.userId, data.fundId, data.lines));
 
 export const applyStatementFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
   .validator(fund.extend({ uploadId: uuid }).parse)

@@ -7,13 +7,13 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import { bankSuggestionsFn, approveBankSuggestionsFn, bankCompletionMatchesFn } from "@/lib/fund-tabs.functions";
-import { rowDescription, type BankSuggestionReview, type SuggestionApproval, type SuggestionField } from "@/lib/bank-activity-model";
+import { rowDescription, unambiguousSuggestionValues, type BankSuggestionReview, type SuggestionApproval, type SuggestionField } from "@/lib/bank-activity-model";
 import { invalidateFund } from "@/lib/fund-query-keys";
 import { fmtDate, usd } from "@/components/fund-tabs/shared";
 
 const LABELS = { vendor: "Vendor", category: "Category", investor: "Investor", asset: "Asset" };
 
-/** One deliberate approval, using source evidence rather than guessing from the visible page. */
+/** One deliberate approval for one line or several selected lines, using source evidence rather than guessing from the visible page. */
 export function BankActivitySuggestions({ fundId, ids, investors, staff, bulk = false, onDone }: { fundId: string; ids: string[]; investors: { id: string; name: string }[]; staff: boolean; bulk?: boolean; onDone?: () => void }) {
   const load = useServerFn(bankSuggestionsFn);
   const save = useServerFn(approveBankSuggestionsFn);
@@ -24,9 +24,13 @@ export function BankActivitySuggestions({ fundId, ids, investors, staff, bulk = 
   const mutation = useMutation({
     mutationFn: (approvals: SuggestionApproval[]) => save({ data: { fundId, approvals, bulk } }),
     onSuccess: (result) => {
-      setOutcomes(result.outcomes); setChoices({});
+      setOutcomes(result.outcomes);
+      // Lines that did not save stay selected for another look; saved lines are never sent twice.
+      const unsaved = new Set(result.outcomes.filter((item) => !item.saved).map((item) => item.id));
+      setChoices((previous) => Object.fromEntries(Object.entries(previous).filter(([id]) => unsaved.has(id))));
       const saved = result.outcomes.filter((item) => item.saved).length;
       if (saved) toast.success(`Suggestions saved on ${saved} line${saved === 1 ? "" : "s"}.`);
+      if (unsaved.size) toast.warning(`${unsaved.size} line${unsaved.size === 1 ? " was" : "s were"} not saved. Check the results below.`);
       void invalidateFund(qc, fundId);
       void qc.invalidateQueries({ queryKey: ["fund-books", fundId] });
       void qc.invalidateQueries({ queryKey: ["bank-statement-detail", fundId] });
@@ -43,16 +47,26 @@ export function BankActivitySuggestions({ fundId, ids, investors, staff, bulk = 
     if (value && field !== "category") { delete next.vendor; delete next.investor; delete next.asset; }
     if (value) next[field] = value; else delete next[field]; return { ...previous, [id]: next };
   });
+  const offered = (review: BankSuggestionReview) => review.suggestions;
+  const eligible = reviews.filter((review) => offered(review).length > 0);
+  const selectAll = () => setChoices(Object.fromEntries(eligible.flatMap((review) => { const values = unambiguousSuggestionValues(review) as Partial<Record<SuggestionField, string>>; return Object.keys(values).length ? [[review.row.id, values]] : []; })));
+  const needChoice = eligible.filter((review) => { const values = unambiguousSuggestionValues(review); return offered(review).some((item) => item.field !== "category") && !values.vendor && !values.investor && !values.asset; }).length;
   const label = (field: SuggestionField, value: string) => field === "investor" ? investors.find((item) => item.id === value)?.name ?? "Investor no longer in this list" : value;
   return <section aria-label="Matching suggestions" className="min-w-0 space-y-4 rounded-lg border border-primary/20 bg-primary/5 p-4">
-    <div><h3 className="font-semibold text-primary">Review matching suggestions</h3><p className="mt-1 text-sm text-muted-foreground">Same description and money direction, from saved lines in this fund. Choose one related vendor, investor or asset, plus an optional category. Only unassigned lines receive assignment suggestions. Nothing changes until you approve.</p></div>
+    <div><h3 className="font-semibold text-primary">Review matching suggestions</h3><p className="mt-1 text-sm text-muted-foreground">Same description and money direction, from saved lines in this fund. Choose one related vendor, investor or asset, plus an optional category. Only unassigned lines receive assignment suggestions. Nothing changes until you {bulk ? "apply your selection" : "approve"}.</p></div>
     {ids.length > 20 && <p className="text-sm">Reviewing the first 20 selected lines at a time.</p>}
+    {bulk && !query.isPending && !query.isError && eligible.length > 0 && <div className="grid gap-2 rounded-md border bg-background p-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+      <p role="status" className="text-sm"><span className="font-medium">{selected.length} of {eligible.length} line{eligible.length === 1 ? "" : "s"} selected.</span>{needChoice > 0 ? ` ${needChoice} ${needChoice === 1 ? "line has" : "lines have"} more than one possible match and ${needChoice === 1 ? "needs" : "need"} your choice.` : ""}</p>
+      <div className="flex flex-wrap gap-2"><Button size="sm" variant="outline" disabled={mutation.isPending} onClick={selectAll}>Select all eligible matches</Button><Button size="sm" variant="ghost" disabled={mutation.isPending || !selected.length} onClick={() => setChoices({})}>Clear selection</Button></div>
+    </div>}
     {query.isPending ? <p role="status">Looking for saved matches…</p> : query.isError ? <div><p role="alert">{query.error.message}</p><Button variant="outline" size="sm" onClick={() => void query.refetch()}>Try again</Button></div> : reviews.map((review) => {
-      const suggestions = review.suggestions.filter((item) => !bulk || item.field === "vendor" || item.field === "category");
+      const suggestions = offered(review);
+      // A selection review lists only lines with something to choose; the rest are counted below.
+      if (bulk && !suggestions.length) return null;
       return <article key={review.row.id} className="min-w-0 space-y-3 rounded-md border bg-background p-3">
         <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-3"><p className="break-words text-sm font-medium">{rowDescription(review.row)}</p><p className="text-sm tabular-nums">{usd(Math.abs(Number(review.row.amount_cents)))}</p></div>
         <p className="text-xs text-muted-foreground">{fmtDate(review.row.posted_on)}</p>
-        {!suggestions.length && <p className="text-sm text-muted-foreground">No eligible suggestions for blank fields.{bulk ? " Investor and asset matches are reviewed one line at a time." : ""}</p>}
+        {!suggestions.length && <p className="text-sm text-muted-foreground">No eligible suggestions for blank fields.</p>}
         {suggestions.map((item) => {
           const selectedValue = choices[review.row.id]?.[item.field];
           const source = item.choices.find((choice) => choice.value === selectedValue) ?? (item.choices.length === 1 ? item.choices[0] : null);
@@ -65,27 +79,29 @@ export function BankActivitySuggestions({ fundId, ids, investors, staff, bulk = 
         })}
       </article>;
     })}
+    {bulk && !query.isPending && !query.isError && reviews.length > eligible.length && <p className="text-sm text-muted-foreground">{reviews.length - eligible.length} line{reviews.length - eligible.length === 1 ? " has" : "s have"} no suggestions for blank fields and {reviews.length - eligible.length === 1 ? "is" : "are"} left as {reviews.length - eligible.length === 1 ? "it is" : "they are"}.</p>}
     {selected.some((item) => item.values.investor) && <p className="rounded-md border bg-background p-3 text-sm">{staff ? "Approving an investor match on an incoming wire counts it toward funding through the existing receipt checks. This cannot be undone here." : "Investor matches are labels only. Harmonious must confirm the deposit before it counts toward funding."}</p>}
     {outcomes && <div role="status" className="space-y-2 text-sm">{outcomes.map((item) => <p key={item.id}>{rowDescription(reviews.find((review) => review.row.id === item.id)?.row ?? { id: item.id, posted_on: "", amount_cents: 0, name: "Bank line" })}: {item.saved ? "Labels saved." : "Check this line."} {item.funding === "counted" || item.funding === "funded" ? "Wire counted toward funding." : item.funding === "already_counted" ? "Wire was already counted; no additional funding recorded." : "No new funding counted."} {item.note}</p>)}</div>}
-    <div className="flex flex-wrap justify-end gap-2"><Button size="sm" variant="outline" disabled={mutation.isPending} onClick={() => { setChoices({}); setOutcomes(null); void query.refetch(); }}>Refresh suggestions</Button>{onDone && <Button size="sm" variant="outline" onClick={onDone}>Done</Button>}<Button size="sm" disabled={!selected.length || query.isFetching || mutation.isPending} onClick={() => mutation.mutate(selected)}>{mutation.isPending ? "Approving…" : bulk ? "Approve selected suggestions" : "Approve suggestions"}</Button></div>
+    {bulk && selected.length > 0 && <p className="text-sm text-muted-foreground">Each selected line is saved on its own and gets its own result. A line that changed since you opened this is left as it is.</p>}
+    <div className="flex flex-wrap justify-end gap-2"><Button size="sm" variant="outline" disabled={mutation.isPending} onClick={() => { setChoices({}); setOutcomes(null); void query.refetch(); }}>Refresh suggestions</Button>{onDone && <Button size="sm" variant="outline" onClick={onDone}>Done</Button>}<Button size="sm" disabled={!selected.length || query.isFetching || mutation.isPending} onClick={() => mutation.mutate(selected)}>{mutation.isPending ? (bulk ? "Applying…" : "Approving…") : bulk ? `Apply selected${selected.length ? ` (${selected.length})` : ""}` : "Approve suggestions"}</Button></div>
   </section>;
 }
 
-/** Saved-line follow-up discovers beyond the visible page, but each match is approved separately. */
+/** Saved-line follow-up discovers beyond the visible page and shows the matches together; nothing is selected until the reviewer selects it. */
 export function BankCompletionMatches({ fundId, sourceId, investors, canCount, onClose }: { fundId: string; sourceId: string; investors: { id: string; name: string }[]; canCount: boolean; onClose: () => void }) {
   const load = useServerFn(bankCompletionMatchesFn);
   const query = useQuery({ queryKey: ["bank-completion-matches", fundId, sourceId], queryFn: () => load({ data: { fundId, sourceId } }) });
-  const [reviewing, setReviewing] = useState(false);
-  const [index, setIndex] = useState(0);
+  const [reviewing, setReviewing] = useState<string[] | null>(null);
   const ids = query.data?.ids ?? [];
-  const target = ids[Math.min(index, Math.max(0, ids.length - 1))];
   return <section aria-label="Complete matching lines" className="space-y-3 rounded-lg border border-primary/20 bg-primary/5 p-4">
     <h3 className="font-semibold">Complete matching lines</h3>
-    <p className="text-sm text-muted-foreground">Your saved Related to choice can help complete other unassigned lines with the same description and money direction. Existing assignments stay unchanged. Review and approve each line.</p>
+    <p className="text-sm text-muted-foreground">Your saved Related to choice can help complete other unassigned lines with the same description and money direction. Existing assignments stay unchanged. Select the lines you want and apply them together.</p>
     {query.isPending ? <p role="status">Looking for unfinished matches…</p> : query.isError ? <><p role="alert">Could not load matching lines. Your saved assignment is unchanged.</p><Button variant="outline" onClick={() => void query.refetch()}>Try again</Button></> : <p role="status" className="text-sm">{query.data?.total ? `${query.data.total} unfinished matching line${query.data.total === 1 ? "" : "s"}.` : "No unfinished matching lines."}</p>}
-    {(query.data?.total ?? 0) > 20 && <p className="text-xs text-muted-foreground">Reviewing the first 20 matches. More become available as these are completed.</p>}
-    {target && !reviewing && <Button variant="outline" onClick={() => setReviewing(true)}>Review matching lines</Button>}
-    {target && reviewing && <><BankActivitySuggestions key={target} fundId={fundId} ids={[target]} investors={investors} staff={canCount} /><div className="flex flex-wrap items-center gap-2"><Button variant="outline" disabled={index <= 0} onClick={() => setIndex(index - 1)}>Previous match</Button><p className="text-sm">{Math.min(index + 1, ids.length)} of {ids.length}</p><Button variant="outline" disabled={index >= ids.length - 1} onClick={() => setIndex(index + 1)}>Next match</Button></div></>}
+    {(query.data?.total ?? 0) > 20 && <p className="text-xs text-muted-foreground">Showing the first 20 matches. More become available as these are completed.</p>}
+    {ids.length > 0 && !reviewing && <Button variant="outline" onClick={() => setReviewing(ids)}>Review matching lines</Button>}
+    {/* The reviewed set stays put while results are read, even as completed lines leave the unfinished list. */}
+    {reviewing && <BankActivitySuggestions key={reviewing.join(",")} fundId={fundId} ids={reviewing} investors={investors} staff={canCount} bulk />}
+    {reviewing && ids.length > 0 && ids.some((id) => !reviewing.includes(id)) && <Button variant="outline" onClick={() => setReviewing(ids)}>Show the next matching lines</Button>}
     <Button variant="ghost" onClick={onClose}>Dismiss matching lines</Button>
   </section>;
 }

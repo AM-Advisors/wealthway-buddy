@@ -212,7 +212,7 @@ export function Transactions({ fundId, d, readOnly = false, staff = false, canCo
 
           {!readOnly && pickedIds.length > 0 && (
             <div role="region" aria-label="Selected lines" className="flex flex-wrap items-center gap-2 rounded-md border bg-muted/40 p-2">
-              <p className="px-1 text-sm font-medium">{pickedIds.length} selected</p><p className="text-xs text-muted-foreground">Vendor changes will leave {bulkVendorExcluded} investor or asset lines unchanged. Review those individually.</p>
+              <p className="px-1 text-sm font-medium">{pickedIds.length} selected</p><p className="text-xs text-muted-foreground">Vendor changes will leave {bulkVendorExcluded} investor or asset lines unchanged.</p>
               <div className="w-52"><SearchableSelect aria-label="Category for selected lines" placeholder="Set category" searchPlaceholder="Search categories…" options={categoryChoices("out").map((c) => ({ value: c.value, label: c.label, detail: c.group }))} value="" disabled={bulkCategory.isPending} onValueChange={(v) => bulkCategory.mutate({ ids: pickedIds.slice(0, 100), category: v })} /></div>
               <div className="w-52"><VendorPicker value={null} vendors={vendors} disabled={vm.isPending} placeholder="Set vendor" label="Vendor for selected lines" onChange={(v) => { if (v) vm.mutate({ ids: pickedIds.slice(0, 100), vendor: v }); }} /></div>
               <Button size="sm" variant="outline" onClick={() => setBulkReview(pickedIds.slice(0, 20))}>Review matching suggestions</Button>
@@ -303,7 +303,7 @@ export function Transactions({ fundId, d, readOnly = false, staff = false, canCo
         </SheetContent>
       </Sheet>
       <Dialog open={Boolean(bulkReview)} onOpenChange={(next) => { if (!next) setBulkReview(null); }}>
-        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl"><DialogHeader><DialogTitle>Review selected bank lines</DialogTitle><DialogDescription>Approve category and vendor suggestions for the lines you selected. Investor and asset matches require individual review.</DialogDescription></DialogHeader>{bulkReview && <BankActivitySuggestions fundId={fundId} ids={bulkReview} investors={investors} staff={staff} bulk onDone={() => setBulkReview(null)} />}</DialogContent>
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl"><DialogHeader><DialogTitle>Review selected bank lines</DialogTitle><DialogDescription>Select the suggestions you want on the lines you picked, then apply them together. Each line keeps one Related to choice.</DialogDescription></DialogHeader>{bulkReview && <BankActivitySuggestions fundId={fundId} ids={bulkReview} investors={investors} staff={staff} bulk onDone={() => setBulkReview(null)} />}</DialogContent>
       </Dialog>
     </Card>
   );

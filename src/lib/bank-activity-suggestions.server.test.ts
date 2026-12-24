@@ -72,11 +72,35 @@ describe("same-fund server suggestion readers and approvals", () => {
     await expect(approveBankSuggestions("staff", fund, [{ id: "target", fingerprint: review.fingerprint, values: { vendor: "Not recorded" } }], false)).rejects.toThrow(/match changed/);
     expect(state.vendor).not.toHaveBeenCalled();
   });
-  it("rejects bulk investors before any write", async () => {
-    state.tables['fund_transaction_tags']![0].onboarding_id = "investor";
+  it("saves several selected investor matches through the canonical match engine, one result per line", async () => {
+    state.tables['bank_transactions'] = [tx("target"), tx("second"), tx("source")].map((row) => ({ ...row, direction: "in", amount_cents: 1000 }));
+    state.tables['fund_transaction_tags'] = [{ offering_id: fund, bank_transaction_id: "source", onboarding_id: "investor" }];
+    state.tag.mockResolvedValueOnce({ funding: "counted", note: null }).mockResolvedValueOnce({ funding: "already_counted", note: "Earlier receipt found" });
+    const reviews = await bankSuggestions(fund, ["target", "second"]);
+    const result = await approveBankSuggestions("staff", fund, reviews.map((review) => ({ id: review.row.id, fingerprint: review.fingerprint, values: { investor: "investor" } })), true);
+    expect(result.outcomes).toEqual([{ id: "target", saved: true, funding: "counted", note: null }, { id: "second", saved: true, funding: "already_counted", note: "Earlier receipt found" }]);
+    expect(state.tag).toHaveBeenCalledTimes(2);
+  });
+  it("leaves a changed line untouched and still saves the other selected lines", async () => {
+    state.tables['bank_transactions']!.push(tx("second"));
+    const reviews = await bankSuggestions(fund, ["target", "second"]);
+    state.tables['fund_transaction_tags']!.push({ offering_id: fund, bank_transaction_id: "target", vendor_name: "Someone changed it" });
+    const result = await approveBankSuggestions("staff", fund, reviews.map((review) => ({ id: review.row.id, fingerprint: review.fingerprint, values: { vendor: "Saved Vendor" } })), true);
+    expect(result.outcomes).toMatchObject([{ id: "target", saved: false, funding: "unchanged" }, { id: "second", saved: true }]);
+    expect(state.vendor).toHaveBeenCalledTimes(1); expect(state.vendor).toHaveBeenCalledWith("staff", fund, ["second"], "Saved Vendor");
+  });
+  it("reports a failed save on one line without claiming it and without stopping the rest", async () => {
+    state.tables['bank_transactions']!.push(tx("second"));
+    state.tag.mockRejectedValueOnce(new Error("no"));
+    const reviews = await bankSuggestions(fund, ["target", "second"]);
+    const result = await approveBankSuggestions("staff", fund, reviews.map((review) => ({ id: review.row.id, fingerprint: review.fingerprint, values: { asset: "Saved Asset" } })), true);
+    expect(result.outcomes).toMatchObject([{ id: "target", saved: false, funding: "check_line" }, { id: "second", saved: true }]);
+  });
+  it("refuses the same line twice in one selection", async () => {
     const review = (await bankSuggestions(fund, ["target"]))[0]!;
-    await expect(approveBankSuggestions("staff", fund, [{ id: "target", fingerprint: review.fingerprint, values: { investor: "investor" } }], true)).rejects.toThrow(/one line at a time/);
-    expect(state.tag).not.toHaveBeenCalled();
+    const one = { id: "target", fingerprint: review.fingerprint, values: { vendor: "Saved Vendor" } };
+    await expect(approveBankSuggestions("staff", fund, [one, one], true)).rejects.toThrow(/once/);
+    expect(state.vendor).not.toHaveBeenCalled();
   });
   it("asset-only approvals do not invoke the funding match engine", async () => {
     const review = (await bankSuggestions(fund, ["target"]))[0]!;

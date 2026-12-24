@@ -60,8 +60,10 @@ export function handleQaBankActivityCall(fnName: string, data: any, role: "staff
     case "bankSuggestionsFn": return data.ids.map((id: string) => { const row = find(id); return structuredClone({ row, fingerprint: suggestionFingerprint(row), suggestions: bankAssignmentSuggestions(row, state.transactions) }); });
     case "approveBankSuggestionsFn": {
       if (!data.bulk && data.approvals.length !== 1) throw new Error("Review each bank line once.");
-      for (const approval of data.approvals as SuggestionApproval[]) { const problem = validateSuggestionApproval(find(approval.id), state.transactions, approval, data.bulk); if (problem) throw new Error(problem); }
+      const refused = new Map<string, string>();
+      for (const approval of data.approvals as SuggestionApproval[]) { const problem = validateSuggestionApproval(find(approval.id), state.transactions, approval); if (problem && !data.bulk) throw new Error(problem); if (problem) refused.set(approval.id, problem); }
       return { outcomes: data.approvals.map((approval: SuggestionApproval) => {
+        if (refused.has(approval.id)) return { id: approval.id, saved: false, funding: "unchanged", note: refused.get(approval.id)! };
         const row = find(approval.id); const values = approval.values;
         if (values.vendor) { row.tag = { onboarding_id: null, asset_label: null, vendor_name: values.vendor }; if (!state.vendors.includes(values.vendor)) state.vendors.push(values.vendor); }
         if (values.category) category(row.id, values.category);

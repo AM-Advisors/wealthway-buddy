@@ -27,7 +27,9 @@ import {
   statementAccountLabel, statementDate, statementDateSource, statementReviewLabel, statementSourceLabel,
   type StatementLine, type StatementListItem,
 } from "@/lib/statement-list-model";
+import { statementSuggestionSave } from "@/lib/statement-suggestion-batch";
 import { ManualLineForm, RemoveManualLine } from "./manual-books-entry";
+import { StatementSuggestionsReview } from "./statement-suggestions-review";
 import { fmtDate, usd } from "./shared";
 
 const keep = (line: any) => ({ onboardingId: line.matched_onboarding_id ?? null, assetId: line.matched_asset_id ?? null, vendor: line.matched_vendor ?? null });
@@ -292,6 +294,7 @@ function StatementDetail({ statement, summary, fundId, investors, canEnter, read
       <p className="text-sm"><span className="font-medium">{waiting.count} investor {waiting.count === 1 ? "deposit" : "deposits"} ({usd(waiting.totalCents)}) {waiting.count === 1 ? "is" : "are"} waiting.</span> {waiting.count === 1 ? "It counts" : "They count"} toward funding only after this statement is applied.</p>
       {!readOnly && statement.copyOf?.kind !== "exact" && <Button size="sm" disabled={applyMutation.isPending || (statement.tie.known && !statement.tie.ties)} onClick={() => applyMutation.mutate()}>{applyMutation.isPending ? "Applying…" : "Apply statement"}</Button>}
     </div>}
+    {!readOnly && open && <StatementSuggestionsReview fundId={fundId} statement={statement} investors={investors} />}
     <p className="text-sm text-muted-foreground" aria-live="polite">Showing {lines.length} of {statement.lines.length} transactions</p>
     <div className="space-y-2" aria-label="Statement transactions">{lines.map((line: any) => <StatementLineCard key={line.id} line={line} statement={statement} investors={investors} editable={!readOnly && open && !line.applied_tx_id && line.activity?.state !== "recorded"} editableNote={!readOnly} canEnter={canEnter && !readOnly} mutation={lineMutation} />)}</div>
     {!statement.lines.length && <p className="text-sm text-muted-foreground">No lines yet.</p>}
@@ -308,13 +311,9 @@ function StatementLineCard({ line, statement, investors, editable, canEnter, mut
   async function useSuggestion(suggestion: StatementNameSuggestion) {
     setSavingSuggestion(true);
     try {
-      const assignment = suggestion.kind !== "category";
-      await mutation.mutateAsync({ lineId: line.id, skip: line.skip,
-        category: isWireTransferFee(line.description) ? "Wire transfer fee" : suggestion.kind === "category" ? suggestion.value : suggestion.kind === "manager" ? "Management fee" : category || null,
-        ...(assignment ? { assignmentChanged: true, expectedAssignment: { investor: line.matched_onboarding_id ?? null, asset: line.matched_asset_id ?? null, vendor: line.matched_vendor ?? null },
-          onboardingId: suggestion.kind === "investor" ? suggestion.value : null, assetId: suggestion.kind === "asset" ? suggestion.value : null,
-          vendor: suggestion.kind === "vendor" || suggestion.kind === "manager" ? suggestion.value : null } : keep(line)),
-      });
+      const save = statementSuggestionSave(line, suggestion.kind === "category" ? { category: suggestion } : { related: suggestion });
+      if (!save) return;
+      await mutation.mutateAsync(save);
       toast.success("Suggestion saved. Apply the statement after reviewing all lines.");
     } catch { /* The existing save handler shows the error; never claim a failed save succeeded. */ }
     finally { setSavingSuggestion(false); }

@@ -250,17 +250,27 @@ export function bankAssignmentSuggestions(row: BankActivityRow, candidates: read
   });
 }
 
-export function validateSuggestionApproval(row: BankActivityRow, candidates: readonly BankActivityRow[], approval: SuggestionApproval, bulk: boolean): string | null {
-  return validateSuggestionReview({ row, fingerprint: suggestionFingerprint(row), suggestions: bankAssignmentSuggestions(row, candidates) }, approval, bulk);
+export function validateSuggestionApproval(row: BankActivityRow, candidates: readonly BankActivityRow[], approval: SuggestionApproval): string | null {
+  return validateSuggestionReview({ row, fingerprint: suggestionFingerprint(row), suggestions: bankAssignmentSuggestions(row, candidates) }, approval);
 }
 
-export function validateSuggestionReview(review: BankSuggestionReview, approval: SuggestionApproval, bulk: boolean): string | null {
+/** Select-all picks only what has one possible answer. Anything with several candidates waits for a deliberate choice. */
+export function unambiguousSuggestionValues(review: BankSuggestionReview): SuggestionApproval["values"] {
+  const values: SuggestionApproval["values"] = {};
+  const category = review.suggestions.find((item) => item.field === "category");
+  if (category?.choices.length === 1) values.category = category.choices[0]!.value;
+  const related = review.suggestions.filter((item) => item.field !== "category");
+  if (related.length === 1 && related[0]!.choices.length === 1) values[related[0]!.field] = related[0]!.choices[0]!.value;
+  return values;
+}
+
+/** One rule for a single line and for several selected lines: every match type needs the same current evidence. */
+export function validateSuggestionReview(review: BankSuggestionReview, approval: SuggestionApproval): string | null {
   if (review.row.id !== approval.id || review.fingerprint !== approval.fingerprint) return "This line changed. Refresh suggestions before approving.";
   const suggestions = review.suggestions;
   const fields = Object.entries(approval.values).filter((entry) => typeof entry[1] === "string") as [SuggestionField, string][];
   if (!fields.length) return "Choose at least one suggestion.";
   if (fields.filter(([field]) => field !== "category").length > 1) return "Choose one vendor, investor or asset suggestion.";
-  if (bulk && fields.some(([field]) => field === "investor" || field === "asset")) return "Review investor and asset matches one line at a time.";
   for (const [field, value] of fields) {
     if (!suggestions.find((item) => item.field === field)?.choices.some((choice) => choice.value === value)) return "A suggested match changed. Refresh suggestions before approving.";
   }

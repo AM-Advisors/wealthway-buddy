@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bankAssignmentSuggestions, unfinishedBankMatches, suggestionFingerprint, validateSuggestionApproval, suggestedVendor, type BankActivityRow } from "./bank-activity-model";
+import { bankAssignmentSuggestions, unfinishedBankMatches, suggestionFingerprint, validateSuggestionApproval, unambiguousSuggestionValues, suggestedVendor, type BankActivityRow } from "./bank-activity-model";
 const row = (id: string, extra: Partial<BankActivityRow> = {}): BankActivityRow => ({ id, posted_on: "2026-01-01", amount_cents: 1000, direction: "out", name: "Same bank description 009", ...extra });
 const target = row("target");
 const source = row("source", { tag: { vendor_name: "Example Bank", onboarding_id: "investor-1", asset_label: "Example Asset" }, books: { category: "Wire transfer fee" } });
@@ -39,12 +39,21 @@ describe("reviewed bank assignments", () => {
     expect(suggestedVendor(target, [source, other])).toBeNull();
   });
   it("retains source dates and amounts", () => expect(bankAssignmentSuggestions(target, [source])[0]?.choices[0]?.sources[0]).toMatchObject({ id: "source", date: "2026-01-01", amountCents: 1000 }));
-  it("refuses stale current values", () => expect(validateSuggestionApproval(row("target", { tag: { vendor_name: "Already saved" } }), [source], approval({ vendor: "Example Bank" }), false)).toMatch(/line changed/));
-  it("refuses removed or changed source suggestions", () => expect(validateSuggestionApproval(target, [], approval({ vendor: "Example Bank" }), false)).toMatch(/match changed/));
-  it("requires explicit selection", () => expect(validateSuggestionApproval(target, [source], approval({}), false)).toMatch(/Choose/));
-  it("allows reviewed category and vendor across selected lines", () => expect(validateSuggestionApproval(target, [source], approval({ vendor: "Example Bank", category: "Wire transfer fee" }), true)).toBeNull());
-  it("never allows bulk investor assignments", () => expect(validateSuggestionApproval(target, [source], approval({ investor: "investor-1" }), true)).toMatch(/one line at a time/));
-  it("keeps asset matches individually reviewed", () => expect(validateSuggestionApproval(target, [source], approval({ asset: "Example Asset" }), true)).toMatch(/one line at a time/));
-  it("allows deliberate individual investor approval", () => expect(validateSuggestionApproval(target, [source], approval({ investor: "investor-1" }), false)).toBeNull());
+  it("refuses stale current values", () => expect(validateSuggestionApproval(row("target", { tag: { vendor_name: "Already saved" } }), [source], approval({ vendor: "Example Bank" }))).toMatch(/line changed/));
+  it("refuses removed or changed source suggestions", () => expect(validateSuggestionApproval(target, [], approval({ vendor: "Example Bank" }))).toMatch(/match changed/));
+  it("requires explicit selection", () => expect(validateSuggestionApproval(target, [source], approval({}))).toMatch(/Choose/));
+  it("allows reviewed category and vendor across selected lines", () => expect(validateSuggestionApproval(target, [source], approval({ vendor: "Example Bank", category: "Wire transfer fee" }))).toBeNull());
+  it("allows a selected investor or asset match with the same evidence checks", () => {
+    expect(validateSuggestionApproval(target, [source], approval({ asset: "Example Asset" }))).toBeNull();
+    expect(validateSuggestionApproval(target, [source], approval({ investor: "investor-2" }))).toMatch(/match changed/);
+  });
+  it("still allows only one related choice on a line", () => expect(validateSuggestionApproval(target, [source], approval({ investor: "investor-1", asset: "Example Asset" }))).toMatch(/Choose one/));
+  it("select all takes only single answers and leaves competing matches for a deliberate choice", () => {
+    const review = (candidates: BankActivityRow[]) => ({ row: target, fingerprint: suggestionFingerprint(target), suggestions: bankAssignmentSuggestions(target, candidates) });
+    expect(unambiguousSuggestionValues(review([row("s", { tag: { onboarding_id: "investor-1" }, books: { category: "Capital contribution" } })]))).toEqual({ category: "Capital contribution", investor: "investor-1" });
+    expect(unambiguousSuggestionValues(review([source]))).toEqual({ category: "Wire transfer fee" });
+    expect(unambiguousSuggestionValues(review([row("a", { tag: { onboarding_id: "investor-1" } }), row("b", { tag: { onboarding_id: "investor-2" } })]))).toEqual({});
+  });
+  it("allows deliberate individual investor approval", () => expect(validateSuggestionApproval(target, [source], approval({ investor: "investor-1" }))).toBeNull());
   it("does not mistake a vendor label for an asset", () => expect(bankAssignmentSuggestions(target, [row("s", { tag: { vendor_name: "Same", asset_label: "Same" } })]).map((item) => item.field)).toEqual(["vendor"]));
 });

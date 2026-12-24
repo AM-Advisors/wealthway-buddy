@@ -271,6 +271,18 @@ export async function updateLine(uid: string, fundId: string, i: { lineId: strin
   return { ok: true };
 }
 
+/** Several reviewed lines in one action. Each goes through updateLine's own checks and reports its own result; one failure never hides or undoes another line. */
+export async function updateLines(uid: string, fundId: string, items: Parameters<typeof updateLine>[2][]) {
+  await assertFund(uid, fundId);
+  if (new Set(items.map((item) => item.lineId)).size !== items.length) throw new Error("Review each statement line once.");
+  const outcomes: { lineId: string; saved: boolean; note: string | null }[] = [];
+  for (const item of items) {
+    try { await updateLine(uid, fundId, item); outcomes.push({ lineId: item.lineId, saved: true, note: null }); }
+    catch (error) { outcomes.push({ lineId: item.lineId, saved: false, note: error instanceof Error ? error.message : "This line was not saved. Check it before trying again." }); }
+  }
+  return { outcomes };
+}
+
 /** Apply confirmed lines: bank transaction + investor tag + books entry. Requires the balance tie and a category on every line not skipped. */
 export async function applyStatement(uid: string, fundId: string, uploadId: string) {
   await assertFund(uid, fundId);

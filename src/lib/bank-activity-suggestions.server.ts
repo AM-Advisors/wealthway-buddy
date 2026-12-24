@@ -73,13 +73,17 @@ export async function approveBankSuggestions(uid: string, fundId: string, approv
   if (new Set(ids).size !== ids.length || (!bulk && ids.length !== 1)) throw new Error("Review each bank line once.");
   const reviews = await bankSuggestions(fundId, ids);
   // Validate the entire requested selection before changing any line.
+  const refused = new Map<string, string>();
   for (const approval of approvals) {
     const review = reviews.find((item) => item.row.id === approval.id)!;
-    const problem = validateSuggestionReview(review, approval, bulk);
-    if (problem) throw new Error(problem);
+    const problem = validateSuggestionReview(review, approval);
+    // One line alone fails loudly. In a selection, a changed line is reported and left untouched while the rest save.
+    if (problem && !bulk) throw new Error(problem);
+    if (problem) refused.set(approval.id, problem);
   }
   const outcomes: { id: string; funding: string; note: string | null; saved: boolean }[] = [];
   for (const approval of approvals) {
+    if (refused.has(approval.id)) { outcomes.push({ id: approval.id, funding: "unchanged", note: refused.get(approval.id)!, saved: false }); continue; }
     // Re-read immediately before each save. Never use the client's current assignments.
     const current = (await targets(fundId, [approval.id]))[0]!;
     if (suggestionFingerprint(current) !== approval.fingerprint) {
