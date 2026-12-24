@@ -133,7 +133,7 @@ async function assertStaff(userId: string, action: DistributionAction | "see" = 
   return actor;
 }
 
-async function roleForOffering(
+export async function roleForOffering(
   userId: string,
   offeringId: string,
 ): Promise<{ actor: DistributionActor; role: DistributionActorRole }> {
@@ -1228,6 +1228,26 @@ async function identityEvidenceForLine(line: any, batch: any) {
   return out;
 }
 
+/**
+ * An investor who was asked to confirm their information and has not confirmed has their
+ * payment wait, unless Harmonious released the hold with a reason. Fails closed.
+ */
+async function informationConfirmationHold(line: any, batch: any): Promise<string | null> {
+  const offeringId = String(batch.offering_id);
+  const filters = [line.investor_user_id ? `investor_user_id.eq.${line.investor_user_id}` : null, line.position_id ? `position_id.eq.${line.position_id}` : null].filter(Boolean);
+  if (!filters.length) return null;
+  const { data: obs, error } = await db().from("investor_onboardings").select("id").eq("offering_id", offeringId).is("removed_at", null).or(filters.join(","));
+  if (error) fail("The investor's information confirmation could not be checked. Retry before continuing.");
+  const ids = ((obs ?? []) as any[]).map((o) => String(o.id));
+  if (!ids.length) return null;
+  const { data: open, error: openError } = await db().from("investor_information_confirmations").select("id")
+    .eq("offering_id", offeringId).in("onboarding_id", ids).is("confirmed_at", null).is("hold_overridden_at", null).limit(1);
+  if (openError) fail("The investor's information confirmation could not be checked. Retry before continuing.");
+  if (!open?.length) return null;
+  const { CONFIRMATION_HOLD_MESSAGE } = await import("@/lib/investor-info-confirmation");
+  return CONFIRMATION_HOLD_MESSAGE;
+}
+
 async function openMaterialAccountingExceptions(offeringId: string) {
   const { count } = await db()
     .from("accounting_exceptions")
@@ -1915,6 +1935,8 @@ export async function executeDistributionPayment(
     withholdingReviewed: Boolean(batch.withholding_reviewed_by),
   });
   for (const g of gate) if (!blockers.includes(g.reason)) blockers.push(g.reason);
+  const confirmationHold = await informationConfirmationHold(line, batch);
+  if (confirmationHold) blockers.push(confirmationHold);
   if (!batch.economic_snapshot_hash) blockers.push("The economic calculation was not frozen at approval.");
   if (
     instruction &&
@@ -3255,7 +3277,7 @@ export async function requestDistributionBankDetails(userId: string, lineId: str
  * Investor-safe list of what each investor in one distribution still needs to provide.
  * Read-only and loaded in bulk. Holds and screening outcomes are never part of it.
  */
-async function infoStateForBatch(batch: any, lines: any[]) {
+export async function infoStateForBatch(batch: any, lines: any[]) {
   const { missingInfoItems } = await import("@/lib/distribution-info-request");
   const offeringId = String(batch.offering_id);
   const userIds = [...new Set(lines.map((l) => l.investor_user_id).filter(Boolean).map(String))];
@@ -3274,6 +3296,8 @@ async function infoStateForBatch(batch: any, lines: any[]) {
   const personByPosition = new Map(((positions.data ?? []) as any[]).map((p) => [String(p.id), p.person_id ? String(p.person_id) : null]));
   const obs = (onboardings.data ?? []) as any[];
   const personFor = (l: any) =>
+    // A fund-level confirmation request names the investment's own person directly.
+    l.confirmation_person_id ??
     (l.investor_user_id ? obs.find((o) => String(o.investor_user_id ?? "") === String(l.investor_user_id) && o.person_id)?.person_id : null) ??
     personByPosition.get(String(l.position_id ?? "")) ?? null;
   const personIds = [...new Set(lines.map(personFor).filter(Boolean).map(String))];

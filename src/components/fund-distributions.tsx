@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { DistributionsWorkspace } from "@/components/distributions-workspace";
 import { ManagerDistributions } from "@/components/manager-distributions";
+import { InvestorInfoConfirmations } from "@/components/investor-info-confirmations";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -67,6 +68,7 @@ export function FundDistributions({ fundId, mode }: { fundId: string; mode: "cli
             </Table>)}
         </CardContent>
       </Card>
+      <InvestorInfoConfirmations fundId={fundId} />
       {selected && <DistributionDetail batchId={selected} fundId={fundId} mode={mode} isStaff={isStaff} onClose={() => setSelected(null)} />}
       <NewDistributionDialog key={lastTiming?.timing ?? "none"} lastTiming={lastTiming} fundId={fundId} open={open} onOpenChange={setOpen} onCreated={(id) => { setSelected(id); q.refetch(); }} />
     </div>

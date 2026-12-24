@@ -3606,6 +3606,20 @@
       "when": 1798081707427,
       "tag": "0514_read_bank_assignment_conflicts",
       "breakpoints": true
+    },
+    {
+      "idx": 515,
+      "version": "7",
+      "when": 1798083786577,
+      "tag": "0515_investor_information_confirmations",
+      "breakpoints": true
+    },
+    {
+      "idx": 516,
+      "version": "7",
+      "when": 1798084124360,
+      "tag": "0516_information_confirmation_payment_hold_override",
+      "breakpoints": true
     }
   ]
 }

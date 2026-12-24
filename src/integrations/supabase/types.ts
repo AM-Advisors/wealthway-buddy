@@ -30355,6 +30355,73 @@ export type Database = {
           },
         ]
       }
+      investor_information_confirmations: {
+        Row: {
+          confirmed_at: string | null
+          confirmed_by: string | null
+          confirmed_snapshot: Json | null
+          created_at: string
+          email_count: number
+          email_outcome: string | null
+          hold_overridden_at: string | null
+          hold_overridden_by: string | null
+          hold_override_reason: string | null
+          id: string
+          last_emailed_at: string | null
+          offering_id: string
+          onboarding_id: string
+          reason: string
+          requested_at: string
+          requested_by: string
+          requested_items: NonNullable<Json>
+          requested_role: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          confirmed_at?: string | null
+          confirmed_by?: string | null
+          confirmed_snapshot?: Json | null
+          created_at?: string
+          email_count?: number
+          email_outcome?: string | null
+          hold_overridden_at?: string | null
+          hold_overridden_by?: string | null
+          hold_override_reason?: string | null
+          id?: string
+          last_emailed_at?: string | null
+          offering_id: string
+          onboarding_id: string
+          reason?: string
+          requested_at?: string
+          requested_by: string
+          requested_items?: NonNullable<Json>
+          requested_role: string
+          updated_at?: string
+        }
+        Update: {
+          confirmed_at?: string | null
+          confirmed_by?: string | null
+          confirmed_snapshot?: Json | null
+          created_at?: string
+          email_count?: number
+          email_outcome?: string | null
+          hold_overridden_at?: string | null
+          hold_overridden_by?: string | null
+          hold_override_reason?: string | null
+          id?: string
+          last_emailed_at?: string | null
+          offering_id?: string
+          onboarding_id?: string
+          reason?: string
+          requested_at?: string
+          requested_by?: string
+          requested_items?: NonNullable<Json>
+          requested_role?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       investor_notice_targets: {
         Row: {
           created_at: string

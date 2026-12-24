@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/select";
 import { Link } from "@tanstack/react-router";
 import { myDistributionInfoRequestsFn } from "@/lib/distribution-info-request.functions";
+import { MyInformationConfirmation } from "@/components/my-information-confirmation";
 import {
   choosePayoutDateFn,
   investorConfirmDistributionFn,
@@ -78,6 +79,7 @@ export function InvestorDistributions() {
 
   return (
     <div className="space-y-6">
+      <MyInformationConfirmation />
       <InformationNeeded busy={confirmM.isPending} onConfirm={(lineId, shareDestination) => confirmM.mutate({ lineId, shareDestination })} />
       {rows.length === 0 ? (
         <p className="text-sm text-muted-foreground">You have no distributions yet.</p>

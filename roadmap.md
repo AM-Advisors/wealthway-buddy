@@ -1922,3 +1922,8 @@
 - [x] Discover same-fund unfinished matches after saving Related to, without overwriting assignments.
 - [x] Offer individual approval with existing funding safeguards and shared statement refresh.
 - [x] 68 focused checks and fictional desktop/phone completion walkthroughs passed. Real fund screens remain unverified; no live changes or publishing.
+
+## Investor information confirmation before a distribution
+- [x] Fund-level request, email, investor confirmation screen and fictional walkthrough.
+- [x] Hold an investor's distribution payment while their confirmation request is open; Harmonious may override with a recorded reason.
+- [x] Focused tests and fictional desktop/phone checks passed; real fund screens and emails unverified; no real emails, live changes or publishing.
