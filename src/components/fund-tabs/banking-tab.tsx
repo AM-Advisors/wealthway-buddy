@@ -21,6 +21,8 @@ export { Transactions };
 import { fmtDate, toCents, usd } from "./shared";
 import { StatementUpload } from "./statement-upload";
 import { ManualTransactionForm } from "./manual-books-entry";
+import { BookEntrySource, MoneyScreenLink } from "./book-entry-source";
+import { linesWaitingForBooks } from "@/lib/books-links";
 
 
 /** The fund's banking home: how to share the account, the statements and transactions on it, and the receiving details. */
@@ -70,12 +72,15 @@ export function BankTransactionsSection({ fundId, staff, readOnly = false }: { f
       bankCategory: next.category === "all" ? undefined : next.category, bankSort: next.sort === "posted_on" ? undefined : next.sort, bankDirection: next.direction === "desc" ? undefined : next.direction,
     }) });
   };
+  // A link from the books names one bank line to open; closing it clears the link.
+  const focusId = typeof search["bankLine"] === "string" ? search["bankLine"] : null;
+  const clearFocus = () => { void navigate({ to: ".", replace: true, resetScroll: false, search: (previous) => ({ ...previous, bankLine: undefined }) }); };
   const d = q.data as any;
   if (q.isPending) return <p className="text-sm text-muted-foreground">Loading bank transactions…</p>;
   if (q.error || !d) return booksProblem(q);
   return (
     <div className="space-y-5">
-      <Transactions fundId={fundId} d={d} readOnly={readOnly} staff={staff} canCount={d.canCountFunding === true} view={view} onViewChange={setView} />
+      <Transactions fundId={fundId} d={d} readOnly={readOnly} staff={staff} canCount={d.canCountFunding === true} view={view} onViewChange={setView} focusId={focusId} onFocusDone={clearFocus} />
       <RepeatCosts d={d} />
       {!readOnly && <ManualTransactionForm fundId={fundId} investors={d.investors ?? []} vendors={d.vendors ?? []} assets={d.assets ?? []} managers={d.managers ?? []} />}
     </div>
@@ -130,6 +135,7 @@ export function Ledger({ fundId, d, readOnly = false }: { fundId: string; d: any
   });
   const vm = useMutation({ mutationFn: (v: { id: string; reason: string }) => voidFn({ data: { fundId, ...v } }), onSuccess: refresh, onError: (e: Error) => toast.error(e.message) });
   const r = d.report;
+  const waiting = linesWaitingForBooks((d.transactions ?? []) as { books?: { category?: string | null } | null }[]);
   return (
     <Card>
       <CardHeader>
@@ -142,6 +148,7 @@ export function Ledger({ fundId, d, readOnly = false }: { fundId: string; d: any
             <div key={l} className="rounded-md border p-3"><p className="text-xs text-muted-foreground">{l}</p><p className="text-lg font-semibold">{usd(v as number)}</p></div>
           ))}
         </div>
+        {!readOnly && waiting > 0 && <p role="status" className="rounded-md border bg-muted/40 p-3 text-sm">{waiting} bank {waiting === 1 ? "line has" : "lines have"} no category yet, so {waiting === 1 ? "it is" : "they are"} not in the books. <MoneyScreenLink fundId={fundId} tab="transactions">Open Bank activity</MoneyScreenLink> or <MoneyScreenLink fundId={fundId} tab="statements">Statement review</MoneyScreenLink> to finish {waiting === 1 ? "it" : "them"}.</p>}
         {r.byCategory.length > 0 && (
           <table className="w-full text-sm">
             <thead className="text-left text-xs text-muted-foreground"><tr><th className="py-1">Category</th><th className="text-right">In</th><th className="text-right">Out</th></tr></thead>
@@ -164,7 +171,7 @@ export function Ledger({ fundId, d, readOnly = false }: { fundId: string; d: any
           <div className="divide-y rounded-md border">
             {d.entries.map((e: any) => (
               <div key={e.id} className={`flex flex-wrap items-center justify-between gap-2 p-2 text-sm ${e.voided_at ? "opacity-60" : ""}`}>
-                <span>{fmtDate(e.entry_date)} · {e.description} <span className="text-xs text-muted-foreground">({e.category})</span></span>
+                <span className="min-w-0"><span className="block break-words">{fmtDate(e.entry_date)} · {e.description} <span className="text-xs text-muted-foreground">({e.category})</span></span><span className="block text-xs">{/* Where this entry came from: the same record Bank activity and Statement review show. */}<BookEntrySource fundId={fundId} bankTransactionId={e.bank_transaction_id ?? null} link={e.bank_transaction_id ? d.entryLinks?.[e.bank_transaction_id] : null} plain={readOnly} /></span></span>
                 <span className="flex items-center gap-2">
                   {e.direction === "out" ? "-" : "+"}{usd(Number(e.amount_cents))}
                   {e.voided_at ? <Badge variant="outline">Voided</Badge> : !readOnly ? <Button size="sm" variant="ghost" onClick={() => { const reason = prompt("Why are you voiding this entry?"); if (reason && reason.trim().length >= 3) vm.mutate({ id: e.id, reason }); }}>Void</Button> : null}

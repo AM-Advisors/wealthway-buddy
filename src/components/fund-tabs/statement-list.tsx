@@ -1,4 +1,5 @@
 import { BankRelatedPicker } from "@/components/bank-related-picker";
+import { InBooksLink } from "./book-entry-source";
 import { WireFundingStatus } from "@/components/wire-funding-status";
 import { waitingStatementDeposits, wireFundingStatus } from "@/lib/bank-activity-funding";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
@@ -328,6 +329,7 @@ function StatementLineCard({ line, statement, investors, editable, canEnter, mut
     </div>
     {line.duplicate_of && !line.activity && <p className="mt-2 text-xs text-muted-foreground">A matching line is already in the books.</p>}
     {activityNote(line.activity) && <p className="mt-2 text-xs text-muted-foreground">{activityNote(line.activity)}{line.activity?.state === "applied" && editableNote ? " To change it, use Bank activity." : ""}</p>}
+    {line.activity?.state === "applied" && <div className="mt-1"><InBooksLink fundId={statement.offering_id} category={line.activity.category} description={line.description} /></div>}
     {editable && isWireTransferFee(line.description) && !statement.bank_name?.trim() && <p role="status" className="mt-2 text-sm text-muted-foreground">Wire transfer fee recognized. The statement’s bank is not recorded; choose the correct bank under Related to.</p>}
     {wire && <WireFundingStatus fundId={statement.offering_id} status={wire.status} reason={wire.reason} bankTransactionId={line.activity?.bankTransactionId ?? null} onboardingId={wireInvestor} investorName={investors.find((item) => item.id === wireInvestor)?.name} amountCents={Number(line.amount_cents)} canCount={Boolean(statement.canCountFunding) && editableNote} staff={Boolean(statement.viewerIsStaff)} />}
     <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">

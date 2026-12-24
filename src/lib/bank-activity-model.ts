@@ -20,6 +20,8 @@ export const bankActivityUrlSearchShape = {
   bankCategory: z.string().optional().catch(undefined),
   bankSort: z.string().optional().catch(undefined),
   bankDirection: z.string().optional().catch(undefined),
+  /** One bank line to open, from a link in the books. */
+  bankLine: z.string().max(80).optional().catch(undefined),
 };
 
 export type BankActivityView = {

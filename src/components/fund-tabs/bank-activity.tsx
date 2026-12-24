@@ -33,6 +33,7 @@ import { invalidateFund } from "@/lib/fund-query-keys";
 import { categorizeTransactionFn, categorizeTransactionsFn, setTransactionVendorFn, assignBankLineFn, bankAssignmentConflictsFn } from "@/lib/fund-tabs.functions";
 import { cn } from "@/lib/utils";
 import { fmtDate, usd } from "./shared";
+import { InBooksLink } from "./book-entry-source";
 
 const NONE = "__none";
 const PAGE = 50;
@@ -46,10 +47,12 @@ type Props = {
   canCount?: boolean;
   /** Sorting and filters kept in the page address when the page provides them; otherwise kept on this screen only. */
   view?: BankActivityView; onViewChange?: (view: BankActivityView) => void;
+  /** One bank line to open, from a link in the books. */
+  focusId?: string | null; onFocusDone?: () => void;
 };
 
 /** Bank activity: every bank line with its vendor, category, investor and asset. Saving uses the existing category and match rules. */
-export function Transactions({ fundId, d, readOnly = false, staff = false, canCount = staff, view: givenView, onViewChange }: Props) {
+export function Transactions({ fundId, d, readOnly = false, staff = false, canCount = staff, view: givenView, onViewChange, focusId = null, onFocusDone }: Props) {
   const qc = useQueryClient();
   const [localView, setLocalView] = useState<BankActivityView>(DEFAULT_VIEW);
   const view = givenView ?? localView;
@@ -62,6 +65,9 @@ export function Transactions({ fundId, d, readOnly = false, staff = false, canCo
   const [reviewSuggestions, setReviewSuggestions] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const [completionSource, setCompletionSource] = useState<string | null>(null);
+  // Opened from the books: show that line. A line older than the ones listed here says so instead of opening the wrong one.
+  const focusFound = Boolean(focusId && (d.transactions as any[]).some((t) => t.id === focusId));
+  useEffect(() => { if (focusId && focusFound) { setReviewSuggestions(false); setOpenId(focusId); } }, [focusId, focusFound]);
 
   const loadConflicts = useServerFn(bankAssignmentConflictsFn);
   const conflicts = useInfiniteQuery({ queryKey: ["bank-assignment-conflicts", fundId], initialPageParam: null as string | null,
@@ -280,7 +286,7 @@ export function Transactions({ fundId, d, readOnly = false, staff = false, canCo
         </>}
       </CardContent>
 
-      <Sheet open={Boolean(open)} onOpenChange={(next) => { if (!next) setOpenId(null); }}>
+      <Sheet open={Boolean(open)} onOpenChange={(next) => { if (!next) { if (openId === focusId) onFocusDone?.(); setOpenId(null); } }}>
         <SheetContent className="w-full overflow-y-auto sm:max-w-md">
           {open && <>
             <SheetHeader>
@@ -293,6 +299,7 @@ export function Transactions({ fundId, d, readOnly = false, staff = false, canCo
               <Field label="Related to" help="Choose one related name. Management fees also offer this fund's managers. Changes replace the previous assignment.">{view.show === "conflicts" && <p className="mb-2 break-words text-xs">Recorded: {recordedChoices(open)}</p>}{related(open)}</Field>
               {!readOnly && completionSource && <BankCompletionMatches key={completionSource} fundId={fundId} sourceId={completionSource} investors={investors} canCount={canCount} onClose={() => setCompletionSource(null)} />}
               <Field label="Category" help={readOnly ? undefined : "How this line shows in the books."}>{readOnly ? plain(open.books?.category ?? null, "No category") : <>{editors.category(open)}{hints.category(open)}</>}</Field>
+              <InBooksLink fundId={fundId} category={open.books?.category} description={rowDescription(open)} />
               <div className="flex items-center justify-between gap-2 border-t pt-4">
                 <Button variant="outline" size="sm" disabled={openIndex <= 0} onClick={() => setOpenId(rows[openIndex - 1]?.id ?? null)}><ChevronLeft className="mr-1 size-4" aria-hidden />Previous</Button>
                 <p className="text-xs text-muted-foreground">{openIndex >= 0 ? `${openIndex + 1} of ${rows.length}` : "Not in this view"}</p>

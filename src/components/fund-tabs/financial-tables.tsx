@@ -344,6 +344,7 @@ export function LedgerEntries({
                 <span>Balance {money(l.balanceCents)}</span>
               )}
             </div>
+            {source ? <div className="mt-1 text-sm">{source(l.bankTransactionId)}</div> : null}
           </li>
         ))}
         <li className="flex justify-between rounded-md border bg-background p-3 text-base font-semibold">

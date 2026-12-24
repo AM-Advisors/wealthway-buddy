@@ -488,8 +488,11 @@ export async function books(fundId: string, includeTests = true) {
   const heldByEarlierReceipt = uncounted.length ? await earlierReceiptCheck(uncounted.map((t) => String(tagMap.get(t.id).onboarding_id))) : null;
   const transactions = ((txns ?? []) as any[]).map((t) => ({ ...t, direction: bankTxDirection(t), tag: tagMap.get(t.id) ?? null, books: catByTx.get(String(t.id)) ?? null, countedOnboardingId: countedByTx.get(String(t.id)) ?? null,
     earlierImportedReceipt: Boolean(heldByEarlierReceipt && !countedByTx.has(String(t.id)) && Number(t.amount_cents) > 0 && heldByEarlierReceipt(tagMap.get(t.id)?.onboarding_id, Number(t.amount_cents))) }));
+  // Bookkeeping entries point back to their bank line and statement.
+  const entryLinks = await (await import("./books-links.server")).bookEntryLinks(fundId, ((entries ?? []) as any[]).map((e) => String(e.bank_transaction_id ?? "")), new Map(grid.map((g) => [String(g.id), String(g.name)])));
   return {
     transactions,
+    entryLinks,
     managerName: names.managerName,
     managers: names.managers,
     repeatCosts: findRepeatCosts(transactions.map((t) => ({ ...t, category: t.books?.category ?? null }))),

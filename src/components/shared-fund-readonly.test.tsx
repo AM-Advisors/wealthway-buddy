@@ -55,7 +55,9 @@ const books = {
     { id: "t2", posted_on: "2026-12-02", name: "Purchase", amount_cents: 100000, direction: "out", books: { category: "Investment purchase" }, tag: { onboarding_id: null, asset_label: "Example Asset" } }],
   investors: [{ id: "i1", name: "Example Investor" }],
   assets: ["Example Asset"],
-  entries: [{ id: "e1", entry_date: "2026-12-01", description: "Audit fee", category: "Audit fees", direction: "out", amount_cents: 250000, voided_at: null }],
+  entries: [{ id: "e1", entry_date: "2026-12-01", description: "Audit fee", category: "Audit fees", direction: "out", amount_cents: 250000, voided_at: null },
+    { id: "e2", entry_date: "2026-12-02", description: "Purchase", category: "Investment purchase", direction: "out", amount_cents: 100000, voided_at: null, bank_transaction_id: "t2" }],
+  entryLinks: { t2: { bankTransactionId: "t2", statementId: "s1", statementName: "December.pdf", relatedTo: "Example Asset", relatedKind: "asset" } },
   report: { income: 0, expense: 250000, net: -250000, byCategory: [{ category: "Audit fees", inCents: 0, outCents: 250000 }] },
 };
 
@@ -68,8 +70,24 @@ describe("auditor read-only presentation", () => {
     expect(document.body.textContent).toContain("Recorded income and expenses");
     expect(document.body.textContent).not.toContain("Use suggested:");
     expect(document.body.querySelectorAll('table [role="combobox"], [role="checkbox"]').length).toBe(0);
+    // Each books entry says where it came from, as plain text for a read-only viewer.
+    expect(document.body.textContent).toContain("Entered in Bookkeeping");
+    expect(document.body.textContent).toContain("Statement: December.pdf");
+    expect(document.body.textContent).toContain("Asset: Example Asset");
+    expect(host.querySelectorAll("a").length).toBe(0);
+    expect(document.body.textContent).not.toContain("not in the books");
     expect(document.body.textContent).not.toContain("Add entry");
     expect(document.body.textContent).not.toContain("Void");
+  });
+
+  it("opens the bank line a books entry points to, and clears the link when it closes", async () => {
+    const done = vi.fn();
+    await act(async () => root.render(<Transactions fundId="f1" d={books} readOnly focusId="t2" onFocusDone={done} />));
+    const sheet = document.body.querySelector('[role="dialog"]');
+    expect(sheet?.textContent).toContain("Purchase");
+    expect(sheet?.textContent).toContain("In the books under Investment purchase.");
+    await act(async () => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
+    expect(done).toHaveBeenCalledTimes(1);
   });
 
   it("lists documents with Open only, never upload, delete or approval actions", async () => {

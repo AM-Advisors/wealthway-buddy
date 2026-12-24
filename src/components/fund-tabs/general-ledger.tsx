@@ -27,6 +27,8 @@ import {
 import { ShareFinancialsButton } from "./financial-share";
 import { LedgerGroups, LedgerSummary, PeriodBar, useFundPeriod } from "./financial-tables";
 import { fmtDate, usd } from "./shared";
+import { BookEntrySource, MoneyScreenLink, takeLedgerSearch } from "./book-entry-source";
+import type { BookEntryLink } from "@/lib/books-links";
 
 /** Read-only general ledger built from the fund's bookkeeping, asset list and liabilities. Entries are made in Bookkeeping. */
 export function GeneralLedger({
@@ -43,7 +45,8 @@ export function GeneralLedger({
   const load = useServerFn(fundLedgerFn);
   const [period, setPeriod] = useFundPeriod(fundId);
   const [corrections, setCorrections] = useState(false);
-  const [search, setSearch] = useState("");
+  // A link from a bank or statement line lands here with that entry already searched.
+  const [search, setSearch] = useState(takeLedgerSearch);
   const [group, setGroup] = useState("all");
   const [pdfBusy, setPdfBusy] = useState(false);
   const q = useQuery({
@@ -65,31 +68,6 @@ export function GeneralLedger({
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
-  // Read-only viewers such as auditors have no fund workspace to link into, so they get plain text.
-  const bankLink = (label: string) =>
-    !links ? (
-      <span>{label}</span>
-    ) : staff ? (
-      <Link
-        to="/ops/fund/$fundId"
-        params={{ fundId }}
-        search={{ tab: "transactions" }}
-        resetScroll={false}
-        className="underline"
-      >
-        {label}
-      </Link>
-    ) : (
-      <Link
-        to="/client/funds/$fundId"
-        params={{ fundId }}
-        search={{ tab: "transactions" }}
-        resetScroll={false}
-        className="underline"
-      >
-        {label}
-      </Link>
-    );
   const tabLink = (tab: "assets", label: string) =>
     !links ? (
       <span>{label}</span>
@@ -151,8 +129,8 @@ export function GeneralLedger({
           <div className="min-w-0">
             <CardTitle className="text-lg">General ledger</CardTitle>
             <CardDescription>
-              Every account for the period, built from the fund's bookkeeping entries. It is
-              read-only:{" "}
+              Every account for the period, built from the fund's bookkeeping entries. Each entry
+              shows the bank line and statement it came from. It is read-only:{" "}
               {onOpenBookkeeping ? (
                 <button type="button" className="underline" onClick={onOpenBookkeeping}>
                   add or correct entries in Bookkeeping
@@ -244,9 +222,14 @@ export function GeneralLedger({
                 query={search}
                 showVoided={corrections}
                 group={group}
-                source={(bankTransactionId) =>
-                  bankTransactionId ? bankLink("Bank activity") : "Entered in Bookkeeping"
-                }
+                source={(bankTransactionId) => (
+                  <BookEntrySource
+                    fundId={fundId}
+                    bankTransactionId={bankTransactionId}
+                    link={bankTransactionId ? (d.links as Record<string, BookEntryLink> | undefined)?.[bankTransactionId] : null}
+                    plain={!links}
+                  />
+                )}
               />
             </>
           )}

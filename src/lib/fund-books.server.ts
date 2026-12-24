@@ -809,6 +809,8 @@ export async function fundLedger(uid: string, fundId: string, i: { start: string
     amount_cents: Number(r.amount_cents), bank_transaction_id: r.bank_transaction_id ? String(r.bank_transaction_id) : null, voided: Boolean(r.voided_at), void_reason: (r.void_reason as string | null) ?? null,
     vendor: r.bank_transaction_id ? names.vendorByTx.get(String(r.bank_transaction_id)) ?? null : null,
   })), i.start, i.end, names.managerName, names.managers);
+  // Each entry points back to its bank line and statement, so the ledger connects to Bank activity and Statement review.
+  const links = await (await import("./books-links.server")).bookEntryLinks(fundId, rows.map((r) => String(r.bank_transaction_id ?? "")));
   const [assets, { data: liabs, error: liabError }] = await Promise.all([
     assetsWithMarks(fundId),
     d.from("fund_liabilities").select("id, description, kind, amount_cents, incurred_on, settled_on").eq("offering_id", fundId).order("incurred_on"),
@@ -823,7 +825,7 @@ export async function fundLedger(uid: string, fundId: string, i: { start: string
   const cash = ledger.accounts.find((a) => a.key === "cash")?.closingCents ?? 0;
   const booksInvestments = ledger.accounts.find((a) => a.key === "investments")?.closingCents ?? 0;
   return {
-    ...ledger, start: i.start, end: i.end,
+    ...ledger, links, start: i.start, end: i.end,
     fundName: await (async () => { const { data } = await d.from("offerings").select("name, legal_entity_name").eq("id", fundId).maybeSingle(); return String(data?.legal_entity_name || data?.name || "Fund"); })(),
     register: {
       assets: held.map((a) => ({ id: String(a.id), name: String(a.asset_name), costCents: Number(a.cost_basis_cents ?? 0), valueCents: a.latestValueCents == null ? null : Number(a.latestValueCents), valueDate: (a.latestValueDate as string | null) ?? null })),
