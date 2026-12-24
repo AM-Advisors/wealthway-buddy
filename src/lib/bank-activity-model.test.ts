@@ -84,6 +84,12 @@ describe("vendors", () => {
 });
 
 describe("categories", () => {
+  it("offers Return of Capital for either direction in capital and investments and accepts its filter", () => {
+    for (const direction of ["in", "out"] as const) {
+      expect(categoryChoices(direction)).toContainEqual({ value: "Return of Capital", label: "Return of Capital", group: "Capital and investments" });
+    }
+    expect(view({ category: "Return of Capital" }).category).toBe("Return of Capital");
+  });
   it("groups categories and lists the likely group first", () => {
     expect(categoryGroup("Legal fees")).toBe("Expenses");
     expect(categoryGroup("Capital contribution")).toBe("Capital and investments");

@@ -1927,3 +1927,6 @@
 - [x] Fund-level request, email, investor confirmation screen and fictional walkthrough.
 - [x] Hold an investor's distribution payment while their confirmation request is open; Harmonious may override with a recorded reason.
 - [x] Focused tests and fictional desktop/phone checks passed; real fund screens and emails unverified; no real emails, live changes or publishing.
+
+## 1836 confirmation notice send
+- [ ] Send the approved notice with Lyndsey and Kyle copied. Waiting on verified copy recipients and a reviewed send path; no notice has been sent.

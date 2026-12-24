@@ -1,11 +1,11 @@
 // Pure helpers for statement ingestion, books-derived K-1 totals, NAV pre-fill and simple statements. No I/O.
 import { LEDGER_CATEGORIES } from "@/lib/fund-doc-templates";
 
-export const EXTRA_CATEGORIES = ["Dividend income", "Investment sale", "Short-term gain", "Long-term gain", "Section 1231 gain", "Transfer (not income)"] as const;
+export const EXTRA_CATEGORIES = ["Dividend income", "Investment sale", "Short-term gain", "Long-term gain", "Section 1231 gain", "Transfer (not income)", "Return of Capital"] as const;
 export const STATEMENT_CATEGORIES = [...LEDGER_CATEGORIES, ...EXTRA_CATEGORIES] as string[];
 
 const EXPENSES = new Set(["Management fee", "Legal fees", "Accounting & tax", "Bank fees", "Formation & filing", "Broker/Dealer fee", "Other expense", "Wire transfer fee", "Administration fee", "Harmonious fees", "Insurance", "Software & subscriptions", "Taxes & franchise fees", "Registered agent", "Audit fees", "Travel & meetings"]);
-const NOT_PNL = new Set(["Capital contribution", "Investment purchase", "Investment sale", "Distribution", "Transfer (not income)", "Carried interest"]);
+const NOT_PNL = new Set(["Capital contribution", "Investment purchase", "Investment sale", "Distribution", "Transfer (not income)", "Carried interest", "Return of Capital"]);
 
 export const TRANSFER_CATEGORY = "Transfer (not income)";
 /** One rule for what counts as an expense or as income, shared by statements, reports and the general ledger. */
