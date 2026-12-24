@@ -1980,11 +1980,11 @@
 
 ## 1836 amendments before the confirmation notice
 - [x] Alyssa selected amount and document-detail amendments. Checked current records: no amount, date or party amendments exist for this fund.
-- [x] Craig Phillips: Alyssa chose an amendment to $20,000, retaining the recorded commitment and requesting signature on the additional $10,000. Decision recorded; no amendment saved or email sent.
-- [x] Trent Busch: Alyssa confirmed two $10,000 agreements count, totaling $20,000, not a replacement. Decision recorded; no investment amounts changed.
-- [ ] Review Trent's recorded $10,000 commitment against the confirmed $20,000 signed total; any correction remains separate from amendment preparation.
-- [x] Sine Pari Holdings: Alyssa confirmed the $40,000 agreement replaces the earlier $25,000 agreement, $40,000 total. Retain the earlier signed copy as history; no amounts changed.
-- [ ] Create Craig's $20,000 amount amendment only after an unsent preparation path or explicit signature-email approval is available. Existing save actions send immediately; do not use them to stage a draft.
-- [ ] Review exact original copies for any remaining document-detail corrections. Trent's two agreements both count; Sine Pari's later agreement replaces the earlier one. Neither decision alone authorizes a new party/date amendment or rewriting signed history.
-- [ ] Prepare supported document-detail corrections against exact original copies; date amendments require selected agreements and evidenced dates, party amendments require explicit added/removed parties. Keep signatures and originals untouched.
-- [ ] Hold all amendment emails and the confirmation notice until drafts are reviewed. Existing amendment-save actions email immediately, so do not use them merely to stage drafts.
+- [x] Craig Phillips: created unsigned amount amendment 5c4b416b-5b1a-49e5-ba01-2534a8e81693 from $10,000 to $20,000, pinned to the reviewed March 30, 2024 agreement. Commitment, receipts and signed original unchanged; no email sent.
+- [x] Trent Busch: Alyssa confirmed two $10,000 agreements count, totaling $20,000, not a replacement. No replacement or amount-reduction amendment was created.
+- [ ] Review Trent's recorded $10,000 commitment against the confirmed $20,000 signed total; asked Alyssa whether to correct it to $20,000. Any correction remains separate from amendment preparation.
+- [x] Sine Pari Holdings: Alyssa confirmed the $40,000 agreement replaces the earlier $25,000 agreement, $40,000 total. Retain the earlier signed copy as history; no amounts changed and no unnecessary amendment created.
+- [x] Stacy and Vincent duCellier: created unsigned date amendment 6cfa76f3-ab94-40bd-9507-724787f16592 covering both retained copies, using December 3, 2024 from the signed document. Originals and actual history unchanged; no email sent.
+- [ ] Dan Di Lella: signed and committed amounts already agree at $25,000. The signature-page amount line needs a document-correction decision, not an amount amendment; asked Alyssa whether to request an updated signature.
+- [ ] Other off investments: Bradley Hammer, Chris Buchanan, Clinton Cockerell, Douglas C Rose Revocable Trust, Jon L. Stern Trust and The Jon Staenberg Trust have more received than committed. Do not infer commitments or create amendments from receipts; each needs an individual decision.
+- [ ] Hold all amendment emails and the confirmation notice until Alyssa approves them. The 1836 amendment email log remains empty after both amendment saves.
