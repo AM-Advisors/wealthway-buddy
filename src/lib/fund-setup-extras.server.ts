@@ -6,6 +6,7 @@
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { setupActor, forbid } from "@/lib/fund-setup.server";
 import { hasFormationEvidence } from "@/lib/fund-formation";
+import { targetAssetTermsComplete } from "@/lib/fund-setup-model";
 
 const db = () => supabaseAdmin as any;
 
@@ -158,6 +159,7 @@ export async function autoCompleteTasks(offeringId: string) {
     if (!s) return;
     const { data: o } = await db().from("offerings").select("name, legal_entity_name, fund_type, registered_agent, reg_type, target_raise_cents, min_investment_cents").eq("id", offeringId).maybeSingle();
     const { data: ef } = await db().from("fund_entity_formation").select("formation_document_id, certificate_document_id, ein_letter_document_id, registered_agent").eq("setup_id", s.id).maybeSingle();
+    const { data: targetAssets } = await db().from("fund_target_assets").select("asset_name, investment_terms").eq("setup_id", s.id);
     const done: Record<string, boolean> = {
       client_service_providers: providersComplete(s.service_providers ?? {}),
       fund_information: !!(o?.legal_entity_name && o?.fund_type),
@@ -165,7 +167,7 @@ export async function autoCompleteTasks(offeringId: string) {
       entity_formation: hasFormationEvidence({ formationDocumentId: ef?.formation_document_id, certificateDocumentId: ef?.certificate_document_id }),
       entity_ein: !!ef?.ein_letter_document_id,
       offering_config: !!(o?.reg_type && o?.min_investment_cents != null),
-      investment_target: !!o?.target_raise_cents,
+      investment_target: ((targetAssets ?? []) as any[]).some(targetAssetTermsComplete),
     };
     // More steps that close themselves from data already recorded elsewhere (forward-only).
     const [{ data: w9 }, { data: fees }, { data: sigs }, { data: team }, { data: docs }, { data: bank }, { data: elig }, { data: onb }, { data: reg }, { data: bp }, { data: fundLetters }] = await Promise.all([

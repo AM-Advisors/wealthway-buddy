@@ -44,7 +44,7 @@ const COMPLETES_WHEN: Record<string, string> = {
   entity_formation: "formation document and certificate of formation uploaded",
   entity_ein: "IRS EIN letter or signed W-9 uploaded",
   offering_config: "offering type and minimum investment saved",
-  investment_target: "target raise saved",
+  investment_target: "target asset and purchase terms saved",
   economics_terms: "fees approved",
   client_signatories: "a signer added",
   client_profile: "a team member added",

@@ -6,7 +6,7 @@
  * so the same checks, history and auto-completion run as when staff enter them.
  */
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
-import { setupActor, forbid } from "@/lib/fund-setup.server";
+import { setupActor, forbid, saveTargetAsset } from "@/lib/fund-setup.server";
 import { fundEditWindow } from "@/lib/manager-edit-window.server";
 import { withDecisionLock } from "@/lib/decision-lock.server";
 
@@ -34,13 +34,14 @@ export async function listSubmissions(userId: string, offeringId: string) {
 
 /** Allow-listed snapshot of what is already on the fund record (no tax IDs or bank numbers). */
 async function setupOnFile(offeringId: string) {
-  const [{ data: bankTask }, { data: o }, { data: fee }, { data: docs }, { data: econ }, { data: setupRow }] = await Promise.all([
+  const [{ data: bankTask }, { data: o }, { data: fee }, { data: docs }, { data: econ }, { data: setupRow }, { data: targetAsset }] = await Promise.all([
     db().from("fund_setup_tasks").select("status, fund_setups!inner(offering_id)").eq("fund_setups.offering_id", offeringId).eq("task_key", "banking_account").limit(1).maybeSingle(),
     db().from("offerings").select("name, legal_entity_name, entity_type, state_formed, registered_agent, date_formed, principal_address, contact_phone, min_investment_cents, target_raise_cents, gp_entity_name, fund_signatory_person_id, signatory_title, fund_type, reg_type, offering_open_date, offering_close_date, arbitration_city, arbitration_state, rolling_closes").eq("id", offeringId).maybeSingle(),
     db().from("fund_fee_terms").select("management_fee_pct, carry_pct, hurdle_pct, status").eq("offering_id", offeringId).in("status", ["active", "approved"]).order("created_at", { ascending: false }).limit(1).maybeSingle(),
     db().from("offering_documents").select("title, doc_type").eq("offering_id", offeringId).limit(50),
     db().from("fund_economics_versions").select("terms, fund_setups!inner(offering_id)").eq("fund_setups.offering_id", offeringId).order("version", { ascending: false }).limit(1).maybeSingle() as any,
     db().from("fund_setups").select("fund_term_months, fiscal_year_end").eq("offering_id", offeringId).order("updated_at", { ascending: false }).limit(1).maybeSingle(),
+    db().from("fund_target_assets").select("asset_name, issuer_name, security_type, purchase_amount_cents, closing_date, investment_terms, fund_setups!inner(offering_id)").eq("fund_setups.offering_id", offeringId).order("created_at", { ascending: true }).limit(1).maybeSingle(),
   ]);
   let signer: string | null = null;
   if (o?.fund_signatory_person_id) {
@@ -51,7 +52,7 @@ async function setupOnFile(offeringId: string) {
   const s = (v: unknown) => (v == null ? "" : String(v));
   const addr = (await import("@/lib/address")).parseAddressParts(o?.principal_address);
   return {
-    fund_details: { legalName: s(o?.legal_entity_name), displayName: s(o?.name), entityType: s(o?.entity_type), jurisdiction: s(o?.state_formed), registeredAgent: s(o?.registered_agent), formationDate: s(o?.date_formed), principalAddress: s(o?.principal_address), addressLine1: addr.addressLine1, addressLine2: addr.addressLine2, addressCity: addr.addressCity, addressState: addr.addressState, addressZip: addr.addressZip, targetRaise: $(o?.target_raise_cents), minInvestment: $(o?.min_investment_cents), fundType: s(o?.fund_type), regType: s(o?.reg_type), gpName: s(o?.gp_entity_name), offeringOpenDate: s(o?.offering_open_date), offeringCloseDate: s(o?.offering_close_date), arbitrationCity: s(o?.arbitration_city), arbitrationState: s(o?.arbitration_state), contactPhone: s(o?.contact_phone), fundTermYears: setupRow?.fund_term_months ? String(Math.round((setupRow.fund_term_months / 12) * 100) / 100) : "", fiscalYearEnd: s(setupRow?.fiscal_year_end), rollingCloses: o?.rolling_closes == null ? "" : o.rolling_closes ? "yes" : "no" },
+    fund_details: { legalName: s(o?.legal_entity_name), displayName: s(o?.name), entityType: s(o?.entity_type), jurisdiction: s(o?.state_formed), registeredAgent: s(o?.registered_agent), formationDate: s(o?.date_formed), principalAddress: s(o?.principal_address), addressLine1: addr.addressLine1, addressLine2: addr.addressLine2, addressCity: addr.addressCity, addressState: addr.addressState, addressZip: addr.addressZip, targetRaise: $(o?.target_raise_cents), minInvestment: $(o?.min_investment_cents), fundType: s(o?.fund_type), regType: s(o?.reg_type), gpName: s(o?.gp_entity_name), offeringOpenDate: s(o?.offering_open_date), offeringCloseDate: s(o?.offering_close_date), arbitrationCity: s(o?.arbitration_city), arbitrationState: s(o?.arbitration_state), contactPhone: s(o?.contact_phone), fundTermYears: setupRow?.fund_term_months ? String(Math.round((setupRow.fund_term_months / 12) * 100) / 100) : "", fiscalYearEnd: s(setupRow?.fiscal_year_end), rollingCloses: o?.rolling_closes == null ? "" : o.rolling_closes ? "yes" : "no", targetAssetName: s(targetAsset?.asset_name), targetAssetIssuer: s(targetAsset?.issuer_name), targetAssetSecurityType: s(targetAsset?.security_type), targetAssetPurchaseAmount: $(targetAsset?.purchase_amount_cents), targetAssetClosingDate: s(targetAsset?.closing_date), targetAssetPurchaseTerms: typeof targetAsset?.investment_terms?.summary === "string" ? targetAsset.investment_terms.summary : "" },
     fees_team: { managementFeePercent: s(fee?.management_fee_pct), managementFeeFrequency: s(econ?.terms?.managementFee?.frequency), carryPercent: s(fee?.carry_pct), preferredReturnPercent: s(fee?.hurdle_pct), gpName: s(o?.gp_entity_name), signers: signer ? `${signer}${o?.signatory_title ? `, ${o.signatory_title}` : ""}` : "" },
     bank: {} as Record<string, string>,
     /** Wire instructions already saved on the fund record (banking task complete). */
@@ -169,6 +170,40 @@ async function closeReviewTasks(s: any) {
 const num = (v: unknown) => (v === "" || v == null || Number.isNaN(Number(v)) ? null : Number(v));
 const cents = (v: unknown) => { const n = num(v); return n == null ? null : Math.round(n * 100); };
 
+const TARGET_ASSET_DETAIL_KEYS = ["targetAssetName", "targetAssetIssuer", "targetAssetSecurityType", "targetAssetPurchaseAmount", "targetAssetClosingDate", "targetAssetPurchaseTerms"] as const;
+
+/** Save the planned asset through the existing target-asset record, preserving fields not shown in Details. */
+async function applyTargetAsset(userId: string, offeringId: string, p: Record<string, unknown>) {
+  if (!TARGET_ASSET_DETAIL_KEYS.some((k) => p[k] !== undefined)) return;
+  const { data: setup } = await db().from("fund_setups").select("id").eq("offering_id", offeringId).maybeSingle();
+  if (!setup) throw new Error("Save the Fund Details first so a setup record exists.");
+  const { data: existing } = await db().from("fund_target_assets").select("*").eq("setup_id", setup.id).order("created_at", { ascending: true }).limit(1).maybeSingle();
+  const assetName = p["targetAssetName"] !== undefined ? String(p["targetAssetName"]).trim() : String(existing?.asset_name ?? "").trim();
+  if (!assetName) throw new Error("Enter the target asset before saving its purchase terms.");
+  const oldTerms = existing?.investment_terms;
+  const investmentTerms: Record<string, unknown> = oldTerms && typeof oldTerms === "object" && !Array.isArray(oldTerms) ? { ...oldTerms } : {};
+  if (p["targetAssetPurchaseTerms"] !== undefined) investmentTerms["summary"] = String(p["targetAssetPurchaseTerms"]).trim();
+  const text = (key: string, old: unknown) => p[key] !== undefined ? String(p[key]).trim() : old ?? null;
+  await saveTargetAsset(userId, {
+    setupId: setup.id,
+    id: existing?.id,
+    assetName,
+    issuerName: text("targetAssetIssuer", existing?.issuer_name),
+    securityType: text("targetAssetSecurityType", existing?.security_type),
+    purchaseAmountCents: p["targetAssetPurchaseAmount"] !== undefined ? cents(p["targetAssetPurchaseAmount"]) : existing?.purchase_amount_cents ?? null,
+    closingDate: text("targetAssetClosingDate", existing?.closing_date),
+    investmentTerms,
+    roundName: existing?.round_name ?? null,
+    pricePerUnitCents: existing?.price_per_unit_cents ?? null,
+    valuationCents: existing?.valuation_cents ?? null,
+    unitCount: existing?.unit_count ?? null,
+    issuerApprovalStatus: existing?.issuer_approval_status ?? "not_required",
+    transferRestrictions: existing?.transfer_restrictions ?? null,
+    purchaseAgreementDocumentId: existing?.purchase_agreement_document_id ?? null,
+    notes: existing?.notes ?? null,
+  });
+}
+
 /** Staff-side save through the same canonical path used when approving a submission. */
 export async function applySection(sb: any, userId: string, s: { offering_id: string; section: string; payload: Record<string, unknown> }) {
   return apply(sb, userId, s);
@@ -198,6 +233,7 @@ async function apply(sb: any, userId: string, s: any): Promise<unknown> {
     if (years != null && years > 0) setupFields.fundTermMonths = Math.round(years * 12);
     if (typeof p.fiscalYearEnd === "string" && p.fiscalYearEnd.trim()) setupFields.fiscalYearEnd = p.fiscalYearEnd.trim();
     await canon.saveFundSetupFields(userId, { offeringId: s.offering_id, fields, setupFields: Object.keys(setupFields).length ? setupFields : undefined });
+    await applyTargetAsset(userId, s.offering_id, p);
     if (p.legalName) {
       const { data: o } = await db().from("offerings").select("legal_entity_name").eq("id", s.offering_id).maybeSingle();
       if ((o?.legal_entity_name ?? "") !== p.legalName) await (canon as any).changeLegalName(userId, { offeringId: s.offering_id, legalName: String(p.legalName), reason: s.reviewed_by === undefined ? "Saved by fund manager (self-serve)" : "Submitted by fund manager; approved by Harmonious" });

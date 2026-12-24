@@ -54,6 +54,7 @@ export type SetupSnapshot = {
 export const SETUP_PLACES = {
   basic: "Basic Details",
   details: "Fund Details",
+  investment: "Target asset & purchase terms",
   jurisdiction: "Jurisdiction",
   ein: "EIN",
   fees: "Fees & Terms",

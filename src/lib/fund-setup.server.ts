@@ -824,7 +824,8 @@ export async function saveTargetAsset(
   userId: string,
   input: Record<string, any> & { setupId: string; assetName: string },
 ) {
-  await assertStaff(userId);
+  // Target assets are client-owned setup details: staff or the exact-fund manager may save them.
+  await assertSetupAccess(userId, input.setupId);
   const payload = {
     setup_id: input.setupId,
     asset_name: input.assetName,
@@ -844,7 +845,7 @@ export async function saveTargetAsset(
     updated_at: nowIso(),
   };
   const result = input['id']
-    ? await db().from("fund_target_assets").update(payload).eq("id", input['id']).select("*").single()
+    ? await db().from("fund_target_assets").update(payload).eq("id", input['id']).eq("setup_id", input.setupId).select("*").single()
     : await db()
         .from("fund_target_assets")
         .insert({ ...payload, created_by: userId })

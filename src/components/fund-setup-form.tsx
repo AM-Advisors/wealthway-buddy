@@ -7,7 +7,8 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { guidedSetupFn, staffSaveSetupFn } from "@/lib/fund-setup-guided.functions";
 import { submitFundInfoFn } from "@/lib/fund-manager-submissions.functions";
-import { FUND_TYPES } from "@/lib/fund-setup-canonical";
+import { FUND_TYPES, structureForFundType } from "@/lib/fund-setup-canonical";
+import { sectionApplies, type FundStructure } from "@/lib/fund-setup-model";
 import { BankBox, EditSheet, EinBox, SummaryBox } from "@/components/fund-setup-boxes";
 import { fieldSectionComplete } from "@/lib/fund-setup-complete";
 import { fundEinFn } from "@/lib/fund-tabs.functions";
@@ -53,7 +54,7 @@ export function FundSetupForm({ offeringId, mode, staffExtras, workspace = false
   const d: any = q.data;
   const prior = useMemo<Record<string, string>>(() => ({ ...(d?.onFile?.fees_team ?? {}), ...(d?.onFile?.fund_details ?? {}) }), [d]);
   const [vals, setVals] = useState<Record<string, string>>({});
-  const [open, setOpen] = useState<Record<string, boolean>>({ basic: true, details: true, jurisdiction: true });
+  const [open, setOpen] = useState<Record<string, boolean>>({ basic: true, details: true, investment: true, jurisdiction: true });
   const [busy, setBusy] = useState(false);
   const [editingSection, setEditingSection] = useState<string | null>(null);
   const isStaff = mode === "staff" && !!d?.isStaff;
@@ -68,6 +69,7 @@ export function FundSetupForm({ offeringId, mode, staffExtras, workspace = false
   if (q.isPending) return <div className="rounded-xl border bg-card p-6 text-sm text-muted-foreground">Loading setup…</div>;
   if (q.isError) return <div role="alert" className="rounded-xl border bg-card p-6 text-sm">{(q.error as Error).message}</div>;
 
+  const showTargetAsset = sectionApplies(structureForFundType(prior["fundType"]) as FundStructure, "investment");
   const v = (k: string) => vals[k] ?? prior[k] ?? "";
   const set = (k: string, x: string) => setVals((s) => ({ ...s, [k]: x }));
   const stepOf = (s: string) => (d.steps as any[]).find((x) => x.step === s);
@@ -122,6 +124,12 @@ export function FundSetupForm({ offeringId, mode, staffExtras, workspace = false
     const locked = !!f.section && waiting(f.section);
     const cls = "peer h-14 w-full rounded-xl border border-input bg-background px-4 pt-5 text-sm text-foreground outline-none transition focus:border-primary focus:ring-2 focus:ring-ring/30 disabled:opacity-60";
     const label = <span className="pointer-events-none absolute left-4 top-2 text-[11px] font-medium text-muted-foreground">{f.label}{f.required && " *"}</span>;
+    if (f.multiline) return (
+      <label className="relative block">
+        <textarea className={`${cls.replace("h-14", "min-h-28")} resize-y py-4 pt-6`} rows={4} placeholder={f.placeholder} value={v(f.key)} disabled={locked || f.disabled} onChange={(e) => set(f.key, e.target.value)} />
+        {label}
+      </label>
+    );
     if (f.options) return (
       <label className="relative block">
         <select className={`${cls} appearance-none pr-10`} value={v(f.key)} disabled={locked || f.disabled} onChange={(e) => set(f.key, e.target.value)}>
@@ -192,6 +200,7 @@ export function FundSetupForm({ offeringId, mode, staffExtras, workspace = false
       <FundOriginControl offeringId={offeringId} origin={d.fundOrigin} editable={isStaff} leadingAction={formationAction} />
       {fieldSection("basic")}
       {fieldSection("details")}
+      {showTargetAsset && fieldSection("investment")}
       {fieldSection("jurisdiction")}
       <FormationEvidenceSection offeringId={offeringId} kinds={["formation", "certificate"]} />
       <EinBox offeringId={offeringId} onChanged={refresh} footer={<RequestAnswersHere offeringId={offeringId} places={["ein"]} />} />

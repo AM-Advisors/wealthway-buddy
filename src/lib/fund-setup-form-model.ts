@@ -6,6 +6,7 @@ export type FieldDef = {
   required?: boolean;
   type?: "text" | "date" | "number";
   placeholder?: string;
+  multiline?: boolean;
   options?: readonly (readonly [string, string])[];
   disabled?: boolean;
   fixed?: string;
@@ -35,6 +36,14 @@ export const FORM_SECTIONS: { id: string; title: string; fields: FieldDef[] }[] 
     { key: "offeringCloseDate", label: "Close Date", section: fd, type: "date" },
     { key: "arbitrationCity", label: "Arbitration city (Subscription Agreement)", section: fd },
     { key: "arbitrationState", label: "Arbitration state (Subscription Agreement)", section: fd },
+  ] },
+  { id: "investment", title: "Target asset & purchase terms", fields: [
+    { key: "targetAssetName", label: "Target asset", section: fd, required: true },
+    { key: "targetAssetIssuer", label: "Issuer / company", section: fd },
+    { key: "targetAssetSecurityType", label: "Security type", section: fd },
+    { key: "targetAssetPurchaseAmount", label: "Purchase amount ($)", section: fd, type: "number" },
+    { key: "targetAssetClosingDate", label: "Expected closing date", section: fd, type: "date" },
+    { key: "targetAssetPurchaseTerms", label: "Purchase terms", section: fd, required: true, multiline: true, placeholder: "Price, units, valuation, closing conditions and other terms" },
   ] },
   { id: "jurisdiction", title: "Jurisdiction", fields: [
     { key: "country", label: "Country", disabled: true, fixed: "United States" },

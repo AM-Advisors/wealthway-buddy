@@ -217,6 +217,15 @@ export function autoCompletedKeys(f: { seriesMaster: string | null; hasEin: bool
   return { tasks, conditions };
 }
 
+/** A planned asset completes the investment-target task only when its purchase terms are recorded too. */
+export function targetAssetTermsComplete(a: { asset_name?: string | null; investment_terms?: unknown }) {
+  const terms = a.investment_terms;
+  const summary = terms && typeof terms === "object" && !Array.isArray(terms)
+    ? (terms as Record<string, unknown>)["summary"]
+    : terms;
+  return !!a.asset_name?.trim() && (typeof summary === "string" || typeof summary === "number") && String(summary).trim().length > 0;
+}
+
 /** Regulatory selections + investor eligibility rules derived from the fund's exemption. Form D / Blue Sky are decided at close. */
 export function derivedRegulatoryAndEligibility(regType: string | null | undefined, minInvestmentCents: number | null | undefined) {
   const r = String(regType ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");

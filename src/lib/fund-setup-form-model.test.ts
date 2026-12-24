@@ -15,6 +15,10 @@ describe("FORM_SECTIONS", () => {
     const details = FORM_SECTIONS.find((s) => s.id === "details")?.fields.map((f) => f.key) ?? [];
     expect(details.slice(0, 3)).toEqual(["displayName", "targetRaise", "minInvestment"]);
     expect(details).toContain("fiscalYearEnd");
+    const investment = FORM_SECTIONS.find((s) => s.id === "investment")?.fields ?? [];
+    expect(investment.map((f) => f.key)).toEqual(["targetAssetName", "targetAssetIssuer", "targetAssetSecurityType", "targetAssetPurchaseAmount", "targetAssetClosingDate", "targetAssetPurchaseTerms"]);
+    expect(investment.filter((f) => f.required).map((f) => f.key)).toEqual(["targetAssetName", "targetAssetPurchaseTerms"]);
+    expect(changedBySection({ targetAssetName: "Acme", targetAssetPurchaseTerms: "$10M preferred" }, {})).toEqual({ fund_details: { targetAssetName: "Acme", targetAssetPurchaseTerms: "$10M preferred" } });
     const all = FORM_SECTIONS.flatMap((s) => s.fields.map((f) => f.key));
     expect(new Set(all).size).toBe(all.length);
   });

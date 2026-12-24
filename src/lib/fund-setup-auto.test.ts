@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { autoCompletedKeys, seriesMasterName } from "./fund-setup-model";
+import { autoCompletedKeys, seriesMasterName, targetAssetTermsComplete } from "./fund-setup-model";
 
 describe("fund setup auto-completion", () => {
   it("series under a master completes formation and registered agent", () => {
@@ -29,5 +29,13 @@ describe("regulatory -> eligibility", () => {
   });
   it("506(c) requires accredited investors", () => {
     expect(derivedRegulatoryAndEligibility("506c", null)!.rules.accredited_required).toBe(true);
+  });
+});
+
+describe("target asset setup completion", () => {
+  it("requires both the planned asset and recorded purchase terms", () => {
+    expect(targetAssetTermsComplete({ asset_name: "Acme", investment_terms: { summary: "$10M preferred, closing December 31" } })).toBe(true);
+    expect(targetAssetTermsComplete({ asset_name: "Acme", investment_terms: { summary: " " } })).toBe(false);
+    expect(targetAssetTermsComplete({ asset_name: "", investment_terms: { summary: "$10M preferred" } })).toBe(false);
   });
 });
