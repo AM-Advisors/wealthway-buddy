@@ -1,5 +1,7 @@
+import { BankRelatedPicker, type RelatedChoice } from "@/components/bank-related-picker";
+import { bankAssignmentFromTag, bankAssignmentCount } from "@/lib/bank-line-assignment";
 import { useEffect, useMemo, useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient, useInfiniteQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { ArrowDown, ArrowDownLeft, ArrowUp, ArrowUpDown, ArrowUpRight, Check, ChevronLeft, ChevronRight, ChevronsUpDown, Plus, Search, X } from "lucide-react";
 import { toast } from "sonner";
@@ -25,7 +27,7 @@ import {
 import { managementFeeRecipient } from "@/lib/management-fee-attribution";
 import { ruleCategory } from "@/lib/fund-books-model";
 import { invalidateFund } from "@/lib/fund-query-keys";
-import { categorizeTransactionFn, categorizeTransactionsFn, setTransactionVendorFn, tagTransactionFn } from "@/lib/fund-tabs.functions";
+import { categorizeTransactionFn, categorizeTransactionsFn, setTransactionVendorFn, assignBankLineFn, bankAssignmentConflictsFn } from "@/lib/fund-tabs.functions";
 import { cn } from "@/lib/utils";
 import { fmtDate, usd } from "./shared";
 
@@ -33,7 +35,7 @@ const NONE = "__none";
 const PAGE = 50;
 const DEFAULT_VIEW = normalizeBankActivityView({});
 const CELL = "h-8 border-transparent bg-transparent px-2 shadow-none hover:border-input hover:bg-background";
-const SHOWS: [BankActivityShow, string][] = [["all", "All lines"], ["uncategorized", "No category yet"], ["no_vendor", "Payments with no vendor"], ["unmatched", "Nothing set yet"], ["investor", "Matched to an investor"], ["asset", "Matched to an asset"]];
+const SHOWS: [BankActivityShow, string][] = [["all", "All lines"], ["uncategorized", "No category yet"], ["unassigned", "Not assigned"], ["vendor", "Related to a vendor"], ["conflicts", "Review assignments"], ["unmatched", "Nothing set yet"], ["investor", "Matched to an investor"], ["asset", "Matched to an asset"]];
 
 type Props = {
   fundId: string; d: any; readOnly?: boolean; staff?: boolean;
@@ -57,20 +59,27 @@ export function Transactions({ fundId, d, readOnly = false, staff = false, canCo
   const [reviewSuggestions, setReviewSuggestions] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
 
-  const all = d.transactions as any[];
+  const loadConflicts = useServerFn(bankAssignmentConflictsFn);
+  const conflicts = useInfiniteQuery({ queryKey: ["bank-assignment-conflicts", fundId], initialPageParam: null as string | null,
+    queryFn: ({ pageParam }) => loadConflicts({ data: { fundId, after: pageParam } }),
+    getNextPageParam: (last) => last.length ? String(last[last.length - 1].id) : undefined,
+    enabled: view.show === "conflicts" && !readOnly,
+  });
+  const conflictRows = conflicts.data?.pages.flat() ?? [];
+  const all = view.show === "conflicts" && !readOnly ? conflictRows : d.transactions as any[];
   const investors = d.investors as { id: string; name: string }[];
   const vendors = (d.vendors ?? []) as string[];
   const investorName = (id: string) => investors.find((i) => i.id === id)?.name ?? null;
   const nameOf = (id: string) => investorName(id) ?? "this investor";
   const rows = useMemo(() => sortBankActivity(filterBankActivity(all, view, investorName), view.sort, view.direction, investorName), [all, view, investors]); // eslint-disable-line react-hooks/exhaustive-deps
-  const summary = useMemo(() => bankActivitySummary(all), [all]);
+  const summary = useMemo(() => bankActivitySummary(d.transactions), [d.transactions]);
   const visible = rows.slice(0, shown);
-  const open = openId ? all.find((t) => t.id === openId) ?? null : null;
+  const open = openId ? [...all, ...d.transactions].find((t: any) => t.id === openId) ?? null : null;
   const openIndex = open ? rows.findIndex((t) => t.id === open.id) : -1;
   const filtered = view.query !== "" || view.show !== "all" || view.flow !== "all" || view.category !== "all";
   const usedCategories = [...new Set(all.map((t) => t.books?.category).filter(Boolean))].sort() as string[];
 
-  const refreshBooks = () => { void invalidateFund(qc, fundId); void qc.invalidateQueries({ queryKey: ["fund-books", fundId] }); };
+  const refreshBooks = () => { void qc.invalidateQueries({ queryKey: ["bank-assignment-conflicts", fundId] }); void invalidateFund(qc, fundId); void qc.invalidateQueries({ queryKey: ["fund-books", fundId] }); };
   const categorize = useServerFn(categorizeTransactionFn);
   const cm = useMutation({
     mutationFn: (v: { id: string; category: string | null }) => categorize({ data: { fundId, bankTransactionId: v.id, category: v.category } }),
@@ -89,16 +98,16 @@ export function Transactions({ fundId, d, readOnly = false, staff = false, canCo
       void qc.invalidateQueries({ queryKey: ["fund-books", fundId] });
       // Statement review shows the same record, so it reloads too.
       void qc.invalidateQueries({ queryKey: ["bank-statement-detail", fundId] });
-      if (v.ids.length > 1) { toast.success(`Vendor saved on ${v.ids.length} lines.`); setPicked(new Set()); return; }
-      const similar = v.from && r?.vendor ? similarWithoutVendor(v.from, all) : [];
-      if (similar.length) toast.success(`Vendor saved as ${r.vendor}.`, { duration: 10000, action: { label: `Also name ${similar.length} similar line${similar.length === 1 ? "" : "s"}`, onClick: () => vm.mutate({ ids: similar.slice(0, 100), vendor: r.vendor }) } });
+      if (v.ids.length > 1) { toast.success(`Vendor saved on ${r.count} lines. ${r.skipped ?? 0} investor or asset lines left unchanged.`); setPicked(new Set()); return; }
+      refreshBooks();
     },
     onError: (e: Error) => toast.error(e.message),
   });
-  const tag = useServerFn(tagTransactionFn);
+  const tag = useServerFn(assignBankLineFn);
   const m = useMutation({
-    mutationFn: (v: { id: string; onboardingId: string | null; assetLabel: string | null }) => tag({ data: { fundId, bankTransactionId: v.id, onboardingId: v.onboardingId, assetLabel: v.assetLabel } }),
+    mutationFn: (v: { row: any; choice: RelatedChoice }) => tag({ data: { fundId, bankTransactionId: v.row.id, ...v.choice, expected: bankAssignmentFromTag(v.row.tag) } }),
     onSuccess: (r: any) => {
+      refreshBooks();
       if (r?.funding === "funded") toast.success("Wire counted. This investor is now funded.");
       else if (r?.funding === "counted") toast.success("Wire counted toward this investor. The amount doesn't equal their commitment yet.");
       else if (r?.funding === "not_counted") toast.error(`Investor saved on this line, but the wire was not counted toward funding. ${r.note ?? ""}`.trim());
@@ -112,40 +121,29 @@ export function Transactions({ fundId, d, readOnly = false, staff = false, canCo
     },
     onError: (e: Error) => toast.error(e.message),
   });
-  const pickInvestor = (t: any, v: string) => {
-    const onboardingId = v === NONE ? null : v;
-    // Harmonious or the fund's manager picking the investor on an incoming wire counts it toward their funding, so ask first.
-    if (canCount && onboardingId && t.direction !== "out" && Number(t.amount_cents) > 0 && !t.countedOnboardingId
-      && !window.confirm(`Count this ${usd(Math.abs(Number(t.amount_cents)))} wire toward ${nameOf(onboardingId)}'s funding? This can't be undone here.`)) return;
-    m.mutate({ id: t.id, onboardingId, assetLabel: t.tag?.asset_label ?? null });
-  };
-  const pickAsset = (t: any, v: string) => m.mutate({ id: t.id, onboardingId: t.tag?.onboarding_id ?? null, assetLabel: v === NONE ? null : v });
-  const pickVendor = (t: any, vendor: string | null) => vm.mutate({ ids: [t.id], vendor, from: t });
-
-  const investorOptions: SearchableOption[] = [{ value: NONE, label: "No investor" }, ...investors.map((i) => ({ value: i.id, label: i.name }))];
-  const assetOptions: SearchableOption[] = [{ value: NONE, label: "No asset" }, ...(d.assets as string[]).map((a) => ({ value: a, label: a }))];
+  const valueOf = (t: any) => bankAssignmentCount(bankAssignmentFromTag(t.tag)) > 1 ? "conflict" : rowInvestorId(t) ? `inv:${rowInvestorId(t)}` : rowAsset(t) ? `asset:${rowAsset(t)}` : rowVendor(t) ? `vendor:${rowVendor(t)}` : "none";
+  const recordedChoices = (t: any) => [t.tag?.onboarding_id ? `Investor: ${nameOf(t.tag.onboarding_id)}` : null, rowAsset(t) ? `Asset: ${rowAsset(t)}` : null, rowVendor(t) ? `Vendor: ${rowVendor(t)}` : null].filter(Boolean).join(" · ");
+  const relatedName = (t: any) => bankAssignmentCount(bankAssignmentFromTag(t.tag)) > 1 ? "Review assignments" : rowInvestorId(t) ? nameOf(rowInvestorId(t)!) : rowAsset(t) ?? rowVendor(t) ?? "Not assigned";
+  const related = (t: any) => readOnly ? <span className="break-words">{relatedName(t)}</span> : <BankRelatedPicker key={`${t.id}-${valueOf(t)}`} value={valueOf(t)} label={`Related to ${rowDescription(t)}`} vendors={vendors} investors={investors} assets={(d.assets as string[]).map((a) => ({ id: a, name: a }))} counted={!!t.countedOnboardingId} countedInvestor={t.countedOnboardingId ?? undefined} onSave={async (choice) => {
+    if (canCount && choice.investor && t.direction !== "out" && Number(t.amount_cents) > 0 && !t.countedOnboardingId && !window.confirm(`Count this ${usd(Math.abs(Number(t.amount_cents)))} wire toward ${nameOf(choice.investor)}'s funding? This cannot be undone here.`)) throw new Error("Assignment not saved. Funding confirmation was canceled.");
+    return m.mutateAsync({ row: t, choice });
+  }} />;
   const categoryOptions = (t: any): SearchableOption[] => [{ value: NONE, label: "No category" }, ...categoryChoices(t.direction === "out" ? "out" : "in").map((c) => ({ value: c.value, label: c.label, detail: c.group }))];
   const suggestedCategory = (t: any) => t.books ? null : ruleCategory(rowDescription(t), t.direction === "out" ? "out" : "in");
 
   const sortBy = (field: BankActivitySort) => setView({ sort: field, direction: view.sort === field ? (view.direction === "asc" ? "desc" : "asc") : field === "posted_on" || field === "amount" ? "desc" : "asc" });
   const toggle = (id: string, on: boolean) => setPicked((prev) => { const next = new Set(prev); if (on) next.add(id); else next.delete(id); return next; });
   const pickedIds = [...picked].filter((id) => rows.some((t) => t.id === id));
+  const bulkVendorExcluded = pickedIds.filter((id) => { const t = rows.find((r) => r.id === id); return t && (rowInvestorId(t) || rowAsset(t)); }).length;
   const allVisiblePicked = visible.length > 0 && visible.every((t) => picked.has(t.id));
   const attribution = (t: any) => managementFeeRecipient(t.books?.category, d.managerName);
   const amount = (t: any) => <span className={cn("whitespace-nowrap font-medium tabular-nums", t.direction !== "out" && "text-success")}>{t.direction === "out" ? "-" : "+"}{usd(Math.abs(Number(t.amount_cents)))}</span>;
 
   const editors = {
-    vendor: (t: any, className?: string) => <VendorPicker value={rowVendor(t)} vendors={vendors} disabled={vm.isPending} className={className} onChange={(v) => pickVendor(t, v)} />,
     category: (t: any, className?: string) => <SearchableSelect aria-label="Category" placeholder="Add category" searchPlaceholder="Search categories…" className={className ?? ""} options={categoryOptions(t)} value={t.books?.category ?? ""} disabled={cm.isPending} onValueChange={(v) => cm.mutate({ id: t.id, category: v === NONE ? null : v })} />,
-    investor: (t: any, className?: string) => t.countedOnboardingId
-      ? <span className="block px-2 font-medium">{nameOf(t.countedOnboardingId)}</span>
-      : <SearchableSelect aria-label="Investor" placeholder="Add investor" searchPlaceholder="Search investors…" className={className ?? ""} options={investorOptions} value={t.tag?.onboarding_id ?? ""} disabled={m.isPending} onValueChange={(v) => pickInvestor(t, v)} />,
-    asset: (t: any, className?: string) => <SearchableSelect aria-label="Asset" placeholder="Add asset" searchPlaceholder="Search assets…" className={className ?? ""} options={assetOptions} value={rowAsset(t) ?? ""} disabled={m.isPending} onValueChange={(v) => pickAsset(t, v)} />,
   };
   const hints = {
-    vendor: (t: any) => { const sug = suggestedVendor(t, all); return sug ? <button type="button" className="ml-2 mt-0.5 text-left text-xs text-primary underline" disabled={vm.isPending} onClick={() => pickVendor(t, sug)}>Use {sug}</button> : null; },
     category: (t: any) => { const sug = suggestedCategory(t); return sug ? <button type="button" className="ml-2 mt-0.5 text-left text-xs text-primary underline" disabled={cm.isPending} onClick={() => cm.mutate({ id: t.id, category: sug })}>Use suggested: {sug}</button> : null; },
-    investor: (t: any) => t.countedOnboardingId ? <Badge className="ml-2 mt-1">Counted toward funding</Badge> : canCount && t.tag?.onboarding_id && t.direction !== "out" ? <button type="button" className="ml-2 mt-0.5 text-left text-xs text-primary underline" disabled={m.isPending} onClick={() => pickInvestor(t, t.tag.onboarding_id)}>Not counted yet. Count toward funding</button> : null,
   };
   const plain = (value: string | null, empty: string) => value ?? <span className="text-muted-foreground">{empty}</span>;
 
@@ -153,17 +151,20 @@ export function Transactions({ fundId, d, readOnly = false, staff = false, canCo
     <Card>
       <CardHeader>
         <CardTitle className="text-base">Bank activity</CardTitle>
-        <CardDescription>{readOnly ? "Recorded bank activity with its vendors, categories and investor or asset matches. These records cannot be changed here." : `Name the vendor and pick a category on each line so it shows in the books. Match incoming wires to the investor they came from and payments to the asset they were for. ${staff ? "Picking the investor on an incoming wire counts it toward their funding right away." : "Harmonious confirms each investor wire before it counts toward funding."}`}</CardDescription>
+        <CardDescription>Choose one related vendor, investor or asset per line. Category describes how it appears in the books. Original bank descriptions stay unchanged.{!readOnly && canCount ? " Confirming an incoming investor wire counts it toward funding through the existing checks." : ""}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
-        {all.length === 0 ? <p className="py-6 text-center text-sm text-muted-foreground">{readOnly ? "No bank transactions have been recorded." : "No transactions yet. Apply a statement or add one below."}</p> : <>
+        {view.show === "conflicts" && <div className="space-y-2"><Button variant="outline" onClick={() => setView({ show: "all" })}>Back to all lines</Button>{!readOnly && conflicts.isPending && <p role="status">Loading conflicting assignments…</p>}{!readOnly && conflicts.isError && <p role="alert">Could not load conflicting assignments. <Button variant="outline" onClick={() => void conflicts.refetch()}>Try again</Button></p>}{conflicts.hasNextPage && <Button variant="outline" disabled={conflicts.isFetchingNextPage} onClick={() => void conflicts.fetchNextPage()}>Load more assignments</Button>}</div>}
+        {all.length === 0 && !(view.show === "conflicts" && (conflicts.isPending || conflicts.isError)) ? <p className="py-6 text-center text-sm text-muted-foreground">{view.show === "conflicts" ? "No conflicting assignments in the loaded review list." : readOnly ? "No bank transactions have been recorded." : "No transactions yet. Apply a statement or add one below."}</p> : <>
           <div className="grid grid-cols-2 gap-2 lg:grid-cols-4" aria-label="Bank activity summary">
             <Tile label="Money in" value={usd(summary.inCents)} active={view.flow === "in"} onClick={() => setView({ flow: view.flow === "in" ? "all" : "in" })} />
             <Tile label="Money out" value={usd(summary.outCents)} active={view.flow === "out"} onClick={() => setView({ flow: view.flow === "out" ? "all" : "out" })} />
             <Tile label="No category yet" value={String(summary.needCategory)} active={view.show === "uncategorized"} onClick={() => setView({ show: view.show === "uncategorized" ? "all" : "uncategorized" })} />
-            <Tile label="Payments with no vendor" value={String(summary.needVendor)} active={view.show === "no_vendor"} onClick={() => setView({ show: view.show === "no_vendor" ? "all" : "no_vendor" })} />
+            <Tile label="Not assigned" value={String(summary.needVendor)} active={view.show === "unassigned"} onClick={() => setView({ show: view.show === "unassigned" ? "all" : "unassigned" })} />
           </div>
 
+          <div className="flex flex-wrap gap-2"><Button variant={view.show === "conflicts" ? "default" : "outline"} onClick={() => setView({ show: view.show === "conflicts" ? "all" : "conflicts" })}>Review assignments</Button></div>
+          {view.show === "conflicts" && <p className="rounded-md border bg-muted/30 p-3 text-sm">Older lines with several assignments appear here for individual review. Open a line to choose one. Nothing is changed automatically; counted investor wires stay protected.</p>}
           <div className="flex flex-wrap gap-2">
             <div className="relative min-w-56 flex-1 basis-full lg:basis-0">
               <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
@@ -190,7 +191,7 @@ export function Transactions({ fundId, d, readOnly = false, staff = false, canCo
                 <Label htmlFor={`bank-sort-${fundId}`} className="text-sm">Sort</Label>
                 <Select value={`${view.sort}:${view.direction}`} onValueChange={(v) => { const [sort, direction] = v.split(":"); setView({ sort: sort as BankActivitySort, direction: direction as "asc" | "desc" }); }}>
                   <SelectTrigger id={`bank-sort-${fundId}`} className="h-8 w-48"><SelectValue /></SelectTrigger>
-                  <SelectContent>{([["posted_on:desc", "Newest first"], ["posted_on:asc", "Oldest first"], ["amount:desc", "Largest amount"], ["amount:asc", "Smallest amount"], ["description:asc", "Description A to Z"], ["vendor:asc", "Vendor A to Z"], ["category:asc", "Category A to Z"], ["investor:asc", "Investor A to Z"], ["asset:asc", "Asset A to Z"]] as const).map(([v, l]) => <SelectItem key={v} value={v}>{l}</SelectItem>)}</SelectContent>
+                  <SelectContent>{([["posted_on:desc", "Newest first"], ["posted_on:asc", "Oldest first"], ["amount:desc", "Largest amount"], ["amount:asc", "Smallest amount"], ["description:asc", "Description A to Z"], ["assignment:asc", "Related name A to Z"], ["category:asc", "Category A to Z"], ["investor:asc", "Investor A to Z"], ["asset:asc", "Asset A to Z"]] as const).map(([v, l]) => <SelectItem key={v} value={v}>{l}</SelectItem>)}</SelectContent>
                 </Select>
               </div>
               {filtered && <Button size="sm" variant="ghost" onClick={() => { setQueryText(""); setView({ query: "", show: "all", flow: "all", category: "all" }); }}>Clear filters</Button>}
@@ -199,7 +200,7 @@ export function Transactions({ fundId, d, readOnly = false, staff = false, canCo
 
           {!readOnly && pickedIds.length > 0 && (
             <div role="region" aria-label="Selected lines" className="flex flex-wrap items-center gap-2 rounded-md border bg-muted/40 p-2">
-              <p className="px-1 text-sm font-medium">{pickedIds.length} selected</p>
+              <p className="px-1 text-sm font-medium">{pickedIds.length} selected</p><p className="text-xs text-muted-foreground">Vendor changes will leave {bulkVendorExcluded} investor or asset lines unchanged. Review those individually.</p>
               <div className="w-52"><SearchableSelect aria-label="Category for selected lines" placeholder="Set category" searchPlaceholder="Search categories…" options={categoryChoices("out").map((c) => ({ value: c.value, label: c.label, detail: c.group }))} value="" disabled={bulkCategory.isPending} onValueChange={(v) => bulkCategory.mutate({ ids: pickedIds.slice(0, 100), category: v })} /></div>
               <div className="w-52"><VendorPicker value={null} vendors={vendors} disabled={vm.isPending} placeholder="Set vendor" label="Vendor for selected lines" onChange={(v) => { if (v) vm.mutate({ ids: pickedIds.slice(0, 100), vendor: v }); }} /></div>
               <Button size="sm" variant="outline" onClick={() => setBulkReview(pickedIds.slice(0, 20))}>Review matching suggestions</Button>
@@ -210,16 +211,15 @@ export function Transactions({ fundId, d, readOnly = false, staff = false, canCo
 
           {rows.length === 0 ? <p className="rounded-md border border-dashed p-6 text-center text-sm text-muted-foreground">Nothing matches. Try clearing the filters.</p> : <>
             <div className="hidden overflow-x-auto rounded-md border md:block">
-              <table className="w-full min-w-[980px] text-sm">
+              <table className="w-full min-w-[720px] text-sm">
                 <thead className="bg-muted/40 text-left"><tr>
                   {!readOnly && <th className="w-9 px-3 py-2"><Checkbox aria-label="Select all lines shown" checked={allVisiblePicked} onCheckedChange={(on) => setPicked(on ? new Set(visible.map((t) => t.id)) : new Set())} /></th>}
                   <SortHeader label="Date" field="posted_on" view={view} onSort={sortBy} />
                   <SortHeader label="Description" field="description" view={view} onSort={sortBy} />
                   <SortHeader label="Amount" field="amount" view={view} onSort={sortBy} className="text-right" />
-                  <SortHeader label="Vendor" field="vendor" view={view} onSort={sortBy} />
+                  <SortHeader label="Related to" field="assignment" view={view} onSort={sortBy} />
                   <SortHeader label="Category" field="category" view={view} onSort={sortBy} />
-                  <SortHeader label="Investor" field="investor" view={view} onSort={sortBy} />
-                  <SortHeader label="Asset" field="asset" view={view} onSort={sortBy} />
+
                 </tr></thead>
                 <tbody>
                   {visible.map((t) => (
@@ -234,10 +234,9 @@ export function Transactions({ fundId, d, readOnly = false, staff = false, canCo
                         </button>
                       </td>
                       <td className="px-3 py-3 text-right">{amount(t)}</td>
-                      <td className="w-40 px-1 py-2">{readOnly ? <span className="px-2">{plain(rowVendor(t), "No vendor")}</span> : <>{editors.vendor(t, CELL)}{hints.vendor(t)}</>}</td>
+                      <td className="w-64 px-2 py-2">{related(t)}{view.show === "conflicts" && <p className="mt-1 break-words text-xs text-muted-foreground">Recorded: {recordedChoices(t)}</p>}{t.countedOnboardingId && <Badge className="mt-1">Counted toward funding</Badge>}</td>
                       <td className="w-48 px-1 py-2">{readOnly ? <span className="px-2">{plain(t.books?.category ?? null, "No category")}</span> : <>{editors.category(t, CELL)}{hints.category(t)}</>}</td>
-                      <td className="w-40 px-1 py-2">{readOnly ? <span className="px-2">{plain(rowInvestorId(t) ? nameOf(rowInvestorId(t)!) : null, "Not matched")}</span> : <>{editors.investor(t, CELL)}{hints.investor(t)}</>}</td>
-                      <td className="w-40 px-1 py-2">{readOnly ? <span className="px-2">{plain(rowAsset(t), "Not matched")}</span> : editors.asset(t, CELL)}</td>
+
                     </tr>
                   ))}
                 </tbody>
@@ -250,14 +249,13 @@ export function Transactions({ fundId, d, readOnly = false, staff = false, canCo
                 return <li key={t.id}>
                   <button type="button" className="w-full rounded-md border p-3 text-left focus-visible:outline-hidden focus-visible:ring-3 focus-visible:ring-ring" onClick={() => { setReviewSuggestions(false); setOpenId(t.id); }}>
                     <span className="grid grid-cols-[minmax(0,1fr)_auto] gap-3">
-                      <span className="min-w-0"><span className="block break-words font-medium">{rowVendor(t) ?? (rowDescription(t) || "No description")}</span><span className="block text-xs text-muted-foreground">{fmtDate(t.posted_on)}{rowVendor(t) ? ` · ${rowDescription(t)}` : ""}</span></span>
+                      <span className="min-w-0"><span className="block break-words font-medium">{relatedName(t)}</span><span className="block text-xs text-muted-foreground">{fmtDate(t.posted_on)}{` · ${rowDescription(t)}`}</span></span>
                       {amount(t)}
                     </span>
                     <span className="mt-2 flex flex-wrap gap-1">
                       {t.books?.category && <Badge variant="secondary">{t.books.category}</Badge>}
                       {attribution(t) && <Badge variant="outline">{attribution(t)}</Badge>}
-                      {investor && <Badge variant="outline">{nameOf(investor)}</Badge>}
-                      {rowAsset(t) && <Badge variant="outline">{rowAsset(t)}</Badge>}
+                      <Badge variant="outline">{relatedName(t)}</Badge>
                       {needs.map((n) => <Badge key={n} variant="outline" className="border-warning text-warning">Needs {n.toLowerCase()}</Badge>)}
                     </span>
                   </button>
@@ -279,10 +277,8 @@ export function Transactions({ fundId, d, readOnly = false, staff = false, canCo
             <div className="mt-4 space-y-5">
               <div className="rounded-md bg-muted/40 p-3 text-sm"><p className="text-xs text-muted-foreground">From the bank</p><p className="break-words font-medium">{rowDescription(open) || "No description"}</p>{open.name && open.description && open.description !== open.name && <p className="mt-1 break-words text-xs text-muted-foreground">{open.description}</p>}{String(open.description ?? "").startsWith("From statement ") && <p className="mt-1 text-xs text-muted-foreground">{readOnly ? "Statement review shows this same record." : "Changes here show in Statement review too."}</p>}</div>
               {!readOnly && <div className="space-y-3"><Button variant="outline" size="sm" onClick={() => setReviewSuggestions(!reviewSuggestions)}>{reviewSuggestions ? "Hide suggestions" : "Review matching suggestions"}</Button>{reviewSuggestions && <BankActivitySuggestions key={open.id} fundId={fundId} ids={[open.id]} investors={investors} staff={staff} />}</div>}
-              <Field label="Vendor" help={readOnly ? undefined : "Who was paid or who paid. Pick one or type a new name."}>{readOnly ? plain(rowVendor(open), "No vendor") : <>{editors.vendor(open)}{hints.vendor(open)}</>}</Field>
+              <Field label="Related to" help="Choose one vendor, investor or asset. Changes replace the previous assignment.">{view.show === "conflicts" && <p className="mb-2 break-words text-xs">Recorded: {recordedChoices(open)}</p>}{related(open)}</Field>
               <Field label="Category" help={readOnly ? undefined : "How this line shows in the books."}>{readOnly ? plain(open.books?.category ?? null, "No category") : <>{editors.category(open)}{hints.category(open)}</>}</Field>
-              <Field label="Investor" help={readOnly ? undefined : open.direction === "out" ? "For money paid to an investor, such as a distribution." : canCount ? "The investor this wire came from. Picking one counts it toward their funding." : "The investor this wire came from. Harmonious or the fund's manager confirms it before it counts toward funding."}>{readOnly ? plain(rowInvestorId(open) ? nameOf(rowInvestorId(open)!) : null, "Not matched") : <>{editors.investor(open)}{hints.investor(open)}</>}</Field>
-              <Field label="Asset" help={readOnly ? undefined : "The investment this money was for or came from."}>{readOnly ? plain(rowAsset(open), "Not matched") : editors.asset(open)}</Field>
               <div className="flex items-center justify-between gap-2 border-t pt-4">
                 <Button variant="outline" size="sm" disabled={openIndex <= 0} onClick={() => setOpenId(rows[openIndex - 1]?.id ?? null)}><ChevronLeft className="mr-1 size-4" aria-hidden />Previous</Button>
                 <p className="text-xs text-muted-foreground">{openIndex >= 0 ? `${openIndex + 1} of ${rows.length}` : "Not in this view"}</p>

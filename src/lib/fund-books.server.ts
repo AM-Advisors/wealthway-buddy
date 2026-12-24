@@ -243,7 +243,7 @@ export async function statementDetail(uid: string, fundId: string, uploadId: str
   };
 }
 
-export async function updateLine(uid: string, fundId: string, i: { lineId: string; category: string | null; onboardingId: string | null; assetId?: string | null | undefined; vendor?: string | null | undefined; skip: boolean }) {
+export async function updateLine(uid: string, fundId: string, i: { lineId: string; category: string | null; onboardingId: string | null; assetId?: string | null | undefined; vendor?: string | null | undefined; assignmentChanged?: boolean | undefined; expectedAssignment?: { investor: string | null; asset: string | null; vendor: string | null } | undefined; skip: boolean }) {
   await assertFund(uid, fundId);
   const d = await db();
   if (i.category && !STATEMENT_CATEGORIES.includes(i.category)) throw new Error("Pick a category from the list.");
@@ -251,10 +251,17 @@ export async function updateLine(uid: string, fundId: string, i: { lineId: strin
   const assetId = i.onboardingId ? null : (i.assetId ?? null);
   const vendor = i.onboardingId || assetId ? null : (i.vendor?.trim() || null);
   if (assetId) { const { data } = await d.from("portfolio_assets").select("id").eq("id", assetId).eq("offering_id", fundId).maybeSingle(); if (!data) throw new Error("That investment is not in this fund."); }
-  const { data: l } = await d.from("bank_statement_lines").select("id, applied_tx_id").eq("id", i.lineId).eq("offering_id", fundId).maybeSingle();
+  const { data: l } = await d.from("bank_statement_lines").select("*").eq("id", i.lineId).eq("offering_id", fundId).maybeSingle();
   if (!l) throw new Error("Line not found.");
   if ((l as any).applied_tx_id) throw new Error("This line is already in Bank activity. Change it there and it will show here too.");
-  await d.from("bank_statement_lines").update({ confirmed_category: i.category, matched_onboarding_id: i.onboardingId, matched_asset_id: assetId, matched_vendor: vendor, skip: i.skip }).eq("id", i.lineId);
+  const current = { investor: l.matched_onboarding_id ?? null, asset: l.matched_asset_id ?? null, vendor: l.matched_vendor ?? null };
+  if (i.assignmentChanged && [i.onboardingId, i.assetId, i.vendor].filter(Boolean).length > 1) throw new Error("Choose one vendor, investor or asset.");
+  if (i.assignmentChanged && i.expectedAssignment && JSON.stringify(current) !== JSON.stringify(i.expectedAssignment)) throw new Error("This line changed. Refresh before saving.");
+  const next = i.assignmentChanged ? { matched_onboarding_id: i.onboardingId, matched_asset_id: assetId, matched_vendor: vendor } : {};
+  let query = d.from("bank_statement_lines").update({ confirmed_category: i.category, ...next, skip: i.skip }).eq("id", i.lineId).eq("offering_id", fundId).is("applied_tx_id", null);
+  for (const key of ["matched_onboarding_id", "matched_asset_id", "matched_vendor"]) query = l[key] == null ? query.is(key, null) : query.eq(key, l[key]);
+  const result = await query.select("id").maybeSingle();
+  if (result.error || !result.data) throw new Error("This line changed. Refresh before saving.");
   return { ok: true };
 }
 
@@ -270,6 +277,7 @@ export async function applyStatement(uid: string, fundId: string, uploadId: stri
   const tie = balanceTie((u as any).opening_balance_cents == null ? null : Number((u as any).opening_balance_cents), (u as any).closing_balance_cents == null ? null : Number((u as any).closing_balance_cents), lines.map((l) => ({ amount_cents: Number(l.amount_cents), direction: l.direction })));
   if (!tie.ties) throw new Error(`The statement doesn't balance: it's off by $${(Math.abs(tie.gapCents) / 100).toFixed(2)}. Check the lines before applying.`);
   const todo = lines.filter((l) => !l.skip && !l.applied_tx_id);
+  if (todo.some((l) => [l.matched_onboarding_id, l.matched_asset_id, l.matched_vendor].filter(Boolean).length > 1)) throw new Error("Review the conflicting assignments and choose one per line before applying.");
   // Lines Bank activity already has are connected to that record, never added a second time.
   const recordedByLine = await recordedTransactions(fundId, lines);
   const recordedActivity = await activityRecords(fundId, [...recordedByLine.values()]);
@@ -293,11 +301,10 @@ export async function applyStatement(uid: string, fundId: string, uploadId: stri
       if (fill.category && fill.category !== "Transfer (not income)") await tabs.categorizeTransaction(uid, fundId, existing.bankTransactionId, fill.category);
       if (fill.vendor) await tabs.setTransactionVendor(uid, fundId, [existing.bankTransactionId], fill.vendor);
       if (fill.assetId) {
-        const saved = await d.from("fund_transaction_tags").upsert({ bank_transaction_id: existing.bankTransactionId, offering_id: fundId, portfolio_asset_id: fill.assetId, asset_label: assetNames.get(fill.assetId) ?? null, tagged_by: uid, updated_at: new Date().toISOString() });
-        if (saved.error) throw new Error(statementLineError(l, "bank", saved.error.message));
+        await (await import("./bank-line-assignment.server")).saveBankAssignment(uid, fundId, existing.bankTransactionId, { investor: null, asset: fill.assetId, label: assetNames.get(fill.assetId) ?? null, vendor: null });
       }
       if (fill.onboardingId) {
-        const picked = await tabs.tagTransaction(uid, fundId, { bankTransactionId: existing.bankTransactionId, onboardingId: String(fill.onboardingId), assetLabel: fill.assetId ? assetNames.get(fill.assetId) ?? null : existing.assetLabel });
+        const picked = await tabs.tagTransaction(uid, fundId, { bankTransactionId: existing.bankTransactionId, onboardingId: String(fill.onboardingId), assetLabel: null });
         if (picked.note) receiptNotes.push(`${l.description}: ${picked.note}`);
       }
       const linked = await d.from("bank_statement_lines").update({ applied_tx_id: existing.bankTransactionId, confirmed_category: existing.category ?? fill.category ?? l.confirmed_category ?? null }).eq("id", l.id);
@@ -319,7 +326,8 @@ export async function applyStatement(uid: string, fundId: string, uploadId: stri
     if (error || !tx) throw new Error(error?.code === "23505" ? already : statementLineError(l, "bank", error?.message));
     if (l.matched_onboarding_id || l.matched_asset_id || l.matched_vendor) {
       const assetName = l.matched_asset_id ? assetNames.get(l.matched_asset_id) ?? null : null;
-      await d.from("fund_transaction_tags").upsert({ bank_transaction_id: tx.id, offering_id: fundId, onboarding_id: l.matched_onboarding_id ?? null, portfolio_asset_id: l.matched_asset_id ?? null, vendor_name: l.matched_vendor ?? null, asset_label: assetName ?? l.matched_vendor ?? null, tagged_by: uid, updated_at: new Date().toISOString() });
+      if ([l.matched_onboarding_id, l.matched_asset_id, l.matched_vendor].filter(Boolean).length > 1) throw new Error("Review this line and choose one vendor, investor or asset before applying.");
+      await (await import("./bank-line-assignment.server")).saveBankAssignment(uid, fundId, tx.id, { investor: l.matched_onboarding_id ?? null, asset: l.matched_asset_id ?? null, vendor: l.matched_vendor ?? null, label: assetName });
     }
     const { data: linkedRows } = await d.from("fund_expense_records").select("id").eq("bank_line_id", l.id).neq("status", "rejected").limit(1);
     const { data: linkedInv } = await d.from("fund_investment_transactions").select("id").eq("bank_line_id", l.id).neq("status", "rejected").limit(1);
@@ -665,7 +673,7 @@ export async function addManualTransaction(uid: string, fundId: string, t: { pos
     direction: t.direction, currency: "USD", dedupe_key: key, reference: t.reference || "manual",
   }).select("id").single();
   if (error) throw new Error(error.code === "23505" ? "DUPLICATE - REVIEW REQUIRED: this bank line is already recorded." : "Couldn't record the bank line.");
-  if (t.onboardingId) await d.from("fund_transaction_tags").upsert({ bank_transaction_id: tx.id, offering_id: fundId, onboarding_id: t.onboardingId, asset_label: null, tagged_by: uid, updated_at: new Date().toISOString() });
+  if (t.onboardingId) await (await import("./bank-line-assignment.server")).saveBankAssignment(uid, fundId, tx.id, { investor: t.onboardingId, asset: null, label: null, vendor: null });
   if (t.category && statementLineBooksAction({ category: t.category, alreadyBooked: false }) === "ledger") {
     await d.from("fund_ledger_entries").insert({ offering_id: fundId, entry_date: t.postedOn, description: t.description, category: t.category, direction: t.direction, amount_cents: t.amountCents, bank_transaction_id: tx.id, created_by: uid });
   }

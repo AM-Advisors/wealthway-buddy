@@ -1,3 +1,4 @@
+import { BankRelatedPicker } from "@/components/bank-related-picker";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
@@ -26,7 +27,7 @@ import { ManualLineForm, RemoveManualLine } from "./manual-books-entry";
 import { fmtDate, usd } from "./shared";
 
 const keep = (line: any) => ({ onboardingId: line.matched_onboarding_id ?? null, assetId: line.matched_asset_id ?? null, vendor: line.matched_vendor ?? null });
-const assignValue = (line: any) => line.matched_onboarding_id ? `inv:${line.matched_onboarding_id}` : line.matched_asset_id ? `asset:${line.matched_asset_id}` : line.matched_vendor ? `vendor:${line.matched_vendor}` : "none";
+const assignValue = (line: any) => [line.matched_onboarding_id, line.matched_asset_id, line.matched_vendor].filter(Boolean).length > 1 ? "conflict" : line.matched_onboarding_id ? `inv:${line.matched_onboarding_id}` : line.matched_asset_id ? `asset:${line.matched_asset_id}` : line.matched_vendor ? `vendor:${line.matched_vendor}` : "none";
 const assignLabel = (line: any, investors: { id: string; name: string }[], statement: any) => {
   const investor = line.matched_onboarding_id ? (investors.find((item) => item.id === line.matched_onboarding_id)?.name ?? "Investor") : null;
   const asset = line.matched_asset_id ? (statement.investments?.find((item: any) => item.id === line.matched_asset_id)?.name ?? "Investment") : null;
@@ -291,7 +292,7 @@ function StatementDetail({ statement, summary, fundId, investors, canEnter, read
   </div>;
 }
 
-function StatementLineCard({ line, statement, investors, editable, canEnter, mutation, editableNote = false }: { editableNote?: boolean; line: any; statement: any; investors: { id: string; name: string }[]; editable: boolean; canEnter: boolean; mutation: { mutate: (input: any) => void } }) {
+function StatementLineCard({ line, statement, investors, editable, canEnter, mutation, editableNote = false }: { editableNote?: boolean; line: any; statement: any; investors: { id: string; name: string }[]; editable: boolean; canEnter: boolean; mutation: { mutate: (input: any) => void; mutateAsync: (input: any) => Promise<unknown> } }) {
   const category = line.confirmed_category ?? line.suggested_category ?? "";
   const attributedTo = managementFeeRecipient(line.confirmed_category, statement.managerName);
   return <article className={`rounded-md border p-3 text-sm ${line.skip ? "opacity-60" : ""}`}>
@@ -303,14 +304,7 @@ function StatementLineCard({ line, statement, investors, editable, canEnter, mut
     {activityNote(line.activity) && <p className="mt-2 text-xs text-muted-foreground">{activityNote(line.activity)}{line.activity?.countedOnboardingId ? " Counted toward the investor's funding." : ""}{line.activity?.state === "applied" && editableNote ? " To change it, use Bank activity." : ""}</p>}
     <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
       <div className="space-y-1"><Label>What it is</Label>{editable ? <Select value={category} onValueChange={(value) => mutation.mutate({ lineId: line.id, category: value, ...keep(line), skip: line.skip })}><SelectTrigger aria-label={`Category for ${line.description}`}><SelectValue placeholder="Pick one" /></SelectTrigger><SelectContent>{STATEMENT_CATEGORIES.map((item) => <SelectItem key={item} value={item}>{item}</SelectItem>)}</SelectContent></Select> : <p>{category || "Not categorized"}</p>}</div>
-      <div className="space-y-1"><Label>Assigned to</Label>{editable ? <Select value={assignValue(line)} onValueChange={(value) => {
-        const base = { lineId: line.id, category: line.confirmed_category ?? line.suggested_category ?? null, skip: line.skip, onboardingId: null as string | null, assetId: null as string | null, vendor: null as string | null };
-        if (value.startsWith("inv:")) base.onboardingId = value.slice(4);
-        else if (value.startsWith("asset:")) base.assetId = value.slice(6);
-        else if (value.startsWith("vendor:")) base.vendor = value.slice(7);
-        else if (value === "new-vendor") { const name = window.prompt("Vendor name")?.trim(); if (!name) return; base.vendor = name.slice(0, 120); }
-        mutation.mutate(base);
-      }}><SelectTrigger aria-label={`Assignment for ${line.description}`}><SelectValue /></SelectTrigger><SelectContent><SelectItem value="none">None</SelectItem><SelectGroup><SelectLabel>Investors</SelectLabel>{investors.map((investor) => <SelectItem key={investor.id} value={`inv:${investor.id}`}>{investor.name}</SelectItem>)}</SelectGroup>{(statement.investments ?? []).length > 0 && <SelectGroup><SelectLabel>Investments</SelectLabel>{statement.investments.map((asset: any) => <SelectItem key={asset.id} value={`asset:${asset.id}`}>{asset.name}</SelectItem>)}</SelectGroup>}<SelectGroup><SelectLabel>Vendors</SelectLabel>{(statement.vendors ?? []).map((name: string) => <SelectItem key={name} value={`vendor:${name}`}>{name}</SelectItem>)}<SelectItem value="new-vendor">+ New vendor…</SelectItem></SelectGroup></SelectContent></Select> : <p>{assignLabel(line, investors, statement)}</p>}</div>
+      <div className="space-y-1"><Label>Related to</Label>{editable ? <BankRelatedPicker value={assignValue(line)} label={`Assignment for ${line.description}`} vendors={statement.vendors ?? []} investors={investors} assets={statement.investments ?? []} onSave={(choice) => mutation.mutateAsync({ lineId: line.id, category: line.confirmed_category ?? line.suggested_category ?? null, skip: line.skip, assignmentChanged: true, expectedAssignment: { investor: line.matched_onboarding_id ?? null, asset: line.matched_asset_id ?? null, vendor: line.matched_vendor ?? null }, onboardingId: choice.investor, assetId: choice.asset, vendor: choice.vendor })} /> : <p>{assignLabel(line, investors, statement)}</p>}</div>
       <div className="space-y-1"><Label>Skip this line</Label>{editable ? <div><Checkbox checked={Boolean(line.skip)} onCheckedChange={(checked) => mutation.mutate({ lineId: line.id, category: line.confirmed_category ?? line.suggested_category ?? null, ...keep(line), skip: checked === true })} aria-label={`Skip ${line.description}`} /></div> : <p>{line.skip ? "Yes" : "No"}</p>}</div>
     </div>
     {editable && canEnter && statement.entered_manually && <div className="mt-2"><RemoveManualLine fundId={statement.offering_id} lineId={line.id} /></div>}

@@ -64,7 +64,7 @@ describe("same-fund server suggestion readers and approvals", () => {
   it("asset-only approvals do not invoke the funding match engine", async () => {
     const review = (await bankSuggestions(fund, ["target"]))[0]!;
     expect(await approveBankSuggestions("staff", fund, [{ id: "target", fingerprint: review.fingerprint, values: { asset: "Saved Asset" } }], false)).toMatchObject({ outcomes: [{ saved: true, funding: "label_only" }] });
-    expect(state.tag).not.toHaveBeenCalled(); expect(state.upsert).toHaveBeenCalledWith(expect.objectContaining({ asset_label: "Saved Asset" }));
+    expect(state.tag).toHaveBeenCalledWith("staff", fund, { bankTransactionId: "target", onboardingId: null, assetLabel: "Saved Asset" }); expect(state.upsert).not.toHaveBeenCalled();
   });
   it("individual investor approval reuses the canonical match outcome", async () => {
     state.tables['bank_transactions'] = [tx("target"), tx("source")].map((row) => ({ ...row, direction: "in", amount_cents: 1000 }));

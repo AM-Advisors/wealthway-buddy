@@ -42,15 +42,15 @@ describe("bank activity search and filters", () => {
     expect(ids(filterBankActivity(rows, view({ query: "purchase" }), names))).toBe("d");
     expect(ids(filterBankActivity(rows, view({ query: "$50,000" }), names))).toBe("b");
   });
-  it("filters by money direction, missing category and missing vendor", () => {
+  it("filters missing assignments without flagging investor or asset lines", () => {
     expect(ids(filterBankActivity(rows, view({ flow: "in" }), names))).toBe("b");
     expect(ids(filterBankActivity(rows, view({ show: "uncategorized" }), names))).toBe("bc");
-    expect(ids(filterBankActivity(rows, view({ show: "no_vendor" }), names))).toBe("cd");
+    expect(ids(filterBankActivity(rows, view({ show: "no_vendor" }), names))).toBe("c");
     expect(ids(filterBankActivity(rows, view({ show: "unmatched" }), names))).toBe("c");
     expect(ids(filterBankActivity(rows, view({ category: "Wire transfer fee" }), names))).toBe("a");
   });
   it("totals money in and out and counts what is missing", () => {
-    expect(bankActivitySummary(rows)).toEqual({ inCents: 5000000, outCents: 1292500, needCategory: 2, needVendor: 2 });
+    expect(bankActivitySummary(rows)).toEqual({ inCents: 5000000, outCents: 1292500, needCategory: 2, needVendor: 1 });
   });
 });
 
@@ -78,7 +78,7 @@ describe("vendors", () => {
   });
   it("does not show an imported vendor copy as an asset", () => {
     expect(rowAsset(row({ id: "x", tag: { vendor_name: "Law firm", asset_label: "Law firm" } }))).toBeNull();
-    expect(rowNeeds(row({ id: "y" }))).toEqual(["Category", "Vendor"]);
+    expect(rowNeeds(row({ id: "y" }))).toEqual(["Category", "Assignment"]);
     expect(rowNeeds(row({ id: "z", direction: "in" }))).toEqual(["Category"]);
   });
 });

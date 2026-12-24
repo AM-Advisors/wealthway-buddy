@@ -43,7 +43,7 @@ describe("statement lines and Bank activity show one record", () => {
 
   it("connecting fills only what Bank activity left blank", () => {
     const reviewed = line({ confirmed_category: "Legal fee", matched_vendor: "Law firm", matched_onboarding_id: "ob2" });
-    expect(blanksToFill(reviewed, record())).toEqual({ category: "Legal fee", vendor: "Law firm", onboardingId: "ob2", assetId: null });
+    expect(blanksToFill(reviewed, record())).toEqual({ category: "Legal fee", vendor: null, onboardingId: "ob2", assetId: null });
     expect(blanksToFill(reviewed, record({ category: "Other expense", vendor: "Chase", countedOnboardingId: "ob9" }))).toEqual({ category: null, vendor: null, onboardingId: null, assetId: null });
   });
 

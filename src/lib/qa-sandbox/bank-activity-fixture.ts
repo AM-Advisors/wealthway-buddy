@@ -1,7 +1,8 @@
+import { bankAssignmentFromTag, bankAssignmentProblem, bankAssignmentCount } from "@/lib/bank-line-assignment";
 import { bankAssignmentSuggestions, suggestionFingerprint, validateSuggestionApproval, type SuggestionApproval, resolveVendorName } from "@/lib/bank-activity-model";
 import { STATEMENT_CATEGORIES } from "@/lib/fund-books-model";
 
-export const QA_BANK_ACTIVITY_FNS = ["fundBooksFn", "categorizeTransactionFn", "categorizeTransactionsFn", "setTransactionVendorFn", "tagTransactionFn", "bankSuggestionsFn", "approveBankSuggestionsFn"] as const;
+export const QA_BANK_ACTIVITY_FNS = ["fundBooksFn", "categorizeTransactionFn", "categorizeTransactionsFn", "setTransactionVendorFn", "tagTransactionFn", "assignBankLineFn", "bankAssignmentConflictsFn", "bankSuggestionsFn", "approveBankSuggestionsFn"] as const;
 
 /** Invented bank lines only. Calls never reach the real backend. */
 export function createQaBankActivity() {
@@ -20,6 +21,7 @@ export function createQaBankActivity() {
       line("qa-bank-8", "2026-01-07", "PURCHASE EXAMPLE HOLDINGS", 2500000, "out", null),
       line("qa-bank-9", "2026-01-06", "ORIG CO NAME:EXAMPLE LAW LLP", 200000, "out", null, { vendor_name: "Example Legal" }),
       line("qa-management-fee", "2026-03-05", "RECORDED MANAGEMENT FEE", 150000, "out", "Management fee"),
+      line("qa-conflict", "2026-03-06", "LEGACY MULTIPLE ASSIGNMENTS", 12300, "out", "Other expense", { vendor_name: "Legacy Vendor", asset_label: "Example Holdings" }),
       line("qa-bank-10", "2026-01-05", "ORIG CO NAME:EXAMPLE LAW LLP", 300000, "out", null, { vendor_name: "Example Counsel" }),
     ],
     investors: [{ id: "qa-investor-1", name: "Example Investor One" }, { id: "qa-investor-2", name: "Example Investor Two" }],
@@ -37,16 +39,17 @@ export function handleQaBankActivityCall(fnName: string, data: any, role: "staff
     find(id).books = value ? { id: `e-${id}`, category: value } : null;
   };
   switch (fnName) {
+    case "bankAssignmentConflictsFn": return structuredClone(state.transactions.filter((row) => bankAssignmentCount(bankAssignmentFromTag(row.tag)) > 1 && (!data.after || row.id > data.after)).sort((a,b) => a.id.localeCompare(b.id)).slice(0,50));
     case "bankSuggestionsFn": return data.ids.map((id: string) => { const row = find(id); return structuredClone({ row, fingerprint: suggestionFingerprint(row), suggestions: bankAssignmentSuggestions(row, state.transactions) }); });
     case "approveBankSuggestionsFn": {
       if (!data.bulk && data.approvals.length !== 1) throw new Error("Review each bank line once.");
       for (const approval of data.approvals as SuggestionApproval[]) { const problem = validateSuggestionApproval(find(approval.id), state.transactions, approval, data.bulk); if (problem) throw new Error(problem); }
       return { outcomes: data.approvals.map((approval: SuggestionApproval) => {
         const row = find(approval.id); const values = approval.values;
-        if (values.vendor) { row.tag = { ...(row.tag ?? {}), vendor_name: values.vendor }; if (!state.vendors.includes(values.vendor)) state.vendors.push(values.vendor); }
+        if (values.vendor) { row.tag = { onboarding_id: null, asset_label: null, vendor_name: values.vendor }; if (!state.vendors.includes(values.vendor)) state.vendors.push(values.vendor); }
         if (values.category) category(row.id, values.category);
-        if (values.asset) row.tag = { ...(row.tag ?? {}), asset_label: values.asset };
-        if (values.investor) row.tag = { ...(row.tag ?? {}), onboarding_id: values.investor };
+        if (values.asset) row.tag = { onboarding_id: null, vendor_name: null, asset_label: values.asset };
+        if (values.investor) row.tag = { vendor_name: null, asset_label: null, onboarding_id: values.investor };
         const counted = !!values.investor && role === "staff" && row.direction === "in";
         if (counted) row.countedOnboardingId = values.investor!;
         return { id: row.id, saved: true, funding: counted ? "counted" : "label_only", note: null };
@@ -57,14 +60,28 @@ export function handleQaBankActivityCall(fnName: string, data: any, role: "staff
     case "categorizeTransactionsFn": for (const id of data.bankTransactionIds as string[]) category(id, data.category ?? null); return { ok: true, count: data.bankTransactionIds.length };
     case "setTransactionVendorFn": {
       const name = resolveVendorName(data.vendor, state.vendors);
-      for (const id of data.bankTransactionIds as string[]) { const row = find(id); row.tag = { ...(row.tag ?? {}), vendor_name: name }; }
+      let skipped = 0; let count = 0;
+      for (const id of data.bankTransactionIds as string[]) { const row = find(id);
+        if (data.bankTransactionIds.length > 1 && (row.countedOnboardingId || row.tag?.onboarding_id || (row.tag?.asset_label && row.tag.asset_label !== row.tag.vendor_name))) { skipped++; continue; }
+        if (row.countedOnboardingId) throw new Error("This wire already counts toward an investor's funding.");
+        row.tag = { onboarding_id: null, asset_label: null, vendor_name: name }; count++;
+      }
       if (name && !state.vendors.includes(name)) state.vendors = [...state.vendors, name].sort();
-      return { ok: true, vendor: name, count: data.bankTransactionIds.length };
+      return { ok: true, vendor: name, count, skipped };
     }
     default: {
+      if (fnName === "assignBankLineFn") {
+        data = { ...data, onboardingId: data.investor, assetLabel: data.asset };
+        const row = find(String(data.bankTransactionId));
+        if (data.expected && JSON.stringify(bankAssignmentFromTag(row.tag)) !== JSON.stringify(data.expected)) throw new Error("This line changed. Refresh before saving.");
+        const problem = bankAssignmentProblem({ investor: data.investor, asset: null, label: data.asset, vendor: data.vendor }, row.countedOnboardingId);
+        if (problem) throw new Error(problem);
+        if (data.vendor) { row.tag = { onboarding_id: null, asset_label: null, vendor_name: data.vendor }; return { ok: true, funding: "label_only", note: null }; }
+      }
+      if (data.onboardingId && data.assetLabel) throw new Error("Choose one vendor, investor or asset.");
       const row = find(String(data.bankTransactionId));
       if (row.countedOnboardingId && row.countedOnboardingId !== data.onboardingId) throw new Error("This wire already counts toward an investor's funding, so the investor can't be changed here.");
-      row.tag = { ...(row.tag ?? {}), onboarding_id: data.onboardingId ?? null, asset_label: data.assetLabel ?? null };
+      row.tag = { vendor_name: null, onboarding_id: data.onboardingId ?? null, asset_label: data.assetLabel ?? null };
       // Only the fictional staff role counts an incoming wire; a manager's pick stays a label.
       if (role !== "staff" || !data.onboardingId || row.direction !== "in") return { ok: true, funding: row.countedOnboardingId ? "already_counted" : "label_only", note: null };
       row.countedOnboardingId = data.onboardingId;

@@ -1,3 +1,4 @@
+import { bankAssignmentCount, bankAssignmentFromTag } from "./bank-line-assignment";
 import { z } from "zod";
 import { STATEMENT_CATEGORIES, isExpenseCategory, isIncomeCategory } from "./fund-books-model";
 
@@ -5,9 +6,9 @@ import { STATEMENT_CATEGORIES, isExpenseCategory, isIncomeCategory } from "./fun
  * Bank activity list: sorting, search, filters, vendor naming and category
  * grouping. Pure presentation rules; nothing here counts money or changes books.
  */
-export const BANK_ACTIVITY_SORTS = ["posted_on", "description", "amount", "category", "vendor", "investor", "asset"] as const;
+export const BANK_ACTIVITY_SORTS = ["posted_on", "description", "amount", "category", "vendor", "investor", "asset", "assignment"] as const;
 export type BankActivitySort = (typeof BANK_ACTIVITY_SORTS)[number];
-export const BANK_ACTIVITY_SHOWS = ["all", "uncategorized", "unmatched", "investor", "asset", "no_vendor"] as const;
+export const BANK_ACTIVITY_SHOWS = ["all", "uncategorized", "unmatched", "investor", "asset", "no_vendor", "vendor", "conflicts", "unassigned"] as const;
 export type BankActivityShow = (typeof BANK_ACTIVITY_SHOWS)[number];
 export const BANK_ACTIVITY_FLOWS = ["all", "in", "out"] as const;
 export type BankActivityFlow = (typeof BANK_ACTIVITY_FLOWS)[number];
@@ -52,7 +53,7 @@ export type BankActivityRow = {
   description?: string | null;
   direction?: string | null;
   books?: { category: string } | null;
-  tag?: { onboarding_id?: string | null; asset_label?: string | null; vendor_name?: string | null } | null;
+  tag?: { onboarding_id?: string | null; asset_label?: string | null; vendor_name?: string | null; portfolio_asset_id?: string | null } | null;
   countedOnboardingId?: string | null;
   matched_invoice_id?: string | null;
   matched_application_id?: string | null;
@@ -72,7 +73,7 @@ export const rowSigned = (row: BankActivityRow) => (row.direction === "out" ? -1
 export function rowNeeds(row: BankActivityRow): string[] {
   const needs: string[] = [];
   if (!row.books) needs.push("Category");
-  if (row.direction === "out" && !rowVendor(row) && !rowAsset(row) && !rowInvestorId(row)) needs.push("Vendor");
+  if (row.direction === "out" && !rowVendor(row) && !rowAsset(row) && !rowInvestorId(row)) needs.push("Assignment");
   return needs;
 }
 
@@ -85,7 +86,9 @@ export function filterBankActivity<T extends BankActivityRow>(rows: T[], view: B
     if (view.show === "uncategorized" && row.books) return false;
     if (view.show === "investor" && !investor) return false;
     if (view.show === "asset" && !rowAsset(row)) return false;
-    if (view.show === "no_vendor" && (row.direction !== "out" || rowVendor(row))) return false;
+    if ((view.show === "no_vendor" || view.show === "unassigned") && (rowVendor(row) || rowAsset(row) || investor)) return false;
+    if (view.show === "vendor" && !rowVendor(row)) return false;
+    if (view.show === "conflicts" && bankAssignmentCount(bankAssignmentFromTag(row.tag)) < 2 && !(row.countedOnboardingId && row.countedOnboardingId !== (row.tag?.onboarding_id ?? null))) return false;
     if (view.show === "unmatched" && (investor || rowAsset(row) || rowVendor(row) || row.matched_invoice_id || row.matched_application_id || row.books)) return false;
     if (!words.length) return true;
     const text = [rowDescription(row), row.description, rowVendor(row), row.books?.category, rowAsset(row), investor ? investorName(investor) : null, (rowCents(row) / 100).toFixed(2), row.posted_on]
@@ -102,6 +105,7 @@ export function sortBankActivity<T extends BankActivityRow>(rows: T[], sort: Ban
       case "description": return rowDescription(row).toLowerCase() || null;
       case "amount": return rowSigned(row);
       case "category": return row.books?.category?.toLowerCase() ?? null;
+      case "assignment": { const id = rowInvestorId(row); return (id ? investorName(id) : rowAsset(row) ?? rowVendor(row))?.toLowerCase() ?? null; }
       case "vendor": return rowVendor(row)?.toLowerCase() ?? null;
       case "investor": { const id = rowInvestorId(row); return id ? (investorName(id) ?? "").toLowerCase() || null : null; }
       case "asset": return rowAsset(row)?.toLowerCase() ?? null;
@@ -120,7 +124,7 @@ export function bankActivitySummary(rows: BankActivityRow[]) {
   for (const row of rows) {
     if (row.direction === "out") outCents += rowCents(row); else inCents += rowCents(row);
     if (!row.books) needCategory += 1;
-    if (row.direction === "out" && !rowVendor(row)) needVendor += 1;
+    if (!rowVendor(row) && !rowAsset(row) && !rowInvestorId(row)) needVendor += 1;
   }
   return { inCents, outCents, needCategory, needVendor };
 }
@@ -188,7 +192,7 @@ export function suggestedVendor(row: BankActivityRow, rows: BankActivityRow[]): 
 
 /** Other lines with the same bank description and direction that have no vendor yet. */
 export function similarWithoutVendor(row: BankActivityRow, rows: BankActivityRow[]): string[] {
-  return rows.filter((other) => other.id !== row.id && !rowVendor(other) && (other.direction === "out") === (row.direction === "out") && sameBankText(row, other)).map((other) => other.id);
+  return rows.filter((other) => other.id !== row.id && !rowVendor(other) && !rowInvestorId(other) && !rowAsset(other) && (other.direction === "out") === (row.direction === "out") && sameBankText(row, other)).map((other) => other.id);
 }
 
 /* ---------------- Categories ---------------- */
@@ -224,7 +228,7 @@ export function bankAssignmentSuggestions(row: BankActivityRow, candidates: read
   if (!key) return [];
   const matches = candidates.filter((other) => other.id !== row.id && exactBankDescription(other) === key && other.direction === row.direction);
   const current = assignmentValues(row);
-  return SUGGESTION_FIELDS.filter((field) => !current[field]).flatMap((field) => {
+  return SUGGESTION_FIELDS.filter((field) => !current[field] && (field === "category" || (!current.vendor && !current.investor && !current.asset))).flatMap((field) => {
     const byValue = new Map<string, { value: string; sources: SuggestionSource[] }>();
     for (const other of matches) {
       const value = assignmentValues(other)[field];
@@ -247,6 +251,7 @@ export function validateSuggestionReview(review: BankSuggestionReview, approval:
   const suggestions = review.suggestions;
   const fields = Object.entries(approval.values).filter((entry) => typeof entry[1] === "string") as [SuggestionField, string][];
   if (!fields.length) return "Choose at least one suggestion.";
+  if (fields.filter(([field]) => field !== "category").length > 1) return "Choose one vendor, investor or asset suggestion.";
   if (bulk && fields.some(([field]) => field === "investor" || field === "asset")) return "Review investor and asset matches one line at a time.";
   for (const [field, value] of fields) {
     if (!suggestions.find((item) => item.field === field)?.choices.some((choice) => choice.value === value)) return "A suggested match changed. Refresh suggestions before approving.";

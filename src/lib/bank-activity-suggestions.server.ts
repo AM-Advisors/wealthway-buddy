@@ -86,15 +86,11 @@ export async function approveBankSuggestions(uid: string, fundId: string, approv
       let note: string | null = null;
       const existing = assignmentValues(current);
       if (values.investor) {
-        const out = await tagTransaction(uid, fundId, { bankTransactionId: current.id, onboardingId: values.investor ?? existing.investor, assetLabel: values.asset ?? existing.asset });
+        const out = await tagTransaction(uid, fundId, { bankTransactionId: current.id, onboardingId: values.investor ?? existing.investor, assetLabel: null });
         funding = out.funding; note = out.note;
       }
       if (values.asset && !values.investor) {
-        // An asset-only suggestion must never re-count an existing investor label.
-        const { data: fundAssets } = await (await db()).from("portfolio_assets").select("id, asset_name").eq("offering_id", fundId);
-        const { assetIdForLabel } = await import("@/lib/asset-intake");
-        const { error } = await (await db()).from("fund_transaction_tags").upsert({ bank_transaction_id: current.id, offering_id: fundId, asset_label: values.asset, portfolio_asset_id: assetIdForLabel(values.asset, ((fundAssets ?? []) as any[]).map((a) => ({ id: String(a.id), assetName: String(a.asset_name), issuerName: null }))), tagged_by: uid, updated_at: new Date().toISOString() });
-        if (error) throw new Error("Couldn't save the asset match.");
+        await tagTransaction(uid, fundId, { bankTransactionId: current.id, onboardingId: null, assetLabel: values.asset });
       }
       if (values.vendor) await setTransactionVendor(uid, fundId, [current.id], values.vendor);
       if (values.category) await categorizeTransaction(uid, fundId, current.id, values.category);

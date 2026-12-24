@@ -1911,3 +1911,9 @@
 - [x] Verify focused privacy tests and fictional desktop/phone workflows. No live record writes or publishing.
 - [ ] Signed-in production verification waits on the user; Sandbox validated, production verification pending.
 - Actual investor-specific asset allocations require a verified canonical released source; otherwise show Not available, never estimate.
+
+## Single bank-line assignment (approved December 24)
+- [x] Shared exclusive assignment rules and protected, atomic saves
+- [x] Unified Bank activity and Statement review picker, filters and cleanup list
+- [x] Exclusive suggestions and safe batch edits
+- [x] Focused tests and isolated desktop/phone validation: 99 focused tests passed; fictional bank and statement walkthroughs passed on desktop and phone. Real fund screens remain unverified; no historical assignments changed and nothing published.

@@ -1,0 +1,9 @@
+CREATE FUNCTION public.read_bank_assignment_conflicts(p_fund uuid,p_after uuid DEFAULT NULL) RETURNS TABLE(id uuid,posted_on date,amount_cents bigint,name text,description text,direction text,tag jsonb,books jsonb,"countedOnboardingId" uuid) LANGUAGE sql STABLE SECURITY DEFINER SET search_path=public AS $$
+SELECT tx.id,tx.posted_on,tx.amount_cents,tx.name,tx.description,tx.direction,to_jsonb(t),CASE WHEN e.category IS NULL THEN NULL ELSE jsonb_build_object('category',e.category) END,r.onboarding_id
+FROM public.fund_transaction_tags t JOIN public.bank_transactions tx ON tx.id=t.bank_transaction_id AND tx.offering_id=t.offering_id
+LEFT JOIN LATERAL(SELECT category FROM public.fund_ledger_entries WHERE offering_id=p_fund AND bank_transaction_id=tx.id AND voided_at IS NULL ORDER BY id LIMIT 1)e ON true
+LEFT JOIN LATERAL(SELECT onboarding_id FROM public.investor_onboarding_events WHERE event='bank_transaction_matched' AND subject_id=tx.id ORDER BY id LIMIT 1)r ON true
+WHERE t.offering_id=p_fund AND (p_after IS NULL OR tx.id>p_after) AND ((CASE WHEN t.onboarding_id IS NOT NULL THEN 1 ELSE 0 END + CASE WHEN t.portfolio_asset_id IS NOT NULL OR (nullif(btrim(t.asset_label),'') IS NOT NULL AND t.asset_label IS DISTINCT FROM t.vendor_name) THEN 1 ELSE 0 END + CASE WHEN nullif(btrim(t.vendor_name),'') IS NOT NULL THEN 1 ELSE 0 END)>1 OR (r.onboarding_id IS NOT NULL AND r.onboarding_id IS DISTINCT FROM t.onboarding_id)) ORDER BY tx.id LIMIT 50
+$$;
+REVOKE ALL ON FUNCTION public.read_bank_assignment_conflicts(uuid,uuid) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.read_bank_assignment_conflicts(uuid,uuid) TO service_role;

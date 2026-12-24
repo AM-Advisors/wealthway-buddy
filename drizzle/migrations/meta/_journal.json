@@ -3592,6 +3592,20 @@
       "when": 1798079513276,
       "tag": "0512_asset_shared_document_links",
       "breakpoints": true
+    },
+    {
+      "idx": 513,
+      "version": "7",
+      "when": 1798081414723,
+      "tag": "0513_atomic_bank_line_assignment",
+      "breakpoints": true
+    },
+    {
+      "idx": 514,
+      "version": "7",
+      "when": 1798081707427,
+      "tag": "0514_read_bank_assignment_conflicts",
+      "breakpoints": true
     }
   ]
 }

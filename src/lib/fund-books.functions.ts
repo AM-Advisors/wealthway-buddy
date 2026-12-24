@@ -21,7 +21,7 @@ export const statementDetailFn = createServerFn({ method: "POST" }).middleware([
   .handler(async ({ data, context }) => (await srv()).statementDetail(context.userId, data.fundId, data.uploadId) as Promise<any>);
 
 export const updateStatementLineFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
-  .validator(fund.extend({ lineId: uuid, category: z.string().max(60).nullable(), onboardingId: uuid.nullable(), assetId: uuid.nullable().optional(), vendor: z.string().trim().max(120).nullable().optional(), skip: z.boolean() }).parse)
+  .validator(fund.extend({ lineId: uuid, category: z.string().max(60).nullable(), onboardingId: uuid.nullable(), assetId: uuid.nullable().optional(), vendor: z.string().trim().max(120).nullable().optional(), assignmentChanged: z.boolean().optional(), expectedAssignment: z.object({ investor: uuid.nullable(), asset: uuid.nullable(), vendor: z.string().nullable() }).optional(), skip: z.boolean() }).parse)
   .handler(async ({ data, context }) => (await srv()).updateLine(context.userId, data.fundId, data));
 
 export const applyStatementFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])

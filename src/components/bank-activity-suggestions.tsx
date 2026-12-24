@@ -38,11 +38,13 @@ export function BankActivitySuggestions({ fundId, ids, investors, staff, bulk = 
   const reviews = (query.data ?? []) as BankSuggestionReview[];
   const selected = reviews.flatMap((review) => Object.keys(choices[review.row.id] ?? {}).length ? [{ id: review.row.id, fingerprint: review.fingerprint, values: choices[review.row.id]! }] : []);
   const choose = (id: string, field: SuggestionField, value: string | null) => setChoices((previous) => {
-    const next = { ...previous[id] }; if (value) next[field] = value; else delete next[field]; return { ...previous, [id]: next };
+    const next = { ...previous[id] };
+    if (value && field !== "category") { delete next.vendor; delete next.investor; delete next.asset; }
+    if (value) next[field] = value; else delete next[field]; return { ...previous, [id]: next };
   });
   const label = (field: SuggestionField, value: string) => field === "investor" ? investors.find((item) => item.id === value)?.name ?? "Investor no longer in this list" : value;
   return <section aria-label="Matching suggestions" className="min-w-0 space-y-4 rounded-lg border border-primary/20 bg-primary/5 p-4">
-    <div><h3 className="font-semibold text-primary">Review matching suggestions</h3><p className="mt-1 text-sm text-muted-foreground">Same description and money direction, from saved lines in this fund. Only blank fields are offered. Nothing changes until you approve.</p></div>
+    <div><h3 className="font-semibold text-primary">Review matching suggestions</h3><p className="mt-1 text-sm text-muted-foreground">Same description and money direction, from saved lines in this fund. Choose one related vendor, investor or asset, plus an optional category. Only unassigned lines receive assignment suggestions. Nothing changes until you approve.</p></div>
     {ids.length > 20 && <p className="text-sm">Reviewing the first 20 selected lines at a time.</p>}
     {query.isPending ? <p role="status">Looking for saved matches…</p> : query.isError ? <div><p role="alert">{query.error.message}</p><Button variant="outline" size="sm" onClick={() => void query.refetch()}>Try again</Button></div> : reviews.map((review) => {
       const suggestions = review.suggestions.filter((item) => !bulk || item.field === "vendor" || item.field === "category");

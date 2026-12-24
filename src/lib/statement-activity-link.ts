@@ -74,12 +74,14 @@ export function withActivity<T extends LineFields>(line: T, applied: ActivityRec
  * answers stay. Only blanks are filled from the review, so nothing approved there is overwritten.
  */
 export function blanksToFill(line: LineFields, record: ActivityRecord) {
-  const hasAsset = Boolean(record.assetId || activityAssetLabel(record));
+  const hasAssignment = Boolean(record.assetId || activityAssetLabel(record) || text(record.vendor) || activityInvestorId(record));
+  const chooseInvestor = line.matched_onboarding_id ?? null;
+  const chooseAsset = chooseInvestor ? null : (line.matched_asset_id ?? null);
   return {
     category: record.category ? null : (line.confirmed_category ?? line.suggested_category ?? null),
-    vendor: text(record.vendor) ? null : text(line.matched_vendor),
-    onboardingId: activityInvestorId(record) ? null : (line.matched_onboarding_id ?? null),
-    assetId: hasAsset ? null : (line.matched_asset_id ?? null),
+    vendor: hasAssignment || chooseInvestor || chooseAsset ? null : text(line.matched_vendor),
+    onboardingId: hasAssignment ? null : chooseInvestor,
+    assetId: hasAssignment ? null : chooseAsset,
   };
 }
 

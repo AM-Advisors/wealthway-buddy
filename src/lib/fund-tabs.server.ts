@@ -480,16 +480,25 @@ export async function setTransactionVendor(uid: string, fundId: string, bankTran
   ]);
   const tags = (known ?? []) as any[];
   const name = resolveVendorName(vendor, [...tags.map((t) => String(t.vendor_name ?? "")), ...((expenseVendors ?? []) as any[]).map((v) => String(v.vendor ?? ""))].filter(Boolean));
-  const now = new Date().toISOString();
-  const { error } = await d.from("fund_transaction_tags").upsert(ids.map((id) => ({ bank_transaction_id: id, offering_id: fundId, vendor_name: name, tagged_by: uid, updated_at: now })));
-  if (error) throw new Error("Couldn't save the vendor.");
-  // Older statement imports copied the vendor into the asset label; clear that copy so the old name doesn't linger as an asset.
-  const stale = tags.filter((t) => ids.includes(String(t.bank_transaction_id)) && !t.portfolio_asset_id && t.asset_label && t.asset_label === t.vendor_name && t.asset_label !== name).map((t) => String(t.bank_transaction_id));
-  if (stale.length) await d.from("fund_transaction_tags").update({ asset_label: null }).eq("offering_id", fundId).in("bank_transaction_id", stale);
-  return { ok: true, vendor: name, count: ids.length };
+  const { saveBankAssignment } = await import("./bank-line-assignment.server");
+  const { bankAssignmentFromTag, bankAssignmentCount } = await import("./bank-line-assignment");
+  const { data: complete, error: completeError } = await d.from("fund_transaction_tags").select("*").eq("offering_id", fundId).in("bank_transaction_id", ids);
+  if (completeError) throw new Error("Couldn't check selected assignments.");
+  const skipped: string[] = [];
+  const savedIds: string[] = [];
+  for (const id of ids) {
+    const prior = (complete ?? []).find((t: any) => t.bank_transaction_id === id);
+    const current = bankAssignmentFromTag(prior);
+    if (ids.length > 1 && (current.investor || current.asset || (current.label && current.label !== current.vendor) || bankAssignmentCount(current) > 1)) { skipped.push(id); continue; }
+    await saveBankAssignment(uid, fundId, id, { investor: null, asset: null, label: null, vendor: name }, current);
+    savedIds.push(id);
+  }
+  return { ok: true, vendor: name, count: savedIds.length, skipped: skipped.length };
 }
 
-export async function tagTransaction(uid: string, fundId: string, t: { bankTransactionId: string; onboardingId: string | null; assetLabel: string | null }) {
+export async function tagTransaction(uid: string, fundId: string, t: { bankTransactionId: string; onboardingId: string | null; assetLabel: string | null; expected?: import("./bank-line-assignment").BankAssignment }) {
+  await assertFund(uid, fundId);
+  if (t.onboardingId && t.assetLabel) throw new Error("Choose one vendor, investor or asset.");
   const d = await db();
   const { data: tx } = await d.from("bank_transactions").select("id, amount_cents, name, description, direction").eq("id", t.bankTransactionId).eq("offering_id", fundId).maybeSingle();
   if (!tx) throw new Error("That bank transaction is not in this fund.");
@@ -519,7 +528,8 @@ export async function tagTransaction(uid: string, fundId: string, t: { bankTrans
   const portfolioAssetId = !assetLabel ? null
     : (priorTag as any)?.portfolio_asset_id && (priorTag as any)?.asset_label === assetLabel ? String((priorTag as any).portfolio_asset_id)
     : assetIdForLabel(assetLabel, ((fundAssets ?? []) as any[]).map((a) => ({ id: String(a.id), assetName: String(a.asset_name), issuerName: null })));
-  await d.from("fund_transaction_tags").upsert({ bank_transaction_id: t.bankTransactionId, offering_id: fundId, onboarding_id: t.onboardingId, asset_label: assetLabel, portfolio_asset_id: portfolioAssetId, tagged_by: uid, updated_at: new Date().toISOString() });
+  await (await import("./bank-line-assignment.server")).saveBankAssignment(uid, fundId, t.bankTransactionId,
+    { investor: t.onboardingId, asset: portfolioAssetId, label: assetLabel, vendor: null }, t.expected);
   if (action !== "count" || !t.onboardingId) return { ok: true, funding: action === "already_counted" ? "already_counted" as const : "label_only" as const, note: null as string | null };
   // Harmonious or the fund's own listed manager picking the investor on an incoming wire counts it through the one receipt path, the
   // same as Match wire on the investor's page. If that path refuses, the label stays and the reason is shown.

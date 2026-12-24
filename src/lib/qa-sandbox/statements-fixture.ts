@@ -73,7 +73,7 @@ export function qaStatementDetail(rows: ReturnType<typeof createQaStatements>, u
     ...upload,
     lines: upload.lines.map((line) => withActivity(line, qaActivity(bank, line.applied_tx_id), line.skip ? undefined : qaActivity(bank, line.qa_recorded_tx))),
     copyOf: statementCopyOf(upload, rows),
-    investments: [],
+    investments: [{ id: "qa-asset-one", name: "Example Holdings" }],
     vendors: ["Fictional bank"],
     tie: balanceTie(upload.opening_balance_cents, upload.closing_balance_cents, upload.lines),
   };

@@ -3223,6 +3223,45 @@ export type Database = {
           },
         ]
       }
+      bank_assignment_events: {
+        Row: {
+          actor_id: string
+          after_assignment: NonNullable<Json>
+          bank_transaction_id: string
+          before_assignment: NonNullable<Json>
+          created_at: string
+          id: string
+          offering_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          actor_id: string
+          after_assignment: NonNullable<Json>
+          bank_transaction_id: string
+          before_assignment: NonNullable<Json>
+          created_at?: string
+          id?: string
+          offering_id: string
+        }
+        Update: {
+          actor_id?: string
+          after_assignment?: NonNullable<Json>
+          bank_transaction_id?: string
+          before_assignment?: NonNullable<Json>
+          created_at?: string
+          id?: string
+          offering_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bank_assignment_events_offering_id_fkey"
+            columns: ["offering_id"]
+            isOneToOne: false
+            referencedRelation: "offerings"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       bank_balance_snapshots: {
         Row: {
           as_of: string
@@ -56507,6 +56546,20 @@ export type Database = {
         }
         Returns: Json
       }
+      read_bank_assignment_conflicts: {
+        Args: { p_after?: string; p_fund: string }
+        Returns: {
+          amount_cents: number
+          books: Json
+          countedOnboardingId: string
+          description: string
+          direction: string
+          id: string
+          name: string
+          posted_on: string
+          tag: Json
+        }[]
+      }
       read_offering_rp_identifier: {
         Args: { _offering: string }
         Returns: {
@@ -56628,6 +56681,19 @@ export type Database = {
           p_note: string
           p_offering_id: string
           p_ss4_status: string
+        }
+        Returns: undefined
+      }
+      save_bank_line_assignment: {
+        Args: {
+          p_actor: string
+          p_asset: string
+          p_expected?: Json
+          p_fund: string
+          p_investor: string
+          p_label: string
+          p_tx: string
+          p_vendor: string
         }
         Returns: undefined
       }

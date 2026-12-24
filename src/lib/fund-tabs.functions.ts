@@ -252,3 +252,25 @@ export const downloadSubscriptionPacketFn = createServerFn({ method: "POST" }).m
     await d.from("offering_audit_events").insert({ offering_id: data.fundId, actor_id: context.userId, event_type: "subscription_packet_downloaded", summary: "Subscription packet downloaded", changes: { included: r.included, missing: r.missing } }).then(() => null, () => null);
     return { fileName: r.fileName, base64: Buffer.from(r.bytes).toString("base64"), missing: r.missing, pages: null };
   });
+
+
+export const assignBankLineFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
+  .validator(fund.extend({ bankTransactionId: uuid, investor: uuid.nullable(), asset: z.string().max(200).nullable(), vendor: z.string().trim().max(120).nullable(), expected: z.object({ investor: uuid.nullable(), asset: uuid.nullable(), label: z.string().nullable(), vendor: z.string().nullable() }) }).parse)
+  .handler(async ({ data, context }) => {
+    const s = await srv(); await s.assertFund(context.userId, data.fundId);
+    if ([data.investor, data.asset, data.vendor].filter(Boolean).length > 1) throw new Error("Choose one vendor, investor or asset.");
+    if (data.vendor) {
+      await (await import("./bank-line-assignment.server")).saveBankAssignment(context.userId, data.fundId, data.bankTransactionId, { investor: null, asset: null, label: null, vendor: data.vendor }, data.expected);
+      return { ok: true, funding: "label_only", note: null };
+    }
+    return s.tagTransaction(context.userId, data.fundId, { bankTransactionId: data.bankTransactionId, onboardingId: data.investor, assetLabel: data.asset, expected: data.expected });
+  });
+
+export const bankAssignmentConflictsFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
+  .validator(fund.extend({ after: uuid.nullable() }).parse)
+  .handler(async ({ data, context }) => {
+    const s = await srv(); await s.assertFund(context.userId, data.fundId);
+    const { data: rows, error } = await (await s.db()).rpc("read_bank_assignment_conflicts", { p_fund: data.fundId, p_after: data.after });
+    if (error) throw new Error("Couldn't load conflicting assignments. Try again.");
+    return (rows ?? []) as any[];
+  });
