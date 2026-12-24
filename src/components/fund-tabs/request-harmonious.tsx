@@ -13,8 +13,8 @@ import { submitIntakeRequest } from "@/lib/client-services.functions";
  * Asks Harmonious to complete an item for this fund. Priced items go through the
  * existing a la carte payment (card, wire or ACH); nothing starts until payment is confirmed.
  */
-export function RequestHarmoniousButton({ fundId, fundName, item, serviceKeys, size = "sm", variant = "outline" }: {
-  fundId: string; fundName: string; item: string; serviceKeys: string[];
+export function RequestHarmoniousButton({ fundId, fundName, item, serviceKeys, size = "sm", variant = "outline", label = "Ask Harmonious to complete" }: {
+  fundId: string; fundName: string; item: string; serviceKeys: string[]; label?: string;
   size?: "sm" | "default"; variant?: "outline" | "default" | "secondary";
 }) {
   const [open, setOpen] = useState(false);
@@ -35,7 +35,7 @@ export function RequestHarmoniousButton({ fundId, fundName, item, serviceKeys, s
   const total = quote.data?.totalCents ?? 0;
   return (
     <>
-      <Button size={size} variant={variant} onClick={() => setOpen(true)}>Ask Harmonious to complete</Button>
+      <Button size={size} variant={variant} onClick={() => setOpen(true)}>{label}</Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent>
           <DialogHeader>

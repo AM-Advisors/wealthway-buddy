@@ -108,7 +108,8 @@ export const getFundTabsData = createServerFn({ method: "GET" })
         id: b.id, institution: b.institution_name, name: b.account_name,
         mask: b.account_mask ? `••••${String(b.account_mask).slice(-4)}` : null, status: b.status, lastSynced: b.last_synced_at,
       })),
-      taxDocs: (taxDocs ?? []) as any[],
+      // Tax documents are part of the paid Taxes service; a fund without it gets none back.
+      taxDocs: (await (await import("@/lib/fund-paid-services.server")).fundServiceOpenFor(context.userId, data.fundId, "taxes")) ? ((taxDocs ?? []) as any[]) : [],
       assets: await (await import("@/lib/fund-books.server")).assetsWithMarks(data.fundId),
     };
   });

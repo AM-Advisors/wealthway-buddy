@@ -225,7 +225,8 @@ export async function downloadTaxDocument(userId: string, claims: unknown, docum
 /** Delivery status per investor and year. File names and contents are never included. */
 export async function managerTaxDelivery(userId: string) {
   const { exactManagerFundIds } = await import("@/lib/fund-access.server");
-  const offeringIds = await exactManagerFundIds(db(), userId);
+  // Tax delivery is part of the paid Taxes service: only funds that have it are listed.
+  const offeringIds = await (await import("@/lib/fund-paid-services.server")).openFundIds(await exactManagerFundIds(db(), userId), "taxes");
   if (!offeringIds.length) return { funds: [] };
   const { data: offs } = await db().from("offerings").select("id, name").in("id", offeringIds);
   const managed = offeringIds.map((offering_id) => ({ offering_id, offerings: ((offs ?? []) as any[]).find((o) => o.id === offering_id) ?? null }));

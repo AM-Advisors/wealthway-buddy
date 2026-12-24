@@ -1577,8 +1577,9 @@ export async function reportingQueue(userId: string, offeringId?: string) {
 export async function managerFinancials(userId: string, offeringId?: string) {
   const scope = await reviewerScope(userId);
   if (scope.isAdmin) fail("This view is for fund managers.");
-  const funds = offeringId ? [offeringId] : scope.offeringIds;
   if (offeringId) assertScopeAllows(scope, offeringId);
+  // Financial statements is a paid service: only funds that have it are listed.
+  const funds = await (await import("@/lib/fund-paid-services.server")).openFundIds(offeringId ? [offeringId] : scope.offeringIds, "financial_statements");
   if (funds.length === 0) return { funds: [], reports: [], packages: [] };
 
   const { data: reports } = await db()

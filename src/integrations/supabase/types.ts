@@ -25819,6 +25819,45 @@ export type Database = {
           },
         ]
       }
+      fund_service_access_overrides: {
+        Row: {
+          actor_user_id: string
+          area: string
+          created_at: string
+          id: string
+          is_open: boolean
+          offering_id: string
+          reason: string
+        }
+        ComputedFields: never
+        Insert: {
+          actor_user_id: string
+          area: string
+          created_at?: string
+          id?: string
+          is_open: boolean
+          offering_id: string
+          reason: string
+        }
+        Update: {
+          actor_user_id?: string
+          area?: string
+          created_at?: string
+          id?: string
+          is_open?: boolean
+          offering_id?: string
+          reason?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fund_service_access_overrides_offering_id_fkey"
+            columns: ["offering_id"]
+            isOneToOne: false
+            referencedRelation: "offerings"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       fund_service_level_events: {
         Row: {
           actor_id: string

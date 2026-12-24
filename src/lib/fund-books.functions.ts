@@ -46,7 +46,11 @@ export const decideAssetMarkFn = createServerFn({ method: "POST" }).middleware([
 
 export const booksFiguresFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
   .validator(fund.extend({ start: date, end: date, taxYear: z.number().int().min(2000).max(2100) }).parse)
-  .handler(async ({ data, context }) => (await srv()).booksFigures(context.userId, data.fundId, data) as Promise<any>);
+  .handler(async ({ data, context }) => {
+    // Statements built from the books are part of the paid Financial statements service; the ledger itself stays open.
+    await (await import("@/lib/fund-paid-services.server")).assertFundServicePaid(context.userId, data.fundId, "financial_statements");
+    return (await srv()).booksFigures(context.userId, data.fundId, data) as Promise<any>;
+  });
 
 export const k1ReadinessFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth]).validator(fund.parse)
   .handler(async ({ data, context }) => (await srv()).k1Readiness(context.userId, data.fundId));

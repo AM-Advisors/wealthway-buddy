@@ -2501,13 +2501,18 @@ export async function applyBankActivity(
   userId: string,
   input: { bankTransactionId: string; onboardingId?: string | null; requestHistoricalReview?: boolean; additionalDepositConfirmation?: { receiptKey: string; currentCents: number; depositCents: number } | null },
 ) {
-  const actor = await assertStaff(userId);
+  // Harmonious counts any fund's deposit; a manager counts only on a fund they are listed on, and only for a named investor.
+  const actor = await onboardingActor(userId);
+  if (!actor.isStaff && !actor.managedOfferingIds.length) forbid("Only Harmonious or this fund's manager can count a deposit toward funding.");
   const { data: txn } = await db()
     .from("bank_transactions")
     .select("*")
     .eq("id", input.bankTransactionId)
     .maybeSingle();
+  const byManager = !actor.isStaff;
+  if (byManager && (!txn || !actor.managedOfferingIds.includes(String(txn.offering_id)))) forbid("Only Harmonious or this fund's manager can count a deposit toward funding.");
   if (!txn) fail("That bank transaction was not found.");
+  if (byManager && !input.onboardingId) fail("Pick the investor this deposit belongs to.");
   if (!(Number(txn.amount_cents) > 0)) fail("Only incoming deposits can be matched to an investment.");
 
   const { data: candidatesRaw } = await db()
@@ -2531,7 +2536,7 @@ export async function applyBankActivity(
   const appliedIds = ((applied ?? []) as any[]).map((a) => String(a.subject_id));
 
   let onboardingId = input.onboardingId ?? null;
-  let reasons: string[] = ["Matched by Harmonious"];
+  let reasons: string[] = [byManager ? "Matched by the fund manager" : "Matched by Harmonious"];
   if (!onboardingId) {
     const outcome = matchBankActivity(
       {
@@ -2555,6 +2560,7 @@ export async function applyBankActivity(
 
   const row = await onboardingRow(onboardingId);
   if (row.offering_id !== txn.offering_id || row.removed_at || row.merged_into_onboarding_id) fail("This deposit must belong to this investment’s fund and an active investment record.");
+  if (byManager && row.investor_user_id && String(row.investor_user_id) === actor.userId) fail("You can't count a deposit toward your own investment. Harmonious confirms it.");
   const expected = Number(row.accepted_amount_cents ?? row.commitment_amount_cents ?? row.requested_amount_cents ?? 0);
   // Money already recorded by hand for this investment (same amount, not yet confirmed by a bank
   // line) is confirmed by this deposit instead of being counted a second time.
@@ -2578,6 +2584,7 @@ export async function applyBankActivity(
     liveMoney.filter((e) => e.event === "bank_transaction_matched").map((e) => ({ confirmsManualReceiptId: e.detail?.confirmsManualReceiptId ?? null })),
     Number(row.funded_amount_cents ?? 0), Number(txn.amount_cents),
   );
+  if (historicalReview && byManager) fail("This investment has earlier imported receipts, so Harmonious reviews this wire before it is counted.");
   if (historicalReview && !additionalDepositConfirmed(historicalReview, input.additionalDepositConfirmation)) {
     if (input.requestHistoricalReview && input.onboardingId) return { matched: false, needsHistoricalConfirmation: true, historicalReview, bankTransactionId: String(txn.id), onboardingId: row.id };
     fail("This investment has imported historical receipts. Open the investor’s Funding & admission section and review this wire as an additional deposit before adding money again.");
@@ -2604,7 +2611,7 @@ export async function applyBankActivity(
     toStatus: status,
     detail: { amountCents: txn.amount_cents, reasons, confirmsManualReceiptId, ...(historicalReview ? { additionalDepositConfirmation: historicalReview } : {}) },
     actorUserId: actor.userId,
-    actorRole: "harmonious",
+    actorRole: byManager ? "fund_manager" : "harmonious",
   });
 
   await settleFundingExceptions(userId, actor.userId, row.id, status, expected, funded);

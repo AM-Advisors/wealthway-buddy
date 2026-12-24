@@ -44,6 +44,8 @@ export async function listPackages(userId: string) {
   const actor = await onboardingActor(userId);
   let q = db().from("financial_statement_packages").select("*").order("period_end", { ascending: false }).limit(500);
   if (!actor.isStaff) {
+    // Financial statements is a paid service: a manager sees packages only for funds that have it.
+    actor.managedOfferingIds = await (await import("@/lib/fund-paid-services.server")).openFundIds(actor.managedOfferingIds, "financial_statements");
     if (!actor.managedOfferingIds.length) return { isStaff: false, funds: [], packages: [] };
     q = q.in("offering_id", actor.managedOfferingIds).in("status", ["manager_review", "approved"]);
   }
@@ -118,6 +120,7 @@ export async function packageAction(userId: string, input: { id: string; action:
     }
   } else {
     if (!actor.managedOfferingIds.includes(p.offering_id)) fail("Only a fund manager of this fund can approve it.");
+    await (await import("@/lib/fund-paid-services.server")).assertFundServicePaid(userId, p.offering_id, "financial_statements");
     if (p.status !== "manager_review") fail("This package isn't waiting for your approval.");
     // One approval: an authorized preparer may also decide this.
     if (input.action === "manager_return") {
@@ -135,6 +138,7 @@ export async function packageHistory(userId: string, id: string) {
   const actor = await onboardingActor(userId);
   const p = await load(id);
   if (!actor.isStaff && !actor.managedOfferingIds.includes(p.offering_id)) fail("Forbidden.");
+  await (await import("@/lib/fund-paid-services.server")).assertFundServicePaid(userId, p.offering_id, "financial_statements");
   const { data } = await db().from("financial_statement_package_events").select("action, actor_id, actor_role, note, created_at").eq("package_id", id).order("created_at");
   const rows = (data ?? []) as any[];
   const ids = [...new Set(rows.map((r) => r.actor_id))];

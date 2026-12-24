@@ -36,12 +36,14 @@ const SHOWS: [BankActivityShow, string][] = [["all", "All lines"], ["uncategoriz
 
 type Props = {
   fundId: string; d: any; readOnly?: boolean; staff?: boolean;
+  /** Harmonious or a manager listed on this fund: picking an investor counts the wire toward funding. */
+  canCount?: boolean;
   /** Sorting and filters kept in the page address when the page provides them; otherwise kept on this screen only. */
   view?: BankActivityView; onViewChange?: (view: BankActivityView) => void;
 };
 
 /** Bank activity: every bank line with its vendor, category, investor and asset. Saving uses the existing category and match rules. */
-export function Transactions({ fundId, d, readOnly = false, staff = false, view: givenView, onViewChange }: Props) {
+export function Transactions({ fundId, d, readOnly = false, staff = false, canCount = staff, view: givenView, onViewChange }: Props) {
   const qc = useQueryClient();
   const [localView, setLocalView] = useState<BankActivityView>(DEFAULT_VIEW);
   const view = givenView ?? localView;
@@ -111,8 +113,8 @@ export function Transactions({ fundId, d, readOnly = false, staff = false, view:
   });
   const pickInvestor = (t: any, v: string) => {
     const onboardingId = v === NONE ? null : v;
-    // Harmonious picking the investor on an incoming wire counts it toward their funding, so ask first.
-    if (staff && onboardingId && t.direction !== "out" && Number(t.amount_cents) > 0 && !t.countedOnboardingId
+    // Harmonious or the fund's manager picking the investor on an incoming wire counts it toward their funding, so ask first.
+    if (canCount && onboardingId && t.direction !== "out" && Number(t.amount_cents) > 0 && !t.countedOnboardingId
       && !window.confirm(`Count this ${usd(Math.abs(Number(t.amount_cents)))} wire toward ${nameOf(onboardingId)}'s funding? This can't be undone here.`)) return;
     m.mutate({ id: t.id, onboardingId, assetLabel: t.tag?.asset_label ?? null });
   };
@@ -141,7 +143,7 @@ export function Transactions({ fundId, d, readOnly = false, staff = false, view:
   const hints = {
     vendor: (t: any) => { const sug = suggestedVendor(t, all); return sug ? <button type="button" className="ml-2 mt-0.5 text-left text-xs text-primary underline" disabled={vm.isPending} onClick={() => pickVendor(t, sug)}>Use {sug}</button> : null; },
     category: (t: any) => { const sug = suggestedCategory(t); return sug ? <button type="button" className="ml-2 mt-0.5 text-left text-xs text-primary underline" disabled={cm.isPending} onClick={() => cm.mutate({ id: t.id, category: sug })}>Use suggested: {sug}</button> : null; },
-    investor: (t: any) => t.countedOnboardingId ? <Badge className="ml-2 mt-1">Counted toward funding</Badge> : staff && t.tag?.onboarding_id && t.direction !== "out" ? <button type="button" className="ml-2 mt-0.5 text-left text-xs text-primary underline" disabled={m.isPending} onClick={() => pickInvestor(t, t.tag.onboarding_id)}>Not counted yet. Count toward funding</button> : null,
+    investor: (t: any) => t.countedOnboardingId ? <Badge className="ml-2 mt-1">Counted toward funding</Badge> : canCount && t.tag?.onboarding_id && t.direction !== "out" ? <button type="button" className="ml-2 mt-0.5 text-left text-xs text-primary underline" disabled={m.isPending} onClick={() => pickInvestor(t, t.tag.onboarding_id)}>Not counted yet. Count toward funding</button> : null,
   };
   const plain = (value: string | null, empty: string) => value ?? <span className="text-muted-foreground">{empty}</span>;
 
@@ -275,7 +277,7 @@ export function Transactions({ fundId, d, readOnly = false, staff = false, view:
               {!readOnly && <div className="space-y-3"><Button variant="outline" size="sm" onClick={() => setReviewSuggestions(!reviewSuggestions)}>{reviewSuggestions ? "Hide suggestions" : "Review matching suggestions"}</Button>{reviewSuggestions && <BankActivitySuggestions key={open.id} fundId={fundId} ids={[open.id]} investors={investors} staff={staff} />}</div>}
               <Field label="Vendor" help={readOnly ? undefined : "Who was paid or who paid. Pick one or type a new name."}>{readOnly ? plain(rowVendor(open), "No vendor") : <>{editors.vendor(open)}{hints.vendor(open)}</>}</Field>
               <Field label="Category" help={readOnly ? undefined : "How this line shows in the books."}>{readOnly ? plain(open.books?.category ?? null, "No category") : <>{editors.category(open)}{hints.category(open)}</>}</Field>
-              <Field label="Investor" help={readOnly ? undefined : open.direction === "out" ? "For money paid to an investor, such as a distribution." : staff ? "The investor this wire came from. Picking one counts it toward their funding." : "The investor this wire came from. Harmonious confirms it before it counts toward funding."}>{readOnly ? plain(rowInvestorId(open) ? nameOf(rowInvestorId(open)!) : null, "Not matched") : <>{editors.investor(open)}{hints.investor(open)}</>}</Field>
+              <Field label="Investor" help={readOnly ? undefined : open.direction === "out" ? "For money paid to an investor, such as a distribution." : canCount ? "The investor this wire came from. Picking one counts it toward their funding." : "The investor this wire came from. Harmonious or the fund's manager confirms it before it counts toward funding."}>{readOnly ? plain(rowInvestorId(open) ? nameOf(rowInvestorId(open)!) : null, "Not matched") : <>{editors.investor(open)}{hints.investor(open)}</>}</Field>
               <Field label="Asset" help={readOnly ? undefined : "The investment this money was for or came from."}>{readOnly ? plain(rowAsset(open), "Not matched") : editors.asset(open)}</Field>
               <div className="flex items-center justify-between gap-2 border-t pt-4">
                 <Button variant="outline" size="sm" disabled={openIndex <= 0} onClick={() => setOpenId(rows[openIndex - 1]?.id ?? null)}><ChevronLeft className="mr-1 size-4" aria-hidden />Previous</Button>

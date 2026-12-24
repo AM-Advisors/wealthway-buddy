@@ -10,17 +10,20 @@ export const fundReportsFn = createServerFn({ method: "POST" }).middleware([requ
   .validator(z.object({ fundId: z.string().uuid() }).parse)
   .handler(async ({ data, context }) => {
     const s = await srv(); const a = await s.assertFund(context.userId, data.fundId); const d = await s.db();
+    // NAV and financial review reports are part of the paid Financial statements service.
+    if (!(await (await import("@/lib/fund-paid-services.server")).fundServiceOpenFor(context.userId, data.fundId, "financial_statements"))) return { staff: a.staff, frequency: "quarterly" as "monthly" | "quarterly", drafts: [] as any[], locked: true };
     const [{ data: set }, { data: drafts }] = await Promise.all([
       d.from("fund_report_settings").select("frequency").eq("offering_id", data.fundId).maybeSingle(),
       d.from("fund_report_drafts").select("id, kind, period_start, period_end, inputs, computed, status, submitted_at, decided_at, decision_note").eq("offering_id", data.fundId).in("kind", ["nav", "financial_review"]).order("period_end", { ascending: false }).limit(48),
     ]);
-    return { staff: a.staff, frequency: ((set as any)?.frequency ?? "quarterly") as "monthly" | "quarterly", drafts: (drafts ?? []) as any[] };
+    return { staff: a.staff, frequency: ((set as any)?.frequency ?? "quarterly") as "monthly" | "quarterly", drafts: (drafts ?? []) as any[], locked: false };
   });
 
 export const setReportFrequencyFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
   .validator(z.object({ fundId: z.string().uuid(), frequency: z.enum(["monthly", "quarterly"]) }).parse)
   .handler(async ({ data, context }) => {
     const s = await srv(); await s.assertFund(context.userId, data.fundId); const d = await s.db();
+    await (await import("@/lib/fund-paid-services.server")).assertFundServicePaid(context.userId, data.fundId, "financial_statements");
     const { error } = await d.from("fund_report_settings").upsert({ offering_id: data.fundId, frequency: data.frequency, updated_by: context.userId, updated_at: new Date().toISOString() });
     if (error) throw new Error("Couldn't save the frequency.");
     return { ok: true };
@@ -42,6 +45,7 @@ export const submitReportFiguresFn = createServerFn({ method: "POST" }).middlewa
   .handler(async ({ data, context }) => {
     if (data.periodEnd < data.periodStart) throw new Error("The period end must be after the start.");
     const s = await srv(); const a = await s.assertFund(context.userId, data.fundId); const d = await s.db();
+    await (await import("@/lib/fund-paid-services.server")).assertFundServicePaid(context.userId, data.fundId, "financial_statements");
     // The books are read here, on the server, so a figure's "From the books" label cannot be set from the browser.
     const { reportSources } = await import("@/lib/fund-report-model");
     const books = await (await import("@/lib/fund-books.server")).booksFigures(context.userId, data.fundId, { start: data.periodStart, end: data.periodEnd, taxYear: Number(data.periodEnd.slice(0, 4)) });

@@ -85,6 +85,8 @@ import { createQaInvestorChanges, handleQaInvestorChangeCall, QA_INVESTOR_CHANGE
 import { dateAmendmentsFn, requestDateAmendmentFn, signDateAmendmentFn, cancelDateAmendmentFn, dateAmendmentCopyFn } from "@/lib/subscription-date-amendment.functions";
 import { handleQaDateAmendment, QA_DATE_AMENDMENT_FNS } from "./date-amendment-fixture";
 import { fundK1ReportsFn } from "@/lib/fund-k1-report.functions";
+import { fundServiceAccessFn, setFundServiceAccessFn } from "@/lib/fund-paid-services.functions";
+import { createQaPaidServices, handleQaPaidServicesCall, QA_PAID_SERVICE_FNS, type QaPaidServices } from "./paid-services-fixture";
 import { assetDetailFn, readAssetDocumentFn } from "@/lib/asset-documents.functions";
 import { readAssetAgreementFn, saveAssetWithAgreementFn, assetConnectionsFn, assetBankActivityFn } from "@/lib/asset-intake.functions";
 import { createQaAssetIntake, handleQaAssetIntakeCall, QA_ASSET_INTAKE_FNS, type QaAssetIntake } from "./asset-intake-fixture";
@@ -124,6 +126,7 @@ export type QaState = {
   investorChanges?: QaInvestorChanges;
   assetReader?: QaAssetReader;
   assetIntake?: QaAssetIntake;
+  paidServices?: QaPaidServices;
   investorContact?: QaInvestorContact;
   signatures?: QaSignatures;
 };
@@ -135,6 +138,7 @@ export function createQaState(role: QaRole = "staff"): QaState {
 const SERVER_FN_HEADER = "x-tsr-serverfn";
 
 const KNOWN_FNS = [
+  ...QA_PAID_SERVICE_FNS,
   "fundTeamFn", "checkTeamInviteDeliveryFn", "resendTeamInviteFn",
   "searchInvestorsFn",
   "createInvestorFn",
@@ -169,7 +173,7 @@ const KNOWN_FNS = [
 
 /** Map a server-function URL to the export name it was built from. Ids are base64 JSON: { file, export }. */
 function resolveFnName(url: string): string | null {
-  for (const [name, fn] of Object.entries({ investorFundAssetsFn, fundSharingSettingsFn, saveFundSharingFn, readAssetAgreementFn, saveAssetWithAgreementFn, assetConnectionsFn, assetBankActivityFn, fundK1ReportsFn, distributionInfoStatusFn, resendDistributionInfoRequestFn, myDistributionInfoRequestsFn, partyAmendmentsFn, partyAmendmentDetailFn, addAmendmentPartyFn, requestPartyAmendmentFn, signPartyAmendmentFn, excuseAmendmentSignerFn, finishPartyAmendmentFn, partyAmendmentCopyFn, transferHolderChoicesFn, dateAmendmentsFn, requestDateAmendmentFn, signDateAmendmentFn, cancelDateAmendmentFn, dateAmendmentCopyFn, fundBooksFn, categorizeTransactionFn, categorizeTransactionsFn, setTransactionVendorFn, tagTransactionFn, bankSuggestionsFn, approveBankSuggestionsFn, fundTeamFn, checkTeamInviteDeliveryFn, resendTeamInviteFn, reviewDetailFn, taggedDepositsFn, applyBankActivityFn, getWealthPortfolioView, listWealthPortfolioSubjects, saveWealthPortfolioRecord, previewWealthImport, commitWealthImport, listWealthReports, getWealthReportSnapshot, publishWealthReport, getWealthAuditTrail, getWealthFinancialRecords, saveWealthFinancialRecord, saveWealthHolding, listMyFamilies, createWealthFamily, addWealthFamilyMember, respondToFamilyInvitation, setMyFamilySharing, removeWealthFamilyMember, changeWealthFamilyLead, getWealthFamilyView, saveHoldingForFamilyMember, resendAccountConfirmation, issueAccountConfirmationCode, listStatementsFn, statementDetailFn, applyStatementFn, readTransferPaperworkFn, cancelSignatureUpdateFn, decideTransferFn, fundInvestorChangesFn, investmentSignatureUpdatesFn, investorSavedDetailsFn, requestSignatureUpdateFn, requestTransferFn, signSignatureUpdateFn, assetDetailFn, readAssetDocumentFn, updateInvestorRecordFn })) {
+  for (const [name, fn] of Object.entries({ fundServiceAccessFn, setFundServiceAccessFn, investorFundAssetsFn, fundSharingSettingsFn, saveFundSharingFn, readAssetAgreementFn, saveAssetWithAgreementFn, assetConnectionsFn, assetBankActivityFn, fundK1ReportsFn, distributionInfoStatusFn, resendDistributionInfoRequestFn, myDistributionInfoRequestsFn, partyAmendmentsFn, partyAmendmentDetailFn, addAmendmentPartyFn, requestPartyAmendmentFn, signPartyAmendmentFn, excuseAmendmentSignerFn, finishPartyAmendmentFn, partyAmendmentCopyFn, transferHolderChoicesFn, dateAmendmentsFn, requestDateAmendmentFn, signDateAmendmentFn, cancelDateAmendmentFn, dateAmendmentCopyFn, fundBooksFn, categorizeTransactionFn, categorizeTransactionsFn, setTransactionVendorFn, tagTransactionFn, bankSuggestionsFn, approveBankSuggestionsFn, fundTeamFn, checkTeamInviteDeliveryFn, resendTeamInviteFn, reviewDetailFn, taggedDepositsFn, applyBankActivityFn, getWealthPortfolioView, listWealthPortfolioSubjects, saveWealthPortfolioRecord, previewWealthImport, commitWealthImport, listWealthReports, getWealthReportSnapshot, publishWealthReport, getWealthAuditTrail, getWealthFinancialRecords, saveWealthFinancialRecord, saveWealthHolding, listMyFamilies, createWealthFamily, addWealthFamilyMember, respondToFamilyInvitation, setMyFamilySharing, removeWealthFamilyMember, changeWealthFamilyLead, getWealthFamilyView, saveHoldingForFamilyMember, resendAccountConfirmation, issueAccountConfirmationCode, listStatementsFn, statementDetailFn, applyStatementFn, readTransferPaperworkFn, cancelSignatureUpdateFn, decideTransferFn, fundInvestorChangesFn, investmentSignatureUpdatesFn, investorSavedDetailsFn, requestSignatureUpdateFn, requestTransferFn, signSignatureUpdateFn, assetDetailFn, readAssetDocumentFn, updateInvestorRecordFn })) {
     if (url.split("?")[0]?.endsWith(fn.url.split("?")[0] ?? fn.url)) return name;
   }
   const match = (text: string) => KNOWN_FNS.find((name) => text.includes(name)) ?? null;
@@ -206,6 +210,7 @@ export function handleQaServerCall(fnName: string, data: any, state: QaState): u
   if ((QA_POA_FNS as readonly string[]).includes(fnName)) return handleQaPowerOfAttorneyCall(fnName, data, (state.powerOfAttorney ??= createQaPowerOfAttorney()));
   if ((QA_BANK_ACTIVITY_FNS as readonly string[]).includes(fnName)) return handleQaBankActivityCall(fnName, data, state.role, (state.bankActivity ??= createQaBankActivity()));
   if ((QA_INVESTOR_ASSETS_FNS as readonly string[]).includes(fnName)) return handleQaInvestorAssets(fnName, data, state.role, (state.investorAssets ??= createQaInvestorAssets()));
+  if ((QA_PAID_SERVICE_FNS as readonly string[]).includes(fnName)) return handleQaPaidServicesCall(fnName, data, QA_FUND_ID, (state.paidServices ??= createQaPaidServices()));
   if ((QA_ASSET_INTAKE_FNS as readonly string[]).includes(fnName)) return handleQaAssetIntakeCall(fnName, data, QA_FUND_ID, (state.assetIntake ??= createQaAssetIntake()));
   if ((QA_ASSET_READER_FNS as readonly string[]).includes(fnName)) return handleQaAssetReaderCall(fnName, data, QA_FUND_ID, (state.assetReader ??= createQaAssetReader()));
   if ((QA_INVESTOR_CONTACT_FNS as readonly string[]).includes(fnName)) return handleQaInvestorContactCall(fnName, data, (state.investorContact ??= createQaInvestorContact()));

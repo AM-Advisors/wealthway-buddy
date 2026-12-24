@@ -278,7 +278,7 @@ export async function applyStatement(uid: string, fundId: string, uploadId: stri
   let applied = 0;
   let connected = 0;
   const receiptNotes: string[] = [];
-  const staffActor = await isStaff(uid);
+  const staffActor = await (await import("@/lib/fund-tabs.server")).canCountFunding(uid, fundId);
   // Identical lines on one statement (two wire fees on the same day) each get their own identity; a repeat of an already recorded line is still refused.
   const lineKeys = statementLineKeys(fundId, lines.map((l) => ({ id: String(l.id), line_no: Number(l.line_no), posted_on: String(l.posted_on), amount_cents: Number(l.amount_cents), direction: String(l.direction), description: String(l.description ?? "") })));
   for (const l of todo) {
@@ -328,8 +328,8 @@ export async function applyStatement(uid: string, fundId: string, uploadId: stri
     }
     await d.from("bank_statement_lines").update({ applied_tx_id: tx.id, confirmed_category: category }).eq("id", l.id);
     // Investor deposits on a statement connect into Banking the same way a bank-feed match does.
-    // Only Harmonious counts money toward an investor; a manager's upload leaves the deposit tagged but
-    // unmatched so it stays in the review queue. The match is marked only after the receipt is counted.
+    // Harmonious or the fund's own listed manager counts money toward an investor; anyone else leaves the deposit
+    // tagged but unmatched so it stays in the review queue. The match is marked only after the receipt is counted.
     if (l.matched_onboarding_id && l.direction === "in") {
       if (!staffActor) {
         receiptNotes.push(`${l.description}: Harmonious will confirm this deposit before it counts toward the investor.`);
@@ -573,17 +573,21 @@ export async function settleLiability(uid: string, fundId: string, id: string, s
   return { ok: true };
 }
 
-// ---------------------------------------------------------------- hand entry (Harmonious staff only)
+// ---------------------------------------------------------------- hand entry (Harmonious and the fund's managers)
 
+/** Hand entry belongs to whoever manages the fund's books; auditors and other read-only people are refused by assertFund. */
+async function assertBooksEntry(uid: string, fundId: string) {
+  return assertFund(uid, fundId);
+}
 async function assertStaffFund(uid: string, fundId: string) {
   await assertFund(uid, fundId);
-  if (!(await isStaff(uid))) throw new Error("Only Harmonious staff can enter the fund's books.");
+  if (!(await isStaff(uid))) throw new Error("Only Harmonious staff can attach a bill copy.");
 }
 const todayIso = () => new Date().toISOString().slice(0, 10);
 
 /** Start a hand-typed statement (draft until applied with the same tie-out check as uploads). */
 export async function createManualStatement(uid: string, fundId: string, s: { bankName: string | null; accountMask: string | null; periodStart: string; periodEnd: string; openingCents: number; closingCents: number }) {
-  await assertStaffFund(uid, fundId);
+  await assertBooksEntry(uid, fundId);
   const { pastDateError } = await import("@/lib/fund-books-model");
   const e = pastDateError(s.periodEnd, todayIso(), "The period end");
   if (e) throw new Error(e);
@@ -608,7 +612,7 @@ async function draftStatement(fundId: string, uploadId: string) {
 }
 
 export async function addManualLine(uid: string, fundId: string, l: { uploadId: string; postedOn: string; description: string; amountCents: number; direction: "in" | "out"; category: string | null }) {
-  await assertStaffFund(uid, fundId);
+  await assertBooksEntry(uid, fundId);
   const u = await draftStatement(fundId, l.uploadId);
   const { manualLineError } = await import("@/lib/fund-books-model");
   const e = manualLineError(l, { start: u.period_start, end: u.period_end }, todayIso());
@@ -628,7 +632,7 @@ export async function addManualLine(uid: string, fundId: string, l: { uploadId: 
 }
 
 export async function removeManualLine(uid: string, fundId: string, lineId: string) {
-  await assertStaffFund(uid, fundId);
+  await assertBooksEntry(uid, fundId);
   const d = await db();
   const { data: l } = await d.from("bank_statement_lines").select("id, upload_id, applied_tx_id").eq("id", lineId).eq("offering_id", fundId).maybeSingle();
   if (!l) throw new Error("Line not found.");
@@ -641,7 +645,7 @@ export async function removeManualLine(uid: string, fundId: string, lineId: stri
 
 /** One-off bank line not on a statement yet. Record only - nothing is moved. */
 export async function addManualTransaction(uid: string, fundId: string, t: { postedOn: string; description: string; amountCents: number; direction: "in" | "out"; reference: string | null; category: string | null; onboardingId: string | null }) {
-  await assertStaffFund(uid, fundId);
+  const who = await assertBooksEntry(uid, fundId);
   const { manualLineError } = await import("@/lib/fund-books-model");
   const e = manualLineError(t, { start: null, end: null }, todayIso());
   if (e) throw new Error(e);
@@ -654,7 +658,7 @@ export async function addManualTransaction(uid: string, fundId: string, t: { pos
   if ((dups ?? []).length) throw new Error("DUPLICATE - REVIEW REQUIRED: this bank line is already recorded.");
   const { data: tx, error } = await d.from("bank_transactions").insert({
     offering_id: fundId, plaid_transaction_id: `manual:${crypto.randomUUID()}`, posted_on: t.postedOn,
-    amount_cents: t.direction === "in" ? t.amountCents : -t.amountCents, name: t.description.trim().slice(0, 500), description: "Entered by Harmonious",
+    amount_cents: t.direction === "in" ? t.amountCents : -t.amountCents, name: t.description.trim().slice(0, 500), description: who.staff ? "Entered by Harmonious" : "Entered by the fund manager",
     direction: t.direction, currency: "USD", dedupe_key: key, reference: t.reference || "manual",
   }).select("id").single();
   if (error) throw new Error(error.code === "23505" ? "DUPLICATE - REVIEW REQUIRED: this bank line is already recorded." : "Couldn't record the bank line.");
@@ -726,11 +730,11 @@ export async function accountingSummary(uid: string, fundId: string) {
 }
 
 /**
- * Harmonious staff remove a wrongly uploaded statement. Only statements with nothing in the
+ * Harmonious staff or the fund's managers remove a wrongly uploaded statement. Only statements with nothing in the
  * books: refused once any line was applied or is linked to an expense, investment or payable.
  */
 export async function removeStatement(uid: string, fundId: string, uploadId: string) {
-  if (!(await isStaff(uid))) throw new Error("Only the Harmonious team can delete a statement.");
+  await assertFund(uid, fundId);
   const d = await db();
   const { data: u } = await d.from("bank_statement_uploads").select("id, status, applied_at, storage_path, file_name").eq("id", uploadId).eq("offering_id", fundId).maybeSingle();
   if (!u) throw new Error("That statement is no longer on this fund.");

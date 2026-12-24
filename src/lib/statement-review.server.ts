@@ -102,6 +102,8 @@ export async function listReviewMemos(userId: string, offeringId?: string) {
   let q = db().from("financial_review_memos").select("*").order("period_end", { ascending: false }).limit(500);
   if (offeringId) q = q.eq("offering_id", offeringId);
   if (!actor.isStaff) {
+    // Financial reviews are part of the paid Financial statements service.
+    actor.managedOfferingIds = await (await import("@/lib/fund-paid-services.server")).openFundIds(actor.managedOfferingIds, "financial_statements");
     if (!actor.managedOfferingIds.length) return { memos: [], funds: [], isStaff: false };
     q = q.in("offering_id", actor.managedOfferingIds).eq("status", "approved");
   }

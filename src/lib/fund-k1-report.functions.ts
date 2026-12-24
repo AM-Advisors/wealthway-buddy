@@ -20,8 +20,10 @@ export const fundK1ReportsFn = createServerFn({ method: "POST" }).middleware([re
   .validator(z.object({ fundId: z.string().uuid() }).parse)
   .handler(async ({ data, context }) => {
     const s = await srv(); const a = await s.assertFund(context.userId, data.fundId); const d = await s.db();
+    // Taxes is a paid service: without it the fund sees no K-1 reports.
+    if (!(await (await import("@/lib/fund-paid-services.server")).fundServiceOpenFor(context.userId, data.fundId, "taxes"))) return { staff: a.staff, drafts: [] as any[], locked: true };
     const { data: rows } = await d.from("fund_report_drafts").select("id, period_start, period_end, inputs, computed, status, submitted_at, decided_at, decision_note").eq("offering_id", data.fundId).eq("kind", "k1").order("period_end", { ascending: false }).limit(20);
-    return { staff: a.staff, drafts: (rows ?? []) as any[] };
+    return { staff: a.staff, drafts: (rows ?? []) as any[], locked: false };
   });
 
 /** Client year totals in -> per-investor K-1 draft out. Paid with the Tax/K-1 price; Harmonious approves before tax records are written. */
@@ -34,6 +36,7 @@ export const submitK1FiguresFn = createServerFn({ method: "POST" }).middleware([
   }).parse)
   .handler(async ({ data, context }) => {
     const s = await srv(); const a = await s.assertFund(context.userId, data.fundId); const d = await s.db();
+    await (await import("@/lib/fund-paid-services.server")).assertFundServicePaid(context.userId, data.fundId, "taxes");
     const start = `${data.taxYear}-01-01`, end = `${data.taxYear}-12-31`;
     const { data: open } = await d.from("fund_report_drafts").select("id").eq("offering_id", data.fundId).eq("kind", "k1").eq("period_end", end).in("status", ["submitted", "approved"]).limit(1);
     if ((open ?? []).length) throw new Error(`A K-1 report for ${data.taxYear} is already in review or approved.`);

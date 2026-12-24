@@ -50,12 +50,13 @@ function booksProblem(q: { error: unknown }) {
   return <p className="text-sm text-destructive">{(q.error as Error)?.message ?? "Couldn't load the fund's bank records."}</p>;
 }
 
-export function BankStatementsSection({ fundId, staff }: { fundId: string; staff: boolean }) {
+export function BankStatementsSection({ fundId }: { fundId: string; staff?: boolean }) {
   const q = useBooks(fundId);
   const d = q.data as any;
   if (q.isPending) return <p className="text-sm text-muted-foreground">Loading bank statements…</p>;
   if (q.error || !d) return booksProblem(q);
-  return <StatementUpload fundId={fundId} investors={d.investors ?? []} canEnter={staff} />;
+  // Staff and the fund's managers both load and confirm statements; read-only people never reach this screen.
+  return <StatementUpload fundId={fundId} investors={d.investors ?? []} canEnter />;
 }
 
 export function BankTransactionsSection({ fundId, staff, readOnly = false }: { fundId: string; staff: boolean; readOnly?: boolean }) {
@@ -76,9 +77,9 @@ export function BankTransactionsSection({ fundId, staff, readOnly = false }: { f
   if (q.error || !d) return booksProblem(q);
   return (
     <div className="space-y-5">
-      <Transactions fundId={fundId} d={d} readOnly={readOnly} staff={staff} view={view} onViewChange={setView} />
+      <Transactions fundId={fundId} d={d} readOnly={readOnly} staff={staff} canCount={d.canCountFunding === true} view={view} onViewChange={setView} />
       <RepeatCosts d={d} />
-      {staff && !readOnly && <ManualTransactionForm fundId={fundId} investors={d.investors ?? []} />}
+      {!readOnly && <ManualTransactionForm fundId={fundId} investors={d.investors ?? []} />}
     </div>
   );
 }

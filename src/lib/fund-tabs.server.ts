@@ -26,6 +26,14 @@ export async function isStaff(uid: string) {
   return ((data ?? []) as any[]).some((r) => STAFF_ROLES.includes(r.role));
 }
 
+/** Harmonious, or a manager listed on this exact fund, may count a deposit toward an investor's funding. */
+export async function canCountFunding(uid: string, fundId: string) {
+  const { mayCountFunding } = await import("@/lib/bank-activity-funding");
+  const { exactManagerFundIds, fundAccessDb } = await import("@/lib/fund-access.server");
+  const [staff, managed] = await Promise.all([isStaff(uid), exactManagerFundIds(await fundAccessDb(), uid)]);
+  return mayCountFunding({ staff, listedManagerOfFund: managed.includes(fundId) });
+}
+
 export async function assertFund(uid: string, fundId: string) {
   const { requireFundAccess } = await import("@/lib/fund-access.server");
   const a = await requireFundAccess(await db(), uid, fundId, "manage");
@@ -492,7 +500,7 @@ export async function tagTransaction(uid: string, fundId: string, t: { bankTrans
   const { bankTxDirection } = await import("@/lib/fund-accounting-model");
   const { investorPickAction } = await import("@/lib/bank-activity-funding");
   const action = investorPickAction({
-    staff: await isStaff(uid),
+    canCount: await canCountFunding(uid, fundId),
     incoming: Number((tx as any).amount_cents) > 0 && bankTxDirection(tx as any) === "in",
     pickedOnboardingId: t.onboardingId,
     countedOnboardingId: (counted as any[] | null)?.[0]?.onboarding_id ? String((counted as any[])[0].onboarding_id) : null,
@@ -510,7 +518,7 @@ export async function tagTransaction(uid: string, fundId: string, t: { bankTrans
     : assetIdForLabel(assetLabel, ((fundAssets ?? []) as any[]).map((a) => ({ id: String(a.id), assetName: String(a.asset_name), issuerName: null })));
   await d.from("fund_transaction_tags").upsert({ bank_transaction_id: t.bankTransactionId, offering_id: fundId, onboarding_id: t.onboardingId, asset_label: assetLabel, portfolio_asset_id: portfolioAssetId, tagged_by: uid, updated_at: new Date().toISOString() });
   if (action !== "count" || !t.onboardingId) return { ok: true, funding: action === "already_counted" ? "already_counted" as const : "label_only" as const, note: null as string | null };
-  // Harmonious picking the investor on an incoming wire counts it through the one receipt path, the
+  // Harmonious or the fund's own listed manager picking the investor on an incoming wire counts it through the one receipt path, the
   // same as Match wire on the investor's page. If that path refuses, the label stays and the reason is shown.
   try {
     const engine = await import("@/lib/investor-onboarding.server");

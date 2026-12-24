@@ -140,7 +140,8 @@ export const fundBooksFn = createServerFn({ method: "POST" }).middleware([requir
     const s = await srv();
     const { assertFundBankingRead } = await import("@/lib/fund-team-read.server");
     const access = await assertFundBankingRead(await s.db(), context.userId, data.fundId);
-    return s.books(data.fundId, access.staff);
+    const books = await s.books(data.fundId, access.staff);
+    return { ...books, canCountFunding: await s.canCountFunding(context.userId, data.fundId) };
   });
 
 export const tagTransactionFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
@@ -216,6 +217,8 @@ export const fundEinFn = createServerFn({ method: "POST" }).middleware([requireS
 export const fundAccountFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth]).validator(fund.parse)
   .handler(async ({ data, context }) => {
     const s = await srv(); await s.assertFund(context.userId, data.fundId);
+    // Financial statements, NAV and reviews are a paid service; a fund without it gets nothing back, not even counts.
+    if (!(await (await import("@/lib/fund-paid-services.server")).fundServiceOpenFor(context.userId, data.fundId, "financial_statements"))) return { statements: [] as any[], reviews: [] as any[], nav: [] as any[], locked: true };
     const d = await s.db();
     const [st, rv, nav, rep] = await Promise.all([
       d.from("financial_statement_packages").select("id, period_type, period_start, period_end, status, approved_at").eq("offering_id", data.fundId).order("period_end", { ascending: false }).limit(24),
@@ -233,7 +236,7 @@ export const fundAccountFn = createServerFn({ method: "POST" }).middleware([requ
         total_liabilities_cents: c.liabilitiesCents ?? i.liabilities ?? 0, nav_per_unit_cents: c.navPerUnitCents ?? null };
     });
     const merged = [...official, ...fromReports].sort((a, b) => String(a.as_of_date).localeCompare(String(b.as_of_date))).slice(-24);
-    return { statements: (st.data ?? []) as any[], reviews: (rv.data ?? []) as any[], nav: merged };
+    return { statements: (st.data ?? []) as any[], reviews: (rv.data ?? []) as any[], nav: merged, locked: false };
   });
 
 export const investorLevelsFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth]).validator(fund.parse)

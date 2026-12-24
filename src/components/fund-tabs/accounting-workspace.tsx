@@ -16,6 +16,7 @@ import { MigratedBillingPanel } from "./migrated-billing-panel";
 import { ServiceLevelUpgradeCard } from "./service-level-upgrade-card";
 import { GeneralLedger } from "./general-ledger";
 import { BooksStatusSummary } from "./books-status";
+import { FundServiceAccessCard } from "./paid-service";
 
 export type AccountingExtraView = "summary" | "reports" | "taxes";
 
@@ -62,7 +63,7 @@ export function AccountingWorkspace({ fundId, staff, extra }: { fundId: string; 
           </button>
         ))}
       </nav>
-      <p className="text-xs text-muted-foreground">Everything here is a record only. Nothing is paid, collected or moved, and postings need a second person's approval. Books entries come from the same bank records shown under {staff
+      <p className="text-xs text-muted-foreground">Everything here is a record only. Nothing is paid, collected or moved. You can load statements and confirm each line yourself. Books entries come from the same bank records shown under {staff
         ? <Link to="/ops/fund/$fundId" params={{ fundId }} search={{ tab: "transactions" }} resetScroll={false} className="underline hover:text-foreground">Bank activity</Link>
         : <Link to="/client/funds/$fundId" params={{ fundId }} search={{ tab: "transactions" }} resetScroll={false} className="underline hover:text-foreground">Bank activity</Link>}.</p>
 
@@ -70,6 +71,7 @@ export function AccountingWorkspace({ fundId, staff, extra }: { fundId: string; 
       {section === "fees" && staff && (
         <Card><CardHeader><CardTitle className="text-base">Harmonious: fees, invoices and payments received</CardTitle><CardDescription>Bill fees, issue invoices and record payments received for this fund. Nothing is charged or moved automatically.</CardDescription></CardHeader><CardContent><FundPayments fundId={fundId} backTo="admin" embedded /></CardContent></Card>
       )}
+      {section === "fees" && staff && <FundServiceAccessCard fundId={fundId} />}
       {section === "fees" && staff && <ServiceLevelUpgradeCard fundId={fundId} />}
       {section === "fees" && staff && <MigratedBillingPanel fundId={fundId} />}
       {section === "summary" && <div className="space-y-5"><Summary fundId={fundId} /><BooksStatusSummary fundId={fundId} staff={staff} />{extra?.("summary", setSection)}</div>}

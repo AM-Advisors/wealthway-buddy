@@ -12,6 +12,7 @@ import { AutomatedReports } from "./automated-reports";
 import { K1Report } from "./k1-report";
 import { BooksStatements } from "./books-statements";
 import { fmtDate, usd } from "./shared";
+import { LockedService, PaidStatusNote, usePaidAccess } from "./paid-service";
 
 const label = (s: string | null | undefined) => (s ? s.replace(/_/g, " ") : "-");
 const period = (a?: string | null, b?: string | null) => (a || b ? `${a ? fmtDate(a) : "?"} to ${b ? fmtDate(b) : "?"}` : "-");
@@ -33,6 +34,10 @@ export function AccountTab({ fundId, fundName, taxDocs, view, onOpenLedger }: { 
   const load = useServerFn(fundAccountFn);
   const q = useQuery({ queryKey: ["fund-account", fundId], queryFn: () => load({ data: { fundId } }) });
   const d = q.data;
+  // Taxes and Financial statements are paid services. Harmonious always sees them so work can be prepared.
+  const paid = usePaidAccess(fundId);
+  const isStaff = paid.data?.staff === true;
+  const closed = (area: "taxes" | "financial_statements") => !isStaff && paid.data?.areas[area].open !== true;
   const nav = d?.nav ?? [];
   const latest = nav[nav.length - 1];
   const navBars = nav.map((n: any) => ({ label: n.period_label || n.as_of_date, nav: Number(n.net_asset_value_cents ?? 0) }));
@@ -45,25 +50,35 @@ export function AccountTab({ fundId, fundName, taxDocs, view, onOpenLedger }: { 
   const btn = (item: string, keys: string[]) => <RequestHarmoniousButton fundId={fundId} fundName={fundName} item={item} serviceKeys={keys} />;
   const empty = (t: string) => <p className="py-6 text-center text-sm text-muted-foreground">{t}</p>;
 
-  if (view === "summary") return (
+  if (paid.isLoading) return view === "summary" ? null : <p className="text-sm text-muted-foreground">Loading…</p>;
+  if (paid.error) return view === "summary" ? null : <p className="text-sm text-destructive">{(paid.error as Error).message}</p>;
+  if (view === "summary") {
+    // A fund without a paid area sees no counts or figures from it.
+    const tiles = [
+      ...(closed("financial_statements") ? [] : [
+        ["Latest NAV", latest ? usd(Number(latest.net_asset_value_cents)) : "-"],
+        ["NAV per unit", latest?.nav_per_unit_cents != null ? usd(Number(latest.nav_per_unit_cents)) : "-"],
+        ["Financial statements", String(d?.statements.length ?? 0)],
+      ]),
+      ...(closed("taxes") ? [] : [["Tax documents", String(taxDocs.length)]]),
+    ];
+    if (!tiles.length) return null;
+    return (
     <div className="space-y-5">
       <div className="grid gap-3 sm:grid-cols-4">
-        {[
-          ["Latest NAV", latest ? usd(Number(latest.net_asset_value_cents)) : "-"],
-          ["NAV per unit", latest?.nav_per_unit_cents != null ? usd(Number(latest.nav_per_unit_cents)) : "-"],
-          ["Financial statements", String(d?.statements.length ?? 0)],
-          ["Tax documents", String(taxDocs.length)],
-        ].map(([l, v]) => <Card key={l}><CardContent className="p-4"><p className="text-xs text-muted-foreground">{l}</p><p className="text-xl font-semibold">{v}</p></CardContent></Card>)}
+        {tiles.map(([l, v]) => <Card key={l}><CardContent className="p-4"><p className="text-xs text-muted-foreground">{l}</p><p className="text-xl font-semibold">{v}</p></CardContent></Card>)}
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-2">
+      {!closed("financial_statements") && <div className="grid gap-5 lg:grid-cols-2">
         <Card><CardHeader><CardTitle className="text-base">NAV over time</CardTitle></CardHeader><CardContent><CentsBarChart data={navBars} xKey="label" series={[{ key: "nav", label: "NAV" }]} /></CardContent></Card>
         <Card><CardHeader><CardTitle className="text-base">Asset mix (latest NAV)</CardTitle></CardHeader><CardContent><CentsDonut data={mix} /></CardContent></Card>
-      </div>
+      </div>}
     </div>
-  );
-  if (view === "taxes") return (
+    );
+  }
+  if (view === "taxes") return closed("taxes") ? <LockedService fundId={fundId} fundName={fundName} area="taxes" /> : (
     <div className="space-y-5">
+      <PaidStatusNote fundId={fundId} area="taxes" />
       <K1Report fundId={fundId} />
       <Section title="Taxes" desc="For your information. Harmonious prepares tax work; nothing is filed from here." action={btn("Tax returns and K-1s", ["tax_1065", "tax_k1", "tax_state"])}>
         {!taxDocs.length ? empty("No tax documents yet.") : (
@@ -73,9 +88,16 @@ export function AccountTab({ fundId, fundName, taxDocs, view, onOpenLedger }: { 
       </Section>
     </div>
   );
+  if (closed("financial_statements")) return (
+    <div className="space-y-5">
+      <FundInvestorSharing fundId={fundId} />
+      <LockedService fundId={fundId} fundName={fundName} area="financial_statements" />
+    </div>
+  );
   return (
     <div className="space-y-5">
       <FundInvestorSharing fundId={fundId} />
+      <PaidStatusNote fundId={fundId} area="financial_statements" />
       <AutomatedReports fundId={fundId} fundName={fundName} onOpenLedger={onOpenLedger} onPeriod={setReportPeriod} />
       <BooksStatements fundId={fundId} period={reportPeriod} />
       <Section title="NAV" desc="Approved net asset value. Harmonious prepares and reviews NAV." action={btn("NAV reporting", ["nav_reporting"])}>
