@@ -1939,4 +1939,4 @@
 ## Additional management-fee names
 - [x] Include current exact-fund team members and allow entering another fee name through Related to, without granting access.
 - [x] Seventeen focused checks and fictional desktop/phone Bank activity and Statement review saves passed; preview build OK.
-- Actual manager-access changes wait on Alyssa’s answer; no live records changed or publishing.
+- Alyssa confirmed fee labels only; no manager-access changes requested. Real fund saves remain unverified; no live records changed or publishing.
