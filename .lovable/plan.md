@@ -21,9 +21,9 @@ Each line is related to one vendor, one investor, or one asset, never several at
 8. Batch vendor changes apply only to unassigned/vendor lines. Investor/asset lines are excluded with a visible count and explanation, never silently replaced. Investor and asset assignments remain individual review actions.
 
 ## Existing records
-Awaiting the user’s choice:
-- **Review when edited:** preserve existing records and require one choice before saving an edited conflicting line.
-- **Show a cleanup list:** also offer a read-only list of conflicting lines with individual review, without automatically changing them.
+Add a **Review assignments** cleanup list for older lines with conflicting assignments. Show the date, original bank description, amount, recorded assignments and whether the wire is counted toward funding. Each line opens individual review with one explicit replacement choice; nothing changes automatically.
+
+Preserve existing records until reviewed. A conflicting line must resolve to one assignment when its assignment is edited. Category-only changes do not silently clean up the assignment. Protect counted investor links and explain any blocked switch.
 
 No historical backfill, fabricated assignment, changed funding amount or automatic receipt reversal. A counted investor link remains authoritative and protected.
 
@@ -32,7 +32,7 @@ No historical backfill, fabricated assignment, changed funding amount or automat
 2. Consolidate server saves so a completed assignment change writes the chosen value and clears the other two together. Recheck current values and counted receipts immediately before saving; reject stale changes. Existing callers must use the same rules, including statement application, manual entry, suggestions and batch vendor edits.
 3. Apply the shared picker and concise assignment display across the editable and read-only Bank activity and Statement review paths. Keep the statement expanded beneath its source row.
 4. Update suggestion eligibility, summaries, filters, sorting and batch exclusions to match one assignment per line.
-5. Implement the selected legacy-record review approach without automatic corrections.
+5. Add the conflicting-assignment cleanup list with individual review and no automatic corrections.
 6. Test pure rules, save-path protections and fictional desktop/phone flows. No publishing or real-record updates.
 
 ## Technical details
