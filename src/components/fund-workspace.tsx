@@ -22,9 +22,9 @@ import { FundCommandCenter } from "@/components/fund-command-center";
 import { FundCalendar } from "@/components/fund-calendar";
 import { FundApprovalsHub } from "@/components/fund-approvals-hub";
 import { updateSetupTaskFn } from "@/lib/fund-setup.functions";
-import { Link } from "@tanstack/react-router";
+import { Link, useRouterState } from "@tanstack/react-router";
 import { CloseRequestCard } from "@/components/close-request-review";
-import { FundDistributions } from "@/components/fund-distributions";
+import { FundCapitalActivity } from "@/components/fund-capital-activity";
 import { useServerFn } from "@tanstack/react-start";
 import { ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -90,8 +90,8 @@ export function FundTabBar({ fundId, mode, tab, extraTabs }: { fundId: string; m
   const active = topTabFor(tab);
   const pill = (on: boolean) => cn("shrink-0 rounded-md border px-3.5 py-2 text-base font-medium transition-colors", on ? "border-border bg-muted text-foreground" : "border-transparent text-muted-foreground hover:text-foreground");
   const tabLink = (value: string, text: string, className: string, selected?: boolean) => mode === "harmonious"
-    ? <Link to="/ops/fund/$fundId" params={{ fundId }} search={(prev) => ({ ...prev, tab: value })} resetScroll={false} role="tab" aria-selected={selected} className={className}>{text}</Link>
-    : <Link to="/client/funds/$fundId" params={{ fundId }} search={(prev) => ({ ...prev, tab: value as FundTab })} resetScroll={false} role="tab" aria-selected={selected} className={className}>{text}</Link>;
+    ? <Link to="/ops/fund/$fundId" params={{ fundId }} search={(prev) => ({ ...prev, tab: value })} hash="" resetScroll={false} role="tab" aria-selected={selected} className={className}>{text}</Link>
+    : <Link to="/client/funds/$fundId" params={{ fundId }} search={(prev) => ({ ...prev, tab: value as FundTab })} hash="" resetScroll={false} role="tab" aria-selected={selected} className={className}>{text}</Link>;
   const subs = active.group.filter((g) => has.has(g));
   return (
     <div id="fund-workspace-tabs" className="sticky top-0 z-20 space-y-2 bg-background pt-2">
@@ -120,7 +120,8 @@ export function FundWorkspace({ fundId, tab: rawTab, onTab, mode = "client", ext
   const forecastAccess = useForecastAccess({subjectType:"fund",subjectId:fundId});
   if (forecastAccess.data?.enabled) extraTabs = [...extraTabs, {value:"forecasts",label:"Forecasts",content:<ForecastWorkspace subjectType="fund" subjectId={fundId}/>}];
   const staff = mode === "harmonious";
-  const tab = normalizeFundTab(rawTab);
+  const hash = useRouterState({ select: (state) => state.location.hash });
+  const tab = normalizeFundTab(rawTab, hash);
   const [closeOpen, setCloseOpen] = useState(false);
   const [closeDraft, setCloseDraft] = useState<any | null>(null);
   const openClose = (request: any | null = null) => { setCloseDraft(request); setCloseOpen(true); };
@@ -204,7 +205,7 @@ export function FundWorkspace({ fundId, tab: rawTab, onTab, mode = "client", ext
           ? <TabsContent key="setup" value="setup" className="space-y-10"><FundSetupAiReader offeringId={fundId} />{x.content}<TeamSetupSection fundId={fundId} staff={staff} /></TabsContent>
           : <TabsContent key={x.value} value={x.value}>{x.content}</TabsContent>)}
         {!merged && <TabsContent value="setup" className="space-y-5"><FundSetupAiReader offeringId={fundId} />{detailsBody}<TeamSetupSection fundId={fundId} staff={staff} /></TabsContent>}
-        <TabsContent value="distributions"><FundDistributions fundId={fundId} mode={mode} /></TabsContent>
+        <TabsContent value="distributions">{tab === "distributions" && <FundCapitalActivity fundId={fundId} mode={mode} />}</TabsContent>
         <TabsContent value="overview" className="space-y-5">
       <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
         {[

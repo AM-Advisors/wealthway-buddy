@@ -7,6 +7,11 @@ describe("fund tab map", () => {
   it("old Requests and Activity links open the combined tab", () => { expect(topTabFor("requests").value).toBe("activity"); expect(normalizeFundTab("activity")).toBe("open"); });
   it("calendar lives under Activity", () => expect(topTabFor("calendar").value).toBe("activity"));
   it("Close and Compliance are their own tabs", () => { expect(topTabFor("closes").value).toBe("closes"); expect(topTabFor("regulatory").value).toBe("regulatory"); });
+  it.each(["banking", "transactions"])("old %s capital-call links open the combined section", (tab) => {
+    expect(normalizeFundTab(tab, "capital-calls")).toBe("distributions");
+    expect(normalizeFundTab(tab, "#capital-calls")).toBe("distributions");
+    expect(normalizeFundTab(tab, "bank-details")).toBe(tab);
+  });
   it("unknown tabs fall back to Overview", () => expect(normalizeFundTab("nope")).toBe("overview"));
   it("Assets opens its own tab without an Accounting sub-view or duplicate", () => {
     expect(topTabFor("assets").value).toBe("assets");

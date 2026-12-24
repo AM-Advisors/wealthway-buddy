@@ -52,7 +52,7 @@ export async function sendFundReview(db: any, kind: ReviewKind, id: string) {
         templateData: {
           fundName: fund.name,
           item: `Capital call ${row.call_number} · ${amount}`,
-          portalUrl: `https://app.harmonious.co/client/funds/${offeringId}?tab=banking#capital-calls`,
+          portalUrl: `https://app.harmonious.co/client/funds/${offeringId}?tab=distributions#capital-calls`,
         },
       });
     }

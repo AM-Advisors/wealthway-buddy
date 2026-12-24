@@ -24,7 +24,7 @@ export const FUND_SUB_LABEL: Record<string, string> = {
   setup: "Details", formation: "Formation & EIN",
   approvals: "Approvals", open: "Open items", requests: "Requests",
   banking: "Accounts & wires", statements: "Statement review", transactions: "Bank activity",
-  accounting: "Overview & books", closes: "Closes", distributions: "Capital & distributions", assets: "Assets", services: "Services", forecasts: "Forecasts",
+  accounting: "Overview & books", closes: "Closes", distributions: "Capital calls & distributions", assets: "Assets", services: "Services", forecasts: "Forecasts",
   audit: "History", calendar: "Calendar", regulatory: "Compliance", record: "Record",
 };
 
@@ -34,8 +34,9 @@ const REDIRECT: Record<string, string> = {
   bank_statements: "statements", bank_transactions: "transactions", money: "accounting",
 };
 
-export function normalizeFundTab(tab: string | null | undefined): string {
+export function normalizeFundTab(tab: string | null | undefined, hash?: string): string {
   const t = String(tab ?? "").trim() || "overview";
+  if ((t === "banking" || t === "transactions") && hash?.replace(/^#/, "") === "capital-calls") return "distributions";
   const mapped = REDIRECT[t] ?? t;
   return FUND_TOP_TABS.some((p) => p.group.includes(mapped)) ? mapped : "overview";
 }

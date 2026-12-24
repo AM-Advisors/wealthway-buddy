@@ -240,7 +240,7 @@ export function FundCommandCenter({ fundId, onNavigate, nextActionOnly = false, 
       <div className="grid gap-4 lg:grid-cols-3">
         {/* 6. Capital activity — only when it exists */}
         {d.capital.length > 0 && (
-          <Card title="Capital activity" action={onNavigate ? <Button size="sm" variant="ghost" onClick={() => onNavigate("capital")}>View</Button> : undefined}>
+          <Card title="Capital calls & distributions" action={onNavigate ? <Button size="sm" variant="ghost" onClick={() => onNavigate("capital")}>View</Button> : undefined}>
             <ul className="space-y-3 text-sm">{d.capital.map((c) => (
               <li key={c.id}>
                 <p className="font-medium">{c.title}</p>

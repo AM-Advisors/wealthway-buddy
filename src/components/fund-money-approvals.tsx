@@ -18,8 +18,8 @@ export function FundMoneyApprovals({ fundId, staff }: { fundId: string; staff: b
   const bankPending = false; // Saving bank details is the approval; nothing to verify separately.
   if (pendingCalls.length === 0 && !bankPending) return <p className="text-sm text-muted-foreground">Nothing about money is waiting for approval.</p>;
   const open = (label: string, hash: string) => staff
-    ? <Button asChild size="sm" className="shrink-0"><Link to="/ops/fund/$fundId" params={{ fundId }} search={{ tab: hash === "capital-calls" ? "transactions" : "banking" }} hash={hash}>{label}</Link></Button>
-    : <Button asChild size="sm" className="shrink-0"><Link to="/manager/fund/$fundId/transactions" params={{ fundId }} hash={hash}>{label}</Link></Button>;
+    ? <Button asChild size="sm" className="shrink-0"><Link to="/ops/fund/$fundId" params={{ fundId }} search={{ tab: hash === "capital-calls" ? "distributions" : "banking" }} hash={hash}>{label}</Link></Button>
+    : <Button asChild size="sm" className="shrink-0"><Link to="/client/funds/$fundId" params={{ fundId }} search={{ tab: hash === "capital-calls" ? "distributions" : "banking" }} hash={hash}>{label}</Link></Button>;
   return <ul className="space-y-3">
     {bankPending && <li className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-md border p-3">
       <div className="min-w-0"><div className="font-medium">Bank details, version {current.version}</div><div className="text-sm text-muted-foreground">Check and verify. Verifying also shows them to investors.</div></div>

@@ -1958,3 +1958,9 @@
 - [ ] Proposed (not yet recorded) assets are offered in Bank activity only; a statement line can hold a recorded asset only. None exist today.
 - [ ] Other separations listed in the plan (capital call balances, investor next step, capital call preview versus save, fund bills versus bank lines, filing state, Form D due dates, approvals inbox versus Slack). Waits on Alyssa choosing which to take next.
 - [ ] AM Advisors and Harmonious paid line items in each fund's Harmonious fees area. Waits on Alyssa's choice of how paid items should appear.
+
+## Capital calls and Distributions together
+- [x] Move Capital calls into the shared fund Distributions section and rename it Capital calls & distributions; retain existing workflows and manager/staff scope.
+- [x] Update approval/overview/email links and legacy capital-call addresses without moving bank account setup.
+- [x] Exercise the shared section and existing detail opens as fictional staff/manager at desktop/phone sizes; focused navigation and read-only checks pass.
+- Real fund screens remain unverified; no live records changed, no emails sent, nothing published.

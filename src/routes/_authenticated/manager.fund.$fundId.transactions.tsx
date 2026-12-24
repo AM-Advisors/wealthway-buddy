@@ -3,7 +3,7 @@ import { FundOperations } from "@/components/fund-operations";
 import { ManagerWireBoard } from "@/components/manager-wire-board";
 import { FundBanking } from "@/components/fund-banking";
 import { ClosingDesk } from "@/components/manager-closing-desk";
-import { CapitalCallsCard } from "@/components/fund-tabs/capital-calls-card";
+import { FundCapitalActivity } from "@/components/fund-capital-activity";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { statementUrlSearchShape } from "@/lib/statement-list-model";
 import { bankActivityUrlSearchShape } from "@/lib/bank-activity-model";
@@ -31,12 +31,12 @@ function Page() {
     </div>
     <Tabs value={view} onValueChange={(v) => navigate({ search: (previous) => ({ ...previous, view: v === "activity" ? undefined : (v as View) }), resetScroll: false })}>
       <TabsList>
-        <TabsTrigger value="activity">Capital activity</TabsTrigger>
+        <TabsTrigger value="activity">Capital calls & distributions</TabsTrigger>
         <TabsTrigger value="bank">Bank & accounts</TabsTrigger>
         <TabsTrigger value="wires">Wire approvals</TabsTrigger>
         <TabsTrigger value="closing">Closing desk</TabsTrigger>
       </TabsList>
-      <TabsContent value="activity" className="mt-4 space-y-4"><div id="capital-calls" className="scroll-mt-4"><CapitalCallsCard fundId={fundId} /></div><FundOperations offeringId={fundId} /></TabsContent>
+      <TabsContent value="activity" className="mt-4 space-y-4"><FundCapitalActivity fundId={fundId} mode="client" /><FundOperations offeringId={fundId} /></TabsContent>
       <TabsContent value="bank" className="mt-4"><FundBanking fundId={fundId} backTo="manager" embedded /></TabsContent>
       <TabsContent value="wires" className="mt-4"><ManagerWireBoard fundId={fundId} /></TabsContent>
       <TabsContent value="closing" className="mt-4"><ClosingDesk fundId={fundId} /></TabsContent>

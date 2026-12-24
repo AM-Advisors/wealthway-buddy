@@ -86,14 +86,14 @@ export function CapitalCallsCard({ fundId, staff = false }: { fundId: string; st
 
   return (
     <Card id="capital-calls">
-      <CardHeader className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 space-y-0">
+      <CardHeader className="grid grid-cols-1 gap-3 space-y-0 sm:grid-cols-[minmax(0,1fr)_auto]">
         <div className="min-w-0">
           <CardTitle className="text-base">Capital calls</CardTitle>
           <CardDescription>
             Ask investors for money against their commitments. Harmonious or the fund manager can prepare, approve and open a call to investors. One approval is required, and an authorized preparer may approve their own work. No money moves on its own.
           </CardDescription>
         </div>
-        {!open && !editing && <Button size="sm" className="shrink-0" onClick={() => setOpen(true)}>New capital call</Button>}
+        {!open && !editing && <Button size="sm" className="w-fit shrink-0" onClick={() => setOpen(true)}>New capital call</Button>}
       </CardHeader>
       <CardContent className="space-y-4">
         {open && <NewCallForm fundId={fundId} onDone={() => { setOpen(false); refresh(); }} onCancel={() => setOpen(false)} />}
@@ -116,7 +116,7 @@ export function CapitalCallsCard({ fundId, staff = false }: { fundId: string; st
               const busy = (act.isPending && act.variables?.callId === c.id) || (remove.isPending && remove.variables === c.id);
               const removable = c.status === "draft" || c.status === "requested";
               return (
-                <div key={c.id} className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 p-3 text-sm sm:flex sm:items-center sm:justify-between">
+                <div key={c.id} className="grid grid-cols-1 gap-3 p-3 text-sm">
                   <div className="min-w-0">
                     <p className="truncate font-medium">{c.title || `Capital call ${c.callNumber}`}{c.version > 1 ? ` (version ${c.version})` : ""}</p>
                     <p className="text-xs text-muted-foreground">

@@ -44,12 +44,12 @@ export function FundDistributions({ fundId, mode }: { fundId: string; mode: "cli
   return (
     <div className="space-y-4">
       <Card>
-        <CardHeader className="flex flex-row items-start justify-between gap-4">
+        <CardHeader className="grid grid-cols-1 items-start gap-4 sm:grid-cols-[minmax(0,1fr)_auto]">
           <div>
             <CardTitle className="text-base">Distributions</CardTitle>
             <CardDescription>Calculate, verify, approve and send cash or share distributions. Harmonious never moves money or shares on its own.</CardDescription>
           </div>
-          <Button onClick={() => setOpen(true)}>New distribution</Button>
+          <Button className="w-fit" onClick={() => setOpen(true)}>New distribution</Button>
         </CardHeader>
         <CardContent>
           {batches.length === 0 ? <p className="text-sm text-muted-foreground">No distributions yet.</p> : (

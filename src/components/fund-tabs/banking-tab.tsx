@@ -21,7 +21,6 @@ export { Transactions };
 import { fmtDate, toCents, usd } from "./shared";
 import { StatementUpload } from "./statement-upload";
 import { ManualTransactionForm } from "./manual-books-entry";
-import { CapitalCallsCard } from "./capital-calls-card";
 
 
 /** The fund's banking home: how to share the account, the statements and transactions on it, and the receiving details. */
@@ -35,7 +34,6 @@ export function BankingTab({ fundId, staff = false }: { fundId: string; staff?: 
         </CardHeader>
         <CardContent><WireFromBankForm fundId={fundId} allowPrefill={false} /></CardContent>
       </Card>
-      <CapitalCallsCard fundId={fundId} staff={staff} />
     </div>
   );
 }
