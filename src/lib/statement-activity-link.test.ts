@@ -19,6 +19,11 @@ describe("statement lines and Bank activity show one record", () => {
     const shown = withActivity(line({ applied_tx_id: "tx1", matched_onboarding_id: "old" }), record({ onboardingId: "label", countedOnboardingId: "counted" }), undefined);
     expect(shown.matched_onboarding_id).toBe("counted");
   });
+  it("does not attribute a split wire to only one investor", () => {
+    const shown = withActivity(line({ applied_tx_id: "tx1", matched_onboarding_id: "jill" }), record({ onboardingId: "jill", countedAllocations: [{ onboardingId: "jason", amountCents: 1_000_000 }, { onboardingId: "jill", amountCents: 5_000_000 }, { onboardingId: "kyle", amountCents: 1_000_000 }] }), undefined);
+    expect(shown.matched_onboarding_id).toBeNull();
+    expect(shown.activity?.countedAllocations).toHaveLength(3);
+  });
 
   it("keeps the applied category when Bank activity has no books entry, as for transfers", () => {
     const shown = withActivity(line({ applied_tx_id: "tx1", confirmed_category: "Transfer (not income)" }), record(), undefined);

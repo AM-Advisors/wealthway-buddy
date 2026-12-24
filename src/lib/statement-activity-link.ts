@@ -3,6 +3,7 @@
  * holds now, and a line Bank activity already has is connected instead of being added again.
  * Pure rules only; reads and saves stay in fund-books.server.ts.
  */
+import type { BankReceiptAllocation } from "./bank-receipt-allocations";
 export type ActivityRecord = {
   bankTransactionId: string;
   category: string | null;
@@ -11,6 +12,7 @@ export type ActivityRecord = {
   assetLabel: string | null;
   vendor: string | null;
   countedOnboardingId: string | null;
+  countedAllocations?: BankReceiptAllocation[];
   /** The labelled investment holds earlier imported money, so this deposit waits for review. */
   earlierImportedReceipt?: boolean;
 };
@@ -43,7 +45,7 @@ export function activityAssetLabel(record: Pick<ActivityRecord, "assetId" | "ass
 }
 
 /** The investor Bank activity shows: the one the wire counts toward, else the one labelled. */
-export const activityInvestorId = (record: Pick<ActivityRecord, "onboardingId" | "countedOnboardingId">) => record.countedOnboardingId ?? record.onboardingId ?? null;
+export const activityInvestorId = (record: Pick<ActivityRecord, "onboardingId" | "countedOnboardingId" | "countedAllocations">) => (record.countedAllocations?.length ?? 0) > 1 ? null : record.countedOnboardingId ?? record.onboardingId ?? null;
 
 /**
  * Show a statement line with what Bank activity holds. An applied line takes Bank activity's

@@ -35,6 +35,8 @@ export function wireFundingStatus(input: {
   investorId: string | null;
   /** The investment this deposit already counts toward, if any. */
   countedOnboardingId: string | null;
+  /** True when one bank wire is allocated across several investor receipts. */
+  counted?: boolean;
   /** False while a statement line has not been applied to Bank activity yet. */
   inBankActivity: boolean;
   /** The labelled investment holds earlier imported money no reviewed wire accounts for. */
@@ -42,7 +44,7 @@ export function wireFundingStatus(input: {
   /** Whether this viewer may count money on this fund. */
   canCount?: boolean;
 }): { status: WireFundingStatus; reason: WireReviewReason | null } | null {
-  if (input.countedOnboardingId) return { status: "counted", reason: null };
+  if (input.countedOnboardingId || input.counted) return { status: "counted", reason: null };
   if (!input.investorId || !input.incoming) return null;
   if (!input.inBankActivity) return { status: "waiting_for_apply", reason: null };
   if (input.earlierImportedReceipt) return { status: "needs_review", reason: "earlier_receipt" };

@@ -1,6 +1,7 @@
 import { bankAssignmentCount, bankAssignmentFromTag } from "./bank-line-assignment";
 import { z } from "zod";
 import { STATEMENT_CATEGORIES, isExpenseCategory, isIncomeCategory } from "./fund-books-model";
+import type { BankReceiptAllocation } from "./bank-receipt-allocations";
 
 /**
  * Bank activity list: sorting, search, filters, vendor naming and category
@@ -57,6 +58,7 @@ export type BankActivityRow = {
   books?: { category: string } | null;
   tag?: { onboarding_id?: string | null; asset_label?: string | null; vendor_name?: string | null; portfolio_asset_id?: string | null } | null;
   countedOnboardingId?: string | null;
+  countedAllocations?: BankReceiptAllocation[];
   matched_invoice_id?: string | null;
   matched_application_id?: string | null;
 };
@@ -96,7 +98,7 @@ export function filterBankActivity<T extends BankActivityRow>(rows: T[], view: B
     if (view.show === "conflicts" && bankAssignmentCount(bankAssignmentFromTag(row.tag)) < 2 && !(row.countedOnboardingId && row.countedOnboardingId !== (row.tag?.onboarding_id ?? null))) return false;
     if (view.show === "unmatched" && (rowHasAssignment(row) || row.matched_invoice_id || row.matched_application_id || row.books)) return false;
     if (!words.length) return true;
-    const text = [rowDescription(row), row.description, rowVendor(row), row.books?.category, rowAsset(row), investor ? investorName(investor) : null, (rowCents(row) / 100).toFixed(2), row.posted_on]
+    const text = [rowDescription(row), row.description, rowVendor(row), row.books?.category, rowAsset(row), investor ? investorName(investor) : null, ...(row.countedAllocations ?? []).map((item) => investorName(item.onboardingId)), (rowCents(row) / 100).toFixed(2), row.posted_on]
       .filter(Boolean).join(" ").toLowerCase();
     return words.every((word) => text.includes(word.replace(/[$,]/g, "")) || text.includes(word));
   });

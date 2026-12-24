@@ -39,6 +39,9 @@ describe("wire status beside an investor", () => {
   it("shows counted once the receipt is recorded", () => {
     expect(wireFundingStatus({ ...base, countedOnboardingId: "inv" })).toEqual({ status: "counted", reason: null });
   });
+  it("shows counted when one wire is split across several investor receipts", () => {
+    expect(wireFundingStatus({ ...base, investorId: null, counted: true })).toEqual({ status: "counted", reason: null });
+  });
   it("waits for the statement to be applied", () => {
     expect(wireFundingStatus({ ...base, inBankActivity: false })?.status).toBe("waiting_for_apply");
   });

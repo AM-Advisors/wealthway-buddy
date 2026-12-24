@@ -1,6 +1,7 @@
 // Server-only: one full-fund Bank activity read for the money screens.
 // The caller must already have checked exact-fund access. Read-only; no funding or books writes.
 import { bankTxDirection } from "./fund-accounting-model";
+import { bankReceiptAllocations, legacyReceiptInvestor, singleReceiptInvestor, type BankReceiptAllocation } from "./bank-receipt-allocations";
 import type { BankActivityRow } from "./bank-activity-model";
 
 const PAGE = 1000;
@@ -23,6 +24,7 @@ export type FundBankActivityRead = {
   entries: any[];
   tags: any[];
   countedByTx: ReadonlyMap<string, string>;
+  countedAllocationsByTx: ReadonlyMap<string, BankReceiptAllocation[]>;
 };
 
 /** Read every bank line in pages, with the same live category and investor labels on every screen. */
@@ -35,7 +37,7 @@ export async function readFundBankActivity(d: any, fundId: string): Promise<Fund
       .eq("offering_id", fundId).order("bank_transaction_id").range(from, to)),
     everyRow((from, to) => d.from("fund_ledger_entries").select("*")
       .eq("offering_id", fundId).order("entry_date", { ascending: false }).order("id", { ascending: false }).range(from, to)),
-    everyRow((from, to) => d.from("investor_onboarding_events").select("subject_id, onboarding_id")
+    everyRow((from, to) => d.from("investor_onboarding_events").select("subject_id, onboarding_id, detail")
       .eq("offering_id", fundId).eq("event", "bank_transaction_matched").order("id").range(from, to)),
   ]);
   const tagMap = new Map(tags.map((tag) => [String(tag.bank_transaction_id), tag]));
@@ -44,9 +46,19 @@ export async function readFundBankActivity(d: any, fundId: string): Promise<Fund
   for (const entry of live) {
     if (entry.bank_transaction_id) catByTx.set(String(entry.bank_transaction_id), { id: String(entry.id), category: String(entry.category) });
   }
-  const countedByTx = new Map<string, string>();
+  const countedEventsByTx = new Map<string, any[]>();
   for (const event of counted) {
-    if (event.subject_id && event.onboarding_id) countedByTx.set(String(event.subject_id), String(event.onboarding_id));
+    if (!event.subject_id) continue;
+    const key = String(event.subject_id);
+    countedEventsByTx.set(key, [...(countedEventsByTx.get(key) ?? []), event]);
+  }
+  const countedByTx = new Map<string, string>();
+  const countedAllocationsByTx = new Map<string, BankReceiptAllocation[]>();
+  for (const [key, events] of countedEventsByTx) {
+    const allocations = bankReceiptAllocations(events);
+    countedAllocationsByTx.set(key, allocations);
+    const single = singleReceiptInvestor(allocations) ?? (allocations.length === 0 ? legacyReceiptInvestor(events) : null);
+    if (single) countedByTx.set(key, single);
   }
   const transactions = txns.map((tx) => ({
     ...tx,
@@ -54,6 +66,7 @@ export async function readFundBankActivity(d: any, fundId: string): Promise<Fund
     tag: tagMap.get(String(tx.id)) ?? null,
     books: catByTx.get(String(tx.id)) ?? null,
     countedOnboardingId: countedByTx.get(String(tx.id)) ?? null,
+    countedAllocations: countedAllocationsByTx.get(String(tx.id)) ?? [],
   }));
-  return { transactions, entries, tags, countedByTx };
+  return { transactions, entries, tags, countedByTx, countedAllocationsByTx };
 }

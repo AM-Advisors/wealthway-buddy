@@ -7,6 +7,7 @@ import { STATEMENT_CATEGORIES, statementCopyOf, type StatementCopyIdentity, stat
 import { statementAccountKey, statementAccountLabel, statementPage, type StatementListItem, type StatementListOptions } from "@/lib/statement-list-model";
 import { bankActivitySummary } from "./bank-activity-model";
 import { readFundBankActivity } from "./bank-activity-read.server";
+import { bankReceiptAllocations, legacyReceiptInvestor, singleReceiptInvestor } from "./bank-receipt-allocations";
 
 import { blanksToFill, withActivity, type ActivityRecord } from "@/lib/statement-activity-link";
 
@@ -170,15 +171,27 @@ async function activityRecords(fundId: string, txIds: string[]): Promise<Map<str
       d.from("bank_transactions").select("id").eq("offering_id", fundId).in("id", part),
       d.from("fund_ledger_entries").select("bank_transaction_id, category").eq("offering_id", fundId).is("voided_at", null).in("bank_transaction_id", part),
       d.from("fund_transaction_tags").select("bank_transaction_id, onboarding_id, portfolio_asset_id, asset_label, vendor_name").eq("offering_id", fundId).in("bank_transaction_id", part),
-      d.from("investor_onboarding_events").select("subject_id, onboarding_id").eq("event", "bank_transaction_matched").in("subject_id", part),
+      d.from("investor_onboarding_events").select("subject_id, onboarding_id, detail").eq("event", "bank_transaction_matched").in("subject_id", part),
     ]);
     if (txs.error || entries.error || tags.error || counted.error) throw new Error("Couldn't load Bank activity for this statement. Try again.");
     for (const tx of (txs.data ?? []) as any[]) out.set(String(tx.id), { bankTransactionId: String(tx.id), category: null, onboardingId: null, assetId: null, assetLabel: null, vendor: null, countedOnboardingId: null });
     for (const e of (entries.data ?? []) as any[]) { const r = out.get(String(e.bank_transaction_id)); if (r) r.category = String(e.category); }
     for (const t of (tags.data ?? []) as any[]) { const r = out.get(String(t.bank_transaction_id)); if (r) { r.onboardingId = t.onboarding_id ?? null; r.assetId = t.portfolio_asset_id ?? null; r.assetLabel = t.asset_label ?? null; r.vendor = t.vendor_name ?? null; } }
-    for (const c of (counted.data ?? []) as any[]) { const r = out.get(String(c.subject_id)); if (r) r.countedOnboardingId = String(c.onboarding_id); }
+    const countedByTx = new Map<string, any[]>();
+    for (const c of (counted.data ?? []) as any[]) {
+      if (!c.subject_id) continue;
+      const key = String(c.subject_id);
+      countedByTx.set(key, [...(countedByTx.get(key) ?? []), c]);
+    }
+    for (const [key, events] of countedByTx) {
+      const r = out.get(key);
+      if (!r) continue;
+      const allocations = bankReceiptAllocations(events);
+      r.countedAllocations = allocations;
+      r.countedOnboardingId = singleReceiptInvestor(allocations) ?? (allocations.length === 0 ? legacyReceiptInvestor(events) : null);
+    }
   }
-  const open = [...out.values()].filter((r) => r.onboardingId && !r.countedOnboardingId);
+  const open = [...out.values()].filter((r) => r.onboardingId && !r.countedOnboardingId && !(r.countedAllocations?.length));
   if (open.length) {
     const held = await (await import("@/lib/fund-tabs.server")).earlierReceiptCheck(open.map((r) => String(r.onboardingId)));
     const { data: amounts } = await d.from("bank_transactions").select("id, amount_cents").eq("offering_id", fundId).in("id", open.map((r) => r.bankTransactionId).slice(0, 500));
