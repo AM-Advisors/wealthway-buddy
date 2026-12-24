@@ -5,6 +5,8 @@ import { assertFund, db, isStaff } from "@/lib/fund-tabs.server";
 import { assertFundBankingRead } from "@/lib/fund-team-read.server";
 import { STATEMENT_CATEGORIES, statementCopyOf, type StatementCopyIdentity, statementLineBooksAction, statementLineError, balanceTie, dedupeKey, fundLineKey, statementLineKeys, ruleCategory, statementWireFeeDefaults, type Entry } from "@/lib/fund-books-model";
 import { statementAccountKey, statementAccountLabel, statementPage, type StatementListItem, type StatementListOptions } from "@/lib/statement-list-model";
+import { bankActivitySummary } from "./bank-activity-model";
+import { readFundBankActivity } from "./bank-activity-read.server";
 
 import { blanksToFill, withActivity, type ActivityRecord } from "@/lib/statement-activity-link";
 
@@ -733,19 +735,19 @@ export async function openBillCopy(uid: string, fundId: string, expenseId: strin
 
 /** Read-only summary of the entered records. */
 export async function accountingSummary(uid: string, fundId: string) {
-  const { staff } = await assertFundBankingRead(await db(), uid, fundId);
   const d = await db();
-  const [ups, txs, tags, exps, sets, invs] = await Promise.all([
+  const { staff } = await assertFundBankingRead(d, uid, fundId);
+  // Use the same full-fund rows and Related to rule as Bank activity.
+  const activity = await readFundBankActivity(d, fundId);
+  const [ups, exps, sets, invs] = await Promise.all([
     d.from("bank_statement_uploads").select("status, period_end, closing_balance_cents").eq("offering_id", fundId),
-    d.from("bank_transactions").select("id, amount_cents, matched_invoice_id, matched_application_id").eq("offering_id", fundId).limit(10000),
-    d.from("fund_transaction_tags").select("bank_transaction_id").eq("offering_id", fundId),
     d.from("fund_expense_records").select("id, amount_cents, payment_mode, status, bank_transaction_id").eq("offering_id", fundId),
     d.from("fund_payable_settlements").select("expense_id, amount_cents, status, bank_transaction_id").eq("offering_id", fundId),
     staff ? d.from("invoices").select("status, total_cents").eq("offering_id", fundId) : Promise.resolve({ data: [] as any[] }),
   ]);
   const applied = ((ups.data ?? []) as any[]).filter((u) => u.status === "applied" && u.closing_balance_cents != null).sort((a, b) => String(b.period_end).localeCompare(String(a.period_end)));
-  const linked = new Set([...((tags.data ?? []) as any[]).map((t) => t.bank_transaction_id), ...((exps.data ?? []) as any[]).map((e) => e.bank_transaction_id), ...((sets.data ?? []) as any[]).map((s) => s.bank_transaction_id)].filter(Boolean).map(String));
-  const tx = (txs.data ?? []) as any[];
+  const tx = activity.transactions;
+  const summary = bankActivitySummary(tx);
   const settled = new Map<string, number>();
   for (const s of (sets.data ?? []) as any[]) if (s.expense_id && s.status !== "rejected") settled.set(s.expense_id, (settled.get(s.expense_id) ?? 0) + Number(s.amount_cents));
   const unpaid = ((exps.data ?? []) as any[]).filter((e) => e.payment_mode === "accrued" && e.status !== "rejected" && (settled.get(e.id) ?? 0) < Number(e.amount_cents));
@@ -753,7 +755,10 @@ export async function accountingSummary(uid: string, fundId: string) {
   return {
     statementCashCents: applied[0] ? Number(applied[0].closing_balance_cents) : null, statementAsOf: applied[0]?.period_end ?? null,
     bankLinesCashCents: tx.reduce((s, t) => s + Number(t.amount_cents), 0), bankLines: tx.length,
-    unmatchedLines: tx.filter((t) => !t.matched_invoice_id && !t.matched_application_id && !linked.has(String(t.id))).length,
+    // Keep the old key for booksStatus, but make its meaning match Bank activity.
+    unmatchedLines: summary.needVendor,
+    notAssignedLines: summary.needVendor,
+    uncategorizedLines: summary.needCategory,
     draftStatements: ((ups.data ?? []) as any[]).filter((u) => u.status !== "applied").length,
     unpaidBills: unpaid.length, unpaidBillsCents: unpaid.reduce((s, e) => s + Number(e.amount_cents) - (settled.get(e.id) ?? 0), 0),
     openInvoices: staff ? open.length : null, openInvoicesCents: staff ? open.reduce((s, i) => s + Number(i.total_cents), 0) : null, staff,

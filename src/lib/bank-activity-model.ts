@@ -72,10 +72,13 @@ export const rowAsset = (row: BankActivityRow) => {
 export const rowCents = (row: BankActivityRow) => Math.abs(Number(row.amount_cents));
 export const rowSigned = (row: BankActivityRow) => (row.direction === "out" ? -1 : 1) * rowCents(row);
 
+/** The one Related to rule shared by the list, filters and full-fund summary. */
+export const rowHasAssignment = (row: BankActivityRow) => Boolean(rowVendor(row) || rowAsset(row) || rowInvestorId(row));
+
 export function rowNeeds(row: BankActivityRow): string[] {
   const needs: string[] = [];
   if (!row.books) needs.push("Category");
-  if (row.direction === "out" && !rowVendor(row) && !rowAsset(row) && !rowInvestorId(row)) needs.push("Assignment");
+  if (row.direction === "out" && !rowHasAssignment(row)) needs.push("Assignment");
   return needs;
 }
 
@@ -88,10 +91,10 @@ export function filterBankActivity<T extends BankActivityRow>(rows: T[], view: B
     if (view.show === "uncategorized" && row.books) return false;
     if (view.show === "investor" && !investor) return false;
     if (view.show === "asset" && !rowAsset(row)) return false;
-    if ((view.show === "no_vendor" || view.show === "unassigned") && (rowVendor(row) || rowAsset(row) || investor)) return false;
+    if ((view.show === "no_vendor" || view.show === "unassigned") && rowHasAssignment(row)) return false;
     if (view.show === "vendor" && !rowVendor(row)) return false;
     if (view.show === "conflicts" && bankAssignmentCount(bankAssignmentFromTag(row.tag)) < 2 && !(row.countedOnboardingId && row.countedOnboardingId !== (row.tag?.onboarding_id ?? null))) return false;
-    if (view.show === "unmatched" && (investor || rowAsset(row) || rowVendor(row) || row.matched_invoice_id || row.matched_application_id || row.books)) return false;
+    if (view.show === "unmatched" && (rowHasAssignment(row) || row.matched_invoice_id || row.matched_application_id || row.books)) return false;
     if (!words.length) return true;
     const text = [rowDescription(row), row.description, rowVendor(row), row.books?.category, rowAsset(row), investor ? investorName(investor) : null, (rowCents(row) / 100).toFixed(2), row.posted_on]
       .filter(Boolean).join(" ").toLowerCase();
@@ -126,7 +129,7 @@ export function bankActivitySummary(rows: BankActivityRow[]) {
   for (const row of rows) {
     if (row.direction === "out") outCents += rowCents(row); else inCents += rowCents(row);
     if (!row.books) needCategory += 1;
-    if (!rowVendor(row) && !rowAsset(row) && !rowInvestorId(row)) needVendor += 1;
+    if (!rowHasAssignment(row)) needVendor += 1;
   }
   return { inCents, outCents, needCategory, needVendor };
 }

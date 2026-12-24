@@ -138,6 +138,11 @@ describe("books status", () => {
       "cash_difference",
     ]);
   });
+  it("describes unassigned lines without saying they are missing from the books", () => {
+    const warnings = booksStatus({ ...base, unmatchedLines: 3 });
+    expect(warnings[0]?.text).toBe("3 bank lines have no Related to assignment.");
+  });
+
   it("treats a value exactly 120 days old as current", () => {
     expect(booksStatus({ ...base, assets: [{ valued: true, valueDate: "2026-08-18" }] })).toEqual(
       [],

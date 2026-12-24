@@ -82,7 +82,8 @@ export function Transactions({ fundId, d, readOnly = false, staff = false, canCo
   const investorName = (id: string) => investors.find((i) => i.id === id)?.name ?? null;
   const nameOf = (id: string) => investorName(id) ?? "this investor";
   const rows = useMemo(() => sortBankActivity(filterBankActivity(all, view, investorName), view.sort, view.direction, investorName), [all, view, investors]); // eslint-disable-line react-hooks/exhaustive-deps
-  const summary = useMemo(() => bankActivitySummary(d.transactions), [d.transactions]);
+  // The server summary covers the whole fund; the visible list is still paged below.
+  const summary = useMemo(() => d.summary ?? bankActivitySummary(d.transactions), [d.summary, d.transactions]);
   const visible = rows.slice(0, shown);
   const open = openId ? [...all, ...d.transactions].find((t: any) => t.id === openId) ?? null : null;
   const openIndex = open ? rows.findIndex((t) => t.id === open.id) : -1;

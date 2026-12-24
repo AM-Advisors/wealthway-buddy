@@ -24,7 +24,7 @@ export function BooksStatus({
   if (warnings.length === 0)
     return (
       <p className="rounded-md border bg-muted/40 p-3 text-sm">
-        Books status: nothing is waiting. Statements are applied, bank lines are matched and asset
+        Books status: nothing is waiting. Statements are applied, bank lines are assigned and asset
         values are current.
       </p>
     );

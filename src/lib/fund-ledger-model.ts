@@ -200,7 +200,7 @@ export function booksStatus(i: {
     out.push({
       key: "unmatched_lines",
       fix: "transactions",
-      text: `${plural(i.unmatchedLines, "bank line is", "bank lines are")} not yet matched to an entry.`,
+      text: `${plural(i.unmatchedLines, "bank line has", "bank lines have")} no Related to assignment.`,
     });
   const unvalued = i.assets.filter((a) => !a.valued).length;
   if (unvalued > 0)

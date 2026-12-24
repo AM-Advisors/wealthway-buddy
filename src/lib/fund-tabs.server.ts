@@ -12,6 +12,8 @@ import { identityScreeningSummary } from "@/lib/verification-status";
 import { currentProfileTaxDetails } from "@/lib/profile-tax-details.server";
 import { canonicalFundingState, CANONICAL_FUNDING_LABELS, recordedReceivedCents } from "@/lib/funding-status";
 import { FUND_OPERATIONS_ROLES } from "@/lib/staff-roles";
+import { bankActivitySummary } from "@/lib/bank-activity-model";
+import { readFundBankActivity } from "@/lib/bank-activity-read.server";
 
 export const STAFF_ROLES: readonly string[] = FUND_OPERATIONS_ROLES;
 const SIGNED_STAGES = new Set(["harmonious_review", "accepted", "approved_to_fund", "awaiting_funds", "funded", "closed"]);
@@ -458,16 +460,15 @@ export async function fundFeeManagers(fundId: string) {
 
 export async function books(fundId: string, includeTests = true) {
   const d = await db();
-  // One shared list of vendor, fund manager and asset names for every money screen.
-  const names = await (await import("./fund-money-names.server")).fundMoneyNames(fundId);
-  const [{ data: txns }, { data: tags }, { data: entries }, grid] = await Promise.all([
-    d.from("bank_transactions").select("id, posted_on, amount_cents, name, description, direction").eq("offering_id", fundId).order("posted_on", { ascending: false }).limit(300),
-    d.from("fund_transaction_tags").select("*").eq("offering_id", fundId),
-    d.from("fund_ledger_entries").select("*").eq("offering_id", fundId).order("entry_date", { ascending: false }).limit(1000),
+  // One full-fund read feeds both the list and its summary. The UI still shows 50 lines at a time.
+  const activity = await readFundBankActivity(d, fundId);
+  const [names, grid] = await Promise.all([
+    (await import("./fund-money-names.server")).fundMoneyNames(fundId),
     investorGrid(fundId, undefined, includeTests),
   ]);
-  const tagMap = new Map(((tags ?? []) as any[]).map((t) => [t.bank_transaction_id, t]));
-  const live = ((entries ?? []) as any[]).filter((e) => !e.voided_at);
+  const transactions = activity.transactions;
+  const entries = activity.entries;
+  const live = entries.filter((e) => !e.voided_at);
   const byCat: Record<string, { inCents: number; outCents: number }> = {};
   for (const e of live) {
     const c = (byCat[e.category] ??= { inCents: 0, outCents: 0 });
@@ -475,28 +476,30 @@ export async function books(fundId: string, includeTests = true) {
   }
   const income = live.filter((e) => e.direction === "in").reduce((s, e) => s + Number(e.amount_cents), 0);
   const expense = live.filter((e) => e.direction === "out").reduce((s, e) => s + Number(e.amount_cents), 0);
-  const catByTx = new Map<string, { id: string; category: string }>();
-  for (const e of live) if (e.bank_transaction_id) catByTx.set(String(e.bank_transaction_id), { id: String(e.id), category: String(e.category) });
-  const { bankTxDirection } = await import("@/lib/fund-accounting-model");
-  const { findRepeatCosts } = await import("@/lib/recurring-costs");
-  // Which investment each wire already counts toward (canonical receipt events), so the list can say so.
-  const txIds = ((txns ?? []) as any[]).map((t) => String(t.id));
-  const { data: countedRows } = txIds.length ? await d.from("investor_onboarding_events").select("subject_id, onboarding_id").eq("event", "bank_transaction_matched").in("subject_id", txIds) : { data: [] as any[] };
-  const countedByTx = new Map(((countedRows ?? []) as any[]).map((c) => [String(c.subject_id), String(c.onboarding_id)]));
   // Labelled deposits that do not count yet say why, on the line itself.
-  const uncounted = ((txns ?? []) as any[]).filter((t) => !countedByTx.has(String(t.id)) && tagMap.get(t.id)?.onboarding_id && Number(t.amount_cents) > 0);
-  const heldByEarlierReceipt = uncounted.length ? await earlierReceiptCheck(uncounted.map((t) => String(tagMap.get(t.id).onboarding_id))) : null;
-  const transactions = ((txns ?? []) as any[]).map((t) => ({ ...t, direction: bankTxDirection(t), tag: tagMap.get(t.id) ?? null, books: catByTx.get(String(t.id)) ?? null, countedOnboardingId: countedByTx.get(String(t.id)) ?? null,
-    earlierImportedReceipt: Boolean(heldByEarlierReceipt && !countedByTx.has(String(t.id)) && Number(t.amount_cents) > 0 && heldByEarlierReceipt(tagMap.get(t.id)?.onboarding_id, Number(t.amount_cents))) }));
+  const uncounted = transactions.filter((t) => !t.countedOnboardingId && t.tag?.onboarding_id && Number(t.amount_cents) > 0);
+  const heldByEarlierReceipt = uncounted.length ? await earlierReceiptCheck(uncounted.map((t) => String(t.tag?.onboarding_id))) : null;
+  const withReceiptState = transactions.map((t) => ({
+    ...t,
+    earlierImportedReceipt: Boolean(heldByEarlierReceipt && !t.countedOnboardingId && Number(t.amount_cents) > 0 && heldByEarlierReceipt(t.tag?.onboarding_id, Number(t.amount_cents))),
+  }));
   // Bookkeeping entries point back to their bank line and statement.
-  const entryLinks = await (await import("./books-links.server")).bookEntryLinks(fundId, ((entries ?? []) as any[]).map((e) => String(e.bank_transaction_id ?? "")), new Map(grid.map((g) => [String(g.id), String(g.name)])));
+  const entryLinks = await (await import("./books-links.server")).bookEntryLinks(fundId, entries.map((e) => String(e.bank_transaction_id ?? "")), new Map(grid.map((g) => [String(g.id), String(g.name)])));
+  const { findRepeatCosts } = await import("@/lib/recurring-costs");
   return {
-    transactions,
+    transactions: withReceiptState,
+    // Full-fund counts, not counts limited to the lines currently visible in the browser.
+    summary: bankActivitySummary(withReceiptState),
     entryLinks,
     managerName: names.managerName,
     managers: names.managers,
-    repeatCosts: findRepeatCosts(transactions.map((t) => ({ ...t, category: t.books?.category ?? null }))),
-    entries: (entries ?? []) as any[],
+    repeatCosts: findRepeatCosts(withReceiptState.map((t) => ({
+      id: String(t.id), posted_on: String(t.posted_on), amount_cents: Number(t.amount_cents),
+      name: t.name ?? null, description: t.description ?? null,
+      direction: t.direction === "out" ? "out" as const : "in" as const,
+      category: t.books?.category ?? null,
+    }))),
+    entries,
     report: { income, expense, net: income - expense, byCategory: Object.entries(byCat).map(([category, v]) => ({ category, ...v })) },
     investors: grid.map((g) => ({ id: g.id, name: g.name })),
     assets: names.assetNames,

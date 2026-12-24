@@ -96,7 +96,8 @@ function Summary({ fundId }: { fundId: string }) {
   const tiles: { l: string; v: string; n?: string }[] = [
     { l: "Cash per latest statement", v: s.statementCashCents == null ? "-" : usd(s.statementCashCents), n: s.statementAsOf ? `as of ${s.statementAsOf}` : "No applied statement yet" },
     { l: "Net of recorded bank lines", v: usd(s.bankLinesCashCents), n: `${s.bankLines} line(s)` },
-    { l: "Unmatched bank lines", v: String(s.unmatchedLines) },
+    { l: "Bank lines not assigned", v: String(s.notAssignedLines ?? s.unmatchedLines) },
+    { l: "Bank lines without category", v: String(s.uncategorizedLines ?? 0) },
     { l: "Statements still in review", v: String(s.draftStatements) },
     { l: "Unpaid fund bills", v: String(s.unpaidBills), n: usd(s.unpaidBillsCents) },
     ...(s.staff ? [{ l: "Open Harmonious invoices", v: String(s.openInvoices ?? 0), n: usd(s.openInvoicesCents ?? 0) }] : []),

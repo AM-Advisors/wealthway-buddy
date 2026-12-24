@@ -1,6 +1,6 @@
 import { bankAssignmentFromTag, bankAssignmentProblem, bankAssignmentCount } from "@/lib/bank-line-assignment";
 import { fundMoneyNamesModel } from "@/lib/fund-money-names";
-import { bankAssignmentSuggestions, unfinishedBankMatches, suggestionFingerprint, validateSuggestionApproval, type SuggestionApproval, resolveVendorName } from "@/lib/bank-activity-model";
+import { bankActivitySummary, bankAssignmentSuggestions, unfinishedBankMatches, suggestionFingerprint, validateSuggestionApproval, type SuggestionApproval, resolveVendorName } from "@/lib/bank-activity-model";
 import { STATEMENT_CATEGORIES } from "@/lib/fund-books-model";
 
 export const QA_BANK_ACTIVITY_FNS = ["fundBooksFn", "categorizeTransactionFn", "categorizeTransactionsFn", "setTransactionVendorFn", "tagTransactionFn", "assignBankLineFn", "bankAssignmentConflictsFn", "bankSuggestionsFn", "bankCompletionMatchesFn", "approveBankSuggestionsFn"] as const;
@@ -74,7 +74,7 @@ export function handleQaBankActivityCall(fnName: string, data: any, role: "staff
         return { id: row.id, saved: true, funding: counted ? "counted" : "label_only", note: null };
       }) };
     }
-    case "fundBooksFn": return { ...structuredClone(state), ...qaMoneyNames(state), canCountFunding: role === "staff" };
+    case "fundBooksFn": return { ...structuredClone(state), ...qaMoneyNames(state), summary: bankActivitySummary(state.transactions), canCountFunding: role === "staff" };
     case "categorizeTransactionFn": category(String(data.bankTransactionId), data.category ?? null); return { ok: true };
     case "categorizeTransactionsFn": for (const id of data.bankTransactionIds as string[]) category(id, data.category ?? null); return { ok: true, count: data.bankTransactionIds.length };
     case "setTransactionVendorFn": {

@@ -80,6 +80,12 @@ describe("auditor read-only presentation", () => {
     expect(document.body.textContent).not.toContain("Void");
   });
 
+  it("uses the full-fund summary even when the visible list is shorter", async () => {
+    await act(async () => root.render(<Transactions fundId="f1" d={{ ...books, summary: { inCents: 0, outCents: 0, needCategory: 0, needVendor: 28 } }} readOnly />));
+    expect(host.textContent).toContain("Not assigned");
+    expect(host.textContent).toContain("28");
+  });
+
   it("opens the bank line a books entry points to, and clears the link when it closes", async () => {
     const done = vi.fn();
     await act(async () => root.render(<Transactions fundId="f1" d={books} readOnly focusId="t2" onFocusDone={done} />));

@@ -52,6 +52,14 @@ describe("bank activity search and filters", () => {
   it("totals money in and out and counts what is missing", () => {
     expect(bankActivitySummary(rows)).toEqual({ inCents: 5000000, outCents: 1292500, needCategory: 2, needVendor: 1 });
   });
+  it("keeps full-fund category and assignment counts separate past 300 lines", () => {
+    const lines = Array.from({ length: 412 }, (_, index) => row({
+      id: `full-${index}`,
+      books: { category: "Capital contribution" },
+      tag: index < 28 ? null : { vendor_name: "Recorded vendor" },
+    }));
+    expect(bankActivitySummary(lines)).toMatchObject({ needCategory: 0, needVendor: 28 });
+  });
 });
 
 describe("vendors", () => {
