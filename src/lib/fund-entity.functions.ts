@@ -5,7 +5,7 @@ import { requireSupabaseAuth } from "@/lib/require-auth";
 export const BANK_CHOICES = [
   { value: "mercury", label: "Mercury" },
   { value: "texas_capital", label: "Texas Capital Bank" },
-  { value: "customers", label: "Customers Bank" },
+  { value: "customers", label: "Customer's Bank" },
 ] as const;
 
 export const BANK_STATUSES = ["requested", "in_progress", "opened", "cancelled"] as const;

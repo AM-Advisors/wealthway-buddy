@@ -40,9 +40,9 @@ import {
 } from "@/components/ui/select";
 
 const BANK_LABELS: Record<string, string> = {
-  mercury: "Online business bank",
+  mercury: "Mercury",
   texas_capital: "Texas Capital Bank",
-  customers: "Customers Bank",
+  customers: "Customer's Bank",
 };
 
 const BANK_STAGES = [

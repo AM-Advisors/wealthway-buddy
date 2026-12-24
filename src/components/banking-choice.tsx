@@ -10,9 +10,10 @@ import { BANKING_SETUP_LABEL, type BankingSuggestion } from "@/lib/request-setup
 
 const BANKS = [
   { value: "texas_capital", label: "Texas Capital Bank" },
-  { value: "mercury", label: "Online business bank" },
+  { value: "mercury", label: "Mercury" },
+  { value: "customers", label: "Customer's Bank" },
 ] as const;
-const BANK_LABEL: Record<string, string> = { texas_capital: "Texas Capital Bank", mercury: "Online business bank", customers: "Customers Bank" };
+const BANK_LABEL: Record<string, string> = { texas_capital: "Texas Capital Bank", mercury: "Mercury", customers: "Customer's Bank" };
 
 /** Who opens the fund's bank account; if Harmonious, which bank. */
 export function BankingChoice({ offeringId, onChanged, requested }: { offeringId: string; onChanged?: () => void; requested?: BankingSuggestion | null | undefined }) {

@@ -116,7 +116,7 @@ export const ASSET_DOC_KINDS = ["Cap table", "Purchase agreement", "Term sheet",
 export const PARTNER_BANKS = [
   { value: "mercury", label: "Mercury" },
   { value: "texas_capital", label: "Texas Capital Bank" },
-  { value: "customers", label: "Customers Bank" },
+  { value: "customers", label: "Customer's Bank" },
 ] as const;
 export type PartnerBank = (typeof PARTNER_BANKS)[number]["value"];
 export const bankLabel = (v: string) => PARTNER_BANKS.find((b) => b.value === v)?.label ?? v;
