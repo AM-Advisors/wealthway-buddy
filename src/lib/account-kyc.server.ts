@@ -2,6 +2,7 @@
 // Investment-level KYC (kyc_verifications) stays separate; an approved one counts here.
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { ACCOUNT_KYC_DECIDERS, accountStatusFromProvider, expiredKind, gateOpen, isSessionDecisionFor, limitedAccessWhileInReview, personProviderCheckOpensAccount, resolveGate, type AccountCheckStatus } from "@/lib/account-kyc-model";
+import { managerDecisionNoteError, type ManagerVerificationScope } from "@/lib/manager-verification-model";
 export { isAccountDecisionEvent } from "@/lib/account-kyc-model";
 
 const db = () => supabaseAdmin as any;
@@ -173,6 +174,18 @@ async function assertDecider(uid: string) {
   if (!(await roles(uid)).some((r) => ACCOUNT_KYC_DECIDERS.includes(r))) throw new Error("Only Harmonious compliance can review identity checks.");
 }
 
+/** Load a check only after the caller's staff role or exact-fund manager relationship has been proved. */
+async function reviewerCheck(uid: string, checkId: string, scope?: ManagerVerificationScope) {
+  if (scope) {
+    const { assertManagerVerificationCheck } = await import("@/lib/manager-verification-access.server");
+    return (await assertManagerVerificationCheck(uid, scope, checkId)).check;
+  }
+  await assertDecider(uid);
+  const { data: c } = await db().from("account_identity_checks").select("*").eq("id", checkId).maybeSingle();
+  if (!c) throw new Error("Check not found.");
+  return c;
+}
+
 export async function accountCheckQueue(uid: string) {
   await assertDecider(uid);
   const { data } = await db().from("account_identity_checks").select("id, user_id, status, decision_summary, review_details, warnings, decision_note, created_at, updated_at, decided_at").order("updated_at", { ascending: false }).limit(200);
@@ -210,13 +223,14 @@ export async function useIdNameForCheck(uid: string, checkId: string) {
   return { ok: true };
 }
 
-export async function decideAccountCheck(uid: string, checkId: string, action: "approve" | "decline" | "send_back", note: string | null) {
-  await assertDecider(uid);
-  const { data: c } = await db().from("account_identity_checks").select("*").eq("id", checkId).maybeSingle();
-  if (!c) throw new Error("Check not found.");
-  const isSuper = (await roles(uid)).includes("super_admin");
+export async function decideAccountCheck(uid: string, checkId: string, action: "approve" | "decline" | "send_back", note: string | null, scope?: ManagerVerificationScope) {
+  const c = await reviewerCheck(uid, checkId, scope);
+  const isSuper = !scope && (await roles(uid)).includes("super_admin");
   if (c.user_id === uid && !(isSuper && note?.trim())) throw new Error(isSuper ? "Add a reason to decide your own identity check." : "You can't decide your own identity check.");
-  if (action !== "approve" && !note?.trim()) throw new Error("Add a note explaining why.");
+  if (scope) {
+    const err = managerDecisionNoteError(note);
+    if (err) throw new Error(err);
+  } else if (action !== "approve" && !note?.trim()) throw new Error("Add a note explaining why.");
   const amlNeedsReview = c.review_details?.aml?.status === "review";
   if (action === "approve" && amlNeedsReview && (c.review_details?.aml?.totalHits ?? 0) > 0 && !note?.trim()) throw new Error("Add a note explaining why the possible watchlist matches were ruled out.");
   if (action === "approve" && amlNeedsReview && (c.review_details?.aml?.hits?.length ?? 0) > 0) {
@@ -234,7 +248,7 @@ export async function decideAccountCheck(uid: string, checkId: string, action: "
   if (c.status === "approved" && action !== "send_back") throw new Error("Already approved.");
   const to = action === "approve" ? "approved" : action === "decline" ? "declined" : "sent_back";
   await db().from("account_identity_checks").update({ status: to, decided_by: uid, decided_at: now(), decision_note: note?.trim() || null, updated_at: now() }).eq("id", checkId);
-  await logEvent(c, `staff_${action}`, c.status, to, uid, note?.trim() || null);
+  await logEvent(c, `${scope ? "manager" : "staff"}_${action}`, c.status, to, uid, note?.trim() || null);
   await emailReviewOutcome(c, to, action === "approve" ? null : note?.trim() || null);
   if (c.session_id && action !== "send_back") {
     const { pushDiditSessionStatus } = await import("@/lib/didit.server");
@@ -266,9 +280,8 @@ export async function decideAccountCheck(uid: string, checkId: string, action: "
 }
 
 /** Short-lived provider image links for a reviewer. Never stored; each view is logged. */
-export async function verificationImages(uid: string, checkId: string) {
-  await assertDecider(uid);
-  const { data: c } = await db().from("account_identity_checks").select("*").eq("id", checkId).maybeSingle();
+export async function verificationImages(uid: string, checkId: string, scope?: ManagerVerificationScope) {
+  const c = await reviewerCheck(uid, checkId, scope);
   if (!c?.session_id) throw new Error("No verification session on this check.");
   const { fetchSessionDecision } = await import("@/lib/kyc-verification.server");
   const { extractImages } = await import("@/lib/kyc-review-model");
@@ -278,9 +291,8 @@ export async function verificationImages(uid: string, checkId: string) {
 }
 
 /** Refresh one check's display evidence without changing its provider or Harmonious decision. */
-export async function refreshAccountCheckDetails(uid: string, checkId: string) {
-  await assertDecider(uid);
-  const { data: c } = await db().from("account_identity_checks").select("id, session_id").eq("id", checkId).maybeSingle();
+export async function refreshAccountCheckDetails(uid: string, checkId: string, scope?: ManagerVerificationScope) {
+  const c = await reviewerCheck(uid, checkId, scope);
   if (!c?.session_id) throw new Error("No verification session on this check.");
   const { fetchSessionDecision } = await import("@/lib/kyc-verification.server");
   const decision = await fetchSessionDecision(String(c.session_id));
@@ -336,10 +348,8 @@ async function clearedKeys(checkId: string): Promise<string[]> {
 }
 
 /** Side-by-side view: the verified person's details next to each possible match, with recorded clearances. */
-export async function amlMatchReview(uid: string, checkId: string) {
-  await assertDecider(uid);
-  const { data: c } = await db().from("account_identity_checks").select("id, user_id, status, review_details").eq("id", checkId).maybeSingle();
-  if (!c) throw new Error("Check not found.");
+export async function amlMatchReview(uid: string, checkId: string, scope?: ManagerVerificationScope) {
+  const c = await reviewerCheck(uid, checkId, scope);
   const { compareHit, hitKey } = await import("@/lib/aml-match-model");
   const id = c.review_details?.idDocument ?? {};
   const person = { fullName: id.fullName ?? null, dateOfBirth: id.dateOfBirth ?? null, country: id.country ?? null };
@@ -350,14 +360,12 @@ export async function amlMatchReview(uid: string, checkId: string) {
 }
 
 /** Record that each chosen match is not this person. Permanent; needs a reason; never your own check. */
-export async function clearAmlMatches(uid: string, checkId: string, keys: string[], reason: string) {
-  await assertDecider(uid);
+export async function clearAmlMatches(uid: string, checkId: string, keys: string[], reason: string, scope?: ManagerVerificationScope) {
   const r = reason.trim();
   if (r.length < 5) throw new Error("Add a reason explaining why these matches aren't this person.");
-  const { data: c } = await db().from("account_identity_checks").select("*").eq("id", checkId).maybeSingle();
-  if (!c) throw new Error("Check not found.");
+  const c = await reviewerCheck(uid, checkId, scope);
   if (c.status !== "review") throw new Error("Only checks marked Needs review can have matches cleared.");
-  if (c.user_id === uid && !(await roles(uid)).includes("super_admin")) throw new Error("You can't clear matches on your own identity check.");
+  if (c.user_id === uid && (scope || !(await roles(uid)).includes("super_admin"))) throw new Error("You can't clear matches on your own identity check.");
   const { hitKey } = await import("@/lib/aml-match-model");
   const hits = new Map(((c.review_details?.aml?.hits ?? []) as any[]).map((h) => [hitKey(h), h]));
   const valid = [...new Set(keys)].filter((k) => hits.has(k));
@@ -407,9 +415,8 @@ export async function addOutsideIdentityReport(uid: string, input: { email: stri
 }
 
 /** Staff: short-lived link to an outside verification report. Each view is logged. */
-export async function outsideReportLink(uid: string, checkId: string) {
-  await assertDecider(uid);
-  const { data: c } = await db().from("account_identity_checks").select("*").eq("id", checkId).maybeSingle();
+export async function outsideReportLink(uid: string, checkId: string, scope?: ManagerVerificationScope) {
+  const c = await reviewerCheck(uid, checkId, scope);
   const path = c?.review_details?.outsideReport?.path;
   if (!path) throw new Error("No outside report on this check.");
   const { data, error } = await db().storage.from(OUTSIDE_BUCKET).createSignedUrl(path, 600);

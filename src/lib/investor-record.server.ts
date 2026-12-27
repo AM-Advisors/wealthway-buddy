@@ -1051,7 +1051,7 @@ export async function investorRecordDetail(userId: string, onboardingId: string)
     // A tentative result recorded before the person's current approved screening is history, not the live status.
     superseded: person.aml_status === "approved" && !!r.aml_status && r.aml_status !== "approved" && (!person.aml_screened_at || new Date(r.created_at) <= new Date(person.aml_screened_at)),
   })) : [];
-  // Sensitive boundary: tax IDs, KYC/AML status fields, ID images and DOB never leave for managers.
+  // General record boundary: tax IDs, KYC/AML status fields, ID images and DOB stay out of this payload. Full KYC evidence is available only through the separately authorized exact-fund manager review functions.
   const safePerson = person ? {
     firstName: person.legal_first_name, middleName: person.legal_middle_name, lastName: person.legal_last_name, preferredName: person.preferred_name,
     email: person.email, phone: person.phone, citizenship: person.citizenship_country,

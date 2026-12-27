@@ -11,7 +11,7 @@ export const MANAGER_RESPONSIBILITIES = [
   { key: "reports", label: "Investor reports", area: "accounting", safeguard: "Financial review must be complete before release." },
   { key: "capital", label: "Received funds & admission", area: "banking", safeguard: "Match recorded bank evidence. Admission and money movement remain separate." },
   { key: "bank", label: "Bank account & instructions", area: "banking", safeguard: "Verified account ownership is required before instructions are released." },
-  { key: "verification", label: "Identity & compliance follow-up", area: "investors", safeguard: "Resolve required evidence; fund access cannot clear a global identity check." },
+  { key: "verification", label: "Identity & compliance follow-up", area: "investors", safeguard: "Review full KYC/AML evidence and clear flags with a reason. Your own check and money controls stay separate." },
   { key: "formation", label: "Formation & tax ID", area: "setup", safeguard: "Record official evidence. No filing or tax payment happens automatically." },
   { key: "templates", label: "Fund templates", area: "documents", safeguard: "Use your fund's copy; shared templates and signed originals stay protected." },
 ] as const;

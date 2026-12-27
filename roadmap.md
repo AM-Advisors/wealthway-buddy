@@ -1,5 +1,11 @@
 # Roadmap
 
+## Fund manager KYC review
+- [x] Exact-fund managers can open full KYC/AML evidence and clear review flags through the existing identity review engine.
+- [x] Manager decisions require a reason; cross-fund, wrong-investor and self-review attempts are blocked and logged through the existing review records.
+- [x] 154 focused verification, permission and investor-record tests pass; preview build OK.
+- [ ] Signed-in production verification and publishing remain pending; no live records changed and no emails sent.
+
 ## Management fee attribution
 - [x] Associate management fee lines with the recorded fund manager without changing amounts, vendors or history.
 - [x] Clarify manager earnings separately from Harmonious charges; 65 focused checks and fictional desktop/phone working/read-only views pass.

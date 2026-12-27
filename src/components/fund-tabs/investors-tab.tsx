@@ -41,6 +41,7 @@ import { InvestorEmailHistory, InvestorHelpers, InvestorQuickEdit } from "@/comp
 import { InvestorPeopleAndContacts } from "@/components/investor-people-contacts";
 import { TestInvestorBadge, TestInvestorControl } from "@/components/test-investor-control";
 import { InvestorPriorVerification } from "@/components/investor-prior-verification";
+import { AccountIdentityQueue } from "@/components/account-identity-queue";
 import { PlatformSignedEmpty, PriorSignedDocuments } from "@/components/prior-signed-documents";
 import { ClassAssignmentCard } from "@/components/fund-setup-phase3";
 import { SideLetterRegistry } from "@/components/side-letter-registry";
@@ -545,6 +546,7 @@ export function InvestorReviewPanel({ fundId, id, embedded = false, onOpenItem, 
           </section>
             </TabsContent>
             <TabsContent value="actions" className="space-y-6">
+          {id && !embedded && d.canReviewFullKyc && <AccountIdentityQueue fundId={fundId} onboardingId={id} investorName={d.name} investorEmail={d.email ?? undefined} />}
           {id && !embedded && <PersonalInvestmentLinkCard onboardingId={id} />}
           {id && <InvestorEmailHistory onboardingId={id} />}
           {id && <InvestorQuickEdit onboardingId={id} onSaved={() => q.refetch()} />}

@@ -51,7 +51,7 @@ function InvestorReviewList({ fundId, kind }: { fundId: string; kind: "kyc" | "r
       {kind === "kyc" && <Button variant={needsOnly ? "default" : "outline"} onClick={() => setNeedsOnly(!needsOnly)} aria-pressed={needsOnly}>Needs attention</Button>}
       <Button variant="outline" size="icon" aria-label="Refresh investor reviews" disabled={q.isFetching} onClick={() => void q.refetch()}><RefreshCw className="size-4" /></Button>
     </div>
-    {kind === "kyc" && <p className="text-sm text-muted-foreground">Verification results come from identity and AML checks. Pending or unresolved matches remain open.</p>}
+    {kind === "kyc" && <p className="text-sm text-muted-foreground">Verification results come from identity and AML checks. Pending or unresolved matches remain open. Open an investor to see the full evidence and record a reasoned decision.</p>}
     {q.isPending ? <p className="text-sm text-muted-foreground">Loading investors…</p> : q.error ? <LoadError error={q.error} what="Investor reviews" audience="account" onRetry={() => void q.refetch()} /> : !rows.length ? <p className="py-4 text-sm text-muted-foreground">No investors match this view.</p> :
       <ul className="divide-y">{rows.map((r) => <li key={r.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
         <div className="min-w-0"><p className="font-medium break-words">{r.name}</p>{r.profileName && <p className="text-xs text-muted-foreground break-words">{r.profileName}</p>}

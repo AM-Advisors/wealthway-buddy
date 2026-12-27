@@ -85,7 +85,7 @@ export async function countLabelledDeposit(uid: string, fundId: string, bankTran
 export async function assertFund(uid: string, fundId: string) {
   const { requireFundAccess } = await import("@/lib/fund-access.server");
   const a = await requireFundAccess(await db(), uid, fundId, "manage");
-  return { staff: a.staff };
+  return { staff: a.staff, manager: a.manager };
 }
 
 const personName = (p: any) => (p ? p.preferred_name || [p.legal_first_name, p.legal_last_name].filter(Boolean).join(" ") : "") || "Unnamed investor";

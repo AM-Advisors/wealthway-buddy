@@ -14,22 +14,31 @@ import { Label } from "@/components/ui/label";
 import { AmlMatchReview } from "@/components/aml-match-review";
 import { KycReviewPanel, KycReviewReasons } from "@/components/kyc-review-panel";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { managerAccountChecksFn, managerDecideAccountCheckFn, managerOutsideReportLinkFn, managerRefreshAccountCheckDetailsFn } from "@/lib/manager-verification.functions";
+import type { ManagerVerificationScope } from "@/lib/manager-verification-model";
 
 const LABEL: Record<string, string> = { not_started: "Not started", pending: "In progress", review: "Needs review", approved: "Approved", declined: "Declined", expired: "ID expired", sent_back: "Sent back" };
 
-/** Harmonious compliance queue for account identity checks (portal access gate). */
-export function AccountIdentityQueue({ userId, investorName, investorEmail }: { userId?: string | undefined; investorName?: string | undefined; investorEmail?: string | undefined } = {}) {
+/** Harmonious compliance queue, or one exact-fund investor's full identity review for an authorized manager. */
+export function AccountIdentityQueue({ userId, investorName, investorEmail, fundId, onboardingId }: { userId?: string | undefined; investorName?: string | undefined; investorEmail?: string | undefined; fundId?: string | undefined; onboardingId?: string | undefined } = {}) {
   const qc = useQueryClient();
+  const scope: ManagerVerificationScope | null = fundId && onboardingId ? { fundId, onboardingId } : null;
+  const individual = Boolean(userId || scope);
   const list = useServerFn(accountCheckQueueFn);
+  const managerList = useServerFn(managerAccountChecksFn);
   const decide = useServerFn(decideAccountCheckFn);
-  const q = useQuery({ queryKey: ["account-identity-queue"], queryFn: () => list() });
+  const managerDecide = useServerFn(managerDecideAccountCheckFn);
+  const queryKey = scope ? ["manager-account-identity-checks", scope.fundId, scope.onboardingId] : ["account-identity-queue"];
+  const q = useQuery({ queryKey, queryFn: () => scope ? managerList({ data: scope }) : list() });
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [openMatches, setOpenMatches] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [filter, setFilter] = useState<"review" | "all">("review");
   const m = useMutation({
-    mutationFn: (v: { checkId: string; action: "approve" | "decline" | "send_back" }) => decide({ data: { ...v, note: notes[v.checkId]?.trim() || null } }),
-    onSuccess: () => { toast.success("Decision saved."); qc.invalidateQueries({ queryKey: ["account-identity-queue"] }); qc.invalidateQueries({ queryKey: ["investor-record"] }); qc.invalidateQueries({ queryKey: ["investment-readiness"] }); },
+    mutationFn: (v: { checkId: string; action: "approve" | "decline" | "send_back" }) => scope
+      ? managerDecide({ data: { ...v, ...scope, note: notes[v.checkId]?.trim() || "" } })
+      : decide({ data: { ...v, note: notes[v.checkId]?.trim() || null } }),
+    onSuccess: () => { toast.success("Decision saved."); qc.invalidateQueries({ queryKey }); qc.invalidateQueries({ queryKey: ["investor-record"] }); qc.invalidateQueries({ queryKey: ["investment-readiness"] }); qc.invalidateQueries({ queryKey: ["fund-investor-grid"] }); },
     onError: (e: Error) => toast.error(e.message),
   });
   const idName = useServerFn(useIdNameForCheckFn);
@@ -39,9 +48,10 @@ export function AccountIdentityQueue({ userId, investorName, investorEmail }: { 
     onError: (e: Error) => toast.error(e.message),
   });
   const refreshDetails = useServerFn(refreshAccountCheckDetailsFn);
+  const managerRefreshDetails = useServerFn(managerRefreshAccountCheckDetailsFn);
   const refreshM = useMutation({
-    mutationFn: (checkId: string) => refreshDetails({ data: { checkId } }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["account-identity-queue"] }); },
+    mutationFn: (checkId: string) => scope ? managerRefreshDetails({ data: { checkId, ...scope } }) : refreshDetails({ data: { checkId } }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey }); },
     onError: () => toast.error("Couldn't refresh the latest results. Showing the recorded details."),
   });
   const openReview = (checkId: string) => {
@@ -49,7 +59,7 @@ export function AccountIdentityQueue({ userId, investorName, investorEmail }: { 
     refreshM.mutate(checkId);
   };
   const norm = (s: unknown) => String(s ?? "").toLowerCase().replace(/[^a-z]/g, "");
-  const extras = (r: any) => (
+  const extras = (r: any) => scope ? null : (
     <>
       {r.idFullName && r.personId && norm(r.idFullName) !== norm(r.personLegalName) && (
         <div className="flex flex-wrap items-center gap-2 rounded-md bg-muted p-2 text-xs">
@@ -63,9 +73,10 @@ export function AccountIdentityQueue({ userId, investorName, investorEmail }: { 
     </>
   );
   const reportLink = useServerFn(outsideReportLinkFn);
+  const managerReportLink = useServerFn(managerOutsideReportLinkFn);
   const openReport = async (checkId: string) => {
     const w = window.open("", "_blank");
-    try { const { url } = await reportLink({ data: { checkId } }); if (w) w.location.href = url; else window.location.href = url; }
+    try { const { url } = scope ? await managerReportLink({ data: { checkId, ...scope } }) : await reportLink({ data: { checkId } }); if (w) w.location.href = url; else window.location.href = url; }
     catch (e) { w?.close(); toast.error((e as Error).message); }
   };
   const outsideBlock = (r: any) => {
@@ -81,37 +92,38 @@ export function AccountIdentityQueue({ userId, investorName, investorEmail }: { 
     );
   };
   const [addOpen, setAddOpen] = useState(false);
-  const rows = (q.data ?? []).filter((r: any) => (!userId || r.user_id === userId) && (userId ? true : filter === "all" || r.status === "review"));
+  const rows = (q.data ?? []).filter((r: any) => scope ? true : (!userId || r.user_id === userId) && (userId ? true : filter === "all" || r.status === "review"));
   const selected = (q.data ?? []).find((r: any) => r.id === selectedId);
+  const reasonNeeded = (r: any) => Boolean(scope) && (notes[r.id]?.trim().length ?? 0) < 5;
   const decisionControls = (r: any) => r.status === "approved" || r.status === "declined" ? (
     <details className="rounded-md border p-2 text-xs">
       <summary className="cursor-pointer text-muted-foreground">Decision recorded{r.decided_at ? ` ${new Date(r.decided_at).toLocaleDateString()}` : ""}. Nothing to review. Need a new check?</summary>
       <div className="mt-2 space-y-2">
         <Textarea rows={2} aria-label={`Reason to verify again for ${r.email}`} placeholder="Reason (required)" value={notes[r.id] ?? ""} onChange={(e) => setNotes({ ...notes, [r.id]: e.target.value })} />
-        <Button size="sm" variant="outline" disabled={m.isPending} onClick={() => m.mutate({ checkId: r.id, action: "send_back" })}>Ask to verify again</Button>
+        <Button size="sm" variant="outline" disabled={m.isPending || reasonNeeded(r)} onClick={() => m.mutate({ checkId: r.id, action: "send_back" })}>Ask to verify again</Button>
       </div>
     </details>
   ) : ["review", "expired"].includes(r.status) ? (
     <div className="space-y-2">
-      <Textarea rows={2} aria-label={`Review note for ${r.email}`} placeholder="Note (required to decline or send back)" value={notes[r.id] ?? ""} onChange={(e) => setNotes({ ...notes, [r.id]: e.target.value })} />
+      <Textarea rows={2} aria-label={`Review note for ${r.email}`} placeholder={scope ? "Reason for your decision (required, at least 5 characters)" : "Note (required to decline or send back)"} value={notes[r.id] ?? ""} onChange={(e) => setNotes({ ...notes, [r.id]: e.target.value })} />
       <div className="flex flex-wrap gap-2">
-        {r.status === "review" && <Button size="sm" disabled={m.isPending} onClick={() => m.mutate({ checkId: r.id, action: "approve" })}>Approve: it's good</Button>}
-        {r.status === "review" && <Button size="sm" variant="destructive" disabled={m.isPending} onClick={() => m.mutate({ checkId: r.id, action: "decline" })}>Decline</Button>}
-        <Button size="sm" variant="outline" disabled={m.isPending} onClick={() => m.mutate({ checkId: r.id, action: "send_back" })}>Ask to verify again</Button>
+        {r.status === "review" && <Button size="sm" disabled={m.isPending || reasonNeeded(r)} onClick={() => m.mutate({ checkId: r.id, action: "approve" })}>{scope ? "Clear flags & approve" : "Approve: it's good"}</Button>}
+        {r.status === "review" && <Button size="sm" variant="destructive" disabled={m.isPending || reasonNeeded(r)} onClick={() => m.mutate({ checkId: r.id, action: "decline" })}>Decline</Button>}
+        <Button size="sm" variant="outline" disabled={m.isPending || reasonNeeded(r)} onClick={() => m.mutate({ checkId: r.id, action: "send_back" })}>Ask to verify again</Button>
       </div>
     </div>
   ) : null;
   return (
     <Card>
       <CardHeader className="flex-row flex-wrap items-start justify-between gap-3 space-y-0">
-        <div><CardTitle className="text-base">{userId ? "Identity & compliance screening" : "Account identity checks"}</CardTitle><CardDescription>{userId ? (rows.length && rows.every((r: any) => r.status === "approved") ? "Approved. No review needed." : "Review the results, then approve to confirm it's good. You can't decide your own.") : "Everyone except Harmonious staff must pass before using the portal. Approve or decline checks marked Needs review. You can't decide your own."}</CardDescription></div>
+        <div><CardTitle className="text-base">{individual ? "Identity & compliance screening" : "Account identity checks"}</CardTitle><CardDescription>{scope ? "Full identity and screening evidence for this investor. Add a reason, clear every possible watchlist match, then approve. You can't decide your own check." : userId ? (rows.length && rows.every((r: any) => r.status === "approved") ? "Approved. No review needed." : "Review the results, then approve to confirm it's good. You can't decide your own.") : "Everyone except Harmonious staff must pass before using the portal. Approve or decline checks marked Needs review. You can't decide your own."}</CardDescription></div>
         <div className="flex flex-wrap gap-1">
-          {!userId && <><Button size="sm" variant={filter === "review" ? "default" : "outline"} onClick={() => setFilter("review")}>Needs review</Button><Button size="sm" variant={filter === "all" ? "default" : "outline"} onClick={() => setFilter("all")}>All</Button></>}
-          <Button size="sm" variant="outline" onClick={() => setAddOpen(true)}>Add outside report</Button>
+          {!userId && !scope && <><Button size="sm" variant={filter === "review" ? "default" : "outline"} onClick={() => setFilter("review")}>Needs review</Button><Button size="sm" variant={filter === "all" ? "default" : "outline"} onClick={() => setFilter("all")}>All</Button></>}
+          {!scope && <Button size="sm" variant="outline" onClick={() => setAddOpen(true)}>Add outside report</Button>}
         </div>
       </CardHeader>
       <CardContent className="space-y-3">
-        {q.isLoading ? <p className="text-sm text-muted-foreground">Loading…</p> : q.error ? <p className="text-sm text-destructive">{(q.error as Error).message}</p> : !rows.length ? <p className="py-6 text-center text-sm text-muted-foreground">{userId ? "No identity checks recorded for this investor yet. Checks appear here once the investor starts verification." : "Nothing waiting."}</p> : rows.map((r: any) => {
+        {q.isLoading ? <p className="text-sm text-muted-foreground">Loading…</p> : q.error ? <p className="text-sm text-destructive">{(q.error as Error).message}</p> : !rows.length ? <p className="py-6 text-center text-sm text-muted-foreground">{individual ? "No identity checks recorded for this investor yet. Checks appear here once the investor starts verification." : "Nothing waiting."}</p> : rows.map((r: any) => {
           const d = r.decision_summary ?? {};
           return (
             <div key={r.id} className="space-y-2 rounded-md border p-3 text-sm">
@@ -122,7 +134,7 @@ export function AccountIdentityQueue({ userId, investorName, investorEmail }: { 
               {!!(r.warnings ?? []).length && <details><summary className="cursor-pointer text-xs text-muted-foreground">Recorded notes, not necessarily review reasons</summary><ul className="list-disc pl-5 text-xs text-muted-foreground">{r.warnings.map((w: string, i: number) => <li key={i}>{w}</li>)}</ul></details>}
               {r.decision_note && <p className="text-xs">Note: {r.decision_note}</p>}
               {(d.aml?.hits ?? 0) > 0 && <Button size="sm" variant="outline" onClick={() => setOpenMatches(openMatches === r.id ? null : r.id)}>{openMatches === r.id ? "Hide possible matches" : `Review ${d.aml.hits} possible match${d.aml.hits > 1 ? "es" : ""}`}</Button>}
-              {openMatches === r.id && <AmlMatchReview checkId={r.id} />}
+              {openMatches === r.id && <AmlMatchReview checkId={r.id} scope={scope} />}
               {outsideBlock(r)}
               {extras(r)}
               {decisionControls(r)}
@@ -139,15 +151,15 @@ export function AccountIdentityQueue({ userId, investorName, investorEmail }: { 
           {selected && <div className="min-w-0 space-y-4">
             <div className="flex flex-wrap items-center gap-2"><Badge variant={selected.status === "review" ? "destructive" : "outline"}>{LABEL[selected.status] ?? selected.status}</Badge><span className="text-xs text-muted-foreground">Updated {new Date(selected.updated_at).toLocaleString()}</span>{refreshM.isPending && <span className="text-xs text-muted-foreground">Refreshing verification results…</span>}</div>
             {selected.status === "review" && selected.review_details && !selected.review_details.outsideReport && <KycReviewReasons rd={selected.review_details} />}
-            {selected.review_details?.outsideReport ? outsideBlock(selected) : selected.review_details ? <details className="rounded-md border p-3"><summary className="cursor-pointer text-sm font-medium">Original verification evidence</summary><p className="my-3 text-sm text-muted-foreground">Names and email addresses below were captured when this check began. They are historical evidence, not current investor details. The current Harmonious decision is shown above.</p><KycReviewPanel key={selected.id} rd={selected.review_details} checkId={selected.id} /></details> : <p className="text-sm text-muted-foreground">Detailed evidence has not been recorded for this check.</p>}
+            {selected.review_details?.outsideReport ? outsideBlock(selected) : selected.review_details ? <details className="rounded-md border p-3"><summary className="cursor-pointer text-sm font-medium">Original verification evidence</summary><p className="my-3 text-sm text-muted-foreground">Names and email addresses below were captured when this check began. They are historical evidence, not current investor details. The current recorded decision is shown above.</p><KycReviewPanel key={selected.id} rd={selected.review_details} checkId={selected.id} scope={scope} /></details> : <p className="text-sm text-muted-foreground">Detailed evidence has not been recorded for this check.</p>}
             {!!selected.warnings?.length && <details className="rounded-md border p-3"><summary className="cursor-pointer text-sm font-medium">All recorded notes</summary><p className="my-2 text-sm text-muted-foreground">Historical notes from all checks. This list does not identify which findings caused review; see the check statuses and grouped notes in Original verification evidence.</p><ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">{selected.warnings.map((w: string, i: number) => <li key={i}>{w}</li>)}</ul></details>}
-            {(selected.review_details?.aml?.totalHits ?? selected.decision_summary?.aml?.hits ?? 0) > 0 && <AmlMatchReview key={selected.id} checkId={selected.id} />}
+            {(selected.review_details?.aml?.totalHits ?? selected.decision_summary?.aml?.hits ?? 0) > 0 && <AmlMatchReview key={selected.id} checkId={selected.id} scope={scope} />}
             {selected.decision_note && <p className="break-words text-sm">Decision note: {selected.decision_note}</p>}
             <section className="space-y-2 border-t pt-4"><h3 className="text-sm font-semibold">{selected.status === "approved" || selected.status === "declined" ? "Decision" : "Review decision"}</h3>{decisionControls(selected)}</section>
           </div>}
         </DialogContent>
       </Dialog>
-      {addOpen && <OutsideReportDialog defaultEmail={investorEmail ?? ""} onClose={() => setAddOpen(false)} onAdded={() => { setAddOpen(false); setFilter("review"); qc.invalidateQueries({ queryKey: ["account-identity-queue"] }); }} />}
+      {!scope && addOpen && <OutsideReportDialog defaultEmail={investorEmail ?? ""} onClose={() => setAddOpen(false)} onAdded={() => { setAddOpen(false); setFilter("review"); qc.invalidateQueries({ queryKey: ["account-identity-queue"] }); }} />}
     </Card>
   );
 }

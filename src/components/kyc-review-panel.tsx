@@ -7,6 +7,8 @@ import { prettyStatus } from "@/lib/status";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { verificationImagesFn } from "@/lib/account-kyc.functions";
+import { managerVerificationImagesFn } from "@/lib/manager-verification.functions";
+import type { ManagerVerificationScope } from "@/lib/manager-verification-model";
 import { reviewCheckGroups, reviewReasonGroups, reviewStatus, type ReviewCheckKey, type ReviewDetails, type ReviewStatus } from "@/lib/kyc-review-model";
 
 const ICON = { pass: CheckCircle2, fail: XCircle, review: Clock, none: MinusCircle };
@@ -61,13 +63,14 @@ function CheckWarnings({ rd, checkKey }: { rd: ReviewDetails; checkKey: ReviewCh
 }
 
 /** Full verification session review (display only). Photos load on demand and are never stored. */
-export function KycReviewPanel({ rd, checkId }: { rd: ReviewDetails; checkId: string | null }) {
+export function KycReviewPanel({ rd, checkId, scope }: { rd: ReviewDetails; checkId: string | null; scope?: ManagerVerificationScope | null }) {
   const imgs = useServerFn(verificationImagesFn);
+  const managerImgs = useServerFn(managerVerificationImagesFn);
   const [images, setImages] = useState<Array<{ label: string; url: string }> | null>(null);
   const m = useMutation({
     mutationFn: () => {
       if (!checkId) throw new Error("No account check selected.");
-      return imgs({ data: { checkId } });
+      return scope ? managerImgs({ data: { checkId, ...scope } }) : imgs({ data: { checkId } });
     },
     onSuccess: (r) => { setImages(r); if (!r.length) toast.message("No photos are available for this session."); },
     onError: (e: Error) => toast.error(e.message),

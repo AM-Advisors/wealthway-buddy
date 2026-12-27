@@ -289,6 +289,7 @@ export function InvestorRecordPage({ fundId, onboardingId, initial }: { fundId: 
       <h3 id="ir-sec-actions" className="scroll-mt-28 pt-2 text-lg font-semibold">Verification &amp; actions</h3>
       <div className="space-y-4">
       {staff && data.overview.investorUserId ? <AccountIdentityQueue userId={data.overview.investorUserId} investorName={[p?.firstName, p?.middleName, p?.lastName].filter(Boolean).join(" ")} investorEmail={p?.email ?? undefined} /> : null}
+      {!staff && data.viewer === "manager" ? <AccountIdentityQueue fundId={fundId} onboardingId={onboardingId} investorName={[p?.firstName, p?.middleName, p?.lastName].filter(Boolean).join(" ") || data.overview.name} investorEmail={p?.email ?? undefined} /> : null}
       {staff && !data.overview.investorUserId ? <Card><CardHeader><CardTitle className="text-base">Identity & compliance screening</CardTitle></CardHeader><CardContent className="space-y-2 text-sm">
         <div className="flex flex-wrap gap-2">
           <Badge variant={statusTone((p as any)?.kycStatus ?? "not_started")}>Identity: {verificationLabel((p as any)?.kycStatus)}</Badge>

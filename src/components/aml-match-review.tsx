@@ -9,6 +9,8 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { amlMatchReviewFn, clearAmlMatchesFn } from "@/lib/account-kyc.functions";
+import { managerAmlMatchReviewFn, managerClearAmlMatchesFn } from "@/lib/manager-verification.functions";
+import type { ManagerVerificationScope } from "@/lib/manager-verification-model";
 
 const VERDICT: Record<string, { label: string; cls: string }> = {
   differs: { label: "Different", cls: "text-primary" },
@@ -17,16 +19,19 @@ const VERDICT: Record<string, { label: string; cls: string }> = {
 };
 
 /** Reviewer panel: each possible watchlist match beside the verified person, cleared one by one or in a batch with a reason. */
-export function AmlMatchReview({ checkId }: { checkId: string }) {
+export function AmlMatchReview({ checkId, scope }: { checkId: string; scope?: ManagerVerificationScope | null }) {
   const qc = useQueryClient();
   const load = useServerFn(amlMatchReviewFn);
+  const managerLoad = useServerFn(managerAmlMatchReviewFn);
   const clear = useServerFn(clearAmlMatchesFn);
-  const q = useQuery({ queryKey: ["aml-match-review", checkId], queryFn: () => load({ data: { checkId } }) });
+  const managerClear = useServerFn(managerClearAmlMatchesFn);
+  const queryKey = ["aml-match-review", checkId, scope?.fundId ?? null, scope?.onboardingId ?? null];
+  const q = useQuery({ queryKey, queryFn: () => scope ? managerLoad({ data: { checkId, ...scope } }) : load({ data: { checkId } }) });
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [reason, setReason] = useState("");
   const m = useMutation({
-    mutationFn: () => clear({ data: { checkId, keys: [...picked], reason } }),
-    onSuccess: (r) => { toast.success(`${r.cleared} match${r.cleared === 1 ? "" : "es"} cleared.`); setPicked(new Set()); setReason(""); void qc.invalidateQueries({ queryKey: ["aml-match-review", checkId] }); },
+    mutationFn: () => scope ? managerClear({ data: { checkId, ...scope, keys: [...picked], reason } }) : clear({ data: { checkId, keys: [...picked], reason } }),
+    onSuccess: (r) => { toast.success(`${r.cleared} match${r.cleared === 1 ? "" : "es"} cleared.`); setPicked(new Set()); setReason(""); void qc.invalidateQueries({ queryKey }); },
     onError: (e: Error) => toast.error(e.message),
   });
   if (q.isLoading) return <p className="text-sm text-muted-foreground">Loading possible matches…</p>;
