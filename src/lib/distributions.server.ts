@@ -57,6 +57,7 @@ import {
   coolingOffSatisfied,
   coolingOffUntil,
   correlateProviderEvent,
+  confirmationHoldFilters,
   destinationFingerprint,
   distributionBucket,
   distributionCalculationIncludesOnboarding,
@@ -1297,8 +1298,8 @@ async function identityEvidenceForLine(line: any, batch: any) {
  */
 async function informationConfirmationHold(line: any, batch: any): Promise<string | null> {
   const offeringId = String(batch.offering_id);
-  const filters = [line.investor_user_id ? `investor_user_id.eq.${line.investor_user_id}` : null, line.position_id ? `position_id.eq.${line.position_id}` : null].filter(Boolean);
-  if (!filters.length) return null;
+  const filters = confirmationHoldFilters(line);
+  if (!filters.length) return "This payment is not linked to an investor record, so its information confirmation cannot be checked.";
   const { data: obs, error } = await db().from("investor_onboardings").select("id").eq("offering_id", offeringId).is("removed_at", null).or(filters.join(","));
   if (error) fail("The investor's information confirmation could not be checked. Retry before continuing.");
   const ids = ((obs ?? []) as any[]).map((o) => String(o.id));

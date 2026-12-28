@@ -1658,6 +1658,23 @@ export function periodRefusesDate(status: string | null | undefined): boolean {
  * approved destination bound to the line and independently verified. Share-only
  * distributions and zero-net lines need no cash destination.
  */
+/**
+ * How a distribution line finds its investor's onboarding for the information-confirmation hold.
+ * Investors paid before admission have no position and may have no account, so the investment
+ * profile must match too. No identifier at all means the hold cannot be checked.
+ */
+export function confirmationHoldFilters(line: {
+  investor_user_id?: string | null;
+  position_id?: string | null;
+  investment_profile_id?: string | null;
+}): string[] {
+  return [
+    line.investor_user_id ? `investor_user_id.eq.${line.investor_user_id}` : null,
+    line.position_id ? `position_id.eq.${line.position_id}` : null,
+    line.investment_profile_id ? `investment_profile_id.eq.${line.investment_profile_id}` : null,
+  ].filter((f): f is string => Boolean(f));
+}
+
 export function payoutDestinationBlockers<
   L extends { net_cents?: number | string | null; payment_instruction_id?: string | null; destination_verified?: boolean | null },
 >(distributionKind: string, lines: L[]): L[] {

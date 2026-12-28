@@ -715,3 +715,14 @@ describe("contributed capital fallback", () => {
     expect(r.lines[0]!.basis).toBe("contributed_capital");
   });
 });
+
+describe("information-confirmation hold lookup", () => {
+  it("finds an investor paid before admission with no account through the investment profile", async () => {
+    const { confirmationHoldFilters } = await import("@/lib/distributions-model");
+    expect(confirmationHoldFilters({ investor_user_id: null, position_id: null, investment_profile_id: "p1" })).toEqual(["investment_profile_id.eq.p1"]);
+  });
+  it("returns nothing to match when a line has no investor link, so the caller blocks the payment", async () => {
+    const { confirmationHoldFilters } = await import("@/lib/distributions-model");
+    expect(confirmationHoldFilters({ investor_user_id: null, position_id: null, investment_profile_id: null })).toEqual([]);
+  });
+});
