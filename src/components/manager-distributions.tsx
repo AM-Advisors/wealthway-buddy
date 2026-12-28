@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
+import { Check, CheckCircle2, Clock3, DollarSign, ShieldCheck, Users, Wallet } from "lucide-react";
 import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
@@ -15,7 +16,17 @@ import {
 const money = (cents: number | null | undefined) =>
   typeof cents === "number"
     ? (cents / 100).toLocaleString("en-US", { style: "currency", currency: "USD" })
-    : "-";
+    : "Not recorded";
+
+const statusLabel = (status: unknown) => String(status ?? "pending").replaceAll("_", " ");
+
+const initials = (name: string) =>
+  name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? "")
+    .join("") || "IN";
 
 /** What a fund manager sees: progress and totals, never an investor's bank details. */
 export function ManagerDistributions({ offeringId, batchId }: { offeringId?: string; batchId?: string } = {}) {
@@ -57,50 +68,165 @@ export function ManagerDistributions({ offeringId, batchId }: { offeringId?: str
   const lines = ((data?.lines ?? []) as any[]).filter((l) => !batchId || String(l.batchId) === batchId);
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       {batches.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No distributions have been proposed yet.</p>
-      ) : null}
-
-      {batches.map((b) => (
-        <Card key={b.id}>
-          <CardHeader>
-            <div className="flex flex-wrap items-center gap-2">
-              <CardTitle className="text-base">{b.title}</CardTitle>
-              <Badge variant="secondary">{String(b.status).replace(/_/g, " ")}</Badge>
-              <Badge variant="outline">
-                {DISTRIBUTION_TYPE_LABELS[b.distributionType as keyof typeof DISTRIBUTION_TYPE_LABELS] ??
-                  b.distributionType}
-              </Badge>
-              <Badge variant="outline">{b.recipientCount} investors</Badge>
+        <Card className="border-dashed bg-muted/20 shadow-none">
+          <CardContent className="flex flex-col items-center gap-3 py-10 text-center">
+            <div className="flex h-11 w-11 items-center justify-center rounded-full bg-primary/10 text-primary">
+              <Wallet className="h-5 w-5" aria-hidden="true" />
             </div>
-            <CardDescription>
-              {money(b.totalGrossCents)} gross · {money(b.totalWithholdingCents)} withheld ·{" "}
-              {money(b.totalNetCents)} paid out ·{" "}
-              {b.managerApproved ? "you have approved this" : "waiting on your approval"}
-              {b.finalApproved ? " · Harmonious has given final approval" : ""}
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            <Button size="sm" disabled={b.managerApproved} onClick={() => approveM.mutate(b.id)}>
-              {b.managerApproved ? "Approved" : "Approve this distribution"}
-            </Button>
-            {b.managerApproved ? <DistributionInfoRequests batchId={b.id} /> : null}
-            <ul className="text-sm text-muted-foreground">
-              {lines.filter((l) => l.batchId === b.id).map((l) => (
-                <li key={l.id}>
-                  {l.displayName ?? "Investor"} · {money(l.grossCents)} gross,{" "}
-                  {money(l.withholdingCents)} withheld, {money(l.netCents)} net ·{" "}
-                  {String(l.paymentState).replace(/_/g, " ")}
-                </li>
-              ))}
-            </ul>
-            <p className="text-xs text-muted-foreground">
-              Investor bank details are held by Harmonious and are not shown here.
-            </p>
+            <div>
+              <p className="font-medium">No distributions yet</p>
+              <p className="mt-1 text-sm text-muted-foreground">When a distribution is prepared, its review and investor breakdown will appear here.</p>
+            </div>
           </CardContent>
         </Card>
-      ))}
+      ) : null}
+
+      {batches.map((b) => {
+        const batchLines = lines.filter((l) => l.batchId === b.id);
+        const isApproving = approveM.isPending && approveM.variables === b.id;
+        const typeLabel = DISTRIBUTION_TYPE_LABELS[b.distributionType as keyof typeof DISTRIBUTION_TYPE_LABELS] ?? b.distributionType;
+        const metrics = [
+          { label: "Gross distribution", value: money(b.totalGrossCents), icon: DollarSign },
+          { label: "Withholding", value: money(b.totalWithholdingCents), icon: ShieldCheck },
+          { label: "Net to investors", value: money(b.totalNetCents), icon: Wallet },
+          { label: "Investors", value: String(b.recipientCount ?? batchLines.length), icon: Users },
+        ];
+
+        return (
+          <Card key={b.id} className="overflow-hidden shadow-sm">
+            <CardHeader className="gap-5 bg-muted/20">
+              <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
+                <div className="min-w-0 space-y-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge variant={b.managerApproved ? "default" : "secondary"} className="gap-1.5">
+                      {b.managerApproved ? <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" /> : <Clock3 className="h-3.5 w-3.5" aria-hidden="true" />}
+                      {b.finalApproved ? "Final approval complete" : b.managerApproved ? "Manager approved" : "Waiting for your approval"}
+                    </Badge>
+                    <Badge variant="outline">{typeLabel}</Badge>
+                  </div>
+                  <div>
+                    <CardTitle className="text-xl leading-tight">{b.title ?? "Distribution"}</CardTitle>
+                    <CardDescription className="mt-2 max-w-2xl leading-6">
+                      {b.managerApproved
+                        ? "Your approval is recorded. Harmonious completes the remaining checks before any payment."
+                        : "Review the amounts and investor status below. Your approval does not send a payment."}
+                    </CardDescription>
+                  </div>
+                </div>
+                <div className="shrink-0 sm:text-right">
+                  <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Net to investors</p>
+                  <p className="mt-1 text-2xl font-semibold tracking-tight text-primary">{money(b.totalNetCents)}</p>
+                </div>
+              </div>
+            </CardHeader>
+
+            <CardContent className="space-y-6 pt-6">
+              <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                {metrics.map(({ label, value, icon: Icon }) => (
+                  <div key={label} className="rounded-lg border bg-background p-4">
+                    <div className="flex items-center gap-2 text-muted-foreground">
+                      <Icon className="h-4 w-4" aria-hidden="true" />
+                      <dt className="text-xs font-medium">{label}</dt>
+                    </div>
+                    <dd className="mt-2 text-lg font-semibold tracking-tight">{value}</dd>
+                  </div>
+                ))}
+              </dl>
+
+              <section
+                aria-label="Manager approval"
+                className={`rounded-lg border p-4 sm:p-5 ${b.managerApproved ? "bg-muted/20" : "border-primary/20 bg-primary/5"}`}
+              >
+                <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex min-w-0 gap-3">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-background text-primary shadow-sm">
+                      {b.managerApproved ? <CheckCircle2 className="h-5 w-5" aria-hidden="true" /> : <Check className="h-5 w-5" aria-hidden="true" />}
+                    </div>
+                    <div className="min-w-0">
+                      <h3 className="font-semibold">{b.managerApproved ? "Approval recorded" : "Your approval is needed"}</h3>
+                      <p className="mt-1 text-sm leading-6 text-muted-foreground">
+                        {b.managerApproved
+                          ? "You can follow investor information and payment progress below."
+                          : "Approving confirms the distribution amounts. Investors who still need to provide information will be emailed. No payment is sent by this action."}
+                      </p>
+                    </div>
+                  </div>
+                  {!b.managerApproved ? (
+                    <Button className="shrink-0" disabled={approveM.isPending} onClick={() => approveM.mutate(b.id)}>
+                      <Check className="h-4 w-4" aria-hidden="true" />
+                      {isApproving ? "Approving…" : "Approve distribution"}
+                    </Button>
+                  ) : null}
+                </div>
+              </section>
+
+              {b.managerApproved ? <DistributionInfoRequests batchId={b.id} /> : null}
+
+              <section aria-label="Investor breakdown" className="space-y-3">
+                <div className="flex flex-wrap items-end justify-between gap-2">
+                  <div>
+                    <h3 className="font-semibold">Investor breakdown</h3>
+                    <p className="mt-1 text-sm text-muted-foreground">Gross amount, withholding and net payment for each investor.</p>
+                  </div>
+                  <Badge variant="outline">{batchLines.length} investors</Badge>
+                </div>
+
+                <div className="overflow-hidden rounded-lg border">
+                  <div className="hidden grid-cols-[minmax(120px,1.4fr)_minmax(90px,0.8fr)_minmax(90px,0.8fr)_minmax(90px,0.8fr)_minmax(100px,0.7fr)] gap-3 bg-muted/40 px-4 py-3 text-xs font-medium text-muted-foreground sm:grid">
+                    <span>Investor</span>
+                    <span>Gross</span>
+                    <span>Withholding</span>
+                    <span>Net</span>
+                    <span>Payment status</span>
+                  </div>
+                  <div className="divide-y">
+                    {batchLines.map((l) => {
+                      const name = String(l.displayName ?? "Investor");
+                      return (
+                        <div
+                          key={l.id}
+                          className="grid gap-4 px-4 py-4 sm:grid-cols-[minmax(120px,1.4fr)_minmax(90px,0.8fr)_minmax(90px,0.8fr)_minmax(90px,0.8fr)_minmax(100px,0.7fr)] sm:items-center sm:gap-3"
+                        >
+                          <div className="flex min-w-0 items-center gap-3">
+                            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary" aria-hidden="true">
+                              {initials(name)}
+                            </div>
+                            <p className="min-w-0 text-sm font-medium leading-5">{name}</p>
+                          </div>
+                          <div className="grid grid-cols-2 gap-3 sm:contents">
+                            <div>
+                              <p className="text-xs text-muted-foreground sm:hidden">Gross</p>
+                              <p className="mt-1 whitespace-nowrap text-sm sm:mt-0">{money(l.grossCents)}</p>
+                            </div>
+                            <div>
+                              <p className="text-xs text-muted-foreground sm:hidden">Withholding</p>
+                              <p className="mt-1 whitespace-nowrap text-sm sm:mt-0">{money(l.withholdingCents)}</p>
+                            </div>
+                            <div className="col-span-2 sm:col-span-1">
+                              <p className="text-xs text-muted-foreground sm:hidden">Net</p>
+                              <p className="mt-1 whitespace-nowrap text-sm font-medium sm:mt-0">{money(l.netCents)}</p>
+                            </div>
+                          </div>
+                          <div>
+                            <Badge variant="outline" className="w-fit capitalize">{statusLabel(l.paymentState)}</Badge>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <p className="flex items-start gap-2 text-xs leading-5 text-muted-foreground">
+                  <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                  Investor bank details are held by Harmonious and are not shown here.
+                </p>
+              </section>
+            </CardContent>
+          </Card>
+        );
+      })}
     </div>
   );
 }

@@ -49,7 +49,17 @@ export function handleQaCapitalActivity(fn: string, data: any, role: string): un
       if (data?.batchId === draft["id"]) return { batch: { ...draft }, rows: draftRows.map((r) => ({ ...r })), deductions: [], fundName: QA_FUND_NAME, carry: null, approvals: [], canSetTiming: false, canApproveFee: role === "staff", canEnterDetails: role !== "investor", offeringId: QA_FUND_ID, isStaff: role === "staff" };
       if (data?.batchId !== batch.id) throw new Error("Only the fictional distribution is available.");
       return { batch: { ...batch }, rows: [], deductions: [], fundName: QA_FUND_NAME, carry: 0, approvals: [], canSetTiming: false };
-    case "managerDistributionBoardFn": return { batches: [], lines: [] };
+    case "managerDistributionBoardFn": return {
+      batches: [{
+        id: draft["id"], offeringId: QA_FUND_ID, title: draft["title"], status: draft["status"], distributionType: "return_of_capital",
+        recipientCount: draftRows.length, totalGrossCents: draft["cashCents"], totalWithholdingCents: 0, totalNetCents: draft["cashCents"],
+        managerApproved: draft["managerApproved"], finalApproved: draft["finalApproved"],
+      }],
+      lines: draftRows.map((r) => ({
+        id: r.lineId, batchId: draft["id"], displayName: r.investor, grossCents: r.cashCents,
+        withholdingCents: r.withholdingCents, netCents: r.netCents, paymentState: r.paymentState,
+      })),
+    };
     case "distributionsWorkspaceFn": return { batches: [], lines: [], exceptions: [], bankTransactions: [], funds: [] };
     default: throw new Error("This action is not modeled. No real action was taken.");
   }
