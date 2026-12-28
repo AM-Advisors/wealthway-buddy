@@ -265,12 +265,12 @@ function DistributionDetail({ batchId, fundId, mode, isStaff, onClose }: { batch
         </div>
         <Table>
           <TableHeader><TableRow>
-            <TableHead>Investor</TableHead><TableHead>Own %</TableHead>{hasCash && <TableHead>Cash</TableHead>}{hasShares && <TableHead>Shares</TableHead>}
+            <TableHead>Investor</TableHead><TableHead>Investment amount</TableHead><TableHead>Own %</TableHead>{hasCash && <TableHead>Cash</TableHead>}{hasShares && <TableHead>Shares</TableHead>}
             <TableHead>Withholding</TableHead><TableHead>Net</TableHead>{hasCash && <TableHead>Wire</TableHead>}{hasShares && <TableHead>Share account</TableHead>}<TableHead>Status</TableHead>{q.data.canEnterDetails && <TableHead>Enter for investor</TableHead>}
           </TableRow></TableHeader>
           <TableBody>{rows.map((r) => (
             <TableRow key={r.lineId}>
-              <TableCell>{r.investor}</TableCell><TableCell>{r.ownershipPct}%</TableCell>
+              <TableCell>{r.investor}</TableCell><TableCell className="whitespace-nowrap">{usd(r.paidInCents ?? 0)}</TableCell><TableCell>{r.ownershipPct}%</TableCell>
               {hasCash && <TableCell>{usd(r.cashCents)}{r.enteredAmount && <div className="text-xs text-muted-foreground">Entered by {r.enteredAmount.byRole === "manager" ? "fund manager" : "Harmonious"} · calculated {usd(r.enteredAmount.originalCents)}</div>}</TableCell>}
               {hasShares && <TableCell>{r.shares?.toLocaleString() ?? 0}<div className="text-xs text-muted-foreground">{usd(r.shareValueCents)}</div></TableCell>}
               <TableCell>{usd(r.withholdingCents)}</TableCell><TableCell>{usd(r.netCents)}</TableCell>
