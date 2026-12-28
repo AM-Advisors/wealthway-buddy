@@ -2,7 +2,8 @@
 
 ## 1836 investor sign-up
 - [x] Investors the fund team recorded on a live investment can create an account with that email (no separate invitation needed); linking still requires the confirmed address. Rule test and stubbed preview sign-up check pass.
-- [ ] Not published: live sign-up still refuses these investors until publishing is approved. Craig Phillips's account is not connected to his investment (cause not found). Eight Dec 24 notices bounced and were not resent.
+- [x] Publishing requested Dec 28 at the user's direction.
+- [ ] Craig Phillips's account is not connected to his investment (cause not found). Eight Dec 24 notices bounced and were not resent.
 
 ## Fund manager KYC review
 - [x] Exact-fund managers can open full KYC/AML evidence and clear review flags through the existing identity review engine.
