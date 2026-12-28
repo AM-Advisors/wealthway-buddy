@@ -13,6 +13,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
  * caller's roles. Writes are captured so a refusal can be proven to change nothing.
  */
 
+const notifyFundReview = vi.hoisted(() => vi.fn(async () => ({ sent: true })));
+vi.mock("./fund-review-notify.server", () => ({ notifyFundReview }));
+
 const FUND = "77777777-7777-4777-8777-777777777777";
 const PREPARER = "staff-preparer";
 const REVIEWER = "staff-reviewer";
@@ -186,6 +189,7 @@ beforeEach(() => {
   rpcCalls = [];
   rpcResult = { data: { commitmentEventId: "ce-1" }, error: null };
   advanceReconciliationJournal.mockClear();
+  notifyFundReview.mockClear();
 });
 
 // ------------------------------------------------------------------ B
@@ -339,7 +343,9 @@ describe("REGRESSION D - distribution review separation", () => {
   });
 
   it("records the reviewer once and preserves the action in the append-only audit history", async () => {
-    await reviewDistribution(REVIEWER, "batch-proposed");
+    const result = await reviewDistribution(REVIEWER, "batch-proposed");
+    expect(result).toMatchObject({ status: "harmonious_review", notification: { sent: true } });
+    expect(notifyFundReview).toHaveBeenCalledExactlyOnceWith("distribution", "batch-proposed");
     const update = writes.find((w) => w.table === "distribution_batches" && w.op === "update");
     expect(update?.payload).toMatchObject({ status: "harmonious_review", reviewed_by: REVIEWER });
     const event = writes.find((w) => w.table === "distribution_events");

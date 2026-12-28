@@ -1,7 +1,7 @@
 import { routineReviewer } from "./fund-routine-access.server";
 import { STAFF_ROLES } from "./fund-tabs.server";
 
-export type ReviewKind = "terms" | "questions" | "document" | "side_letter" | "fee_change" | "capital_call";
+export type ReviewKind = "terms" | "questions" | "document" | "side_letter" | "fee_change" | "capital_call" | "distribution";
 const SOURCES = {
   terms: { table: "fund_economics_versions", pending: "draft", label: "Fees and terms" },
   questions: { table: "fund_questionnaire_sections", pending: "draft", label: "Additional fund questions" },
@@ -9,6 +9,7 @@ const SOURCES = {
   side_letter: { table: "side_letter_change_requests", pending: "pending", label: "Side letter" },
   fee_change: { table: "fund_fee_terms", pending: "pending_approval", label: "Fee and carry change" },
   capital_call: { table: "capital_calls", pending: "requested", label: "Capital call" },
+  distribution: { table: "distribution_batches", pending: "harmonious_review", label: "Distribution" },
 } as const;
 
 /** Saved-item only, one authorized recipient, no pending-work sweep. */
@@ -33,6 +34,43 @@ export async function sendFundReview(db: any, kind: ReviewKind, id: string) {
   if (!offeringId) return { sent: false };
   const { data: fund, error: fundError } = await db.from("offerings").select("name,routine_review_user_id").eq("id", offeringId).maybeSingle();
   if (fundError || !fund) return { sent: false };
+  if (kind === "distribution") {
+    // Every eligible exact-fund manager is told once. No investor notice or payment action.
+    const { data: managers, error: managerError } = await db.from("fund_managers").select("user_id").eq("offering_id", offeringId).order("user_id");
+    if (managerError) throw new Error("Review owner unavailable");
+    const excluded = new Set([row.prepared_by, row.requested_by, row.reviewed_by].filter(Boolean).map(String));
+    const recipients = [...new Set<string>((managers ?? []).map((m: any) => String(m.user_id)))].filter(id => !excluded.has(id));
+    const amount = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(Number(row.total_gross_cents ?? 0) / 100);
+    const count = Number(row.recipient_count ?? 0);
+    const item = `Distribution · ${amount}${count > 0 ? ` · ${count} investors` : ""}`;
+    let sent = 0, failed = 0, suppressed = 0, skipped = 0;
+    for (const recipientId of recipients) {
+      try {
+        const { data: auth, error: authError } = await db.auth.admin.getUserById(recipientId);
+        if (authError) { failed++; continue; }
+        if (!auth?.user?.email_confirmed_at || !auth.user.email || (auth.user.banned_until && new Date(auth.user.banned_until).getTime() > Date.now())) {
+          skipped++;
+          continue;
+        }
+        const { sendTemplateEmail } = await import("./email-templates/send-email");
+        const result = await sendTemplateEmail("fund-review", auth.user.email, {
+          managed: true,
+          idempotencyKey: `fund-review:distribution:${id}:${recipientId}:${row.reviewed_at ?? "review"}`,
+          templateData: {
+            fundName: fund.name,
+            item,
+            portalUrl: `https://app.harmonious.co/manager/fund/${offeringId}/transactions`,
+          },
+        });
+        if (result.sent) sent++;
+        else suppressed++;
+      } catch (error) {
+        failed++;
+        console.error("[fund-review] distribution manager notice failed", recipientId, error instanceof Error ? error.message : error);
+      }
+    }
+    return { sent: sent > 0, recipients: sent, failed, suppressed, skipped };
+  }
   if (kind === "capital_call") {
     // Money review remains exact-fund manager-only, never a routine reviewer or preparer.
     const { data: managers, error: managerError } = await db.from("fund_managers").select("user_id").eq("offering_id", offeringId).order("user_id");

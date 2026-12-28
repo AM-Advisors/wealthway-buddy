@@ -1518,7 +1518,7 @@ export async function reviewDistribution(userId: string, batchId: string) {
   }
   const chainError = await chainCheck(approvalChain(batch), "reviewed", actor.userId, [batch.id]);
   if (chainError) fail(chainError);
-  return moveBatch(
+  const moved = await moveBatch(
     batch,
     "harmonious_review",
     { reviewed_by: actor.userId, reviewed_at: nowIso() },
@@ -1526,6 +1526,10 @@ export async function reviewDistribution(userId: string, batchId: string) {
     "harmonious",
     "distribution_reviewed",
   );
+  // The review is already saved. Email delivery is best-effort and never changes approval authority.
+  const { notifyFundReview } = await import("./fund-review-notify.server");
+  const notification = await notifyFundReview("distribution", String(batch.id));
+  return { ...moved, notification };
 }
 
 export async function managerApproveDistribution(userId: string, batchId: string) {

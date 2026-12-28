@@ -6,10 +6,11 @@ function fixture(kind: string, status: string, assigned?: string, owner?: string
   const tables: Record<string, any[]> = { fund_economics_versions: [{ id: "item", setup_id: "setup", status }], fund_questionnaire_sections: [{ id: "item", offering_id: "fund", status }], offering_document_versions: [{ id: "item", offering_id: "fund", approval_status: status }], side_letter_change_requests: [{ id: "item", offering_id: "fund", status }], fund_setups: [{ id: "setup", offering_id: "fund" }], offerings: [{ id: "fund", name: "Fictional fund" }], fund_managers: [{ user_id: "manager", offering_id: "fund" }], fund_team_grants: [], user_roles: [] };
   if (assigned) for (const table of ["fund_economics_versions", "fund_questionnaire_sections", "offering_document_versions", "side_letter_change_requests"]) for (const row of tables[table] ?? []) row.assigned_to = assigned;
   tables["fund_fee_terms"] = [{ id: "item", offering_id: "fund", status, requested_by: "requester" }];
+  tables["distribution_batches"] = [{ id: "item", offering_id: "fund", status, total_gross_cents: 197_358_000, recipient_count: 68, prepared_by: "preparer", requested_by: "preparer", reviewed_by: "reviewer", reviewed_at: "2026-12-28T23:37:25Z" }];
   if (kind === "fee_change") tables["user_roles"] = [{ user_id: "requester", role: "admin" }, { user_id: "approver", role: "operations" }];
   if (updatedAt) for (const row of tables["fund_economics_versions"] ?? []) row.updated_at = updatedAt;
   if (owner) { const fund = tables["offerings"]?.[0]; if (fund) fund.routine_review_user_id = owner; tables["fund_team_grants"] = [{ role: "fund_reviewer", scope: "fund", offering_id: "fund", grantee_user_id: owner, status: revoked ? "revoked" : "active", expires_at: null, granted_by: "manager" }]; }
-  return { from(table: string) { let data = tables[table] ?? []; const c: any = { select: () => c, order: () => c, eq: (k: string, v: unknown) => { data = data.filter(r => r[k] === v); return c; }, in: (k: string, values: unknown[]) => { data = data.filter(r => values.includes(r[k])); return c; }, maybeSingle: async () => ({ data: data[0], error: null }), then: (resolve: any) => resolve({ data, error: null }) }; return c; }, auth: { admin: { getUserById: async (id: string) => ({ data: { user: { email: `${id}@example.com`, email_confirmed_at: "2026-01-01" } } }) } } };
+  return { tables, from(table: string) { let data = tables[table] ?? []; const c: any = { select: () => c, order: () => c, eq: (k: string, v: unknown) => { data = data.filter(r => r[k] === v); return c; }, in: (k: string, values: unknown[]) => { data = data.filter(r => values.includes(r[k])); return c; }, maybeSingle: async () => ({ data: data[0], error: null }), then: (resolve: any) => resolve({ data, error: null }) }; return c; }, auth: { admin: { getUserById: async (id: string) => ({ data: { user: { email: `${id}@example.com`, email_confirmed_at: "2026-01-01" } } }) } } };
 }
 beforeEach(() => send.mockClear());
 describe("event-bound routine reviews", () => {
@@ -34,6 +35,42 @@ describe("event-bound routine reviews", () => {
     it(`${kind} sends only one pending-item notice`, async () => { await sendFundReview(fixture(kind, pending), kind, "item"); expect(send).toHaveBeenCalledTimes(1); expect(send.mock.calls[0]?.[2]).toMatchObject({ idempotencyKey: `fund-review:${kind}:item:manager` }); });
     it(`${kind} ignores resolved work`, async () => { await sendFundReview(fixture(kind, "approved"), kind, "item"); expect(send).not.toHaveBeenCalled(); });
   }
+  it("distribution review emails every eligible exact-fund manager with a direct Money link", async () => {
+    const db = fixture("distribution", "harmonious_review");
+    db.tables["fund_managers"] = [
+      { user_id: "manager", offering_id: "fund" },
+      { user_id: "backup", offering_id: "fund" },
+      { user_id: "reviewer", offering_id: "fund" },
+      { user_id: "outside", offering_id: "other-fund" },
+    ];
+    const result = await sendFundReview(db, "distribution", "item");
+    expect(result).toMatchObject({ sent: true, recipients: 2, failed: 0, suppressed: 0 });
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(send.mock.calls[0]?.[0]).toBe("fund-review");
+    expect(send.mock.calls[0]?.[1]).toBe("manager@example.com");
+    expect(send.mock.calls[0]?.[2]).toMatchObject({
+      managed: true,
+      idempotencyKey: "fund-review:distribution:item:manager:2026-12-28T23:37:25Z",
+      templateData: {
+        fundName: "Fictional fund",
+        item: "Distribution · $1,973,580.00 · 68 investors",
+        portalUrl: "https://app.harmonious.co/manager/fund/fund/transactions",
+      },
+    });
+    expect(send.mock.calls[1]?.[1]).toBe("backup@example.com");
+  });
+  it("distribution review does not email managers after the review stage", async () => {
+    await sendFundReview(fixture("distribution", "manager_approval"), "distribution", "item");
+    expect(send).not.toHaveBeenCalled();
+  });
+  it("one failed distribution email does not stop the other manager's notice", async () => {
+    const db = fixture("distribution", "harmonious_review");
+    db.tables["fund_managers"] = [{ user_id: "manager", offering_id: "fund" }, { user_id: "backup", offering_id: "fund" }];
+    send.mockRejectedValueOnce(new Error("Fictional transport failure"));
+    const result = await sendFundReview(db, "distribution", "item");
+    expect(result).toMatchObject({ sent: true, recipients: 1, failed: 1 });
+    expect(send).toHaveBeenCalledTimes(2);
+  });
   it("does not leak item payload or notes", async () => { await sendFundReview(fixture("terms", "draft"), "terms", "item"); expect(Object.keys(send.mock.calls[0]?.[2].templateData)).toEqual(["fundName", "item", "portalUrl"]); });
   it("refuses an outside assignment and keeps the manager fallback", async () => { await sendFundReview(fixture("terms", "draft", "outside"), "terms", "item"); expect(send.mock.calls[0]?.[2].idempotencyKey).toBe("fund-review:terms:item:manager"); });
   it("routes to the explicitly designated eligible teammate", async () => { await sendFundReview(fixture("terms", "draft", undefined, "reviewer"), "terms", "item"); expect(send.mock.calls[0]?.[2].idempotencyKey).toBe("fund-review:terms:item:reviewer"); });
