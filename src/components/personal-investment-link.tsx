@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { createPersonalInvestmentLink, getMyPersonalInvestmentLinks, getPersonalInvestmentLink, recordPersonalInvestmentLinkCopy, sendPersonalInvestmentLink, renewPersonalInvestmentLink } from "@/lib/personal-investment-link.functions";
-import { personalLinkStatus } from "@/lib/personal-investment-link-model";
+import { personalAccountLabel, personalLinkStatus } from "@/lib/personal-investment-link-model";
 
 /** Fund manager / Harmonious: the investor's own personal link for this investment. */
 export function PersonalInvestmentLinkCard({ onboardingId, email, noAccount }: { onboardingId: string; email?: string | undefined; noAccount?: boolean | undefined }) {
@@ -18,15 +18,18 @@ export function PersonalInvestmentLinkCard({ onboardingId, email, noAccount }: {
   const [checking, setChecking] = useState(false);
   const run = async (fn: () => Promise<unknown>, ok: string) => { setBusy(true); try { await fn(); toast.success(ok); await qc.invalidateQueries({ queryKey: key }); } catch (e) { toast.error((e as Error).message); } finally { setBusy(false); } };
   const copy = async (url: string) => { try { if (!navigator.clipboard) throw new Error("Copy isn't available in this browser."); await navigator.clipboard.writeText(url); toast.success("Link copied"); void copied({ data: { onboardingId } }).catch(() => null); } catch { toast.error("Couldn't copy the link. Please try again."); } };
-  const status = personalLinkStatus(data?.link ?? null, data);
+  const accountLabel = personalAccountLabel(data);
+  const status = personalLinkStatus(data?.link ?? null);
   return (
     <Card className="md:col-span-2"><CardHeader><CardTitle className="text-base">Investor invitation</CardTitle>{email && <p className="break-all text-sm text-muted-foreground">{email}</p>}</CardHeader><CardContent className="space-y-3 text-sm">
       {noAccount && data && !data.hasAccount ? <p className="text-muted-foreground">Investor has not created an account yet. Send the invite below so they can sign in and complete their steps.</p> : null}
       {error ? <div><p className="text-destructive">Couldn't check this invitation.</p><Button variant="outline" onClick={() => refetch()}>Check again</Button></div> : isLoading || !data ? <p className="text-muted-foreground">Checking invitation…</p> : data.link ? <>
-        <div className="flex flex-wrap items-center gap-2"><Badge variant={data.link.state === "claimed" ? "default" : "secondary"}>{status.label}</Badge>
+        <div className="flex flex-wrap items-center gap-2">
+          {accountLabel ? <Badge>{accountLabel}</Badge> : null}
+          <Badge variant={!accountLabel && data.link.state === "claimed" ? "default" : "secondary"}>{status.label}</Badge>
           <span>{data.link.lastSentAt ? `Last emailed ${new Date(data.link.lastSentAt).toLocaleString()}` : "Not emailed"}</span>
           {data.link.expiresAt ? <span>Expires {new Date(data.link.expiresAt).toLocaleDateString()}</span> : null}</div>
-        {data.link.state === "claimed" && <p className="text-muted-foreground">The investor has connected their account. No new invite is needed.</p>}
+        {data.link.state === "claimed" && <p className="text-muted-foreground">The investor has connected their account. You can still resend or copy their personal link to this investment.</p>}
         {data.link.state === "expired" ? <p className="text-muted-foreground">This invite has expired. Renew it to email the investor a fresh link that works for 30 days.</p> : !status.usable && <p className="text-muted-foreground">This invite cannot be used. Harmonious needs to replace it before sending another.</p>}
         <div className="flex flex-wrap gap-2">
           {status.usable && <Button variant="outline" onClick={() => { if (data.link) void copy(data.link.url); }}>Copy investor link</Button>}
@@ -37,16 +40,17 @@ export function PersonalInvestmentLinkCard({ onboardingId, email, noAccount }: {
             try {
               const r = await refetch();
               if (r.error) throw r.error;
-              toast.success(`Invitation status: ${personalLinkStatus(r.data?.link ?? null, r.data).label}`);
+              toast.success(`Invitation status: ${personalLinkStatus(r.data?.link ?? null).label}`);
             } catch { toast.error("Couldn't check this invitation. Please try again."); }
             finally { setChecking(false); }
           }}>{checking ? "Checking…" : "Check status"}</Button>
         </div>
-      </> : data.hasAccount ? <>
-        <Badge>{status.label}</Badge>
-        <p className="text-muted-foreground">{data.joinedViaFundLink ? "The investor created their account and joined via the fund link. No invitation is needed." : "The investor has connected their account. No invitation is needed."}</p>
       </> : <>
-        <Badge variant="outline">Not invited</Badge>
+        <div className="flex flex-wrap items-center gap-2">
+          {accountLabel ? <Badge>{accountLabel}</Badge> : null}
+          <Badge variant="outline">{status.label}</Badge>
+        </div>
+        {data.hasAccount ? <p className="text-muted-foreground">{data.joinedViaFundLink ? "The investor created their account and joined via the fund link. You can still send them an invite email with a direct link to this investment." : "The investor has connected their account. You can still send them an invite email with a direct link to this investment."}</p> : null}
         {data.canCreate ? <Button disabled={busy} onClick={() => run(async () => { await create({ data: { onboardingId } }); const result = await send({ data: { onboardingId } }); if (!result.emailSent) throw new Error("The link was created but the email wasn't sent. Check status and try again."); }, "Invite email sent")}>{busy ? "Sending…" : "Invite investor"}</Button> : !data.hasEmail ? <p className="text-muted-foreground">Add the investor's email first.</p> : null}
       </>}
     </CardContent></Card>
@@ -99,8 +103,7 @@ export function InviteInvestorButton({ onboardingId, compact = false }: { onboar
   const { data } = useQuery({ queryKey: key, queryFn: () => load({ data: { onboardingId } }) });
   const [busy, setBusy] = useState(false);
   if (!data) return null;
-  if (!data.link && data.hasAccount) return <p className="text-sm text-muted-foreground">{personalLinkStatus(null, data).label}. No invitation is needed.</p>;
-  if (data.link?.state === "claimed") return <p className="text-sm text-muted-foreground">Invite accepted. No new invite is needed.</p>;
+  if (data.link?.state === "disabled") return <p className="text-sm text-muted-foreground">This invite is disabled. Harmonious needs to replace it.</p>;
   if (!data.hasEmail) {
     const noteId = `invite-needs-email-${onboardingId}`;
     return <div className="space-y-1">
@@ -130,8 +133,8 @@ export function InviteInvestorMenuItem({ onboardingId, label = "Invite investor"
   return <DropdownMenuItem onClick={async () => {
     try {
       const cur = await load({ data: { onboardingId } });
-      if (!cur.link && cur.hasAccount) { toast.message("This investor already has an account connected. No invitation is needed."); return; }
-      if (cur.link?.state === "claimed") { toast.message("This investor already accepted their invite."); return; }
+      if (!cur.hasEmail) { toast.error("Add the investor's email first."); return; }
+      if (cur.link?.state === "disabled") { toast.error("This invite is disabled. Harmonious needs to replace it."); return; }
       if (!cur.link) await create({ data: { onboardingId } });
       await send({ data: { onboardingId } });
       toast.success("Invite sent to the investor");

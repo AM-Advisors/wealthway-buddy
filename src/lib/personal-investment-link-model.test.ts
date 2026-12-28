@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { personalInvestorAccount, personalLinkPermissions, personalLinkStatus } from "./personal-investment-link-model";
+import { personalAccountLabel, personalInvestorAccount, personalLinkPermissions, personalLinkStatus } from "./personal-investment-link-model";
 
 describe("connected investor entry", () => {
   it("recognizes a self-started investment without an individual invitation", () => {
@@ -14,9 +14,17 @@ describe("connected investor entry", () => {
     }
     expect(personalInvestorAccount({ investorUserId: "investor", invitationId: "invite", entrySource: "investor" }).joinedViaFundLink).toBe(false);
   });
+  it("labels connected accounts separately from invitation status", () => {
+    expect(personalAccountLabel({ hasAccount: true, joinedViaFundLink: false })).toBe("Account connected");
+    expect(personalAccountLabel({ hasAccount: true, joinedViaFundLink: true })).toBe("Joined via fund link");
+    expect(personalAccountLabel({ hasAccount: false, joinedViaFundLink: false })).toBeNull();
+  });
 });
 
 describe("recorded invitation status", () => {
+  it("reports Not invited when no link exists yet", () => {
+    expect(personalLinkStatus(null)).toEqual({ label: "Not invited", usable: false });
+  });
   it("accepted invitations remain usable", () => {
     expect(personalLinkStatus({ state: "claimed", lastSentAt: null }).usable).toBe(true);
   });
@@ -33,6 +41,10 @@ describe("personal investment link permissions", () => {
     expect(personalLinkPermissions({ isInvestor: false, hasLink: false, linkActive: false, hasEmail: true }).canCreate).toBe(true);
     expect(personalLinkPermissions({ isInvestor: false, hasLink: true, linkActive: true, hasEmail: true }).canCreate).toBe(false);
     expect(personalLinkPermissions({ isInvestor: false, hasLink: false, linkActive: false, hasEmail: false }).canCreate).toBe(false);
+  });
+  it("lets a manager resend a claimed link when the investor has an email", () => {
+    expect(personalLinkPermissions({ isInvestor: false, hasLink: true, linkActive: false, linkClaimed: true, hasEmail: true }).canSend).toBe(true);
+    expect(personalLinkPermissions({ isInvestor: false, hasLink: true, linkActive: false, linkClaimed: true, hasEmail: false }).canSend).toBe(false);
   });
   it("never lets an investor create or send links", () => {
     const p = personalLinkPermissions({ isInvestor: true, hasLink: true, linkActive: true, hasEmail: true });

@@ -167,7 +167,7 @@ export function ManagerFundInvestors({ fundId, moreSections }: { fundId: string;
         <DropdownMenuItem onClick={() => setChange({ kind: "transfer", onboardingId: r.onboardingId, name: r.entityName ?? r.name })}>Transfer membership</DropdownMenuItem>
         <DropdownMenuItem onClick={() => setChange({ kind: "signature", onboardingId: r.onboardingId, name: r.entityName ?? r.name })}>Request updated signature</DropdownMenuItem>
       </>}
-      invitation={!r.hasAccount ? <InviteInvestorMenuItem onboardingId={r.onboardingId} /> : undefined}
+      invitation={<InviteInvestorMenuItem onboardingId={r.onboardingId} />}
       removal={<DropdownMenuItem className="text-destructive" onClick={() => { if (window.confirm(`Remove ${r.name} from this Fund? Their person record, other Funds and history are kept.`)) run(() => remove({ data: { onboardingId: r.onboardingId } }), "Removed from Fund"); }}>Remove from Fund</DropdownMenuItem>}
     />
   );
@@ -295,7 +295,7 @@ export function ManagerFundInvestors({ fundId, moreSections }: { fundId: string;
                     <div className="min-w-0"><Badge variant={s.tone}>{s.label}</Badge><p className="mt-1 truncate text-sm text-muted-foreground">{nextLine(s.rc)}</p>{progressBar(r.onboardingId)}{stageChips(r.onboardingId)}</div>
                   </>); const rowClass = "grid min-w-0 basis-full flex-1 gap-1 sm:basis-auto sm:grid-cols-[minmax(0,2fr)_minmax(11.5rem,1.2fr)_minmax(0,2fr)] sm:items-center sm:gap-4"; return (
                 <li key={r.onboardingId} className="flex flex-wrap items-center gap-3 p-3 hover:bg-muted/30 sm:flex-nowrap">
-                  {readOnly ? <><div className={rowClass}>{body}</div>{records.data?.canViewPerspective && <InvestorPerspectiveButton onboardingId={r.onboardingId} label={r.isTestInvestor ? "Test walkthrough" : "View client perspective"} />}{teamMember && !r.hasAccount ? <InviteInvestorButton onboardingId={r.onboardingId} compact /> : null}</> : <><Link to={recordTo} params={{ fundId, onboardingId: r.onboardingId }} className={rowClass}>{body}</Link><FillForInvestorButton onboardingId={r.onboardingId} name={r.name} /><InvestorPerspectiveButton onboardingId={r.onboardingId} label={r.isTestInvestor ? "Test walkthrough" : "View client perspective"} />{rowMenu(r)}</>}
+                  {readOnly ? <><div className={rowClass}>{body}</div>{records.data?.canViewPerspective && <InvestorPerspectiveButton onboardingId={r.onboardingId} label={r.isTestInvestor ? "Test walkthrough" : "View client perspective"} />}{teamMember ? <InviteInvestorButton onboardingId={r.onboardingId} compact /> : null}</> : <><Link to={recordTo} params={{ fundId, onboardingId: r.onboardingId }} className={rowClass}>{body}</Link><FillForInvestorButton onboardingId={r.onboardingId} name={r.name} /><InvestorPerspectiveButton onboardingId={r.onboardingId} label={r.isTestInvestor ? "Test walkthrough" : "View client perspective"} />{rowMenu(r)}</>}
                 </li>); })}
               {shownLegacy.map((row: any) => { const s = managerRowFromApplication(row); const linked = linkedRecords.get(row.applicationId); return (
                 <li key={row.applicationId} className="flex items-center gap-3 p-3 hover:bg-muted/30">

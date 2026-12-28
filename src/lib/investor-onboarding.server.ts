@@ -3962,7 +3962,7 @@ export async function getPersonalLink(userId: string, onboardingId: string) {
   const link = await linkView(row);
   const { personalLinkPermissions, personalInvestorAccount } = await import("@/lib/personal-investment-link-model");
   const account = personalInvestorAccount({ investorUserId: row.investor_user_id ?? null, invitationId: row.invitation_id ?? null, entrySource: row.entry_source ?? null });
-  const perms = personalLinkPermissions({ isInvestor, hasLink: Boolean(link), linkActive: link?.state === "active", hasEmail: Boolean(row.persons?.email) });
+  const perms = personalLinkPermissions({ isInvestor, hasLink: Boolean(link), linkActive: link?.state === "active", linkClaimed: link?.state === "claimed", hasEmail: Boolean(row.persons?.email) });
   return { link, launched, ...account, hasEmail: Boolean(row.persons?.email), canCreate: perms.canCreate, canSend: perms.canSend, canRenew: !isInvestor && link?.state === "expired" && Boolean(row.persons?.email) };
 }
 export async function createPersonalLink(userId: string, onboardingId: string) {
