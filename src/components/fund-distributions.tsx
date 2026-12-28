@@ -21,7 +21,7 @@ import {
 } from "@/lib/distributions-inkind.functions";
 import { DISTRIBUTION_KIND_LABELS, CASH_DISTRIBUTION_FEE_CENTS, K1_FEE_CENTS, saleTotalCents, poolAfterDeductions, type DeductionItem, type DistributionKind } from "@/lib/distributions-inkind-model";
 import { buildDistributionSheetPdf, buildInvestorStatementsZip, type SheetExtra } from "@/components/distribution-sheet-pdf";
-import { completeSaleFigures, enrichDistributionRows } from "@/lib/distributions-inkind-model";
+import { completeSaleFigures, enrichDistributionRows, investedTotalCents } from "@/lib/distributions-inkind-model";
 import { deliverFile } from "@/lib/deliver-file";
 import { DISTRIBUTION_TYPES, DISTRIBUTION_TYPE_LABELS, type DistributionType } from "@/lib/distributions-model";
 import { PayoutTimingCard, PayoutTimingFields, timingValueError, type PayoutTimingValue } from "@/components/payout-timing";
@@ -175,6 +175,7 @@ function DistributionDetail({ batchId, fundId, mode, isStaff, onClose }: { batch
   const hasShares = b.kind !== "cash";
   const hasCash = b.kind !== "shares";
   const approved = ["approved", "executing", "completed"].includes(b.status);
+  const investedCents = investedTotalCents(rows);
 
   async function exportSheet() {
     const XLSX = await import("xlsx");
@@ -237,7 +238,8 @@ function DistributionDetail({ batchId, fundId, mode, isStaff, onClose }: { batch
         <Button variant="ghost" size="sm" onClick={onClose}>Close</Button>
       </CardHeader>
       <CardContent className="space-y-4">
-        <dl className="grid gap-3 rounded-md border p-3 text-sm sm:grid-cols-3">
+        <dl className="grid gap-3 rounded-md border p-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
+          <div><dt className="text-muted-foreground">Investment amount</dt><dd>{usd(investedCents)}<div className="text-xs text-muted-foreground">Capital received from the {rows.length} investor(s) in this distribution</div></dd></div>
           <div><dt className="text-muted-foreground">Prepared date</dt><dd>{b.preparedAt ? new Date(b.preparedAt).toLocaleDateString() : "Not recorded"}</dd></div>
           <div><dt className="text-muted-foreground">Planned distribution date(s)</dt><dd>{payoutTimingSummary({ timing: b.payoutTiming, dates: b.payoutDates, note: b.payoutTimingNote, plannedDate: b.paymentDate })}</dd></div>
           <div><dt className="text-muted-foreground">Actual distribution date(s)</dt><dd>{b.actualSentDates.length ? b.actualSentDates.join(", ") : "Not recorded"}</dd></div>

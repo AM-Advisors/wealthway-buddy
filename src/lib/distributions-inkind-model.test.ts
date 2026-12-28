@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { allocateShares, distributionFee, saleTotalCents, lpWaterfall, poolAfterDeductions, validateSetup, CASH_DISTRIBUTION_FEE_CENTS } from "./distributions-inkind-model";
-import { completeSaleFigures, allocateProRata, returnPct, enrichDistributionRows } from "./distributions-inkind-model";
+import { completeSaleFigures, allocateProRata, returnPct, enrichDistributionRows, investedTotalCents } from "./distributions-inkind-model";
 
 describe("in-kind distributions", () => {
   it("allocates every whole share by weight", () => {
@@ -80,5 +80,27 @@ describe("pro-rata view", () => {
     expect(returnPct(10000000, 1755009)).toBe(17.55);
     expect(returnPct(100, 150)).toBe(150);
     expect(returnPct(0, 5)).toBeNull();
+  });
+});
+
+describe("investment amount on the distribution overview", () => {
+  it("adds up what the investors in the distribution actually put in", () => {
+    expect(investedTotalCents([
+      { paidInCents: 3750000 },
+      { paidInCents: 5000000 },
+      { paidInCents: 250000000 },
+    ])).toBe(258750000);
+  });
+  it("ignores investors with no recorded capital instead of counting them as negative", () => {
+    expect(investedTotalCents([
+      { paidInCents: 5000000 },
+      { paidInCents: 0 },
+      { paidInCents: null },
+      { paidInCents: -100 },
+      {},
+    ])).toBe(5000000);
+  });
+  it("shows zero for a distribution with no investors", () => {
+    expect(investedTotalCents([])).toBe(0);
   });
 });

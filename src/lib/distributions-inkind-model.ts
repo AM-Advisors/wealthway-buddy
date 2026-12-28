@@ -112,6 +112,11 @@ export function returnPct(paidInCents: number, receivedCents: number): number | 
   return Math.round((receivedCents / paidInCents) * 10000) / 100;
 }
 
+/** Total capital the investors in this distribution actually put in, the basis their amounts were worked out from. */
+export function investedTotalCents(rows: { paidInCents?: number | null }[]): number {
+  return rows.reduce((t, r) => t + (r.paidInCents && r.paidInCents > 0 ? r.paidInCents : 0), 0);
+}
+
 /** Per-investor view: pro-rata share of every fee (paid fees informational), shares sold, and return to date. */
 export function enrichDistributionRows<R extends { cashCents: number; netCents: number; paidInCents?: number; priorDistributionsCents?: number }>(
   rows: R[], deductions: DeductionItem[], saleShareCount: number | null | undefined,
