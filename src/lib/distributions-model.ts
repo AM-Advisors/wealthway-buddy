@@ -166,13 +166,31 @@ export function paymentInstructionTransitionError(
 
 /** Draft calculations include pending positions; admission is not a prerequisite. */
 export const DISTRIBUTION_CALCULATION_POSITION_STATUSES = ["pending", "active"] as const;
+const TERMINAL_ONBOARDING_STAGES = new Set(["declined", "cancelled", "withdrawn"]);
 
 export function distributionCalculationIncludesPosition(status: string | null | undefined): boolean {
   return (DISTRIBUTION_CALCULATION_POSITION_STATUSES as readonly string[]).includes(status ?? "");
 }
 
+/**
+ * Live, non-test onboardings with recorded received capital also count in draft
+ * distribution calculations when the investor has not yet been admitted into
+ * investor_positions. This never admits an investor or waives payout checks.
+ */
+export function distributionCalculationIncludesOnboarding(row: {
+  stage?: string | null;
+  removed_at?: string | null;
+  merged_into_onboarding_id?: string | null;
+  is_test_investor?: boolean | null;
+  receivedCents: number;
+}): boolean {
+  if (row.removed_at || row.merged_into_onboarding_id || row.is_test_investor === true) return false;
+  if (TERMINAL_ONBOARDING_STAGES.has(String(row.stage ?? ""))) return false;
+  return Number.isFinite(row.receivedCents) && row.receivedCents > 0;
+}
+
 export type EntitlementInput = {
-  positionId: string;
+  positionId: string | null;
   investorUserId: string | null;
   investmentProfileId: string | null;
   displayName?: string | null;
@@ -197,7 +215,7 @@ export type EntitlementBasis =
   | "manual";
 
 export type EntitlementLine = {
-  positionId: string;
+  positionId: string | null;
   investorUserId: string | null;
   investmentProfileId: string | null;
   displayName: string | null;

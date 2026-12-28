@@ -25,6 +25,8 @@ import { commitmentAsOf, type CommitmentEvent } from "@/lib/allocation-model";
 import { assertNoHold } from "@/lib/compliance-holds.functions";
 import { capabilitiesFor, hasOperationsEntry } from "@/lib/ops-capabilities";
 import { ledgerBookForOffering } from "@/lib/accounting.server";
+import { recordedReceivedCents } from "@/lib/funding-status";
+import { countsInFundTotals, investmentAmountCents } from "@/lib/investment-amounts";
 import {
   advanceReconciliationJournal,
   prepareReconciliationJournal,
@@ -57,6 +59,7 @@ import {
   correlateProviderEvent,
   destinationFingerprint,
   distributionBucket,
+  distributionCalculationIncludesOnboarding,
   distributionCalculationIncludesPosition,
   DISTRIBUTION_CALCULATION_POSITION_STATUSES,
   DISTRIBUTION_TREATMENT,
@@ -862,12 +865,19 @@ export async function proposeDistribution(
 ) {
   const { actor, role } = await assertCan(userId, input.offeringId, "prepare");
 
-  const [{ data: positions }, capitalAccounts, taxProfiles] = await Promise.all([
+  const [{ data: positions }, { data: onboardings }, capitalAccounts, taxProfiles] = await Promise.all([
     db()
       .from("investor_positions")
       .select("id, investor_user_id, investment_profile_id, display_name, class_id, status, is_gp")
       .eq("offering_id", input.offeringId)
       .in("status", [...DISTRIBUTION_CALCULATION_POSITION_STATUSES]),
+    db()
+      .from("investor_onboardings")
+      .select("id, position_id, person_id, investor_user_id, investment_profile_id, stage, removed_at, merged_into_onboarding_id, is_test_investor, funding_status, funded_amount_cents, accepted_amount_cents, commitment_amount_cents, requested_amount_cents")
+      .eq("offering_id", input.offeringId)
+      .is("removed_at", null)
+      .is("merged_into_onboarding_id", null)
+      .eq("is_test_investor", false),
     capitalAccountsFor(input.offeringId),
     taxFactsFor(input.offeringId),
   ]);
@@ -875,7 +885,16 @@ export async function proposeDistribution(
   const rows = ((positions ?? []) as any[]).filter((r) =>
     distributionCalculationIncludesPosition(r.status == null ? null : String(r.status)),
   );
-  if (rows.length === 0) fail("This fund has no investors to distribute to.");
+  const coveredPositionIds = new Set(rows.map((r) => String(r.id)));
+  const coveredProfileIds = new Set(rows.map((r) => r.investment_profile_id).filter(Boolean).map(String));
+  const extraOnboardings = ((onboardings ?? []) as any[]).filter((o) => {
+    if (!countsInFundTotals(o)) return false;
+    if (o.position_id && coveredPositionIds.has(String(o.position_id))) return false;
+    if (!o.position_id && o.investment_profile_id && coveredProfileIds.has(String(o.investment_profile_id))) return false;
+    const received = recordedReceivedCents(o.funding_status, Number(o.funded_amount_cents ?? 0)) ?? 0;
+    return distributionCalculationIncludesOnboarding({ ...o, receivedCents: received });
+  });
+  if (rows.length === 0 && extraOnboardings.length === 0) fail("This fund has no investors to distribute to.");
   const commitments = await commitmentStateFor(rows.map((r) => String(r.id)));
 
   let waterfall = new Map<string, number>();
@@ -931,22 +950,58 @@ export async function proposeDistribution(
     ],
   });
 
-  const entitlementInput: EntitlementInput[] = rows.map((r) => {
-    const account = capitalAccounts.get(String(r.id));
-    const commitment = commitments.get(String(r.id));
-    return {
-      positionId: String(r.id),
-      investorUserId: r.investor_user_id ? String(r.investor_user_id) : null,
-      investmentProfileId: r.investment_profile_id ? String(r.investment_profile_id) : null,
-      displayName: r.display_name ?? null,
-      classId: r.class_id ? String(r.class_id) : null,
-      commitmentCents: Number(commitment?.currentCommitmentCents ?? 0),
-      contributedCents: Number(commitment?.contributedCents ?? 0),
-      capitalAccountCents: Number(account?.ending_capital_cents ?? 0),
-      ownershipBps: Math.round(Number(account?.ownership_pct ?? 0) * 100),
-      waterfallCents: waterfall.get(String(r.id)) ?? null,
-    };
-  });
+  let extraNames = new Map<string, string>();
+  if (extraOnboardings.length > 0) {
+    const profIds = [...new Set(extraOnboardings.map((o) => o.investment_profile_id).filter(Boolean).map(String))];
+    const persIds = [...new Set(extraOnboardings.map((o) => o.person_id).filter(Boolean).map(String))];
+    const none = { data: [] as any[] };
+    const [profs, pers] = await Promise.all([
+      profIds.length ? db().from("investment_profiles").select("id, display_label, legal_name").in("id", profIds) : none,
+      persIds.length ? db().from("persons").select("id, preferred_name, legal_first_name, legal_last_name").in("id", persIds) : none,
+    ]);
+    const profById = new Map(((profs.data ?? []) as any[]).map((p) => [String(p.id), String(p.display_label || p.legal_name || "").trim()]));
+    const persById = new Map(((pers.data ?? []) as any[]).map((p) => [
+      String(p.id),
+      String(p.preferred_name || [p.legal_first_name, p.legal_last_name].filter(Boolean).join(" ")).trim(),
+    ]));
+    extraNames = new Map(extraOnboardings.map((o) => [
+      String(o.id),
+      (o.investment_profile_id ? profById.get(String(o.investment_profile_id)) : "") ||
+      (o.person_id ? persById.get(String(o.person_id)) : "") ||
+      "Investor",
+    ]));
+  }
+
+  const entitlementInput: EntitlementInput[] = [
+    ...rows.map((r) => {
+      const account = capitalAccounts.get(String(r.id));
+      const commitment = commitments.get(String(r.id));
+      return {
+        positionId: String(r.id),
+        investorUserId: r.investor_user_id ? String(r.investor_user_id) : null,
+        investmentProfileId: r.investment_profile_id ? String(r.investment_profile_id) : null,
+        displayName: r.display_name ?? null,
+        classId: r.class_id ? String(r.class_id) : null,
+        commitmentCents: Number(commitment?.currentCommitmentCents ?? 0),
+        contributedCents: Number(commitment?.contributedCents ?? 0),
+        capitalAccountCents: Number(account?.ending_capital_cents ?? 0),
+        ownershipBps: Math.round(Number(account?.ownership_pct ?? 0) * 100),
+        waterfallCents: waterfall.get(String(r.id)) ?? null,
+      };
+    }),
+    ...extraOnboardings.map((o) => ({
+      positionId: null,
+      investorUserId: o.investor_user_id ? String(o.investor_user_id) : null,
+      investmentProfileId: o.investment_profile_id ? String(o.investment_profile_id) : null,
+      displayName: extraNames.get(String(o.id)) ?? "Investor",
+      classId: null,
+      commitmentCents: investmentAmountCents(o) ?? 0,
+      contributedCents: recordedReceivedCents(o.funding_status, Number(o.funded_amount_cents ?? 0)) ?? 0,
+      capitalAccountCents: 0,
+      ownershipBps: 0,
+      waterfallCents: null,
+    })),
+  ];
 
   const entitlement = calculateEntitlements({
     declaredAmountCents: input.declaredAmountCents - Math.max(0, input.reserveCents ?? 0),
@@ -975,7 +1030,11 @@ export async function proposeDistribution(
       purpose: input.purpose ?? null,
       distribution_type: input.distributionType,
       allocation_run_id: input.allocationRunId ?? null,
-      basis_source: input.allocationRunId ? `allocation_run:${input.allocationRunId}` : "latest_capital_accounts",
+      basis_source: input.allocationRunId
+        ? `allocation_run:${input.allocationRunId}`
+        : rows.length === 0
+          ? "investor_onboardings"
+          : "latest_capital_accounts",
       basis_as_of: basisAsOf,
       basis_stale: staleness.stale,
       basis_stale_detail: { reason: staleness.reason, laterActivity: staleness.laterActivity },
@@ -3290,7 +3349,7 @@ export async function infoStateForBatch(batch: any, lines: any[]) {
   const none = { data: [] as any[] };
   const [positions, onboardings, instructions, taxByProfile, taxByUser] = await Promise.all([
     positionIds.length ? db().from("investor_positions").select("id, person_id").in("id", positionIds) : none,
-    db().from("investor_onboardings").select("id, person_id, investor_user_id, updated_at").eq("offering_id", offeringId).is("removed_at", null).order("updated_at", { ascending: false }),
+    db().from("investor_onboardings").select("id, person_id, investor_user_id, investment_profile_id, updated_at").eq("offering_id", offeringId).is("removed_at", null).order("updated_at", { ascending: false }),
     userIds.length
       ? db().from("investor_payment_instructions").select("investor_user_id, status, verification_status").eq("offering_id", offeringId).in("investor_user_id", userIds).is("revoked_at", null).is("superseded_at", null)
       : none,
@@ -3303,6 +3362,7 @@ export async function infoStateForBatch(batch: any, lines: any[]) {
     // A fund-level confirmation request names the investment's own person directly.
     l.confirmation_person_id ??
     (l.investor_user_id ? obs.find((o) => String(o.investor_user_id ?? "") === String(l.investor_user_id) && o.person_id)?.person_id : null) ??
+    (l.investment_profile_id ? obs.find((o) => String(o.investment_profile_id ?? "") === String(l.investment_profile_id) && o.person_id)?.person_id : null) ??
     personByPosition.get(String(l.position_id ?? "")) ?? null;
   const personIds = [...new Set(lines.map(personFor).filter(Boolean).map(String))];
   const [checks, persons] = await Promise.all([

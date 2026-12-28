@@ -15,6 +15,7 @@ import {
   correlateProviderEvent,
   destinationFingerprint,
   distributionBucket,
+  distributionCalculationIncludesOnboarding,
   distributionCalculationIncludesPosition,
   executionBlockers,
   instructionChangeBlockers,
@@ -90,6 +91,30 @@ describe("distribution calculation eligibility", () => {
     for (const status of ["withdrawn", "transferred", "closed"]) {
       expect(distributionCalculationIncludesPosition(status)).toBe(false);
     }
+  });
+
+  it("includes live non-test onboardings with recorded received capital even before admission", () => {
+    expect(distributionCalculationIncludesOnboarding({ stage: "funded", receivedCents: 5_000_000 })).toBe(true);
+    expect(distributionCalculationIncludesOnboarding({ stage: "harmonious_review", receivedCents: 10_000_000 })).toBe(true);
+    expect(distributionCalculationIncludesOnboarding({ stage: "funded", receivedCents: 0 })).toBe(false);
+    expect(distributionCalculationIncludesOnboarding({ stage: "funded", is_test_investor: true, receivedCents: 5_000_000 })).toBe(false);
+    expect(distributionCalculationIncludesOnboarding({ stage: "funded", removed_at: "2026-12-20T00:00:00Z", receivedCents: 5_000_000 })).toBe(false);
+    expect(distributionCalculationIncludesOnboarding({ stage: "withdrawn", receivedCents: 5_000_000 })).toBe(false);
+  });
+
+  it("splits pro rata by recorded paid-in capital for unadmitted onboardings without position rows", () => {
+    const res = calculateEntitlements({
+      declaredAmountCents: 1_973_580_00,
+      distributionType: "ordinary",
+      lines: [
+        { positionId: null, investorUserId: null, investmentProfileId: "p1", displayName: "Alpha", commitmentCents: 100_000_00, contributedCents: 100_000_00, capitalAccountCents: 0, ownershipBps: 0 },
+        { positionId: null, investorUserId: null, investmentProfileId: "p2", displayName: "Beta", commitmentCents: 300_000_00, contributedCents: 300_000_00, capitalAccountCents: 0, ownershipBps: 0 },
+      ],
+    });
+    expect(res.error).toBeNull();
+    expect(res.totalGrossCents).toBe(1_973_580_00);
+    expect(res.lines.map((l) => l.basis)).toEqual(["contributed_capital", "contributed_capital"]);
+    expect(res.lines.map((l) => l.grossCents)).toEqual([493_395_00, 1_480_185_00]);
   });
 });
 
