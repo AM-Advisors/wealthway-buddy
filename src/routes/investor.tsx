@@ -1,3 +1,4 @@
+import { getPortalAccess } from "@/lib/portal-access.functions";
 import { Outlet, createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 
@@ -23,6 +24,9 @@ export const Route = createFileRoute("/investor")({
     if (error || !data.user) {
       throw redirect({ to: "/investor-login", search: { next: location.pathname } as never });
     }
+    // Outside the signed-in area, so run the same connection step: an investment recorded
+    // under this confirmed email attaches before the investor screens load.
+    try { await getPortalAccess(); } catch { /* each screen's own server checks still decide access */ }
     return { user: data.user };
   },
   component: InvestorLayout,
