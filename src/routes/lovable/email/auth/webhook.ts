@@ -13,7 +13,8 @@ import { scannerSafeRecoveryUrl } from '@/lib/scanner-safe-auth-link'
 const SITE_NAME = "Harmonious"
 const SENDER_DOMAIN = "notify.harmonious.co"
 const ROOT_DOMAIN = "harmonious.co"
-const FROM_DOMAIN = "harmonious.co"
+// Matches the sending domain so receiving mail filters see one consistent sender.
+const FROM_DOMAIN = "notify.harmonious.co"
 const SITE_URL = `https://${ROOT_DOMAIN}`
 
 // The SDK handler owns verification, dispatch, and retry semantics; this file

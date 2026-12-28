@@ -2021,3 +2021,9 @@
 ## 1836 follow-ups (Dec 28)
 - [ ] Resend the distribution notice to Rich Acquista, Carolyn Hylton and Jimmy Saade only: waits on the user pressing Send again (sign-in code required, which the agent never requests).
 - [ ] Mezistrano Legacy Trust: both Joel Mezistrano and Dodi Nov get access: Dodi can sign up now; Joel waits on the user adding him on the investor record (same sign-in code limit).
+
+## Investor email delivery (draft)
+- [x] Event notices leave through the alternate sender first with the built-in sender as fallback; opt-outs honored and each event sent once. Rule tests pass.
+- [x] Sign-in and verification emails use a From address on the sending domain.
+- [ ] Not live until this draft is accepted and published; no real delivery to a filtered corporate mailbox has been observed yet.
+
