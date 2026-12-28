@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { planClaim, fundInvestorsSummary, rosterOwner, PENDING_MATCH_MESSAGE } from "@/lib/investor-record-model";
+import { preparedInvestorMaySignUp, planClaim, fundInvestorsSummary, rosterOwner, PENDING_MATCH_MESSAGE } from "@/lib/investor-record-model";
 import { investorHomeSummary, type JourneyStepView } from "@/lib/investor-journey-model";
 
 const step = (key: any, state: any, message = key): JourneyStepView => ({ key, label: key, state, message });
@@ -50,5 +50,20 @@ describe("manager roster owner and summary", () => {
   it("splits Needs Investor and Needs Harmonious from the same readiness rows", () => {
     const s = fundInvestorsSummary(["a", "b", "c"], [row("a", "investor"), row("b", "harmonious"), { ...row("c", null), closeReady: true }], 2);
     expect(s).toMatchObject({ total: 3, invited: 2, needsInvestor: 1, needsHarmonious: 1, ready: 1, onboarding: 2 });
+  });
+});
+
+describe("sign-up for investors the fund team already recorded", () => {
+  const person = { id: "p1", email: "HARVEYCASTRO4@GMAIL.COM", userId: null, merged: false };
+  it("lets a recorded investor with a live investment create an account, whatever the letter case", () => {
+    expect(preparedInvestorMaySignUp("harveycastro4@gmail.com", [person], ["p1"])).toBe(true);
+  });
+  it("refuses an email on no live investment", () => {
+    expect(preparedInvestorMaySignUp("harveycastro4@gmail.com", [person], [])).toBe(false);
+    expect(preparedInvestorMaySignUp("someone@else.com", [person], ["p1"])).toBe(false);
+  });
+  it("refuses a record that already has a login or was merged away", () => {
+    expect(preparedInvestorMaySignUp("harveycastro4@gmail.com", [{ ...person, userId: "u1" }], ["p1"])).toBe(false);
+    expect(preparedInvestorMaySignUp("harveycastro4@gmail.com", [{ ...person, merged: true }], ["p1"])).toBe(false);
   });
 });

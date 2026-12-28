@@ -441,6 +441,18 @@ export function planClaim(input: { emailVerified: boolean; unclaimedCandidateIds
   return { kind: "link", personId: input.unclaimedCandidateIds[0]! };
 }
 
+/**
+ * May this email create an account because the fund team already recorded it on a live investment?
+ * Exact email on an unclaimed, unmerged person with an investment that was not removed. The address
+ * is still confirmed before anything is linked (planClaim), so this only opens the sign-up form.
+ */
+export function preparedInvestorMaySignUp(email: string, people: { id: string; email: string | null; userId: string | null; merged: boolean }[], livePersonIds: string[]): boolean {
+  const wanted = email.trim().toLowerCase();
+  if (!wanted) return false;
+  const live = new Set(livePersonIds);
+  return people.some((p) => !p.userId && !p.merged && String(p.email ?? "").trim().toLowerCase() === wanted && live.has(p.id));
+}
+
 /** Investor-facing wording while Harmonious resolves an ambiguous match. No candidate details. */
 export const PENDING_MATCH_MESSAGE = {
   title: "We need to verify your existing investment record before you continue.",

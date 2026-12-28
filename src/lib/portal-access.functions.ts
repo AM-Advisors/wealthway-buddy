@@ -59,6 +59,17 @@ export const checkInviteEligibility = createServerFn({ method: "POST" })
     const { liveParticipantInvitations } = await import("@/lib/onboarding-participants.server");
     if ((await liveParticipantInvitations(email)).length > 0) return { eligible: true };
 
+    // Recorded by the fund team as an investor on a live investment: the notices they receive point
+    // here, so they may set up an account. Linking still needs the confirmed address (claimPreparedRecords).
+    const { data: prepared } = await supabaseAdmin
+      .from("persons").select("id, email, user_id, merged_into_person_id").ilike("email", pattern).is("user_id", null).is("merged_into_person_id", null).limit(5);
+    const preparedRows = ((prepared ?? []) as any[]).map((r) => ({ id: String(r.id), email: r.email as string | null, userId: r.user_id as string | null, merged: Boolean(r.merged_into_person_id) }));
+    if (preparedRows.length) {
+      const { data: liveOnbs } = await supabaseAdmin.from("investor_onboardings").select("person_id").in("person_id", preparedRows.map((r) => r.id)).is("removed_at", null).limit(20);
+      const { preparedInvestorMaySignUp } = await import("@/lib/investor-record-model");
+      if (preparedInvestorMaySignUp(email, preparedRows, ((liveOnbs ?? []) as any[]).map((o) => String(o.person_id)))) return { eligible: true };
+    }
+
     // Someone who already has a profile with access (added manually by an admin).
     const { data: profile } = await supabaseAdmin
       .from("profiles")
