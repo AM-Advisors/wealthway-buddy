@@ -2027,3 +2027,12 @@
 - [x] Sign-in and verification emails use a From address on the sending domain.
 - [ ] Not live until this draft is accepted and published; no real delivery to a filtered corporate mailbox has been observed yet.
 
+
+## Fund managers enter distribution details (approved Dec 28)
+- [ ] Sale details open to exact-fund managers before approval, logged
+- [ ] Manager change to one investor's amount with reason; preparer cannot final-approve
+- [ ] Manager replaces investor bank details through existing verification and waiting period
+- [ ] Bank details for investors with no account yet (schema change), carried to their account at sign-up
+- [ ] "Enter for investor" panel on the distribution sheet and investor record
+- [ ] Harmonious sees which details a manager entered
+- [ ] Tests and fictional QA walk-through
