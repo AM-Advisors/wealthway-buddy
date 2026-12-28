@@ -868,7 +868,7 @@ export async function editRelatedParty(userId: string, input: {
 }
 
 /**
- * A fund manager or Harmonious adds the investor's first distribution bank
+ * A fund manager or Harmonious enters the investor's distribution bank
  * details. They go through the existing payment-instruction workflow: masked,
  * pending Harmonious verification, never used to send money by themselves.
  */
@@ -876,9 +876,8 @@ export async function addDistributionDestination(userId: string, input: { onboar
   const { row, role } = await assertOnboardingAccess(userId, input.onboardingId);
   if (role === "investor") forbid("add your own payment details from Distributions.");
   if (row.removed_at) fail("This investor has been removed from the Fund.");
-  if (!row.investor_user_id) fail("The investor needs to sign in once before distribution bank details can be saved.");
   const { requestPaymentInstruction } = await import("@/lib/distributions.server");
-  await requestPaymentInstruction(userId, { investorUserId: row.investor_user_id, investmentProfileId: row.investment_profile_id ?? null, offeringId: row.offering_id, destination: input.destination, label: input.label ?? null });
+  await requestPaymentInstruction(userId, { onboardingId: input.onboardingId, offeringId: row.offering_id, destination: input.destination, label: input.label ?? null });
   return { ok: true };
 }
 

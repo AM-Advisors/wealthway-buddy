@@ -1,3 +1,4 @@
+import { DistributionBankCard } from "@/components/investor-record-extras";
 import { QaCapitalActivity } from "@/components/qa-capital-activity";
 import { createQaInvestorAssets } from "@/lib/qa-sandbox/investor-fund-assets-fixture";
 import { QaInvestorFundAssets } from "@/components/qa-investor-fund-assets";
@@ -291,6 +292,7 @@ function FictionalRecord() {
         ) : (
           <p className="text-muted-foreground">Record {onboardingId}</p>
         )}
+        {onboardingId === "qa-ob-qa-line-1" && <section aria-label="Investor Details" className="space-y-3"><h3 className="text-lg font-semibold">Details</h3><DistributionBankCard onboardingId={onboardingId} /></section>}
         <Link to="/" className="inline-flex items-center text-sm font-medium text-primary underline-offset-4 hover:underline">Back to the sandbox</Link>
       </CardContent>
     </Card>

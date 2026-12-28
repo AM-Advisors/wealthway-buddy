@@ -245,7 +245,7 @@ export function InvestorTaxIdCard({ onboardingId, last4, editable, onChanged, en
 }
 
 /** First distribution bank details. Harmonious verifies them; nothing is ever sent from this form. */
-export function DistributionBankCard({ onboardingId, hasAccount }: { onboardingId: string; hasAccount: boolean }) {
+export function DistributionBankCard({ onboardingId }: { onboardingId: string }) {
   const add = useServerFn(addDistributionDestinationFn);
   const [f, setF] = useState({ method: "wire", beneficiaryName: "", bankName: "", accountNumber: "", routingNumber: "" });
   const [busy, setBusy] = useState(false);
@@ -254,27 +254,25 @@ export function DistributionBankCard({ onboardingId, hasAccount }: { onboardingI
     <Card>
       <CardHeader>
         <CardTitle className="text-base">Distribution bank details</CardTitle>
-        <CardDescription>Where future distributions go. Harmonious verifies them before they can be used, and only the last digits are shown afterwards. Saving moves no money. Once details are approved, only the investor or Harmonious can change them.</CardDescription>
+        <CardDescription>Enter bank details for future distributions, even before the investor creates an account or logs in. Harmonious verifies them before use. Replacing approved details requires verification and a waiting period. Saving does not confirm investor information, send notices or release payments.</CardDescription>
       </CardHeader>
       <CardContent>
-        {!hasAccount ? <p className="text-sm text-muted-foreground">The investor needs to sign in once before distribution bank details can be saved.</p> : (
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1"><Label htmlFor="db-method">Method</Label>
               <select id="db-method" value={f.method} onChange={set("method")} className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"><option value="wire">Wire</option><option value="ach">ACH</option></select></div>
             <div className="space-y-1"><Label htmlFor="db-ben">Account holder name</Label><Input id="db-ben" value={f.beneficiaryName} onChange={set("beneficiaryName")} /></div>
             <div className="space-y-1"><Label htmlFor="db-bank">Bank name</Label><Input id="db-bank" value={f.bankName} onChange={set("bankName")} /></div>
-            <div className="space-y-1"><Label htmlFor="db-rt">Routing number</Label><Input id="db-rt" inputMode="numeric" autoComplete="off" value={f.routingNumber} onChange={set("routingNumber")} /></div>
-            <div className="space-y-1"><Label htmlFor="db-acct">Account number</Label><Input id="db-acct" inputMode="numeric" autoComplete="off" value={f.accountNumber} onChange={set("accountNumber")} /></div>
+            <div className="space-y-1"><Label htmlFor="db-rt">Routing number</Label><Input id="db-rt" inputMode="numeric" autoComplete="off" data-private value={f.routingNumber} onChange={set("routingNumber")} /></div>
+            <div className="space-y-1"><Label htmlFor="db-acct">Account number</Label><Input id="db-acct" inputMode="numeric" autoComplete="off" data-private value={f.accountNumber} onChange={set("accountNumber")} /></div>
             <Button className="self-end sm:w-fit" disabled={busy || !f.beneficiaryName || !f.bankName || !f.accountNumber || !f.routingNumber} onClick={async () => {
               setBusy(true);
               try {
                 await add({ data: { onboardingId, destination: { ...f, method: f.method as "wire" | "ach", currency: "USD", country: "US" } } });
-                toast.success("Sent to Harmonious for verification");
+                toast.success("Bank details saved. Waiting for Harmonious verification.");
                 setF({ method: "wire", beneficiaryName: "", bankName: "", accountNumber: "", routingNumber: "" });
               } catch (e) { toast.error((e as Error).message); } finally { setBusy(false); }
-            }}>Submit for verification</Button>
+            }}>{busy ? "Saving…" : "Save bank details"}</Button>
           </div>
-        )}
       </CardContent>
     </Card>
   );

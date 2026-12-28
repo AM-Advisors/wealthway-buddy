@@ -281,7 +281,7 @@ export function InvestorRecordPage({ fundId, onboardingId, initial }: { fundId: 
             </CardContent></Card>
           </>;
         })() : null}
-        {!data.overview.removed ? <DistributionBankCard onboardingId={onboardingId} hasAccount={Boolean((data as any).investorHasAccount)} /> : null}
+        {!data.overview.removed ? <DistributionBankCard onboardingId={onboardingId} /> : null}
       </div>
       </> : null}
 

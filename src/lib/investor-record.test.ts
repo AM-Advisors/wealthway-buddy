@@ -830,10 +830,19 @@ describe("manager-entered tax ID, owners and signers", () => {
     tables["investment_profile_relationships"] = [{ id: "rel-1", profile_id: tables["investment_profiles"][0].id, role: "owner", status: "active" }];
     await expect(s.editRelatedParty(MGR_A, { onboardingId: r.onboardingId, update: { relationshipId: "rel-1", role: "owner", ownershipPercent: 140 } })).rejects.toThrow(/between 0 and 100/);
   });
-  it("distribution bank details need the investor to have signed in", async () => {
+  it("saves distribution bank details from Details before the investor signs in", async () => {
     const s = await srv();
     const r = await s.createInvestor(STAFF, jane());
-    await expect(s.addDistributionDestination(MGR_A, { onboardingId: r.onboardingId, destination: { method: "wire" } })).rejects.toThrow(/sign in once/);
+    tables["fund_managers"] = [{ user_id: MGR_A, offering_id: FUND_A }];
+    await expect(s.addDistributionDestination(MGR_A, { onboardingId: r.onboardingId, destination: { method: "wire", beneficiaryName: "Jane Smith", bankName: "Fictional Bank", accountNumber: "1234567890", routingNumber: "123456789" } })).resolves.toEqual({ ok: true });
+    expect(tables["investor_payment_instructions"][0]).toMatchObject({ investor_user_id: null, offering_id: FUND_A, investment_profile_id: tables["investment_profiles"][0].id, status: "pending_verification", verification_status: "unverified", created_by: MGR_A });
+    expect(tables["distribution_payments"] ?? []).toEqual([]);
+  });
+  it("refuses Details bank entry by a manager of another fund", async () => {
+    const s = await srv();
+    const r = await s.createInvestor(STAFF, jane());
+    await expect(s.addDistributionDestination("other-manager", { onboardingId: r.onboardingId, destination: { method: "wire" } })).rejects.toThrow(/Forbidden/);
+    expect(tables["investor_payment_instructions"] ?? []).toEqual([]);
   });
 });
 
