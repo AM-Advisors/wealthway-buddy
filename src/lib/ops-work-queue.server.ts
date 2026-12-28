@@ -176,6 +176,8 @@ async function onboardingItems(s: any, lookup: Lookup, now: Date, fundId?: strin
     )
     .in("stage", ["verification", "eligibility", "subscription", "signature", "harmonious_review"])
     .is("closed_at", null)
+    .is("removed_at", null)
+    .is("merged_into_onboarding_id", null)
     .limit(SOURCE_LIMIT);
   if (fundId) q = q.eq("offering_id", fundId);
   const onboardings = await safely(async () => rows(await q));
@@ -186,14 +188,33 @@ async function onboardingItems(s: any, lookup: Lookup, now: Date, fundId?: strin
   );
   // Latest login identity check per investor: flag anyone past Verification whose check was declined.
   const ids = [...new Set((onboardings as any[]).map((o) => o.investor_user_id).filter(Boolean))];
-  const checks = ids.length
-    ? await safely(async () => rows(await s.from("account_identity_checks").select("user_id, status, created_at").in("user_id", ids).order("created_at", { ascending: false })))
-    : [];
+  const obIds = (onboardings as any[]).map((o) => o.id).filter(Boolean);
+  const [checks, readinessRows] = await Promise.all([
+    ids.length
+      ? safely(async () => rows(await s.from("account_identity_checks").select("user_id, status, created_at").in("user_id", ids).order("created_at", { ascending: false })))
+      : Promise.resolve([]),
+    obIds.length
+      ? safely(async () => rows(await s.from("onboarding_readiness_summaries").select("onboarding_id, close_ready, blocked, terminal").in("onboarding_id", obIds)))
+      : Promise.resolve([]),
+  ]);
   const latestCheck = new Map<string, string>();
   for (const c of checks as any[]) if (!latestCheck.has(c.user_id)) latestCheck.set(c.user_id, String(c.status));
+  const readinessById = new Map<string, { close_ready?: boolean; blocked?: boolean; terminal?: string | null }>();
+  for (const r of readinessRows as any[]) readinessById.set(String(r.onboarding_id), r);
   for (const o of onboardings as any[]) {
     const identity = o.stage === "verification";
     const declinedPast = !identity && latestCheck.get(o.investor_user_id) === "declined";
+    const readiness = readinessById.get(String(o.id));
+    if (readiness?.terminal && !declinedPast) continue;
+    const readyToClose = !declinedPast && readiness?.close_ready === true && !readiness?.blocked;
+    const personName = lookup.people.get(o.investor_user_id) ?? "Investor";
+    const titleSuffix = declinedPast
+      ? "Declined identity check"
+      : readyToClose
+        ? "Ready to close"
+        : o.stage === "harmonious_review"
+          ? "Subscription review"
+          : o.stage.replace(/_/g, " ");
     out.push(
       build(lookup, now, {
         id: `onboarding:${o.id}`,
@@ -202,13 +223,15 @@ async function onboardingItems(s: any, lookup: Lookup, now: Date, fundId?: strin
         recordType: "investor",
         recordId: o.investor_user_id,
         recordTab: identity || declinedPast ? "identity" : "investments",
-        title: `${lookup.people.get(o.investor_user_id) ?? "Investor"} | onboarding`,
+        title: `${personName} | ${titleSuffix}`,
         reason: declinedPast
           ? `At the ${o.stage.replace(/_/g, " ")} step, but their identity check was declined. Review before they continue`
-          : onboardingSigningLabel(o.stage, o.executed_snapshot != null)
-            ?? `Waiting at the ${o.stage.replace(/_/g, " ")} step`,
+          : readyToClose
+            ? "All investor requirements are complete and ready to close"
+            : onboardingSigningLabel(o.stage, o.executed_snapshot != null)
+              ?? `Waiting at the ${o.stage.replace(/_/g, " ")} step`,
         workflowState: o.stage,
-        requiredAction: o.stage === "harmonious_review" || declinedPast ? "review" : "prepare",
+        requiredAction: declinedPast || (o.stage === "harmonious_review" && !readyToClose) ? "review" : "prepare",
         fundId: o.offering_id,
         investorUserId: o.investor_user_id,
         investmentProfileId: o.investment_profile_id,
@@ -1438,10 +1461,11 @@ export type { OpsCapability };
  * client for the #operations Slack alert sweep. Only allow-listed fields leave.
  */
 export async function pendingApprovalItemsForAlerts(s: any): Promise<WorkItem[]> {
+  const { isApprovalItem } = await import("@/lib/approvals-inbox");
   const lookup = await lookups(s);
   const now = new Date();
   const collected = await Promise.all(COLLECTORS.map(({ load }) => load(s, lookup, now).catch(() => [] as WorkItem[])));
-  return collected.flat().filter(summaryIsSafe).filter((i) => !isDemoItem(i, lookup.demo)).filter((i) => i.requiredAction === "review" || i.requiredAction === "approve");
+  return collected.flat().filter(summaryIsSafe).filter((i) => !isDemoItem(i, lookup.demo)).filter(isApprovalItem);
 }
 
 /** Harmonious-only stalled list: fund setup work plus investors idle 7+ days. Read only. */

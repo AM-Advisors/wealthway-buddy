@@ -288,4 +288,36 @@ describe("canonical verification confirmation work", () => {
       expect(cleared.some((i) => i.id.startsWith("entity-"))).toBe(false);
     } finally { delete tables["investment_profiles"]; delete tables["entity_verifications"]; }
   });
+
+  it("skips review alerts when an investor is already Ready to Close, but keeps declined identity checks", async () => {
+    tables["onboarding_readiness_summaries"] = [
+      { onboarding_id: "ob-1", close_ready: true, blocked: false, terminal: null },
+    ];
+    try {
+      const readyItems = await queue.pendingApprovalItemsForAlerts({ from: builder });
+      expect(readyItems.some((i) => i.id === "onboarding:ob-1")).toBe(false);
+
+      // Declined identity check still triggers a review alert even if a cached summary says close_ready.
+      tables["account_identity_checks"] = [
+        { id: "chk-declined", user_id: INVESTOR_1, status: "declined", created_at: "2026-03-04T00:00:00Z" },
+      ];
+      const declinedItems = await queue.pendingApprovalItemsForAlerts({ from: builder });
+      const flagged = declinedItems.find((i) => i.id === "onboarding:ob-1");
+      expect(flagged?.title).toBe("Investor One | Declined identity check");
+      expect(flagged?.reason).toContain("identity check was declined");
+
+      // Non-ready investor in harmonious_review still triggers a review alert with a specific title and reason.
+      delete tables["account_identity_checks"];
+      tables["onboarding_readiness_summaries"] = [
+        { onboarding_id: "ob-1", close_ready: false, blocked: false, terminal: null },
+      ];
+      const pendingItems = await queue.pendingApprovalItemsForAlerts({ from: builder });
+      const pending = pendingItems.find((i) => i.id === "onboarding:ob-1");
+      expect(pending?.title).toBe("Investor One | Subscription review");
+      expect(pending?.reason).toBe("Subscription review pending");
+    } finally {
+      delete tables["onboarding_readiness_summaries"];
+      delete tables["account_identity_checks"];
+    }
+  });
 });

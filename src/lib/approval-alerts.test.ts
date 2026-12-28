@@ -5,6 +5,17 @@ describe("approval alerts", () => {
     expect(alertTitle({ title: "Fund launch", requiredAction: "approve" })).toBe("Approval needed: Fund launch");
     expect(alertTitle({ title: "KYC", requiredAction: "review" })).toBe("Review needed: KYC");
   });
+  it("includes the specific reason line when present and distinct from the title", () => {
+    expect(
+      alertTitle({
+        title: "Keith Grasty | Subscription review",
+        reason: "Investor signed: subscription review pending",
+        requiredAction: "review",
+      }),
+    ).toBe("Review needed: Keith Grasty | Subscription review\nInvestor signed: subscription review pending");
+    expect(alertTitle({ title: "KYC", reason: "KYC", requiredAction: "review" })).toBe("Review needed: KYC");
+    expect(alertTitle({ title: "KYC", reason: "   ", requiredAction: "review" })).toBe("Review needed: KYC");
+  });
 });
 
 import { bundleTitle, groupAlerts } from "./approval-alerts.server";

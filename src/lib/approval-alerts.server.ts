@@ -4,7 +4,7 @@
  * Best-effort, once per item; the first run records the existing backlog
  * silently so Slack isn't flooded.
  */
-export type AlertableItem = { id: string; title: string; requiredAction: string; fundId?: string | null; clientId?: string | null; recordType?: string; submittedBy?: string | null };
+export type AlertableItem = { id: string; title: string; reason?: string | null; requiredAction: string; fundId?: string | null; clientId?: string | null; recordType?: string; submittedBy?: string | null };
 
 export const ALERT_HEADING = "Action required";
 
@@ -20,7 +20,7 @@ export function groupAlerts<T extends Pick<AlertableItem, "fundId" | "clientId">
 }
 
 /** One title for a group: the single item's title, or a tally per kind of work. Pure, for tests. */
-export function bundleTitle(items: Pick<AlertableItem, "title" | "requiredAction">[]): string {
+export function bundleTitle(items: Pick<AlertableItem, "title" | "reason" | "requiredAction">[]): string {
   const first = items[0];
   if (items.length === 1 && first) return alertTitle(first);
   const counts = new Map<string, number>();
@@ -31,8 +31,11 @@ export function bundleTitle(items: Pick<AlertableItem, "title" | "requiredAction
 }
 
 /** Pure, for tests. */
-export function alertTitle(i: Pick<AlertableItem, "title" | "requiredAction">) {
-  return `${i.requiredAction === "approve" ? "Approval needed" : "Review needed"}: ${i.title}`;
+export function alertTitle(i: Pick<AlertableItem, "title" | "reason" | "requiredAction">) {
+  const base = `${i.requiredAction === "approve" ? "Approval needed" : "Review needed"}: ${i.title}`;
+  const reason = (i.reason ?? "").trim();
+  if (!reason || reason.toLowerCase() === i.title.trim().toLowerCase()) return base;
+  return `${base}\n${reason}`;
 }
 
 export async function runApprovalAlerts(): Promise<{ checked: number; sent: number; baseline: boolean }> {
