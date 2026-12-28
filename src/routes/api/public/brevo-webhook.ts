@@ -1,8 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { PROVIDER_FAILURES, providerFailureAlert } from "@/lib/delivery-alert-model";
 
 /**
  * Brevo transactional events (delivered, opened, click, bounces) for reminder emails.
- * Caller must present the shared bearer token. Only updates tracking counters; never sends or changes anything else.
+ * Caller must present the shared bearer token. Updates tracking counters and alerts Harmonious admins once per
+ * message that failed to arrive; never changes anything else.
  */
 function timingSafeEq(a: string, b: string) {
   if (a.length !== b.length) return false;
@@ -31,6 +33,15 @@ export const Route = createFileRoute("/api/public/brevo-webhook")({
           const dedupe = `${messageId}|${ev}|${e.ts_event ?? e.date ?? ""}|${e.link ?? ""}`;
           const { error } = await d.from("email_tracking_events").insert({ message_id: messageId, event: ev, occurred_at: at, dedupe_key: dedupe, reason: typeof e.reason === "string" ? e.reason.slice(0, 300) : null });
           if (error) continue; // duplicate delivery
+          // Tell the team once per message when it did not reach the inbox.
+          const failure = providerFailureAlert(ev, typeof e.reason === "string" ? e.reason : null, [e.tag, e.tags]);
+          if (failure && typeof e.email === "string" && e.email.includes("@")) {
+            const { count } = await d.from("email_tracking_events").select("id", { count: "exact", head: true }).eq("message_id", messageId).in("event", PROVIDER_FAILURES);
+            if ((count ?? 0) <= 1) {
+              const { alertAdminsOfDeliveryFailure } = await import("@/lib/delivery-alert.server");
+              await alertAdminsOfDeliveryFailure({ ...failure, recipient: e.email, subjectLine: typeof e.subject === "string" && e.subject ? e.subject.slice(0, 200) : "Harmonious email", occurredAt: at });
+            }
+          }
           const { data: rows } = await d.from("document_reminders").select("id, delivered_at, first_opened_at, first_clicked_at, open_count, click_count").eq("message_id", messageId).limit(5);
           for (const r of (rows ?? []) as any[]) {
             const patch: any = {};

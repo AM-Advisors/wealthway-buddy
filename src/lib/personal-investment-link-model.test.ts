@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { personalAccountLabel, personalInvestorAccount, personalLinkPermissions, personalLinkStatus } from "./personal-investment-link-model";
+import { invitationNeedsCurrentEmail, personalAccountLabel, personalInvestorAccount, personalLinkBadge, personalLinkPermissions, personalLinkStatus } from "./personal-investment-link-model";
 
 describe("connected investor entry", () => {
   it("recognizes a self-started investment without an individual invitation", () => {
@@ -52,5 +52,38 @@ describe("personal investment link permissions", () => {
   });
   it("does not let managers replace a link", () => {
     expect(personalLinkPermissions({ isInvestor: false, hasLink: true, linkActive: false, hasEmail: true }).canReplace).toBe(false);
+  });
+});
+
+describe("invitation delivery badge", () => {
+  const sent = { state: "active", lastSentAt: "2026-12-28T21:13:17Z" };
+  const report = (label: string, tone: "good" | "bad" | "neutral") => ({ label, tone, detail: null, recipient: "investor@example.com", sentAt: sent.lastSentAt });
+  it("never says delivered without a provider report", () => {
+    expect(personalLinkBadge(sent, report("No delivery report yet", "neutral"))).toEqual({ label: "Sent, delivery not confirmed", tone: "neutral" });
+  });
+  it("shows a bounce instead of Invite sent", () => {
+    expect(personalLinkBadge(sent, report("Bounced", "bad"))).toEqual({ label: "Bounced", tone: "bad" });
+  });
+  it("shows delivered once the provider reports it", () => {
+    expect(personalLinkBadge(sent, report("Delivered", "good"))).toEqual({ label: "Delivered", tone: "good" });
+  });
+  it("keeps accepted, expired and unsent labels", () => {
+    expect(personalLinkBadge({ state: "claimed", lastSentAt: sent.lastSentAt }, report("Bounced", "bad")).label).toBe("Invite accepted");
+    expect(personalLinkBadge({ state: "expired", lastSentAt: sent.lastSentAt }, report("Delivered", "good")).label).toBe("Link expired");
+    expect(personalLinkBadge({ state: "active", lastSentAt: null }, null).label).toBe("Link ready, not emailed");
+  });
+});
+
+describe("invitation follows the investor's current email", () => {
+  it("moves an open invitation to the corrected address", () => {
+    expect(invitationNeedsCurrentEmail({ invitationEmail: "old@example.com", personEmail: "New@Example.com ", accepted: false, connected: false })).toBe(true);
+  });
+  it("leaves a matching address alone", () => {
+    expect(invitationNeedsCurrentEmail({ invitationEmail: "Same@example.com", personEmail: "same@example.com", accepted: false, connected: false })).toBe(false);
+  });
+  it("never rewrites an accepted or connected invitation, or one with no email on file", () => {
+    expect(invitationNeedsCurrentEmail({ invitationEmail: "old@example.com", personEmail: "new@example.com", accepted: true, connected: false })).toBe(false);
+    expect(invitationNeedsCurrentEmail({ invitationEmail: "old@example.com", personEmail: "new@example.com", accepted: false, connected: true })).toBe(false);
+    expect(invitationNeedsCurrentEmail({ invitationEmail: "old@example.com", personEmail: null, accepted: false, connected: false })).toBe(false);
   });
 });

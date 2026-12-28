@@ -6,12 +6,12 @@ import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { createPersonalInvestmentLink, getMyPersonalInvestmentLinks, getPersonalInvestmentLink, recordPersonalInvestmentLinkCopy, sendPersonalInvestmentLink, renewPersonalInvestmentLink } from "@/lib/personal-investment-link.functions";
-import { personalAccountLabel, personalLinkStatus } from "@/lib/personal-investment-link-model";
+import { checkPersonalInvestmentLinkDelivery, createPersonalInvestmentLink, getMyPersonalInvestmentLinks, getPersonalInvestmentLink, recordPersonalInvestmentLinkCopy, sendPersonalInvestmentLink, renewPersonalInvestmentLink } from "@/lib/personal-investment-link.functions";
+import { personalAccountLabel, personalLinkBadge, personalLinkStatus } from "@/lib/personal-investment-link-model";
 
 /** Fund manager / Harmonious: the investor's own personal link for this investment. */
 export function PersonalInvestmentLinkCard({ onboardingId, email, noAccount }: { onboardingId: string; email?: string | undefined; noAccount?: boolean | undefined }) {
-  const load = useServerFn(getPersonalInvestmentLink), create = useServerFn(createPersonalInvestmentLink), send = useServerFn(sendPersonalInvestmentLink), copied = useServerFn(recordPersonalInvestmentLinkCopy), renew = useServerFn(renewPersonalInvestmentLink), qc = useQueryClient();
+  const load = useServerFn(getPersonalInvestmentLink), create = useServerFn(createPersonalInvestmentLink), send = useServerFn(sendPersonalInvestmentLink), copied = useServerFn(recordPersonalInvestmentLinkCopy), renew = useServerFn(renewPersonalInvestmentLink), checkDelivery = useServerFn(checkPersonalInvestmentLinkDelivery), qc = useQueryClient();
   const key = ["personal-investment-link", onboardingId];
   const { data, isLoading, error, refetch } = useQuery({ queryKey: key, queryFn: () => load({ data: { onboardingId } }) });
   const [busy, setBusy] = useState(false);
@@ -20,15 +20,21 @@ export function PersonalInvestmentLinkCard({ onboardingId, email, noAccount }: {
   const copy = async (url: string) => { try { if (!navigator.clipboard) throw new Error("Copy isn't available in this browser."); await navigator.clipboard.writeText(url); toast.success("Link copied"); void copied({ data: { onboardingId } }).catch(() => null); } catch { toast.error("Couldn't copy the link. Please try again."); } };
   const accountLabel = personalAccountLabel(data);
   const status = personalLinkStatus(data?.link ?? null);
+  const delivery = data?.delivery ?? null;
+  const badge = personalLinkBadge(data?.link ?? null, delivery);
+  const sentElsewhere = Boolean(delivery?.recipient && email && delivery.recipient.toLowerCase() !== email.trim().toLowerCase());
   return (
     <Card className="md:col-span-2"><CardHeader><CardTitle className="text-base">Investor invitation</CardTitle>{email && <p className="break-all text-sm text-muted-foreground">{email}</p>}</CardHeader><CardContent className="space-y-3 text-sm">
       {noAccount && data && !data.hasAccount ? <p className="text-muted-foreground">Investor has not created an account yet. Send the invite below so they can sign in and complete their steps.</p> : null}
       {error ? <div><p className="text-destructive">Couldn't check this invitation.</p><Button variant="outline" onClick={() => refetch()}>Check again</Button></div> : isLoading || !data ? <p className="text-muted-foreground">Checking invitation…</p> : data.link ? <>
         <div className="flex flex-wrap items-center gap-2">
           {accountLabel ? <Badge>{accountLabel}</Badge> : null}
-          <Badge variant={!accountLabel && data.link.state === "claimed" ? "default" : "secondary"}>{status.label}</Badge>
+          <Badge variant={badge.tone === "bad" ? "destructive" : badge.tone === "good" || (!accountLabel && data.link.state === "claimed") ? "default" : "secondary"}>{badge.label}</Badge>
           <span>{data.link.lastSentAt ? `Last emailed ${new Date(data.link.lastSentAt).toLocaleString()}` : "Not emailed"}</span>
           {data.link.expiresAt ? <span>Expires {new Date(data.link.expiresAt).toLocaleDateString()}</span> : null}</div>
+        {delivery?.tone === "bad" ? <p className="text-destructive" role="alert">The last invite{delivery.recipient ? ` to ${delivery.recipient}` : ""} did not arrive: {delivery.label.toLowerCase()}.{delivery.detail ? ` ${delivery.detail}` : ""} Check the email address, then resend.</p>
+          : badge.label === "Sent, delivery not confirmed" ? <p className="text-muted-foreground">The invite was sent, but the recipient's mail server has not confirmed it arrived yet. Use Check status in a minute.</p> : null}
+        {sentElsewhere && delivery ? <p className="text-muted-foreground">The last invite went to {delivery.recipient}. Resend to email the address shown above with a fresh link.</p> : null}
         {data.link.state === "claimed" && <p className="text-muted-foreground">The investor has connected their account. You can still resend or copy their personal link to this investment.</p>}
         {data.link.state === "expired" ? <p className="text-muted-foreground">This invite has expired. Renew it to email the investor a fresh link that works for 30 days.</p> : !status.usable && <p className="text-muted-foreground">This invite cannot be used. Harmonious needs to replace it before sending another.</p>}
         <div className="flex flex-wrap gap-2">
@@ -38,9 +44,11 @@ export function PersonalInvestmentLinkCard({ onboardingId, email, noAccount }: {
           <Button variant="ghost" disabled={busy || checking} onClick={async () => {
             setChecking(true);
             try {
+              // Ask the email service for its latest report first; the saved status still shows if that lookup fails.
+              await checkDelivery({ data: { onboardingId } }).catch(() => null);
               const r = await refetch();
               if (r.error) throw r.error;
-              toast.success(`Invitation status: ${personalLinkStatus(r.data?.link ?? null).label}`);
+              toast.success(`Invitation status: ${personalLinkBadge(r.data?.link ?? null, r.data?.delivery ?? null).label}`);
             } catch { toast.error("Couldn't check this invitation. Please try again."); }
             finally { setChecking(false); }
           }}>{checking ? "Checking…" : "Check status"}</Button>

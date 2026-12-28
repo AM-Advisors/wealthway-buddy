@@ -3963,7 +3963,9 @@ export async function getPersonalLink(userId: string, onboardingId: string) {
   const { personalLinkPermissions, personalInvestorAccount } = await import("@/lib/personal-investment-link-model");
   const account = personalInvestorAccount({ investorUserId: row.investor_user_id ?? null, invitationId: row.invitation_id ?? null, entrySource: row.entry_source ?? null });
   const perms = personalLinkPermissions({ isInvestor, hasLink: Boolean(link), linkActive: link?.state === "active", linkClaimed: link?.state === "claimed", hasEmail: Boolean(row.persons?.email) });
-  return { link, launched, ...account, hasEmail: Boolean(row.persons?.email), canCreate: perms.canCreate, canSend: perms.canSend, canRenew: !isInvestor && link?.state === "expired" && Boolean(row.persons?.email) };
+  // Delivery reports are for the fund team and Harmonious, never the investor.
+  const delivery = !isInvestor && link?.lastSentAt ? await (await import("@/lib/personal-link-delivery.server")).personalLinkDelivery(onboardingId).catch(() => null) : null;
+  return { link, delivery, launched, ...account, hasEmail: Boolean(row.persons?.email), canCreate: perms.canCreate, canSend: perms.canSend, canRenew: !isInvestor && link?.state === "expired" && Boolean(row.persons?.email) };
 }
 export async function createPersonalLink(userId: string, onboardingId: string) {
   const row = await personalLinkRow(onboardingId);
@@ -4001,6 +4003,17 @@ export async function sendPersonalLink(userId: string, onboardingId: string) {
     if (!renewed) fail("This invite changed. Check status and try again.");
     current = renewed;
     await recordEvent({ onboardingId, offeringId: row.offering_id, event: "personal_link_renewed", subjectTable: "fund_invitations", subjectId: inv.id, detail: { previousExpiry: inv.expires_at }, actorUserId: actor.userId, actorRole: actor.isStaff ? "harmonious" : "manager" });
+  }
+  // An open invitation follows the investor's current email, with a fresh link, so a corrected address is the one emailed.
+  const { invitationNeedsCurrentEmail } = await import("@/lib/personal-investment-link-model");
+  if (invitationNeedsCurrentEmail({ invitationEmail: current.email ?? null, personEmail: row.persons?.email ?? null, accepted: Boolean(current.accepted_at), connected: Boolean(row.investor_user_id) })) {
+    const personEmail = String(row.persons.email).trim().toLowerCase();
+    const { data: moved, error: moveErr } = await db().from("fund_invitations").update({ email: personEmail, token: crypto.randomUUID().replace(/-/g, "") })
+      .eq("id", current.id).is("accepted_at", null).select("*").maybeSingle();
+    if (moveErr) fail(moveErr.message);
+    if (!moved) fail("This invite changed. Check status and try again.");
+    await recordEvent({ onboardingId, offeringId: row.offering_id, event: "personal_link_email_updated", subjectTable: "fund_invitations", subjectId: current.id, detail: { previousEmail: current.email ?? null, email: personEmail }, actorUserId: actor.userId, actorRole: actor.isStaff ? "harmonious" : "manager" });
+    current = moved;
   }
   const { data: offering } = await db().from("offerings").select("*").eq("id", row.offering_id).maybeSingle();
   // A fund team member's own name never appears as the inviting manager.

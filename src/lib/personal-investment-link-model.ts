@@ -26,3 +26,20 @@ export function personalLinkPermissions(input: { isInvestor: boolean; hasLink: b
     canReplace: false,
   };
 }
+
+export type InvitationDelivery = { label: string; tone: "good" | "bad" | "neutral"; detail: string | null; recipient: string | null; sentAt: string | null };
+
+/** Badge for an emailed invitation: what the email provider reported, never "delivered" without a report. */
+export function personalLinkBadge(link: { state: string; lastSentAt: string | null } | null, delivery?: InvitationDelivery | null): { label: string; tone: "good" | "bad" | "neutral" } {
+  const status = personalLinkStatus(link);
+  if (status.label !== "Invite sent" || !delivery) return { label: status.label, tone: "neutral" };
+  if (delivery.label === "No delivery report yet") return { label: "Sent, delivery not confirmed", tone: "neutral" };
+  return { label: delivery.label, tone: delivery.tone };
+}
+
+/** An open invitation follows the investor's current email; an accepted or connected one keeps the address it used. */
+export function invitationNeedsCurrentEmail(input: { invitationEmail: string | null; personEmail: string | null; accepted: boolean; connected: boolean }) {
+  const current = String(input.personEmail ?? "").trim().toLowerCase();
+  if (!current || input.accepted || input.connected) return false;
+  return current !== String(input.invitationEmail ?? "").trim().toLowerCase();
+}
