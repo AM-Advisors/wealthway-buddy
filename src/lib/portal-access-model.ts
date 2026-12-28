@@ -21,3 +21,13 @@ export function portalAllowed(f: PortalAccessFacts): boolean {
   return f.roles.length > 0 || f.fundAccessRows > 0 || f.applications > 0
     || f.clientMemberships > 0 || f.fundTeamEntries > 0 || f.sharedFundGrants > 0 || (f.participantAssignments ?? 0) > 0;
 }
+
+export type PortalConnectionMode = "full" | "invitations";
+
+/**
+ * Manager-only logins still accept invitations, but do not rescan investor
+ * records on every portal check. Any investor or staff role keeps the full pass.
+ */
+export function portalConnectionMode(roles: readonly string[]): PortalConnectionMode {
+  return roles.length > 0 && roles.every((role) => role === "fund_manager") ? "invitations" : "full";
+}

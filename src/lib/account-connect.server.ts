@@ -11,8 +11,9 @@ async function db() {
 }
 
 export type ConnectResult = { invitationsAccepted: number; recordsLinked: boolean; review: boolean; openOnboardingId: string | null };
+export type ConnectOptions = { investorRecords?: boolean };
 
-export async function connectAccount(userId: string): Promise<ConnectResult> {
+export async function connectAccount(userId: string, options: ConnectOptions = {}): Promise<ConnectResult> {
   const d = await db();
   const out: ConnectResult = { invitationsAccepted: 0, recordsLinked: false, review: false, openOnboardingId: null };
   const { data: me } = await d.auth.admin.getUserById(userId);
@@ -51,6 +52,10 @@ export async function connectAccount(userId: string): Promise<ConnectResult> {
     await d.from("fund_invitations").update({ status: "accepted", accepted_at: new Date().toISOString(), accepted_by: userId }).eq("id", inv.id).eq("status", "pending");
     out.invitationsAccepted++;
   }
+
+  // Established manager-only accounts still accept invitations above, but their
+  // portal access check does not rescan prepared investor records or investments.
+  if (options.investorRecords === false) return out;
 
   // 2. Investor records prepared under this email.
   try {

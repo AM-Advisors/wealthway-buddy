@@ -1,7 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { portalAllowed, type PortalAccessFacts } from "./portal-access-model";
+import { portalAllowed, portalConnectionMode, type PortalAccessFacts } from "./portal-access-model";
 
 const none: PortalAccessFacts = { roles: [], fundAccessRows: 0, applications: 0, clientMemberships: 0, fundTeamEntries: 0, sharedFundGrants: 0 };
+
+describe("portal account connection", () => {
+  it("manager-only accounts accept invitations without rescanning investor records", () => {
+    expect(portalConnectionMode(["fund_manager"])).toBe("invitations");
+  });
+  it("investor, staff and new accounts keep the full connection pass", () => {
+    expect(portalConnectionMode(["fund_manager", "investor"])).toBe("full");
+    expect(portalConnectionMode(["fund_manager", "admin"])).toBe("full");
+    expect(portalConnectionMode([])).toBe("full");
+  });
+});
 
 describe("portal hold screen", () => {
   it("someone with no relationship at all stays on the hold screen", () => {

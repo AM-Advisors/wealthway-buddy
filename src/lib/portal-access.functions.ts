@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { emailConnects, literalEmailPattern } from "@/lib/account-connect-model";
+import { portalAllowed, portalConnectionMode } from "@/lib/portal-access-model";
 
 import { requireSupabaseAuth, requireSupabaseAuthUnverified } from "@/lib/require-auth";
 
@@ -130,11 +131,11 @@ export const getPortalAccess = createServerFn({ method: "GET" })
 
     let openOnboardingId: string | null = null;
     if (email) {
-      // Every sign-in runs the single connection engine: waiting invitations,
-      // records prepared under this verified email and unlinked investments.
+      // Accept waiting invitations and connect records. Manager-only accounts
+      // skip the repeated investor-record scan; server permissions stay unchanged.
       const { connectAccount } = await import("@/lib/account-connect.server");
       try {
-        const r = await connectAccount(userId);
+        const r = await connectAccount(userId, { investorRecords: portalConnectionMode(roles) === "full" });
         // Only steer into an investment when the account had no access before.
         if (roles.length === 0) openOnboardingId = r.openOnboardingId;
         if (r.invitationsAccepted || r.recordsLinked) {
@@ -162,7 +163,6 @@ export const getPortalAccess = createServerFn({ method: "GET" })
       db.from("fund_team_grants").select("id").eq("grantee_user_id", userId).eq("status", "active").limit(1),
       db.from("client_contacts").select("id").eq("user_id", userId).eq("status", "active").is("deactivated_at", null).not("added_for_offering_id", "is", null).limit(1),
     ]);
-    const { portalAllowed } = await import("@/lib/portal-access-model");
     const { liveParticipantInvitations } = await import("@/lib/onboarding-participants.server");
     const participants = email ? await liveParticipantInvitations(email) : [];
     const allowed = portalAllowed({
