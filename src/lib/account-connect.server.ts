@@ -182,44 +182,74 @@ async function recognizeTin(profileId: string, fp: string, ctx?: { offeringId?: 
   return decision;
 }
 
-/** Daily sweep: fill missing tax-ID match codes and connect every safe gap. */
+/** The scheduler stops waiting after five seconds, so each run finishes well inside that. */
+const SWEEP_BUDGET_MS = 3000;
+
+/**
+ * Daily sweep: connect every safe gap, then fill missing tax-ID match codes.
+ * Missed account connections come first and direct links before review-only accounts (sweepOrder),
+ * so slower tax-ID work can never keep an investor from being connected. Work left when the time
+ * runs out is picked up by the next run; every step is safe to repeat.
+ */
 export async function sweepUnconnected() {
   const d = await db();
-  let fingerprinted = 0;
-  const { data: missing } = await d.rpc("profile_tax_ids_missing_fingerprint", { _limit: 200 });
-  if ((missing ?? []).length) {
-    const { decryptTin } = await import("@/lib/irs-forms.server");
-    const { tinFingerprint } = await import("@/lib/onboarding-compliance.server");
-    for (const m of (missing ?? []) as any[]) {
-      try {
-        const fp = await tinFingerprint(await decryptTin(m.ciphertext, m.iv));
-        await d.from("investment_profiles").update({ tin_fingerprint: fp }).eq("id", m.profile_id);
-        await recognizeTin(m.profile_id, fp);
-        fingerprinted++;
-      } catch (e) {
-        console.error("[account-connect] fingerprint backfill skipped", (e as Error).message);
-      }
-    }
-  }
-  // Re-check shared tax IDs: they connect automatically once name and verification match.
-  const { data: fps } = await d.from("investment_profiles").select("id, tin_fingerprint").not("tin_fingerprint", "is", null).limit(5000);
-  const seen = new Map<string, string[]>();
-  for (const r of (fps ?? []) as any[]) seen.set(r.tin_fingerprint, [...(seen.get(r.tin_fingerprint) ?? []), r.id]);
-  let tinConnected = 0;
-  for (const [fp, ids] of seen) {
-    if (ids.length < 2) continue;
-    const res = await recognizeTin(ids[0]!, fp).catch(() => null);
-    if (res?.kind === "merge") tinConnected++;
-  }
+  const deadline = Date.now() + SWEEP_BUDGET_MS;
+  const timeLeft = () => Date.now() < deadline;
+  let stoppedEarly = false;
+
+  // 1. Accounts whose verified email matches an unconnected record or invitation.
   const { data: ids } = await d.rpc("list_unconnected_account_ids", { _limit: 200 });
-  let connected = 0, review = 0;
-  for (const r of (ids ?? []) as any[]) {
-    const res = await connectAccount(String(r.user_id)).catch(() => null);
+  const userIds = ((ids ?? []) as any[]).map((r) => String(r.user_id));
+  const { data: owners } = userIds.length
+    ? await d.from("persons").select("user_id").in("user_id", userIds).is("merged_into_person_id", null)
+    : { data: [] };
+  const { sweepOrder } = await import("@/lib/account-connect-model");
+  const ordered = sweepOrder(userIds, ((owners ?? []) as any[]).map((o) => String(o.user_id)));
+  let checked = 0, connected = 0, review = 0;
+  for (const uid of ordered) {
+    if (!timeLeft()) { stoppedEarly = true; break; }
+    const res = await connectAccount(uid).catch((e) => { console.error("[account-connect] sweep connect failed", (e as Error).message); return null; });
+    checked++;
     if (res && (res.invitationsAccepted || res.recordsLinked)) connected++;
     if (res?.review) review++;
   }
-  const { data: left } = await d.rpc("list_unconnected_account_ids", { _limit: 1000 });
-  return { checked: (ids ?? []).length, connected, review, stillUnconnected: (left ?? []).length, fingerprinted, tinConnected };
+
+  // 2. Missing tax-ID match codes.
+  let fingerprinted = 0;
+  if (timeLeft()) {
+    const { data: missing } = await d.rpc("profile_tax_ids_missing_fingerprint", { _limit: 200 });
+    if ((missing ?? []).length) {
+      const { decryptTin } = await import("@/lib/irs-forms.server");
+      const { tinFingerprint } = await import("@/lib/onboarding-compliance.server");
+      for (const m of (missing ?? []) as any[]) {
+        if (!timeLeft()) { stoppedEarly = true; break; }
+        try {
+          const fp = await tinFingerprint(await decryptTin(m.ciphertext, m.iv));
+          await d.from("investment_profiles").update({ tin_fingerprint: fp }).eq("id", m.profile_id);
+          await recognizeTin(m.profile_id, fp);
+          fingerprinted++;
+        } catch (e) {
+          console.error("[account-connect] fingerprint backfill skipped", (e as Error).message);
+        }
+      }
+    }
+  } else stoppedEarly = true;
+
+  // 3. Re-check shared tax IDs: they connect automatically once name and verification match.
+  let tinConnected = 0;
+  if (timeLeft()) {
+    const { data: fps } = await d.from("investment_profiles").select("id, tin_fingerprint").not("tin_fingerprint", "is", null).limit(5000);
+    const seen = new Map<string, string[]>();
+    for (const r of (fps ?? []) as any[]) seen.set(r.tin_fingerprint, [...(seen.get(r.tin_fingerprint) ?? []), r.id]);
+    for (const [fp, group] of seen) {
+      if (group.length < 2) continue;
+      if (!timeLeft()) { stoppedEarly = true; break; }
+      const res = await recognizeTin(group[0]!, fp).catch(() => null);
+      if (res?.kind === "merge") tinConnected++;
+    }
+  } else stoppedEarly = true;
+
+  return { found: userIds.length, checked, connected, review, stillUnconnected: userIds.length - connected, fingerprinted, tinConnected, stoppedEarly };
 }
 
 /** Re-run tax-ID recognition for a person's profiles (call after KYC/KYB/AML clears). */

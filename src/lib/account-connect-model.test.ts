@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decideTinMatch, emailConnects } from "./account-connect-model";
+import { decideTinMatch, emailConnects, sweepOrder } from "./account-connect-model";
 
 describe("account connection rules", () => {
   it("connects a verified matching email", () => {
@@ -44,5 +44,14 @@ describe("same tax ID + name + verified auto-connect", () => {
   it("ignores case, punctuation and suffix dots", () => {
     expect(normalizeLegalName("Acme Holdings, L.L.C.")).toBe(normalizeLegalName("ACME holdings LLC"));
     expect(normalizeLegalName("Thomas Morgan Jr.")).toBe(normalizeLegalName("thomas morgan jr"));
+  });
+});
+
+describe("daily recovery sweep order", () => {
+  it("reaches accounts that can link directly before accounts that only need review", () => {
+    expect(sweepOrder(["review1", "direct1", "review2", "direct2"], ["review1", "review2"])).toEqual(["direct1", "direct2", "review1", "review2"]);
+  });
+  it("checks each account once", () => {
+    expect(sweepOrder(["a", "a", "b"], [])).toEqual(["a", "b"]);
   });
 });

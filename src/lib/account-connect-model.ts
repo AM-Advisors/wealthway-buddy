@@ -53,3 +53,14 @@ export function emailConnects(recordEmail: string | null | undefined, account: {
   const b = (account.email ?? "").trim().toLowerCase();
   return Boolean(account.verified && a && b && a === b);
 }
+
+/**
+ * Order for the daily recovery sweep. Accounts with no person record of their own can link
+ * straight to the investment recorded under their email, so they go first; accounts that already
+ * have one only ever open a review item and must not use up the run before the others are reached.
+ */
+export function sweepOrder(userIds: string[], withOwnPerson: Iterable<string>): string[] {
+  const own = new Set(withOwnPerson);
+  const unique = [...new Set(userIds)];
+  return [...unique.filter((id) => !own.has(id)), ...unique.filter((id) => own.has(id))];
+}
