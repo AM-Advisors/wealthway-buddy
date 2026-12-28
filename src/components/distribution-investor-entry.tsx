@@ -87,6 +87,7 @@ export function EnterForInvestor({ row, fundId, cashOnly, showRecordLink, onSave
 
           <section className="space-y-3 rounded-md border p-3">
             <h3 className="text-sm font-semibold">Bank details for payment</h3>
+            <p className="text-sm text-muted-foreground">The investor does not need to create an account or log in before you enter their bank details. Saving does not confirm their information or release a payment.</p>
             <p className="text-sm text-muted-foreground">
               {row.destinationVerified ? `On file and verified: ${row.destination ?? "bank account"}. Entering new details replaces it after verification and a waiting period.`
                 : row.bankDetailsInReview ? "Details are already waiting for Harmonious to verify. Saving again replaces them."
