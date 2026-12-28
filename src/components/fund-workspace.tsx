@@ -95,14 +95,14 @@ export function FundTabBar({ fundId, mode, tab, extraTabs }: { fundId: string; m
   const subs = active.group.filter((g) => has.has(g));
   return (
     <div id="fund-workspace-tabs" className="sticky top-0 z-20 space-y-2 bg-background pt-2">
-      <div role="tablist" aria-label="Fund tabs" className="flex items-center gap-1 overflow-x-auto border-b pb-2">
+      <div role="tablist" aria-label="Fund tabs" className="flex flex-wrap items-center gap-1 border-b pb-2">
         {FUND_TOP_TABS.map((p) => {
           const first = p.group.find((g) => has.has(g)) ?? p.value;
           return <span key={p.value} className="shrink-0">{tabLink(first, p.label, pill(active.value === p.value), active.value === p.value)}</span>;
         })}
       </div>
       {active.value !== "setup" && subs.length > 1 && (
-        <div className="flex gap-1 overflow-x-auto" aria-label={`${active.label} views`}>
+        <div className="flex flex-wrap gap-1" aria-label={`${active.label} views`}>
           {subs.map((g) => (
             <span key={g} className="shrink-0">{tabLink(g, FUND_SUB_LABEL[g] ?? g, cn("inline-flex rounded-md border px-3 py-1.5 text-sm transition-colors", tab === g ? "border-primary bg-primary text-primary-foreground" : "text-muted-foreground hover:border-primary hover:text-foreground"), tab === g)}</span>
           ))}

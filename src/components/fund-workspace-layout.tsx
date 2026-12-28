@@ -172,11 +172,30 @@ export function FundWorkspaceLayout({ fundId }: { fundId: string }) {
             </div>
           </div>
         </div>
-        <nav className="mx-auto flex max-w-7xl gap-6 overflow-x-auto px-4 sm:px-6" aria-label="Fund sections">
+        <FundWorkspaceNavigation fundId={fundId} pathname={pathname} />
+      </header>
+      {clientView ? (
+        // Read-only: sections can be switched above, nothing below can be clicked or changed except copy/preview actions marked data-view-safe. Staff-only notes are hidden.
+        <ReadOnlyRegion className="mx-auto max-w-7xl px-4 py-6 sm:px-6 [&_[data-staff-only]]:hidden">
+          <Outlet />
+        </ReadOnlyRegion>
+      ) : (
+        <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
+          <Outlet />
+        </div>
+      )}
+    </main>
+  );
+}
+
+/** Shared manager navigation; every section stays visible without horizontal scrolling. */
+export function FundWorkspaceNavigation({ fundId, pathname }: { fundId: string; pathname: string }) {
+  return (
+        <nav className="mx-auto grid max-w-7xl gap-3 px-4 pb-3 sm:px-6 xl:grid-cols-[minmax(0,6fr)_minmax(0,3fr)_minmax(0,5fr)]" aria-label="Fund sections">
           {groups.map((group) => (
-            <div key={group.label} className="flex shrink-0 flex-col">
+            <div key={group.label} className="flex min-w-0 flex-col">
               <span className="px-3 pt-1 text-[10px] font-medium uppercase tracking-wider text-muted-foreground">{group.label}</span>
-              <div className="flex gap-1">
+              <div className="flex flex-wrap gap-1">
                 {group.items.map((section) => {
                   const to = section.slug ? `/manager/fund/$fundId/${section.slug}` : "/manager/fund/$fundId";
                   const href = section.slug ? `/manager/fund/${fundId}/${section.slug}` : `/manager/fund/${fundId}`;
@@ -201,17 +220,5 @@ export function FundWorkspaceLayout({ fundId }: { fundId: string }) {
             </div>
           ))}
         </nav>
-      </header>
-      {clientView ? (
-        // Read-only: sections can be switched above, nothing below can be clicked or changed except copy/preview actions marked data-view-safe. Staff-only notes are hidden.
-        <ReadOnlyRegion className="mx-auto max-w-7xl px-4 py-6 sm:px-6 [&_[data-staff-only]]:hidden">
-          <Outlet />
-        </ReadOnlyRegion>
-      ) : (
-        <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
-          <Outlet />
-        </div>
-      )}
-    </main>
   );
 }
