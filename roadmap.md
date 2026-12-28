@@ -3,7 +3,8 @@
 ## 1836 investor sign-up
 - [x] Investors the fund team recorded on a live investment can create an account with that email (no separate invitation needed); linking still requires the confirmed address. Rule test and stubbed preview sign-up check pass.
 - [x] Published Dec 28 at the user's direction; live sign-up gate confirmed with a stubbed request (no account created).
-- [ ] Craig Phillips's account is not connected to his investment (cause not found). Eight Dec 24 notices bounced and were not resent.
+- [x] Craig Phillips: his personal investment link never ran the account connection step; the link page now runs it, and his login was connected to his 1836 investment by hand (logged). Read-back confirmed.
+- [ ] Personal-link connection fix is in preview only (not published). The daily connection sweep times out before it reaches unconnected accounts; not fixed.
 
 ## Fund manager KYC review
 - [x] Exact-fund managers can open full KYC/AML evidence and clear review flags through the existing identity review engine.
