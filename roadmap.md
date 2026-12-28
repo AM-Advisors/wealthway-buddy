@@ -2,7 +2,7 @@
 
 ## 1836 investor sign-up
 - [x] Investors the fund team recorded on a live investment can create an account with that email (no separate invitation needed); linking still requires the confirmed address. Rule test and stubbed preview sign-up check pass.
-- [x] Publishing requested Dec 28 at the user's direction.
+- [x] Published Dec 28 at the user's direction; live sign-up gate confirmed with a stubbed request (no account created).
 - [ ] Craig Phillips's account is not connected to his investment (cause not found). Eight Dec 24 notices bounced and were not resent.
 
 ## Fund manager KYC review
@@ -2004,3 +2004,7 @@
 - [ ] Bradley Hammer: $200,000 wire still counted on his record; moving it to the joint record needs an audited reassignment process.
 - [x] Tananbaum: split the January 31, 2025 $70,000 wire across Jason $10,000, Jill $50,000 and Kyle $10,000, linked to existing receipts with no added money; removed Jill from Kyle’s record name (Jason already excluded her). Signed originals unchanged and no emails sent.
 - [ ] Hold all amendment emails and the confirmation notice until Alyssa approves them. The 1836 amendment email log remains empty after both amendment saves.
+
+## 1836 follow-ups (Dec 28)
+- [ ] Resend the distribution notice to Rich Acquista, Carolyn Hylton and Jimmy Saade only: waits on the user pressing Send again (sign-in code required, which the agent never requests).
+- [ ] Mezistrano Legacy Trust: both Joel Mezistrano and Dodi Nov get access: Dodi can sign up now; Joel waits on the user adding him on the investor record (same sign-in code limit).
