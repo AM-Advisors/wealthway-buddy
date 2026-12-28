@@ -2029,10 +2029,12 @@
 
 
 ## Fund managers enter distribution details (approved Dec 28)
-- [ ] Sale details open to exact-fund managers before approval, logged
-- [ ] Manager change to one investor's amount with reason; preparer cannot final-approve
-- [ ] Manager replaces investor bank details through existing verification and waiting period
-- [ ] Bank details for investors with no account yet (schema change), carried to their account at sign-up
-- [ ] "Enter for investor" panel on the distribution sheet and investor record
-- [ ] Harmonious sees which details a manager entered
-- [ ] Tests and fictional QA walk-through
+- [x] Sale details open to exact-fund managers before approval, logged
+- [x] Manager change to one investor's amount with reason; whoever entered it cannot final-approve
+- [x] Manager replaces investor bank details through existing verification and waiting period
+- [x] Bank details for investors with no account yet (schema change applied), carried to their account at sign-up
+- [x] "Enter details" on each distribution sheet row (amount, bank details, link to investor record for contact and tax form)
+- [x] Harmonious work item says when bank details were entered for the investor by someone else
+- [x] Tests and fictional QA walk-through (desktop and phone)
+- [ ] Waiting on Alyssa: Harmonious has no screen to verify and approve investor bank details (the checks exist, no buttons use them); offer to build
+- [ ] Not verified: signed-in run as a real fund manager; publishing

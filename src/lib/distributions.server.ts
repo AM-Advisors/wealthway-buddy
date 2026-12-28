@@ -57,7 +57,10 @@ import {
   coolingOffSatisfied,
   coolingOffUntil,
   correlateProviderEvent,
+  amountEntryChain,
   confirmationHoldFilters,
+  enteredAmountError,
+  managerBankEntryHighRisk,
   destinationFingerprint,
   distributionBucket,
   distributionCalculationIncludesOnboarding,
@@ -309,18 +312,39 @@ export async function requestPaymentInstruction(
     investorUserId?: string | null;
     investmentProfileId?: string | null;
     offeringId?: string | null;
+    /** Names one investment in the fund; lets a manager or Harmonious enter details for an investor with no account yet. */
+    onboardingId?: string | null;
     destination: DestinationFields;
     label?: string | null;
   },
 ) {
   const actor = await actorFor(userId);
-  const ownerId = String(input.investorUserId ?? userId);
+  let ownerId: string | null = String(input.investorUserId ?? userId);
+  let namedProfileId: string | null = input.investmentProfileId ?? null;
+  let namedEntry = false;
+  if (input.onboardingId) {
+    if (!input.offeringId) fail("Choose the fund this investor belongs to.");
+    const { data: ob } = await db().from("investor_onboardings").select("id, investor_user_id, investment_profile_id")
+      .eq("id", input.onboardingId).eq("offering_id", input.offeringId).is("removed_at", null).is("merged_into_onboarding_id", null).maybeSingle();
+    if (!ob) forbid("that investor is not a current investor in this fund.");
+    if (!actor.isStaff && String(ob.investor_user_id ?? "") !== actor.userId) {
+      const { fundMembershipAllows, fundAccessDb } = await import("@/lib/fund-access.server");
+      if (!(await fundMembershipAllows(await fundAccessDb(), actor.userId, input.offeringId!, "manager"))) {
+        forbid("you can only enter payment details for investors in a fund you manage.");
+      }
+      namedEntry = true;
+    }
+    ownerId = ob.investor_user_id ? String(ob.investor_user_id) : null;
+    namedProfileId = ob.investment_profile_id ? String(ob.investment_profile_id) : null;
+    if (!ownerId && !namedProfileId) fail("This investor's record has no investing profile yet, so bank details can't be saved for them.");
+  }
+  const scoped = (q: any) => ownerId ? q.eq("investor_user_id", ownerId) : q.is("investor_user_id", null).eq("investment_profile_id", namedProfileId).eq("offering_id", input.offeringId);
 
   // A fund manager may add a first distribution destination for an investor in a
   // fund they manage. It still needs Harmonious verification, and changing an
   // approved destination stays with the investor or Harmonious.
-  let managerEntry = false;
-  if (!actor.isStaff && ownerId !== actor.userId && input.offeringId) {
+  let managerEntry = namedEntry;
+  if (!namedEntry && !input.onboardingId && !actor.isStaff && ownerId !== actor.userId && input.offeringId) {
     const { fundMembershipAllows, fundAccessDb } = await import("@/lib/fund-access.server");
     const fm = await fundMembershipAllows(await fundAccessDb(), actor.userId, input.offeringId, "manager");
     const { data: inv } = fm
@@ -346,11 +370,10 @@ export async function requestPaymentInstruction(
     }
   }
 
-  const profileId = input.investmentProfileId ?? null;
-  const { data: current } = await db()
+  const profileId = namedProfileId;
+  const { data: current } = await scoped(db()
     .from("investor_payment_instructions")
-    .select("*")
-    .eq("investor_user_id", ownerId)
+    .select("*"))
     .eq("status", "approved")
     .order("version", { ascending: false })
     .limit(50);
@@ -359,10 +382,6 @@ export async function requestPaymentInstruction(
     ((current ?? []) as any[]).find(
       (r) => String(r.investment_profile_id ?? "") === String(profileId ?? ""),
     ) ?? null;
-
-  if (managerEntry && previous) {
-    forbid("this investor already has approved payment details; only the investor or Harmonious can change them.");
-  }
 
   const fingerprint = destinationFingerprint(input.destination);
   if (previous && String(previous.fingerprint) === fingerprint) {
@@ -373,12 +392,12 @@ export async function requestPaymentInstruction(
     previous ? destinationFromRow(previous) : null,
     input.destination,
   );
-  const highRisk = isHighRiskChange(changedFields);
+  // A manager replacing details on file always takes the waiting period and Harmonious verification.
+  const highRisk = managerBankEntryHighRisk(managerEntry, Boolean(previous), isHighRiskChange(changedFields));
 
-  const { data: latest } = await db()
+  const { data: latest } = await scoped(db()
     .from("investor_payment_instructions")
-    .select("version")
-    .eq("investor_user_id", ownerId)
+    .select("version"))
     .order("version", { ascending: false })
     .limit(1)
     .maybeSingle();
@@ -440,7 +459,7 @@ export async function requestPaymentInstruction(
     instructionChangeId: String(change.data?.id ?? change.id ?? ""),
     event: "payment_instruction_requested",
     toStatus: "pending_verification",
-    detail: { changedFields, highRisk, newMasked: maskedAccount },
+    detail: { changedFields, highRisk, newMasked: maskedAccount, enteredByManager: managerEntry, investorHasAccount: Boolean(ownerId) },
     actorUserId: actor.userId,
     actorRole: actor.isStaff ? "harmonious" : managerEntry ? "fund_manager" : "investor",
   });
@@ -487,6 +506,7 @@ export async function requestPaymentInstruction(
     changeId: String((change.data ?? change).id),
     highRisk,
     changedFields,
+    enteredForInvestor: managerEntry,
   };
 }
 
@@ -1102,7 +1122,21 @@ export async function proposeDistribution(
             .limit(1)
             .maybeSingle()
         ).data
-      : null;
+      : line.investmentProfileId
+        ? (
+            // Details a manager or Harmonious entered before the investor created an account.
+            await db()
+              .from("investor_payment_instructions")
+              .select("*")
+              .is("investor_user_id", null)
+              .eq("investment_profile_id", line.investmentProfileId)
+              .eq("offering_id", input.offeringId)
+              .eq("status", "approved")
+              .order("version", { ascending: false })
+              .limit(1)
+              .maybeSingle()
+          ).data
+        : null;
 
     const { data: created } = await db()
       .from("distribution_lines")
@@ -1690,6 +1724,46 @@ export async function adjustDistributionLine(
   return { ok: true, deltaCents: delta };
 }
 
+/**
+ * A fund manager (or Harmonious preparer) enters one investor's amount before approval.
+ * The calculated amount is kept, the reason is recorded, and the person who entered it
+ * cannot give the final approval. Nothing is sent or paid.
+ */
+export async function enterInvestorAmount(userId: string, input: { lineId: string; newGrossCents: number; reason: string }) {
+  const { data: line } = await db().from("distribution_lines").select("*").eq("id", input.lineId).maybeSingle();
+  if (!line) fail("That distribution line was not found.");
+  const batch = await batchRow(String(line.batch_id));
+  const { actor, role } = await assertCan(userId, String(batch.offering_id), "prepare");
+  const problem = enteredAmountError({
+    role, batchStatus: String(batch.status), distributionKind: String(batch.distribution_kind ?? "cash"), reason: input.reason,
+    newGrossCents: input.newGrossCents, withholdingCents: Number(line.withholding_cents ?? 0), feeCents: Number(line.fee_cents ?? 0),
+  });
+  if (problem) fail(problem);
+  const detail = (line.entitlement_detail ?? {}) as Record<string, any>;
+  const originalGrossCents = Number(detail["enteredAmount"]?.originalGrossCents ?? Number(line.gross_cents) - Number(line.manual_adjustment_cents ?? 0));
+  const delta = input.newGrossCents - originalGrossCents;
+  const { error } = await db().from("distribution_lines").update({
+    gross_cents: input.newGrossCents,
+    ...(line.cash_cents != null ? { cash_cents: input.newGrossCents } : {}),
+    net_cents: input.newGrossCents - Number(line.withholding_cents ?? 0) - Number(line.fee_cents ?? 0),
+    entitlement_basis: "manual",
+    entitlement_detail: { ...detail, enteredAmount: { by: actor.userId, role, at: nowIso(), originalGrossCents, originalBasis: detail["enteredAmount"]?.originalBasis ?? line.entitlement_basis } },
+    manual_adjustment_cents: delta,
+    manual_adjustment_reason: input.reason.trim(),
+    manual_adjustment_approved_by: null,
+    manual_adjustment_approved_at: null,
+  }).eq("id", input.lineId);
+  if (error) fail("Could not save that amount.");
+  const totals = await refreshBatchTotals(String(line.batch_id));
+  await recordEvent({
+    offeringId: line.offering_id, batchId: line.batch_id, distributionLineId: input.lineId,
+    event: "distribution_amount_entered", reason: input.reason.trim(),
+    detail: { fromCents: Number(line.gross_cents), toCents: input.newGrossCents, originalCents: originalGrossCents },
+    actorUserId: actor.userId, actorRole: role,
+  });
+  return { ok: true, balances: totals.balances, problems: totals.problems };
+}
+
 export async function refreshBatchTotals(batchId: string) {
   const batch = await batchRow(batchId);
   const { data: lines } = await db()
@@ -1748,12 +1822,13 @@ export async function finalApproveDistribution(userId: string, batchId: string) 
     fail(`This distribution does not balance: ${balance.problems.join(" ")}`);
   }
 
-  const chainError = await chainCheck(approvalChain(batch), "final_approved", actor.userId, [batch.id]);
+  const { data: approvalLines } = await db().from("distribution_lines").select("*").eq("batch_id", batch.id);
+  // Whoever entered an investor's amount by hand counts as a preparer and cannot give this approval.
+  const chainError = await chainCheck([...approvalChain(batch), ...amountEntryChain((approvalLines ?? []) as any[])], "final_approved", actor.userId, [batch.id]);
   if (chainError) fail(chainError);
 
   // D1: withholding must be a reviewed input, and identity/tax evidence must be current.
   if (!batch.withholding_reviewed_by) fail("Withholding has not been reviewed by Harmonious tax.");
-  const { data: approvalLines } = await db().from("distribution_lines").select("*").eq("batch_id", batch.id);
   if (((approvalLines ?? []) as any[]).some((l) => l.withholding_status === "review_required")) {
     fail("WITHHOLDING REVIEW REQUIRED: at least one investor line has no withholding decision.");
   }
@@ -1806,6 +1881,11 @@ export async function finalApproveDistribution(userId: string, batchId: string) 
     .from("distribution_lines")
     .update({ approval_state: "approved", payment_state: "ready" })
     .eq("batch_id", batch.id);
+  // The final approval is the approval of any amount entered by hand.
+  await db()
+    .from("distribution_lines")
+    .update({ manual_adjustment_approved_by: actor.userId, manual_adjustment_approved_at: nowIso() })
+    .eq("batch_id", batch.id).eq("entitlement_basis", "manual").is("manual_adjustment_approved_by", null);
 
   await recordEvent({
     offeringId: batch.offering_id,
@@ -3348,7 +3428,7 @@ export async function infoStateForBatch(batch: any, lines: any[]) {
   const profileIds = [...new Set(lines.map((l) => l.investment_profile_id).filter(Boolean).map(String))];
   const positionIds = [...new Set(lines.map((l) => l.position_id).filter(Boolean).map(String))];
   const none = { data: [] as any[] };
-  const [positions, onboardings, instructions, taxByProfile, taxByUser] = await Promise.all([
+  const [positions, onboardings, instructions, taxByProfile, taxByUser, preAccount] = await Promise.all([
     positionIds.length ? db().from("investor_positions").select("id, person_id").in("id", positionIds) : none,
     db().from("investor_onboardings").select("id, person_id, investor_user_id, investment_profile_id, updated_at").eq("offering_id", offeringId).is("removed_at", null).order("updated_at", { ascending: false }),
     userIds.length
@@ -3356,6 +3436,9 @@ export async function infoStateForBatch(batch: any, lines: any[]) {
       : none,
     profileIds.length ? db().from("investor_tax_profiles").select("investment_profile_id, documentation_status, documentation_expires_on, updated_at").in("investment_profile_id", profileIds).order("updated_at", { ascending: false }) : none,
     userIds.length ? db().from("investor_tax_profiles").select("investor_user_id, documentation_status, documentation_expires_on, updated_at").in("investor_user_id", userIds).order("updated_at", { ascending: false }) : none,
+    profileIds.length
+      ? db().from("investor_payment_instructions").select("investment_profile_id, status, verification_status").eq("offering_id", offeringId).is("investor_user_id", null).in("investment_profile_id", profileIds).is("revoked_at", null).is("superseded_at", null)
+      : none,
   ]);
   const personByPosition = new Map(((positions.data ?? []) as any[]).map((p) => [String(p.id), p.person_id ? String(p.person_id) : null]));
   const obs = (onboardings.data ?? []) as any[];
@@ -3379,7 +3462,9 @@ export async function infoStateForBatch(batch: any, lines: any[]) {
   const confirmationOpen = !["approved", "executing", "completed", "superseded", "cancelled"].includes(String(batch.status));
   return lines.map((l) => {
     const personId = personFor(l);
-    const mine = ((instructions.data ?? []) as any[]).filter((i) => String(i.investor_user_id) === String(l.investor_user_id ?? ""));
+    const mine = l.investor_user_id
+      ? ((instructions.data ?? []) as any[]).filter((i) => String(i.investor_user_id) === String(l.investor_user_id))
+      : ((preAccount.data ?? []) as any[]).filter((i) => l.investment_profile_id && String(i.investment_profile_id) === String(l.investment_profile_id));
     const tax = l.investment_profile_id
       ? ((taxByProfile.data ?? []) as any[]).find((t) => String(t.investment_profile_id) === String(l.investment_profile_id))
       : ((taxByUser.data ?? []) as any[]).find((t) => String(t.investor_user_id) === String(l.investor_user_id ?? ""));

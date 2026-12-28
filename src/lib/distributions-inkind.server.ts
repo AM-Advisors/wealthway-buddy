@@ -191,8 +191,8 @@ export type SaleDetailsInput = {
 /** Staff record the sale behind a distribution. Any two of shares/price/proceeds fill in the third. Record only. */
 export async function saveSaleDetails(userId: string, input: SaleDetailsInput) {
   const batch = await distributionBatchRow(input.batchId);
-  const { role } = await distributionRole(userId, String(batch.offering_id));
-  if (role !== "harmonious") fail("Only Harmonious staff can change the sale details.");
+  const { actor, role } = await distributionRole(userId, String(batch.offering_id));
+  if (role === "investor") fail("Only Harmonious staff and this fund's managers can change the sale details.");
   if (["approved", "executing", "completed"].includes(String(batch.status))) fail("This distribution is already approved, so its sale details can't change.");
   const { completeSaleFigures } = await import("@/lib/distributions-inkind-model");
   const f = completeSaleFigures({ shares: input.shares, price: input.pricePerShare, proceedsCents: input.proceedsCents });
@@ -203,6 +203,11 @@ export async function saveSaleDetails(userId: string, input: SaleDetailsInput) {
     opening_balance_cents: input.openingBalanceCents ?? null, bank_balance_cents: input.bankBalanceCents ?? null, bank_balance_on: input.bankBalanceOn || null,
   }).eq("id", input.batchId);
   if (error) fail("Could not save the sale details.");
+  await recordDistributionEvent({
+    offeringId: String(batch.offering_id), batchId: input.batchId, event: "distribution_sale_details_saved",
+    detail: { shares: f.shares, pricePerShare: f.price, proceedsCents: f.proceedsCents, saleDate: input.saleDate || null },
+    actorUserId: actor.userId, actorRole: role,
+  });
   return { ok: true, derived: f.derived };
 }
 
@@ -267,6 +272,20 @@ export async function distributionSheet(userId: string, batchId: string) {
     finalApprovedAt: (batch.final_approved_at as string | null) ?? null,
     nameOf,
   });
+  // Which investment each line belongs to, and whether bank details are waiting for Harmonious verification.
+  const [{ data: sheetObs }, { data: pending }] = await Promise.all([
+    db().from("investor_onboardings").select("id, investor_user_id, investment_profile_id, position_id").eq("offering_id", offeringId).is("removed_at", null).is("merged_into_onboarding_id", null),
+    db().from("investor_payment_instructions").select("investor_user_id, investment_profile_id").eq("offering_id", offeringId).eq("status", "pending_verification").is("revoked_at", null),
+  ]);
+  const onboardingFor = (l: any): string | null => {
+    const o = ((sheetObs ?? []) as any[]).find((x) =>
+      (l.position_id && String(x.position_id ?? "") === String(l.position_id)) ||
+      (l.investment_profile_id && String(x.investment_profile_id ?? "") === String(l.investment_profile_id)) ||
+      (l.investor_user_id && String(x.investor_user_id ?? "") === String(l.investor_user_id)));
+    return o ? String(o.id) : null;
+  };
+  const inReview = (l: any) => ((pending ?? []) as any[]).some((i) =>
+    l.investor_user_id ? String(i.investor_user_id ?? "") === String(l.investor_user_id) : !i.investor_user_id && l.investment_profile_id && String(i.investment_profile_id ?? "") === String(l.investment_profile_id));
   return {
     deductions,
     fundName: String(off?.legal_entity_name || off?.name || "Fund"),
@@ -293,6 +312,9 @@ export async function distributionSheet(userId: string, batchId: string) {
       feeApproved: Boolean(batch.fee_approved_at), managerApproved: Boolean(batch.manager_approved_at), finalApproved: Boolean(batch.final_approved_at),
     },
     canApproveFee: role === "harmonious",
+    // Fund managers enter sale details, investor amounts and investor bank details before approval.
+    canEnterDetails: canActOnDistribution(role, "prepare").allowed && !["approved", "executing", "completed", "superseded", "cancelled"].includes(String(batch.status)),
+    offeringId,
     // Same people who may prepare a distribution; refused once payments are all recorded.
     canSetTiming: canActOnDistribution(role, "prepare").allowed && !payoutTimingLockedReason(String(batch.status)),
     isStaff: role === "harmonious",
@@ -302,6 +324,11 @@ export async function distributionSheet(userId: string, batchId: string) {
       return {
         actualSentDates: sentDates(String(l.id)), payoutDateChoice: (l.payout_date_choice as string | null) ?? null,
         lineId: String(l.id), investor: String(l.display_name ?? "Investor"),
+        onboardingId: onboardingFor(l),
+        enteredAmount: (l.entitlement_detail as any)?.enteredAmount
+          ? { originalCents: Number((l.entitlement_detail as any).enteredAmount.originalGrossCents ?? 0), byRole: String((l.entitlement_detail as any).enteredAmount.role ?? ""), reason: (l.manual_adjustment_reason as string | null) ?? null }
+          : null,
+        bankDetailsInReview: l.payment_instruction_id ? false : inReview(l),
         ownershipPct: totalGross ? Math.round((Number(l.gross_cents) / totalGross) * 10000) / 100 : 0,
         cashCents: Number(l.cash_cents ?? (String(batch.distribution_kind ?? "cash") === "shares" ? 0 : l.gross_cents) ?? 0),
         shares: l.shares_allocated == null ? null : Number(l.shares_allocated),

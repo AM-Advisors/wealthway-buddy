@@ -1119,13 +1119,13 @@ async function distributionItems(s: any, lookup: Lookup, now: Date, fundId?: str
       await s
         .from("payment_instruction_changes")
         .select(
-          "id, offering_id, investor_user_id, status, change_kind, cooling_off_until, requested_at, updated_at",
+          "id, offering_id, investor_user_id, requested_by, status, change_kind, cooling_off_until, requested_at, updated_at",
         )
         .not("status", "in", "(approved,rejected,cancelled)")
         .limit(SOURCE_LIMIT),
     ),
   );
-  await fillPeople(s, lookup, (changes as any[]).map((c) => c.investor_user_id));
+  await fillPeople(s, lookup, (changes as any[]).map((c) => c.investor_user_id).filter(Boolean));
   for (const c of changes as any[]) {
     if (fundId && c.offering_id && c.offering_id !== fundId) continue;
     const cooling = c.cooling_off_until ? new Date(c.cooling_off_until).getTime() > now.getTime() : false;
@@ -1137,10 +1137,10 @@ async function distributionItems(s: any, lookup: Lookup, now: Date, fundId?: str
         recordType: "investor",
         recordId: c.investor_user_id,
         recordTab: "capital",
-        title: `${lookup.people.get(c.investor_user_id) ?? "Investor"} | payment destination change`,
-        reason: cooling
+        title: `${(c.investor_user_id && lookup.people.get(c.investor_user_id)) || (c.investor_user_id ? "Investor" : "Investor without an account yet")} | payment destination change`,
+        reason: `${cooling
           ? "In the cooling-off period before the new destination can be used"
-          : "A change of payment destination is waiting for verification and approval",
+          : "A change of payment destination is waiting for verification and approval"}${c.requested_by && c.requested_by !== c.investor_user_id ? ". Entered for the investor by someone else; verify with the investor directly" : ""}`,
         workflowState: String(c.status),
         requiredAction: "review",
         fundId: c.offering_id ?? null,

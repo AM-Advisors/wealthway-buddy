@@ -31141,7 +31141,7 @@ export type Database = {
           fingerprint: string
           id: string
           investment_profile_id: string | null
-          investor_user_id: string
+          investor_user_id: string | null
           label: string | null
           masked_account: string | null
           masked_routing: string | null
@@ -31177,7 +31177,7 @@ export type Database = {
           fingerprint: string
           id?: string
           investment_profile_id?: string | null
-          investor_user_id: string
+          investor_user_id?: string | null
           label?: string | null
           masked_account?: string | null
           masked_routing?: string | null
@@ -31212,7 +31212,7 @@ export type Database = {
           fingerprint?: string
           id?: string
           investment_profile_id?: string | null
-          investor_user_id?: string
+          investor_user_id?: string | null
           label?: string | null
           masked_account?: string | null
           masked_routing?: string | null
@@ -40197,7 +40197,7 @@ export type Database = {
           independent_notice_sent_at: string | null
           instruction_id: string | null
           investment_profile_id: string | null
-          investor_user_id: string
+          investor_user_id: string | null
           new_masked: string | null
           offering_id: string | null
           old_masked: string | null
@@ -40229,7 +40229,7 @@ export type Database = {
           independent_notice_sent_at?: string | null
           instruction_id?: string | null
           investment_profile_id?: string | null
-          investor_user_id: string
+          investor_user_id?: string | null
           new_masked?: string | null
           offering_id?: string | null
           old_masked?: string | null
@@ -40260,7 +40260,7 @@ export type Database = {
           independent_notice_sent_at?: string | null
           instruction_id?: string | null
           investment_profile_id?: string | null
-          investor_user_id?: string
+          investor_user_id?: string | null
           new_masked?: string | null
           offering_id?: string | null
           old_masked?: string | null

@@ -1225,6 +1225,10 @@ async function completePreparedClaim(userId: string, personId: string) {
   const { error } = await db().from("persons").update({ user_id: userId, updated_at: nowIso() }).eq("id", personId).is("user_id", null);
   if (error) return { claimed: false };
   await db().from("investment_profiles").update({ owner_user_id: userId }).eq("person_id", personId).is("owner_user_id", null);
+  {
+    const { data: mine } = await db().from("investment_profiles").select("id").eq("person_id", personId).eq("owner_user_id", userId);
+    await (await import("@/lib/payout-details-claim.server")).attachPayoutDetailsToAccount(userId, ((mine ?? []) as any[]).map((r) => r.id));
+  }
   // Documents a manager or Harmonious uploaded before the investor had an account now belong to them.
   await db().from("investor_documents").update({ user_id: userId }).eq("prepared_for_person_id", personId);
   const { data: onbs } = await db().from("investor_onboardings").update({ investor_user_id: userId }).eq("person_id", personId).is("investor_user_id", null).select("id, offering_id");
@@ -1316,6 +1320,10 @@ export async function linkPreparedAccount(staffUserId: string, suggestionId: str
     await db().from("investor_onboardings").update({ investor_user_id: userId }).eq("id", row.id);
     if (row.investment_profile_id) await db().from("investment_profiles").update({ owner_user_id: userId }).eq("id", row.investment_profile_id).is("owner_user_id", null);
   } else fail("This investment has no prepared person to link.");
+  if (row.investment_profile_id) {
+    const { data: pr } = await db().from("investment_profiles").select("id").eq("id", row.investment_profile_id).eq("owner_user_id", userId).maybeSingle();
+    if (pr) await (await import("@/lib/payout-details-claim.server")).attachPayoutDetailsToAccount(userId, [pr.id]);
+  }
   changes.push({ offeringId: row.offering_id, onboardingId: row.id, table: "persons", id: own?.id ?? row.person_id, field: "claimed", from: null, to: "account_linked_by_harmonious", source: "harmonious", actor: actor.userId });
   await logChanges(changes);
   await db().from("investor_record_suggestions").update({ status: "accepted", resolved_by: actor.userId, resolved_at: nowIso() }).eq("id", s.id);

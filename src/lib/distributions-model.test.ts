@@ -726,3 +726,31 @@ describe("information-confirmation hold lookup", () => {
     expect(confirmationHoldFilters({ investor_user_id: null, position_id: null, investment_profile_id: null })).toEqual([]);
   });
 });
+
+describe("fund manager entry on a distribution", () => {
+  const base = { role: "manager" as const, batchStatus: "proposed", distributionKind: "cash", reason: "Agreed side arrangement", newGrossCents: 50_000, withholdingCents: 0, feeCents: 0 };
+  it("lets a fund manager enter an investor's amount with a reason before approval", async () => {
+    const { enteredAmountError } = await import("@/lib/distributions-model");
+    expect(enteredAmountError(base)).toBeNull();
+  });
+  it("refuses an amount without a reason, after approval, or from an investor", async () => {
+    const { enteredAmountError } = await import("@/lib/distributions-model");
+    expect(enteredAmountError({ ...base, reason: "short" })).toMatch(/reason/i);
+    expect(enteredAmountError({ ...base, batchStatus: "approved" })).toMatch(/already approved/i);
+    expect(enteredAmountError({ ...base, role: "investor" })).toMatch(/Only Harmonious or this fund's manager/);
+    expect(enteredAmountError({ ...base, newGrossCents: 100, withholdingCents: 500 })).toMatch(/withholding/i);
+  });
+  it("stops the person who entered an amount from giving the final approval", async () => {
+    const { amountEntryChain, makerCheckerError } = await import("@/lib/distributions-model");
+    const chain = amountEntryChain([{ entitlement_detail: { enteredAmount: { by: "mgr-1", at: "2026-12-28" } } }, { entitlement_detail: {} }]);
+    expect(chain).toEqual([{ step: "prepared", userId: "mgr-1", at: "2026-12-28" }]);
+    expect(makerCheckerError(chain, { step: "final_approved", actor: { userId: "mgr-1", role: "manager" } })).toMatch(/second authorized person/i);
+    expect(makerCheckerError(chain, { step: "final_approved", actor: { userId: "other", role: "manager" } })).toBeNull();
+  });
+  it("always applies the waiting period when a manager replaces bank details on file", async () => {
+    const { managerBankEntryHighRisk } = await import("@/lib/distributions-model");
+    expect(managerBankEntryHighRisk(true, true, false)).toBe(true);
+    expect(managerBankEntryHighRisk(false, true, false)).toBe(false);
+    expect(managerBankEntryHighRisk(true, false, false)).toBe(false);
+  });
+});

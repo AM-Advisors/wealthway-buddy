@@ -1675,6 +1675,42 @@ export function confirmationHoldFilters(line: {
   ].filter((f): f is string => Boolean(f));
 }
 
+/** A fund manager (or Harmonious preparer) entering one investor's amount on a cash distribution before approval. */
+export function enteredAmountError(input: {
+  role: DistributionActorRole;
+  batchStatus: string;
+  distributionKind: string;
+  reason?: string | null;
+  newGrossCents: number;
+  withholdingCents: number;
+  feeCents: number;
+}): string | null {
+  if (input.role === "investor") return "Only Harmonious or this fund's manager can change an investor's amount.";
+  if (["approved", "executing", "completed", "superseded", "cancelled"].includes(input.batchStatus)) {
+    return "This distribution is already approved, so amounts can't change. Harmonious can issue a replacement version.";
+  }
+  if (input.distributionKind !== "cash") return "Amounts can be entered by hand on cash distributions only.";
+  if (!input.reason || input.reason.trim().length < 8) return "Enter the reason for this amount (at least 8 characters).";
+  if (!Number.isInteger(input.newGrossCents) || input.newGrossCents < 0) return "Enter an amount of zero or more.";
+  if (input.newGrossCents < input.withholdingCents + input.feeCents) return "The amount cannot be less than this investor's withholding and fees.";
+  return null;
+}
+
+/** People who entered an amount by hand count as preparers, so they cannot give the final approval. */
+export function amountEntryChain(lines: Array<{ entitlement_detail?: unknown }>): ApprovalChainEntry[] {
+  const out: ApprovalChainEntry[] = [];
+  for (const l of lines) {
+    const entry = (l.entitlement_detail as { enteredAmount?: { by?: string; at?: string } } | null)?.enteredAmount;
+    if (entry?.by && !out.some((c) => c.userId === entry.by)) out.push({ step: "prepared", userId: String(entry.by), at: String(entry.at ?? "") });
+  }
+  return out;
+}
+
+/** A manager replacing bank details on file always takes the waiting period, whatever fields changed. */
+export function managerBankEntryHighRisk(enteredByManager: boolean, replacesExisting: boolean, changedFieldsHighRisk: boolean): boolean {
+  return changedFieldsHighRisk || (enteredByManager && replacesExisting);
+}
+
 export function payoutDestinationBlockers<
   L extends { net_cents?: number | string | null; payment_instruction_id?: string | null; destination_verified?: boolean | null },
 >(distributionKind: string, lines: L[]): L[] {

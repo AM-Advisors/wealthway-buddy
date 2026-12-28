@@ -6,6 +6,7 @@ import { createServerFn } from "@tanstack/react-start";
 // Money, banking and account changes need a fully cleared identity check (not "limited" review access).
 import { requireFullyVerifiedAuth as requireSupabaseAuth } from "@/lib/require-auth";
 
+import { z } from "zod";
 import type { DestinationFields, DistributionType } from "@/lib/distributions-model";
 
 
@@ -17,6 +18,7 @@ export const requestPaymentInstructionFn = createServerFn({ method: "POST" }).mi
       investorUserId?: string | null;
       investmentProfileId?: string | null;
       offeringId?: string | null;
+      onboardingId?: string | null;
       destination: DestinationFields;
       label?: string | null;
     }) => input,
@@ -127,6 +129,10 @@ export const choosePayoutDateFn = createServerFn({ method: "POST" }).middleware(
     const { choosePayoutDate } = await import("@/lib/distributions.server");
     return choosePayoutDate(context.userId, { lineId: data.lineId, date: data.date, byInvestor: true });
   });
+
+export const enterInvestorAmountFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
+  .validator(z.object({ lineId: z.string().uuid(), newGrossCents: z.number().int().min(0).max(1e13), reason: z.string().min(8).max(500) }).parse)
+  .handler(async ({ data, context }) => (await import("@/lib/distributions.server")).enterInvestorAmount(context.userId, data));
 
 export const adjustDistributionLineFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
   .validator(

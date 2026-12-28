@@ -3641,6 +3641,13 @@
       "when": 1798488623264,
       "tag": "0519_email_send_keys",
       "breakpoints": true
+    },
+    {
+      "idx": 520,
+      "version": "7",
+      "when": 1798492514005,
+      "tag": "0520_payout_details_before_account",
+      "breakpoints": true
     }
   ]
 }

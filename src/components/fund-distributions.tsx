@@ -4,6 +4,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { DistributionsWorkspace } from "@/components/distributions-workspace";
 import { ManagerDistributions } from "@/components/manager-distributions";
 import { InvestorInfoConfirmations } from "@/components/investor-info-confirmations";
+import { EnterForInvestor } from "@/components/distribution-investor-entry";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -250,7 +251,7 @@ function DistributionDetail({ batchId, fundId, mode, isStaff, onClose }: { batch
         {isStaff && !approved && (b.kind === "cash"
           ? <DeductionsEditor batchId={batchId} cashCents={b.cashCents} deductions={deductions} feeCents={b.harmoniousFeeCents} feePaidOn={b.feePaidOn} saleShareCount={b.saleShareCount} salePricePerShare={b.salePricePerShare} onSaved={refresh} />
           : <FeeEditor batchId={batchId} feeCents={b.harmoniousFeeCents} paidOn={b.feePaidOn} saleShareCount={b.saleShareCount} salePricePerShare={b.salePricePerShare} showSale={hasCash} onSaved={refresh} />)}
-        {hasCash && <SaleDetailsBox b={b} editable={isStaff && !approved} batchId={batchId} onSaved={refresh} />}
+        {hasCash && <SaleDetailsBox b={b} editable={(isStaff || q.data.canEnterDetails) && !approved} batchId={batchId} onSaved={refresh} />}
         {(approved || !isStaff) && deductions.length > 0 && <DeductionsSummary deductions={deductions} />}
         <ol className="flex flex-wrap gap-2 text-xs">{steps.map((s, i) => <li key={s.l}><Badge variant={s.done ? "default" : "outline"}>{i + 1}. {s.l}</Badge></li>)}</ol>
         <div className="flex flex-wrap gap-2">
@@ -263,15 +264,15 @@ function DistributionDetail({ batchId, fundId, mode, isStaff, onClose }: { batch
         <Table>
           <TableHeader><TableRow>
             <TableHead>Investor</TableHead><TableHead>Own %</TableHead>{hasCash && <TableHead>Cash</TableHead>}{hasShares && <TableHead>Shares</TableHead>}
-            <TableHead>Withholding</TableHead><TableHead>Net</TableHead>{hasCash && <TableHead>Wire</TableHead>}{hasShares && <TableHead>Share account</TableHead>}<TableHead>Status</TableHead>
+            <TableHead>Withholding</TableHead><TableHead>Net</TableHead>{hasCash && <TableHead>Wire</TableHead>}{hasShares && <TableHead>Share account</TableHead>}<TableHead>Status</TableHead>{q.data.canEnterDetails && <TableHead>Enter for investor</TableHead>}
           </TableRow></TableHeader>
           <TableBody>{rows.map((r) => (
             <TableRow key={r.lineId}>
               <TableCell>{r.investor}</TableCell><TableCell>{r.ownershipPct}%</TableCell>
-              {hasCash && <TableCell>{usd(r.cashCents)}</TableCell>}
+              {hasCash && <TableCell>{usd(r.cashCents)}{r.enteredAmount && <div className="text-xs text-muted-foreground">Entered by {r.enteredAmount.byRole === "manager" ? "fund manager" : "Harmonious"} · calculated {usd(r.enteredAmount.originalCents)}</div>}</TableCell>}
               {hasShares && <TableCell>{r.shares?.toLocaleString() ?? 0}<div className="text-xs text-muted-foreground">{usd(r.shareValueCents)}</div></TableCell>}
               <TableCell>{usd(r.withholdingCents)}</TableCell><TableCell>{usd(r.netCents)}</TableCell>
-              {hasCash && <TableCell>{r.cashCents > 0 ? (r.destinationVerified ? <span className="text-sm">{r.destination}</span> : <Badge variant="destructive">Not verified</Badge>) : "-"}</TableCell>}
+              {hasCash && <TableCell>{r.cashCents > 0 ? (r.destinationVerified ? <span className="text-sm">{r.destination}</span> : (r.bankDetailsInReview ? <Badge variant="outline">Waiting for verification</Badge> : <Badge variant="destructive">Not verified</Badge>)) : "-"}</TableCell>}
               {hasShares && <TableCell>{(r.shares ?? 0) > 0 ? (r.shareDestination ?? (isStaff && !approved ? <ShareDest onSave={async (d) => { try { await setDest({ data: { lineId: r.lineId, destination: d } }); refresh(); } catch (e) { err(e); } }} /> : <Badge variant="destructive">Needed</Badge>)) : "-"}</TableCell>}
               <TableCell className="space-y-1">
                 <span className="text-xs capitalize">{r.paymentState.replaceAll("_", " ")}{r.shareTransfer ? ` · shares ${r.shareTransfer}` : ""}</span>
@@ -280,10 +281,11 @@ function DistributionDetail({ batchId, fundId, mode, isStaff, onClose }: { batch
                   <Button size="sm" variant="outline" onClick={async () => { const ref = window.prompt("Custodian confirmation reference"); if (!ref) return; try { await recordTransfer({ data: { lineId: r.lineId, event: "confirmed", confirmationRef: ref } }); refresh(); } catch (e) { err(e); } }}>Confirmed</Button>
                 </div>}
               </TableCell>
+              {q.data.canEnterDetails && <TableCell><EnterForInvestor row={r} fundId={q.data.offeringId} cashOnly={b.kind === "cash"} showRecordLink={mode === "client"} onSaved={refresh} /></TableCell>}
             </TableRow>))}
           </TableBody>
         </Table>
-        <p className="text-xs text-muted-foreground">Wire instructions are verified by each investor through their own secure step. Cash payments are marked paid only after the bank reference is recorded and reconciled below.</p>
+        <p className="text-xs text-muted-foreground">Bank details can be entered by the investor or, for them, by the fund manager; Harmonious verifies them before use. Cash payments are marked paid only after the bank reference is recorded and reconciled below.</p>
         <section aria-labelledby={`dist-approvals-${batchId}`} className="space-y-3 border-t pt-4">
           <h3 id={`dist-approvals-${batchId}`} className="text-sm font-semibold">{mode === "harmonious" ? "Approvals and payment recording" : "Review and approve"}</h3>
           {mode === "harmonious" ? <DistributionsWorkspace batchId={batchId} /> : <ManagerDistributions offeringId={fundId} batchId={batchId} />}
