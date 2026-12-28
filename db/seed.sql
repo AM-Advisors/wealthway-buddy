@@ -134,3 +134,35 @@ VALUES (
   '{"sub":"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1","email":"demo@example.com","email_verified":true}',
   '2020-01-01T00:00:00Z', '2020-01-01T00:00:00Z'
 ) ON CONFLICT DO NOTHING;
+
+-- Fictional entries so account entry for people listed on someone else's
+-- investment can be tested in every draft: a control person and an active signer.
+INSERT INTO public.persons (
+  id, legal_first_name, legal_last_name, preferred_name, email, entry_source, is_test_demo
+) VALUES (
+  'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa0b',
+  'Riley', 'Example', 'Riley Control Example', 'riley.control@example.com', 'investor', true
+) ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO public.investment_profile_relationships (
+  id, profile_id, person_id, role, ownership_percent, is_authorized_signer,
+  status, verification_status, added_by, created_at, amendment_contract_only
+) VALUES (
+  'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa0c',
+  'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa3',
+  'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa0b',
+  'control_person', 0, false,
+  'active', 'not_started', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa0', now(), false
+) ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO public.onboarding_participants (
+  id, onboarding_id, offering_id, role, full_name, email, title, token,
+  status, assigned_by, assigned_by_role, created_at, updated_at
+) VALUES (
+  'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa0e',
+  'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa4',
+  'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1',
+  'signer', 'Sam Signer Example', 'sam.signer@example.com', 'Authorized signer',
+  'fictional-signer-token', 'invited', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa0',
+  'staff', now(), now()
+) ON CONFLICT (id) DO NOTHING;
