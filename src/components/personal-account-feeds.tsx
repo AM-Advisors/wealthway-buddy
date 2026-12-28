@@ -18,6 +18,7 @@ export function PersonalAccountFeeds() {
   const { data, isPending, error } = useQuery({ queryKey: ['personal-account-feeds'], queryFn: () => load() });
   const [consent, setConsent] = useState<{ kind: AccountFeedKind; connectionId?: string } | null>(null);
   const bankLockReason = personalFeedLockReason('bank');
+  const brokerageLockReason = personalFeedLockReason('brokerage');
   const [checked, setChecked] = useState(false), [busy, setBusy] = useState(false), [unlink, setUnlink] = useState<string | null>(null);
   const [pending, setPending] = useState<{ linkToken: string; consentId: string } | null>(null);
   const invalidate = () => qc.invalidateQueries({ queryKey: ['personal-account-feeds'] });
@@ -53,7 +54,7 @@ export function PersonalAccountFeeds() {
   return <section className="space-y-5 border-b py-6">
     <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-xl">Connected accounts</h2><div className="flex flex-wrap gap-2">
       <Button variant="outline" disabled={Boolean(bankLockReason) || !data?.configured || busy} onClick={() => { setChecked(false); setConsent({ kind: 'bank' }); }}><Banknote className="mr-2 size-4"/>Connect bank</Button>
-      <Button variant="outline" disabled={!data?.configured || busy} onClick={() => { setChecked(false); setConsent({ kind: 'brokerage' }); }}><Landmark className="mr-2 size-4"/>Connect brokerage</Button>
+      <Button variant="outline" disabled={Boolean(brokerageLockReason) || !data?.configured || busy} onClick={() => { setChecked(false); setConsent({ kind: 'brokerage' }); }}><Landmark className="mr-2 size-4"/>Connect brokerage</Button>
     </div></div>
     {bankLockReason ? <p className="text-sm text-muted-foreground">{bankLockReason}</p> : null}
     {isPending ? <p>Loading connected accounts…</p> : error ? <p role="alert" className="text-destructive">{error.message}</p> : null}

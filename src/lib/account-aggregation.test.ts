@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { amountToCents, feedOwnerAllowed, feedTotals, latestFeedSnapshots, normalizeAccountFeed, PERSONAL_BANK_FEED_LOCK_MESSAGE, personalFeedLockReason, type FeedAccount } from './account-aggregation';
+import { amountToCents, feedOwnerAllowed, feedTotals, latestFeedSnapshots, normalizeAccountFeed, PERSONAL_ACCOUNT_FEED_LOCK_MESSAGE, personalFeedLockReason, type FeedAccount } from './account-aggregation';
 const account = (id = 'bank', type = 'depository', currency: string | null = 'USD', current: number | null = 1234.56): FeedAccount => ({ account_id: id, name: 'Personal account', mask: '1234', type, balances: { current, available: 1200, iso_currency_code: currency } });
 const time = '2026-10-21T17:00:00.000Z';
 const normalize = (accounts: FeedAccount[]) => normalizeAccountFeed('owner', 'connection', 'bank', accounts, [], [], time).snapshots;
@@ -14,8 +14,10 @@ describe('read-only personal aggregation', () => {
   it('separates currencies and never doubles brokerage securities in account totals', () => { const rows = normalize([account('usd'), account('eur', 'depository', 'EUR', 500)]); const first = rows[0]; if (!first) throw new Error('Expected first account'); first.holdings = [{ securityId: 's', name: 'Security', ticker: null, quantity: 1, valueCents: 50000, costCents: null, currency: 'USD', priceAsOf: null }]; expect(feedTotals(rows)).toEqual([{ currency: 'USD', valueCents: 123456 }, { currency: 'EUR', valueCents: 50000 }]); });
   it('does not report missing account values as zero', () => { expect(feedTotals(normalize([account('a', 'depository', 'USD', null)]))).toEqual([{ currency: 'USD', valueCents: null }]); });
   it('an empty successful refresh removes every prior account from current view', () => { expect(latestFeedSnapshots(normalize([account()]), 'owner', '2026-10-23', [{ id: 'connection', status: 'connected', last_synced_at: '2026-10-22T17:00:00.000Z' }])).toEqual([]); });
-  it('locks investor bank connections while leaving brokerage connections unlocked', () => {
-    expect(personalFeedLockReason('bank')).toBe(PERSONAL_BANK_FEED_LOCK_MESSAGE);
-    expect(personalFeedLockReason('brokerage')).toBeNull();
+  it('locks investor bank connections', () => {
+    expect(personalFeedLockReason('bank')).toBe(PERSONAL_ACCOUNT_FEED_LOCK_MESSAGE);
+  });
+  it('locks investor brokerage connections with the same notice', () => {
+    expect(personalFeedLockReason('brokerage')).toBe(PERSONAL_ACCOUNT_FEED_LOCK_MESSAGE);
   });
 });
