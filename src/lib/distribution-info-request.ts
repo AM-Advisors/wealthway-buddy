@@ -5,6 +5,30 @@
  */
 export type InfoEvidence = "clear" | "blocked" | "expired" | "missing" | "unknown";
 
+export const IDENTITY_RECHECK_WINDOW_DAYS = 120;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const RECENT_CLEAR_STATUSES = new Set(["approved", "cleared", "clear", "passed", "verified"]);
+
+/** A recorded person-level clear is reusable for 120 days, with no guessed timestamp. */
+export function identityClearedRecently(status: unknown, clearedAt: unknown, now = new Date()): boolean {
+  if (!RECENT_CLEAR_STATUSES.has(String(status ?? "").trim().toLowerCase()) || !clearedAt) return false;
+  const clearedTime = new Date(String(clearedAt)).getTime();
+  if (!Number.isFinite(clearedTime)) return false;
+  const age = now.getTime() - clearedTime;
+  return age >= 0 && age <= IDENTITY_RECHECK_WINDOW_DAYS * DAY_MS;
+}
+
+/** Missing investment evidence may use a recent person clear; explicit adverse evidence wins. */
+export function identityEvidenceWithRecentClear(
+  current: InfoEvidence,
+  personStatus: unknown,
+  personClearedAt: unknown,
+  now = new Date(),
+): InfoEvidence {
+  if (current === "clear" || current === "blocked" || current === "expired") return current;
+  return identityClearedRecently(personStatus, personClearedAt, now) ? "clear" : current;
+}
+
 export type InfoItemKey = "account" | "bank_details" | "payout_confirmation" | "tax_form" | "tax_form_renewal" | "identity_check";
 
 export interface InfoFacts {

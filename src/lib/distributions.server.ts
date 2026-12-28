@@ -17,6 +17,7 @@
  * Not when a screen says so, and never on a provider callback alone.
  */
 import { investorDateOptions, investorTimingLabel, payoutDateChoiceError } from "@/lib/distribution-payout-timing";
+import { identityEvidenceWithRecentClear, missingInfoItems } from "@/lib/distribution-info-request";
 import { basisStaleness, staleBasisOverrideError, payoutSentDateError, periodRefusesDate, payoutDestinationBlockers } from "@/lib/distributions-model";
 import { evaluateWithholding, withholdingDecisionError, type PolicyRule } from "@/lib/withholding-policy";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
@@ -1300,13 +1301,25 @@ async function identityEvidenceForLine(line: any, batch: any) {
       .limit(1)
       .maybeSingle();
     if (onboarding?.person_id) {
-      const { data: checks } = await db()
-        .from("identity_check_results")
-        .select("check_kind, harmonious_status, evaluated_at")
-        .eq("person_id", onboarding.person_id)
-        .order("evaluated_at", { ascending: false });
+      const [{ data: checks }, { data: person }] = await Promise.all([
+        db()
+          .from("identity_check_results")
+          .select("check_kind, harmonious_status, evaluated_at")
+          .eq("person_id", onboarding.person_id)
+          .order("evaluated_at", { ascending: false }),
+        db()
+          .from("persons")
+          .select("kyc_status, kyc_verified_at, identity_verified_at")
+          .eq("id", onboarding.person_id)
+          .maybeSingle(),
+      ]);
       const latest = (kind: string) => ((checks ?? []) as any[]).find((c) => String(c.check_kind) === kind);
-      out.kyc = evidenceFrom(latest("identity")?.harmonious_status);
+      const identity = latest("identity");
+      out.kyc = identityEvidenceWithRecentClear(
+        evidenceFrom(identity?.harmonious_status),
+        person?.kyc_status,
+        person?.kyc_verified_at ?? person?.identity_verified_at,
+      );
       out.aml = evidenceFrom(latest("aml")?.harmonious_status);
       // The AML screening is the sanctions-list screening; a sanctions hold overrides it below.
       out.sanctions = out.aml;
@@ -3426,7 +3439,6 @@ export async function requestDistributionBankDetails(userId: string, lineId: str
  * Read-only and loaded in bulk. Holds and screening outcomes are never part of it.
  */
 export async function infoStateForBatch(batch: any, lines: any[]) {
-  const { missingInfoItems } = await import("@/lib/distribution-info-request");
   const offeringId = String(batch.offering_id);
   const userIds = [...new Set(lines.map((l) => l.investor_user_id).filter(Boolean).map(String))];
   const profileIds = [...new Set(lines.map((l) => l.investment_profile_id).filter(Boolean).map(String))];
@@ -3455,8 +3467,9 @@ export async function infoStateForBatch(batch: any, lines: any[]) {
   const personIds = [...new Set(lines.map(personFor).filter(Boolean).map(String))];
   const [checks, persons] = await Promise.all([
     personIds.length ? db().from("identity_check_results").select("person_id, check_kind, harmonious_status, evaluated_at").in("person_id", personIds).eq("check_kind", "identity").order("evaluated_at", { ascending: false }) : none,
-    personIds.length ? db().from("persons").select("id, email").in("id", personIds) : none,
+    personIds.length ? db().from("persons").select("id, email, kyc_status, kyc_verified_at, identity_verified_at").in("id", personIds) : none,
   ]);
+  const personById = new Map(((persons.data ?? []) as any[]).map((p) => [String(p.id), p]));
   const emailByPerson = new Map(((persons.data ?? []) as any[]).map((p) => [String(p.id), String(p.email ?? "").trim().toLowerCase() || null]));
   const taxState = (row: any): EvidenceState => {
     if (!row) return "missing";
@@ -3473,6 +3486,7 @@ export async function infoStateForBatch(batch: any, lines: any[]) {
       ? ((taxByProfile.data ?? []) as any[]).find((t) => String(t.investment_profile_id) === String(l.investment_profile_id))
       : ((taxByUser.data ?? []) as any[]).find((t) => String(t.investor_user_id) === String(l.investor_user_id ?? ""));
     const check = ((checks.data ?? []) as any[]).find((c) => String(c.person_id) === String(personId ?? ""));
+    const person = personId ? personById.get(String(personId)) : null;
     const onboarding = personId ? obs.find((o) => String(o.person_id ?? "") === String(personId)) : null;
     const items = missingInfoItems({
       kind: String(batch.distribution_kind ?? "cash"),
@@ -3485,7 +3499,11 @@ export async function infoStateForBatch(batch: any, lines: any[]) {
       confirmedAt: l.investor_confirmed_at ?? null,
       confirmationOpen,
       taxDocument: taxState(tax),
-      identity: evidenceFrom(check?.harmonious_status),
+      identity: identityEvidenceWithRecentClear(
+        evidenceFrom(check?.harmonious_status),
+        person?.kyc_status,
+        person?.kyc_verified_at ?? person?.identity_verified_at,
+      ),
     });
     return { line: l, items, personEmail: personId ? emailByPerson.get(String(personId)) ?? null : null, onboardingId: onboarding ? String(onboarding.id) : null };
   });

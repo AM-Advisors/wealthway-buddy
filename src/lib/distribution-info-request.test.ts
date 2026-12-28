@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { countLabel, missingInfoItems, outcomeLabel, requestOpen, resendProblem, type InfoFacts } from "./distribution-info-request";
+import { countLabel, identityEvidenceWithRecentClear, missingInfoItems, outcomeLabel, requestOpen, resendProblem, type InfoFacts } from "./distribution-info-request";
 
 const complete: InfoFacts = {
   kind: "cash", netCents: 500_000, hasAccount: true, destinationVerified: true, approvedAccountOnFile: true, accountInReview: false,
@@ -29,6 +29,23 @@ describe("distribution information request", () => {
   it("asks for the identity check when none is approved", () => {
     expect(keys({ identity: "unknown" })).toEqual(["identity_check"]);
     expect(keys({ identity: "expired" })).toEqual(["identity_check"]);
+  });
+  it("reuses a person-level identity clear for exactly 120 days when investment evidence is missing", () => {
+    const now = new Date("2026-12-28T23:44:00Z");
+    const day = 24 * 60 * 60 * 1000;
+    const clearedAt = new Date(now.getTime() - 120 * day).toISOString();
+    expect(identityEvidenceWithRecentClear("unknown", "approved", clearedAt, now)).toBe("clear");
+    expect(identityEvidenceWithRecentClear("missing", "verified", clearedAt, now)).toBe("clear");
+  });
+  it("does not invent a clear for an old, undated or adverse identity result", () => {
+    const now = new Date("2026-12-28T23:44:00Z");
+    const day = 24 * 60 * 60 * 1000;
+    const recent = new Date(now.getTime() - 10 * day).toISOString();
+    const old = new Date(now.getTime() - 120 * day - 1).toISOString();
+    expect(identityEvidenceWithRecentClear("unknown", "approved", old, now)).toBe("unknown");
+    expect(identityEvidenceWithRecentClear("unknown", "approved", null, now)).toBe("unknown");
+    expect(identityEvidenceWithRecentClear("blocked", "approved", recent, now)).toBe("blocked");
+    expect(identityEvidenceWithRecentClear("expired", "approved", recent, now)).toBe("expired");
   });
   it("never turns a blocked result or a hold into a request to the investor", () => {
     expect(keys({ identity: "blocked", taxDocument: "blocked" })).toEqual([]);
