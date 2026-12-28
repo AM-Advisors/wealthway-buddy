@@ -58,8 +58,9 @@ export const checkInviteEligibility = createServerFn({ method: "POST" })
     if ((clientInv.data ?? []).some((r: any) => String(r.email).toLowerCase() === email && (!r.expires_at || new Date(r.expires_at) > new Date()))) return { eligible: true };
 
     // Paperwork helpers and view-only contacts create their own accounts; this grants no investor or manager role.
-    const { liveParticipantInvitations } = await import("@/lib/onboarding-participants.server");
+    const { liveParticipantInvitations, liveSignerOrControlPersonEntry } = await import("@/lib/onboarding-participants.server");
     if ((await liveParticipantInvitations(email)).length > 0) return { eligible: true };
+    if (await liveSignerOrControlPersonEntry(email)) return { eligible: true };
 
     // Recorded by the fund team as an investor on a live investment: the notices they receive point
     // here, so they may set up an account. Linking still needs the confirmed address (claimPreparedRecords).
@@ -163,12 +164,14 @@ export const getPortalAccess = createServerFn({ method: "GET" })
       db.from("fund_team_grants").select("id").eq("grantee_user_id", userId).eq("status", "active").limit(1),
       db.from("client_contacts").select("id").eq("user_id", userId).eq("status", "active").is("deactivated_at", null).not("added_for_offering_id", "is", null).limit(1),
     ]);
-    const { liveParticipantInvitations } = await import("@/lib/onboarding-participants.server");
+    const { liveParticipantInvitations, liveSignerOrControlPersonEntry } = await import("@/lib/onboarding-participants.server");
     const participants = email ? await liveParticipantInvitations(email) : [];
+    const controlOrSigner = email ? await liveSignerOrControlPersonEntry(email) : false;
     const allowed = portalAllowed({
       roles, fundAccessRows: (access ?? []).length, applications: (apps ?? []).length,
       clientMemberships: (members ?? []).length, fundTeamEntries: (team ?? []).length + (fundContacts ?? []).length, sharedFundGrants: (grants ?? []).length,
       participantAssignments: participants.length,
+      controlOrSignerAssignments: controlOrSigner ? 1 : 0,
     });
 
     return { allowed, email, roles, pending_invite: false };

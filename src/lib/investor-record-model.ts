@@ -453,6 +453,32 @@ export function preparedInvestorMaySignUp(email: string, people: { id: string; e
   return people.some((p) => !p.userId && !p.merged && String(p.email ?? "").trim().toLowerCase() === wanted && live.has(p.id));
 }
 
+/**
+ * May this email create an account or pass the hold screen because they are listed as a
+ * control person or authorized signer on a live investment? Grants no fund-wide or primary-investor role.
+ */
+export function relatedControlOrSignerMaySignUp(
+  email: string,
+  people: { id: string; email: string | null; merged: boolean }[],
+  relationships: { personId: string; profileId: string; role: string; isAuthorizedSigner?: boolean | null; status: string; amendmentContractOnly?: boolean | null }[],
+  liveProfileIds: string[],
+): boolean {
+  const wanted = email.trim().toLowerCase();
+  if (!wanted) return false;
+  const matchingPersonIds = new Set(
+    people.filter((p) => !p.merged && String(p.email ?? "").trim().toLowerCase() === wanted).map((p) => p.id),
+  );
+  if (!matchingPersonIds.size) return false;
+  const liveProfiles = new Set(liveProfileIds);
+  return relationships.some((r) =>
+    matchingPersonIds.has(r.personId)
+    && liveProfiles.has(r.profileId)
+    && r.status !== "removed"
+    && !r.amendmentContractOnly
+    && (r.role === "control_person" || r.role === "authorized_signer" || r.isAuthorizedSigner === true),
+  );
+}
+
 /** Investor-facing wording while Harmonious resolves an ambiguous match. No candidate details. */
 export const PENDING_MATCH_MESSAGE = {
   title: "We need to verify your existing investment record before you continue.",

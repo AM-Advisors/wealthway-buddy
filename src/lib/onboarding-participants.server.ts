@@ -1,7 +1,9 @@
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { literalEmailPattern } from "@/lib/account-connect-model";
 import { onboardingActor, forbid } from "@/lib/investor-onboarding.server";
+import { relatedControlOrSignerMaySignUp } from "@/lib/investor-record-model";
 import { allowsMultipleContacts, canAssignParticipant, participantCanPrepare, participantRoleLabel, type ParticipantRole } from "@/lib/onboarding-participants-model";
-import { eligibleParticipantInvitation, visibleParticipantAssignment } from "@/lib/participant-home-model";
+import { eligibleParticipantInvitation, eligibleSignerInvitation, visibleParticipantAssignment } from "@/lib/participant-home-model";
 
 // Server-only. People who help complete an investment for the investor:
 // a preparer (fills details, uploads, owners/signers) and the named signer.
@@ -45,6 +47,69 @@ export async function liveParticipantInvitations(email: string) {
   const byId = new Map(((investments ?? []) as any[]).map((row) => [row.id, row]));
   return (data as any[]).map((p) => ({ ...p, investor_onboardings: byId.get(p.onboarding_id) ?? null }))
     .filter((p) => eligibleParticipantInvitation(p, email));
+}
+
+/** Read-only discovery of an active signer invitation or listed control-person/authorized-signer relationship on a live investment. */
+export async function liveSignerOrControlPersonEntry(email: string): Promise<boolean> {
+  const wanted = email.trim().toLowerCase();
+  if (!wanted) return false;
+  const pattern = literalEmailPattern(wanted);
+
+  const { data: signers, error: signerError } = await db().from("onboarding_participants")
+    .select("id, onboarding_id, role, email, status, removed_at")
+    .ilike("email", pattern).eq("role", "signer").in("status", ["invited", "active"]).is("removed_at", null).limit(20);
+  if (signerError) fail("Your assigned investments could not be loaded. Please try again.");
+  if (signers?.length) {
+    const { data: investments, error: invError } = await db().from("investor_onboardings")
+      .select("id, stage, removed_at, merged_into_onboarding_id")
+      .in("id", [...new Set((signers as any[]).map((s) => s.onboarding_id))]);
+    if (invError) fail("Your assigned investments could not be loaded. Please try again.");
+    const byId = new Map(((investments ?? []) as any[]).map((row) => [row.id, row]));
+    if ((signers as any[]).some((s) => eligibleSignerInvitation({ ...s, investor_onboardings: byId.get(s.onboarding_id) ?? null }, wanted))) {
+      return true;
+    }
+  }
+
+  const { data: people, error: personError } = await db().from("persons")
+    .select("id, email, merged_into_person_id")
+    .ilike("email", pattern).is("merged_into_person_id", null).limit(20);
+  if (personError) fail("Your assigned investments could not be loaded. Please try again.");
+  const matchedPeople = ((people ?? []) as any[]).map((p) => ({
+    id: String(p.id),
+    email: p.email as string | null,
+    merged: Boolean(p.merged_into_person_id),
+  })).filter((p) => !p.merged && String(p.email ?? "").trim().toLowerCase() === wanted);
+  if (!matchedPeople.length) return false;
+
+  const { data: rels, error: relError } = await db().from("investment_profile_relationships")
+    .select("person_id, profile_id, role, is_authorized_signer, status, amendment_contract_only")
+    .in("person_id", matchedPeople.map((p) => p.id)).neq("status", "removed").eq("amendment_contract_only", false).limit(50);
+  if (relError) fail("Your assigned investments could not be loaded. Please try again.");
+  const relationships = ((rels ?? []) as any[]).map((r) => ({
+    personId: String(r.person_id),
+    profileId: String(r.profile_id),
+    role: String(r.role ?? ""),
+    isAuthorizedSigner: Boolean(r.is_authorized_signer),
+    status: String(r.status ?? ""),
+    amendmentContractOnly: Boolean(r.amendment_contract_only),
+  }));
+  const candidateProfileIds = [...new Set(
+    relationships
+      .filter((r) => r.role === "control_person" || r.role === "authorized_signer" || r.isAuthorizedSigner)
+      .map((r) => r.profileId),
+  )];
+  if (!candidateProfileIds.length) return false;
+
+  const { data: liveOnbs, error: onbError } = await db().from("investor_onboardings")
+    .select("investment_profile_id")
+    .in("investment_profile_id", candidateProfileIds).is("removed_at", null).is("merged_into_onboarding_id", null).not("stage", "in", "(declined,cancelled)").limit(20);
+  if (onbError) fail("Your assigned investments could not be loaded. Please try again.");
+  return relatedControlOrSignerMaySignUp(
+    wanted,
+    matchedPeople,
+    relationships,
+    ((liveOnbs ?? []) as any[]).map((o) => String(o.investment_profile_id)),
+  );
 }
 
 /** Is this login a trustee/owner/signer listed on the investment's trust or entity? */

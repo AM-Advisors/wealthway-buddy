@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { portalAllowed, portalConnectionMode, type PortalAccessFacts } from "./portal-access-model";
+import { relatedControlOrSignerMaySignUp } from "./investor-record-model";
 
 const none: PortalAccessFacts = { roles: [], fundAccessRows: 0, applications: 0, clientMemberships: 0, fundTeamEntries: 0, sharedFundGrants: 0 };
 
@@ -30,6 +31,28 @@ describe("portal hold screen", () => {
   it("a live paperwork assignment passes the hold screen without fund or staff grants", () => {
     expect(portalAllowed({ ...none, participantAssignments: 1 })).toBe(true);
     expect(portalAllowed({ ...none, participantAssignments: 0 })).toBe(false);
+  });
+  it("a listed control person or active signer passes the hold screen without fund or staff grants", () => {
+    expect(portalAllowed({ ...none, controlOrSignerAssignments: 1 })).toBe(true);
+    expect(portalAllowed({ ...none, controlOrSignerAssignments: 0 })).toBe(false);
+  });
+});
+
+describe("control person and authorized signer registration eligibility", () => {
+  const person = { id: "p1", email: "control@example.test", merged: false };
+  const rel = { personId: "p1", profileId: "pr1", role: "control_person", isAuthorizedSigner: false, status: "active", amendmentContractOnly: false };
+  it("allows a listed control person, authorized signer, or trustee marked as signer on a live investment", () => {
+    expect(relatedControlOrSignerMaySignUp("control@example.test", [person], [rel], ["pr1"])).toBe(true);
+    expect(relatedControlOrSignerMaySignUp("CONTROL@example.test", [person], [{ ...rel, role: "authorized_signer" }], ["pr1"])).toBe(true);
+    expect(relatedControlOrSignerMaySignUp("control@example.test", [person], [{ ...rel, role: "trustee", isAuthorizedSigner: true }], ["pr1"])).toBe(true);
+  });
+  it("blocks uninvited emails, passive owners, removed or contract-only rows, merged people and inactive investments", () => {
+    expect(relatedControlOrSignerMaySignUp("stranger@example.test", [person], [rel], ["pr1"])).toBe(false);
+    expect(relatedControlOrSignerMaySignUp("control@example.test", [person], [{ ...rel, role: "beneficial_owner", isAuthorizedSigner: false }], ["pr1"])).toBe(false);
+    expect(relatedControlOrSignerMaySignUp("control@example.test", [person], [{ ...rel, status: "removed" }], ["pr1"])).toBe(false);
+    expect(relatedControlOrSignerMaySignUp("control@example.test", [person], [{ ...rel, amendmentContractOnly: true }], ["pr1"])).toBe(false);
+    expect(relatedControlOrSignerMaySignUp("control@example.test", [{ ...person, merged: true }], [rel], ["pr1"])).toBe(false);
+    expect(relatedControlOrSignerMaySignUp("control@example.test", [person], [rel], [])).toBe(false);
   });
 });
 

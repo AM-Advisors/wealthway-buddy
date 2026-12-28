@@ -10,16 +10,17 @@ vi.mock('@/lib/investor-onboarding.server', () => ({
   forbid: (message: string) => { throw new Error(message); },
 }));
 vi.mock('@/lib/manager-edit-window.server', () => ({ investorEditWindow: async () => true }));
-import { activePreparer, contactWorkspace, listParticipants, myParticipantAssignments, preparerWorkspace } from './onboarding-participants.server';
+import { activePreparer, contactWorkspace, listParticipants, liveSignerOrControlPersonEntry, myParticipantAssignments, preparerWorkspace } from './onboarding-participants.server';
 
 const old = { id: 'old', onboarding_id: 'trust', offering_id: 'fund', role: 'contact', email: 'helper@example.com', full_name: 'Fictional Trustee', status: 'removed', removed_at: '2026-11-25', token: 'old-token', user_id: 'helper' };
 const current = { ...old, id: 'current', role: 'preparer', status: 'active', removed_at: null, token: 'current-token' };
-function fixture(options: { participants?: any[]; investment?: Record<string, unknown>; listed?: boolean; profileType?: string } = {}) {
+function fixture(options: { participants?: any[]; investment?: Record<string, unknown>; listed?: boolean; profileType?: string; persons?: any[]; relationships?: any[] } = {}) {
   const rows: Record<string, any[]> = {
     onboarding_participants: options.participants ?? [old, current],
     investor_onboardings: [{ id: 'trust', offering_id: 'fund', stage: 'signature', removed_at: null, merged_into_onboarding_id: null, investment_profile_id: 'profile', funded_amount_cents: 5_000_000, persons: { legal_first_name: 'Fictional', legal_last_name: 'Investor' }, offerings: { name: 'Fictional Fund' }, investment_profiles: { profile_type: options.profileType ?? 'trust', legal_name: 'Fictional Family Trust' }, ...options.investment }],
     investment_profiles: [{ id: 'profile', profile_type: options.profileType ?? 'trust', legal_name: 'Fictional Family Trust', details: {} }],
-    investment_profile_relationships: options.listed === false ? [] : [{ id: 'relationship', profile_id: 'profile', status: 'active', role: 'trustee', amendment_contract_only: false, persons: { user_id: 'helper', email: 'helper@example.com', legal_first_name: 'Fictional', legal_last_name: 'Trustee' } }],
+    persons: options.persons ?? [],
+    investment_profile_relationships: options.relationships ?? (options.listed === false ? [] : [{ id: 'relationship', profile_id: 'profile', person_id: 'p-helper', status: 'active', role: 'trustee', is_authorized_signer: false, amendment_contract_only: false, persons: { user_id: 'helper', email: 'helper@example.com', legal_first_name: 'Fictional', legal_last_name: 'Trustee' } }]),
   };
   return { from(table: string) {
     let data = rows[table] ?? [];
@@ -28,6 +29,18 @@ function fixture(options: { participants?: any[]; investment?: Record<string, un
       eq: (key: string, value: unknown) => { data = data.filter(r => r[key] === value); return chain; },
       neq: (key: string, value: unknown) => { data = data.filter(r => r[key] !== value); return chain; },
       in: (key: string, values: unknown[]) => { data = data.filter(r => values.includes(r[key])); return chain; },
+      ilike: (key: string, pattern: string) => {
+        const literal = pattern.replace(/\\([%_\\])/g, '$1').toLowerCase();
+        data = data.filter(r => String(r[key] ?? '').toLowerCase() === literal);
+        return chain;
+      },
+      not: (key: string, op: string, raw: string) => {
+        if (op === 'in') {
+          const banned = raw.replace(/^\(|\)$/g, '').split(',');
+          data = data.filter(r => !banned.includes(String(r[key] ?? '')));
+        }
+        return chain;
+      },
       is: (key: string, value: unknown) => { data = data.filter(r => (r[key] ?? null) === value); return chain; },
       update: (value: unknown) => { state.writes.push(value); return chain; },
       maybeSingle: async () => ({ data: data[0] ?? null, error: null }),
@@ -87,5 +100,26 @@ describe('current paperwork access across Home and old contact entry', () => {
   it('fails on ambiguous current invitations rather than guessing one', async () => {
     state.db = fixture({ participants: [old, current, { ...current, id: 'second', token: 'second-token' }] });
     await expect(contactWorkspace('helper', 'old-token')).rejects.toThrow('More than one');
+  });
+});
+
+describe('control person and signer account entry', () => {
+  it('recognizes an active signer invitation on a live investment without writes', async () => {
+    state.db = fixture({ participants: [{ ...current, role: 'signer', email: 'signer@example.test', status: 'invited' }] });
+    expect(await liveSignerOrControlPersonEntry('signer@example.test')).toBe(true);
+    expect(await liveSignerOrControlPersonEntry('uninvited@example.test')).toBe(false);
+    expect(state.writes).toEqual([]);
+  });
+  it('recognizes a listed control person on a live investment and blocks passive owners or cancelled investments', async () => {
+    const person = { id: 'p-ctrl', email: 'control_person@example.test', merged_into_person_id: null };
+    const rel = { id: 'rel-1', profile_id: 'profile', person_id: 'p-ctrl', status: 'active', role: 'control_person', is_authorized_signer: false, amendment_contract_only: false };
+    state.db = fixture({ participants: [], persons: [person], relationships: [rel] });
+    expect(await liveSignerOrControlPersonEntry('control_person@example.test')).toBe(true);
+    expect(await liveSignerOrControlPersonEntry('controlXperson@example.test')).toBe(false);
+    state.db = fixture({ participants: [], persons: [person], relationships: [{ ...rel, role: 'beneficial_owner' }] });
+    expect(await liveSignerOrControlPersonEntry('control_person@example.test')).toBe(false);
+    state.db = fixture({ participants: [], persons: [person], relationships: [rel], investment: { stage: 'cancelled' } });
+    expect(await liveSignerOrControlPersonEntry('control_person@example.test')).toBe(false);
+    expect(state.writes).toEqual([]);
   });
 });
