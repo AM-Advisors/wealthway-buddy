@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { operationsNoticeUrl, verificationNeedsConfirmation, verificationNotice } from "./verification-alert-model";
+import { operationsNoticeUrl, verificationNeedsConfirmation, verificationNotice, verificationReviewTitle } from "./verification-alert-model";
 
 describe("verification confirmation alerts", () => {
+  it("names the person without changing the alert identity or destination", () => {
+    const unnamed = verificationNotice({ check: "KYC", status: "review", ref: "check-a" });
+    const named = verificationNotice({ check: "KYC", status: "review", ref: "check-a", subjectName: " Jane Sample " });
+    expect(named).toEqual({ ...unnamed, title: "Jane Sample | KYC requires confirmation" });
+    expect(verificationReviewTitle("KYC", "Jane Sample", true)).toBe("Jane Sample | Account KYC requires confirmation");
+    expect(verificationReviewTitle("KYC", "  ", true)).toBe("Account KYC requires confirmation");
+  });
   for (const check of ["KYC", "KYB", "AML"] as const) {
     it(`${check} review produces a distinct Operations notice`, () => {
       const notice = verificationNotice({ check, status: "review", ref: "fictional-check" });

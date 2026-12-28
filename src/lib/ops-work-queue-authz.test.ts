@@ -142,6 +142,26 @@ vi.mock("@/integrations/supabase/auth-middleware", () => ({ requireSupabaseAuth:
 
 const queue = await import("@/lib/ops-work-queue.server");
 
+describe("account identity alert names", () => {
+  it("names the exact account even without an application and never borrows an entity name", async () => {
+    tables["account_identity_checks"] = [{ id: "check-a", user_id: INVESTOR_1, status: "review", updated_at: "2026-03-01T00:00:00Z", provider_payload: "private-screening" }];
+    tables["investment_profiles"] = [{ id: "entity-a", owner_user_id: INVESTOR_1, legal_name: "Unrelated Entity" }];
+    try {
+      const items = await queue.pendingApprovalItemsForAlerts(contextFor(STAFF_ADMIN).supabase);
+      const item = items.find((i) => i.id === "account-kyc:check-a");
+      expect(item?.title).toBe("Investor One | Account KYC requires confirmation");
+      expect(item?.recordId).toBe(INVESTOR_1);
+      expect(item?.workflowState).toBe("review");
+      expect(item?.requiredAction).toBe("review");
+      expect(JSON.stringify(item)).not.toContain("private-screening");
+      expect(JSON.stringify(item)).not.toContain("one@test.test");
+    } finally {
+      delete tables["account_identity_checks"];
+      delete tables["investment_profiles"];
+    }
+  });
+});
+
 describe("who gets a queue at all", () => {
   it("gives an outsider nothing, not even an empty queue", async () => {
     await expect(queue.workQueue(contextFor(OUTSIDER))).rejects.toThrow(/Harmonious team/);

@@ -2,6 +2,12 @@ import { appUrl, safeInternalPath } from "@/lib/app-origins";
 
 export type VerificationCheck = "KYC" | "KYB" | "AML";
 
+/** Only a recorded name is included, never email or screening evidence. */
+export function verificationReviewTitle(check: VerificationCheck, name?: string | null, account = false): string {
+  const label = `${account ? "Account " : ""}${check} requires confirmation`;
+  return name?.trim() ? `${name.trim()} | ${label}` : label;
+}
+
 /** Processing is not a request for human confirmation. */
 export function verificationNeedsConfirmation(status: string | null | undefined): boolean {
   return ["review", "in_review", "requires_review", "needs_review", "flagged", "failed", "declined", "rejected"].includes(String(status ?? "").trim().toLowerCase().replace(/\s+/g, "_"));
@@ -14,11 +20,11 @@ export function operationsNoticeUrl(path?: string | null, offeringId?: string | 
   return appUrl("ops", safe === "/ops" || safe.startsWith("/ops/") ? safe : fallback);
 }
 
-export function verificationNotice(input: { check: VerificationCheck; status?: string | null | undefined; ref: string; offeringId?: string | null; path?: string | null }) {
+export function verificationNotice(input: { check: VerificationCheck; status?: string | null | undefined; ref: string; offeringId?: string | null; path?: string | null; subjectName?: string | null }) {
   if (!verificationNeedsConfirmation(input.status)) return null;
   return {
     kind: "verification_confirmation",
-    title: `${input.check} requires confirmation`,
+    title: verificationReviewTitle(input.check, input.subjectName),
     ref: `${input.check}:${input.ref}:${input.status}`,
     offeringId: input.offeringId ?? null,
     path: input.path ?? "/ops/queue",

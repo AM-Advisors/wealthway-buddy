@@ -203,8 +203,17 @@ export async function notifySubmission(n: SubmissionNotice): Promise<void> {
 }
 
 /** Called only after an authoritative verification result is saved. No provider details leave. */
-export async function notifyVerificationConfirmation(input: { check: VerificationCheck; status?: string | null | undefined; ref: string; offeringId?: string | null; path?: string | null }): Promise<void> {
-  const notice = verificationNotice(input);
+export async function notifyVerificationConfirmation(input: { check: VerificationCheck; status?: string | null | undefined; ref: string; offeringId?: string | null; path?: string | null; subjectUserId?: string | null }): Promise<void> {
+  if (!verificationNotice(input)) return;
+  let subjectName: string | null = null;
+  if (input.subjectUserId) {
+    try {
+      const db = await admin();
+      const { data, error } = await db.from("profiles").select("legal_name").eq("user_id", input.subjectUserId).maybeSingle();
+      if (!error) subjectName = data?.legal_name ?? null;
+    } catch { /* A missing name must not prevent the existing review alert. */ }
+  }
+  const notice = verificationNotice({ ...input, subjectName });
   if (notice) await notifySubmission(notice);
 }
 

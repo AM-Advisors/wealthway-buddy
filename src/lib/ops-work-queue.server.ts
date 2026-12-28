@@ -19,7 +19,7 @@ import { canonicalizeApplications } from "@/lib/verification-status";
 import { AsyncLocalStorage } from "node:async_hooks";
 
 import { requireOperations } from "@/lib/ops-access.functions";
-import { verificationNeedsConfirmation } from "@/lib/verification-alert-model";
+import { verificationNeedsConfirmation, verificationReviewTitle } from "@/lib/verification-alert-model";
 import { can, type OpsArea, type OpsCapability } from "@/lib/ops-capabilities";
 import { redactActivity } from "@/lib/ops-records";
 import { demoScopeFrom, isDemoItem, type DemoScope } from "@/lib/demo-fund";
@@ -411,9 +411,15 @@ async function identityItems(s: any, lookup: Lookup, now: Date) {
     safely(async () => rows(await s.from("investment_profiles").select("id,owner_user_id").limit(SOURCE_LIMIT))),
   ]);
   const byProfile = new Map(profiles.map((p: any) => [p.id, p]));
+  // Account checks identify the exact login person, not one of their investing entities.
+  const accountIds = [...new Set((accounts as any[]).map((c) => c.user_id).filter(Boolean))];
+  const accountProfiles = accountIds.length
+    ? await safely(async () => rows(await s.from("profiles").select("user_id,legal_name").in("user_id", accountIds)))
+    : [];
+  const accountNames = new Map<string, string>(accountProfiles.map((p: any) => [p.user_id, p.legal_name]));
   for (const c of accounts as any[]) {
     if (!verificationNeedsConfirmation(c.status)) continue;
-    out.push(build(lookup, now, { id: `account-kyc:${c.id}`, source: "onboarding.account_kyc", area: "onboarding", recordType: "investor", recordId: c.user_id, recordTab: "identity", title: "Account KYC requires confirmation", reason: "Identity verification needs a decision", workflowState: c.status, requiredAction: "review", at: c.updated_at }));
+    out.push(build(lookup, now, { id: `account-kyc:${c.id}`, source: "onboarding.account_kyc", area: "onboarding", recordType: "investor", recordId: c.user_id, recordTab: "identity", title: verificationReviewTitle("KYC", accountNames.get(c.user_id), true), reason: "Identity verification needs a decision", workflowState: c.status, requiredAction: "review", at: c.updated_at }));
   }
   for (const e of entities as any[]) {
     const profile = byProfile.get(e.profile_id) as any;
