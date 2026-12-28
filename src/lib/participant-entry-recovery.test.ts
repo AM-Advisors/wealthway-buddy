@@ -19,7 +19,7 @@ function fixture(options: { participants?: any[]; investment?: Record<string, un
     onboarding_participants: options.participants ?? [old, current],
     investor_onboardings: [{ id: 'trust', offering_id: 'fund', stage: 'signature', removed_at: null, merged_into_onboarding_id: null, investment_profile_id: 'profile', funded_amount_cents: 5_000_000, persons: { legal_first_name: 'Fictional', legal_last_name: 'Investor' }, offerings: { name: 'Fictional Fund' }, investment_profiles: { profile_type: options.profileType ?? 'trust', legal_name: 'Fictional Family Trust' }, ...options.investment }],
     investment_profiles: [{ id: 'profile', profile_type: options.profileType ?? 'trust', legal_name: 'Fictional Family Trust', details: {} }],
-    investment_profile_relationships: options.listed === false ? [] : [{ id: 'relationship', profile_id: 'profile', status: 'active', role: 'trustee', persons: { user_id: 'helper', email: 'helper@example.com', legal_first_name: 'Fictional', legal_last_name: 'Trustee' } }],
+    investment_profile_relationships: options.listed === false ? [] : [{ id: 'relationship', profile_id: 'profile', status: 'active', role: 'trustee', amendment_contract_only: false, persons: { user_id: 'helper', email: 'helper@example.com', legal_first_name: 'Fictional', legal_last_name: 'Trustee' } }],
   };
   return { from(table: string) {
     let data = rows[table] ?? [];

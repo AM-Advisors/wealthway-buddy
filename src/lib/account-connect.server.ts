@@ -4,7 +4,7 @@
  * email changes, and from the daily sweep. Connects only on a verified, exactly
  * matching email; a tax ID match alone opens a Harmonious review item.
  */
-import { decideTinMatch } from "@/lib/account-connect-model";
+import { decideTinMatch, emailConnects, literalEmailPattern } from "@/lib/account-connect-model";
 
 async function db() {
   return (await import("@/integrations/supabase/client.server")).supabaseAdmin as any;
@@ -21,9 +21,9 @@ export async function connectAccount(userId: string): Promise<ConnectResult> {
 
   // 1. Waiting invitations for this verified email.
   const { data: invites } = await d.from("fund_invitations")
-    .select("id, invite_role, offering_id, invited_by, status, expires_at, token")
-    .ilike("email", email).eq("status", "pending");
-  let live = ((invites ?? []) as any[]).filter((i) => !i.expires_at || new Date(i.expires_at) > new Date());
+    .select("id, email, invite_role, offering_id, invited_by, status, expires_at, token")
+    .ilike("email", literalEmailPattern(email)).eq("status", "pending");
+  let live = ((invites ?? []) as any[]).filter((i) => emailConnects(i.email, { email, verified: true }) && (!i.expires_at || new Date(i.expires_at) > new Date()));
   const investorIds = live.filter((i) => i.invite_role !== "fund_manager").map((i) => i.id);
   if (investorIds.length) {
     const { data: bound } = await d.from("investor_onboardings").select("invitation_id").in("invitation_id", investorIds);

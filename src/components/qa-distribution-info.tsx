@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { QaDistributionElection } from "@/components/qa-distribution-election";
 import { useQueryClient } from "@tanstack/react-query";
 
 import { Button } from "@/components/ui/button";
@@ -15,6 +16,7 @@ export function QaDistributionInfoCheck({ state }: { state: QaDistributionInfo }
   const refresh = () => { redraw((n) => n + 1); void queryClient.invalidateQueries(); };
   return (
     <section aria-label="Fictional distribution information requests" className="space-y-4">
+      <QaDistributionElection />
       <p className="text-sm text-muted-foreground">
         An invented distribution to five invented investors. Approving sends fictional emails only; nothing leaves the sandbox and nothing is paid.
       </p>

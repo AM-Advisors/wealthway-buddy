@@ -54,6 +54,11 @@ export function emailConnects(recordEmail: string | null | undefined, account: {
   return Boolean(account.verified && a && b && a === b);
 }
 
+/** ILIKE is a pattern operator; email underscores and percent signs must remain literal. */
+export function literalEmailPattern(email: string): string {
+  return email.trim().toLowerCase().replace(/[\\%_]/g, (character) => `\\${character}`);
+}
+
 /**
  * Order for the daily recovery sweep. Accounts with no person record of their own can link
  * straight to the investment recorded under their email, so they go first; accounts that already

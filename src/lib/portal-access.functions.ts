@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import { emailConnects, literalEmailPattern } from "@/lib/account-connect-model";
 
 import { requireSupabaseAuth, requireSupabaseAuthUnverified } from "@/lib/require-auth";
 
@@ -14,6 +15,7 @@ export const checkInviteEligibility = createServerFn({ method: "POST" })
   .validator((data: unknown) => emailSchema.parse(data))
   .handler(async ({ data }) => {
     const email = data.email.toLowerCase();
+    const pattern = literalEmailPattern(email);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
     // The fund team's own staff always keep access.
@@ -21,14 +23,14 @@ export const checkInviteEligibility = createServerFn({ method: "POST" })
 
     const { data: invite } = await supabaseAdmin
       .from("fund_invitations")
-      .select("id, status, expires_at")
-      .ilike("email", email)
+      .select("id, email, status, expires_at")
+      .ilike("email", pattern)
       .limit(5);
 
     const hasInvite = (invite ?? []).some(
-      (row: any) =>
+      (row: any) => emailConnects(row.email, { email, verified: true }) && (
         row.status === "accepted" ||
-        (row.status === "pending" && (!row.expires_at || new Date(row.expires_at) > new Date())),
+        (row.status === "pending" && (!row.expires_at || new Date(row.expires_at) > new Date()))),
     );
     if (hasInvite) return { eligible: true };
 
@@ -36,7 +38,6 @@ export const checkInviteEligibility = createServerFn({ method: "POST" })
     // email connects to those entries automatically (connect_listed_entries), so no separate
     // fund invitation is needed. Exact match only; ilike alone treats "_" as a wildcard.
     const exact = (rows: any[] | null, col = "email") => (rows ?? []).some((r) => String(r[col] ?? "").trim().toLowerCase() === email);
-    const pattern = email.replace(/[\\%_]/g, (m) => `\\${m}`);
     // Already connected to a login under another address: creating a second account would split
     // their records. Staff correct the email on View account instead.
     const { data: linkedPeople } = await supabaseAdmin
@@ -65,7 +66,7 @@ export const checkInviteEligibility = createServerFn({ method: "POST" })
       .from("persons").select("id, email, user_id, merged_into_person_id").ilike("email", pattern).is("user_id", null).is("merged_into_person_id", null).limit(5);
     const preparedRows = ((prepared ?? []) as any[]).map((r) => ({ id: String(r.id), email: r.email as string | null, userId: r.user_id as string | null, merged: Boolean(r.merged_into_person_id) }));
     if (preparedRows.length) {
-      const { data: liveOnbs } = await supabaseAdmin.from("investor_onboardings").select("person_id").in("person_id", preparedRows.map((r) => r.id)).is("removed_at", null).limit(20);
+      const { data: liveOnbs } = await supabaseAdmin.from("investor_onboardings").select("person_id").in("person_id", preparedRows.map((r) => r.id)).is("removed_at", null).is("merged_into_onboarding_id", null).not("stage", "in", "(declined,cancelled)").limit(20);
       const { preparedInvestorMaySignUp } = await import("@/lib/investor-record-model");
       if (preparedInvestorMaySignUp(email, preparedRows, ((liveOnbs ?? []) as any[]).map((o) => String(o.person_id)))) return { eligible: true };
     }
@@ -73,10 +74,10 @@ export const checkInviteEligibility = createServerFn({ method: "POST" })
     // Someone who already has a profile with access (added manually by an admin).
     const { data: profile } = await supabaseAdmin
       .from("profiles")
-      .select("user_id")
-      .ilike("email", email)
+      .select("user_id, email")
+      .ilike("email", pattern)
       .maybeSingle();
-    if (profile?.user_id) {
+    if (profile?.user_id && emailConnects(profile.email, { email, verified: true })) {
       const [{ data: roles }, { data: access }] = await Promise.all([
         supabaseAdmin.from("user_roles").select("role").eq("user_id", profile.user_id),
         supabaseAdmin

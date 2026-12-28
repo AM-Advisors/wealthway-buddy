@@ -1,5 +1,17 @@
 # Roadmap
 
+## 1836 access and distribution remediation
+- [x] Read-only reconciliation of current investors, delivery evidence, access paths, exceptions and distribution sources.
+- [x] Prepare fictional election and separate-batch readiness preview, including proposed Alpha SPV and existing-1836 reinvestment choices; no production persistence or payment.
+- [x] Test authorization, election history, allocation/destination version guards, duplicate prevention and held/ready separation.
+- [x] Deliver manager-safe reconciliation and technical release/rollback checklist.
+- Live elections, dates, destination approval, Joel access, emails, record corrections and distribution creation remain held for explicit approval and exact source evidence.
+
+- [x] Tighten exact-email searches/claims in preview; 202 focused checks and fictional desktop/phone election flows pass.
+- [ ] Registration enumeration redesign and authenticated end-to-end sign-in verification: held pending an isolated test environment and explicit release approval.
+- [ ] Durable elections/batch reservation, live status report and intake wiring: held for approved source allocation, migration permission and separate destination/date approvals.
+- [ ] Joel access, Lyndsey association, Bradley disposition, stale-summary refresh, compliance/bank/signature reviews and retries: held for verified evidence and explicit action approval.
+
 ## 1836 investor sign-up
 - [x] Investors the fund team recorded on a live investment can create an account with that email (no separate invitation needed); linking still requires the confirmed address. Rule test and stubbed preview sign-up check pass.
 - [x] Published Dec 28 at the user's direction; live sign-up gate confirmed with a stubbed request (no account created).

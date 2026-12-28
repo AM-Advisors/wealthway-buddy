@@ -1,4 +1,5 @@
 import { investmentAmountCents } from "@/lib/investment-amounts";
+import { emailConnects, literalEmailPattern } from "@/lib/account-connect-model";
 import { onboardingSigningLabel } from "@/lib/investment-lifecycle";
 import { isEntityProfile } from "./investor-perspective";
 import { profileTaxIdType, type ProfileTaxIdType } from "./trust-tax-id";
@@ -1249,8 +1250,8 @@ async function completePreparedClaim(userId: string, personId: string) {
 export async function claimPreparedRecords(userId: string): Promise<{ claimed: boolean; review?: boolean; reviewOfferingIds?: string[] }> {
   const { data: me } = await db().auth.admin.getUserById(userId);
   const email = normEmail(me?.user?.email);
-  const { data: unclaimed } = email ? await db().from("persons").select("id").is("user_id", null).is("merged_into_person_id", null).ilike("email", email).limit(5) : { data: [] };
-  const list = (unclaimed ?? []) as any[];
+  const { data: unclaimed } = email ? await db().from("persons").select("id, email").is("user_id", null).is("merged_into_person_id", null).ilike("email", literalEmailPattern(email)).limit(5) : { data: [] };
+  const list = ((unclaimed ?? []) as any[]).filter((p) => emailConnects(p.email, { email, verified: Boolean(me?.user?.email_confirmed_at) }));
   const { data: own } = list.length ? await db().from("persons").select("id, email, entry_source, kyc_status, aml_status").eq("user_id", userId).is("merged_into_person_id", null).maybeSingle() : { data: null };
   const plan = planClaim({ emailVerified: Boolean(email && me?.user?.email_confirmed_at), unclaimedCandidateIds: list.map((p) => p.id), ownPersonId: (own as any)?.id ?? null });
   if (plan.kind === "none") return { claimed: false };

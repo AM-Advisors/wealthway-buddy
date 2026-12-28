@@ -1,7 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { decideTinMatch, emailConnects, sweepOrder } from "./account-connect-model";
+import { decideTinMatch, emailConnects, literalEmailPattern, sweepOrder } from "./account-connect-model";
 
 describe("account connection rules", () => {
+  it("keeps email pattern characters literal and normalizes case", () => {
+    expect(literalEmailPattern(" Investor_Name%test@Example.com ")).toBe("investor\\_name\\%test@example.com");
+    expect(literalEmailPattern("a\\b@example.test")).toBe("a\\\\b@example.test");
+  });
+  it("never treats underscores or percent signs as a matching account", () => {
+    expect(emailConnects("investorXname@example.test", { email: "investor_name@example.test", verified: true })).toBe(false);
+    expect(emailConnects("investorXYZ@example.test", { email: "investor%@example.test", verified: true })).toBe(false);
+  });
   it("connects a verified matching email", () => {
     expect(emailConnects("Calvin@Example.com", { email: "calvin@example.com", verified: true })).toBe(true);
   });
