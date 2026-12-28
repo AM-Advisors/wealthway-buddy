@@ -4,7 +4,7 @@ import { useServerFn } from '@tanstack/react-start';
 import { usePlaidLink } from 'react-plaid-link';
 import { Banknote, Landmark, RefreshCw, Unplug } from 'lucide-react';
 import { toast } from 'sonner';
-import { ACCOUNT_FEED_CONSENT_VERSION, feedTotals, type AccountFeedKind } from '@/lib/account-aggregation';
+import { ACCOUNT_FEED_CONSENT_VERSION, feedTotals, personalFeedLockReason, type AccountFeedKind } from '@/lib/account-aggregation';
 import { getPersonalAccountFeeds, startPersonalAccountFeed, finishPersonalAccountFeed, refreshPersonalAccountFeed, disconnectPersonalAccountFeed } from '@/lib/account-aggregation.functions';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -17,6 +17,7 @@ export function PersonalAccountFeeds() {
   const qc = useQueryClient();
   const { data, isPending, error } = useQuery({ queryKey: ['personal-account-feeds'], queryFn: () => load() });
   const [consent, setConsent] = useState<{ kind: AccountFeedKind; connectionId?: string } | null>(null);
+  const bankLockReason = personalFeedLockReason('bank');
   const [checked, setChecked] = useState(false), [busy, setBusy] = useState(false), [unlink, setUnlink] = useState<string | null>(null);
   const [pending, setPending] = useState<{ linkToken: string; consentId: string } | null>(null);
   const invalidate = () => qc.invalidateQueries({ queryKey: ['personal-account-feeds'] });
@@ -51,9 +52,10 @@ export function PersonalAccountFeeds() {
   };
   return <section className="space-y-5 border-b py-6">
     <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-xl">Connected accounts</h2><div className="flex flex-wrap gap-2">
-      <Button variant="outline" disabled={!data?.configured || busy} onClick={() => { setChecked(false); setConsent({ kind: 'bank' }); }}><Banknote className="mr-2 size-4"/>Connect bank</Button>
+      <Button variant="outline" disabled={Boolean(bankLockReason) || !data?.configured || busy} onClick={() => { setChecked(false); setConsent({ kind: 'bank' }); }}><Banknote className="mr-2 size-4"/>Connect bank</Button>
       <Button variant="outline" disabled={!data?.configured || busy} onClick={() => { setChecked(false); setConsent({ kind: 'brokerage' }); }}><Landmark className="mr-2 size-4"/>Connect brokerage</Button>
     </div></div>
+    {bankLockReason ? <p className="text-sm text-muted-foreground">{bankLockReason}</p> : null}
     {isPending ? <p>Loading connected accounts…</p> : error ? <p role="alert" className="text-destructive">{error.message}</p> : null}
     {data && !data.configured ? <p className="text-muted-foreground">Account feeds are awaiting connection setup.</p> : null}
     {data?.testMode ? <Badge variant="outline">Test connections only · live feeds not enabled</Badge> : null}
@@ -62,7 +64,7 @@ export function PersonalAccountFeeds() {
     {data?.snapshots.length ? <div className="flex flex-wrap gap-8 border-y py-4">{feedTotals(data.snapshots).map(t => <div key={t.currency}><p className="text-sm text-muted-foreground">Connected account value · {t.currency}</p><p className="text-2xl">{money(t.valueCents, t.currency)}</p></div>)}</div> : null}
     {data?.connections.filter(c => c.status !== 'disconnected').map(c => <div key={c.id} className="space-y-3 border-b pb-5">
       <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="font-medium">{c.institution_name ?? (c.feed_kind === 'bank' ? 'Bank connection' : 'Brokerage connection')}</h3><p className="text-xs text-muted-foreground">{c.last_synced_at ? `Last retrieved ${new Date(c.last_synced_at).toLocaleString('en-US')}` : 'Awaiting first account snapshot'}</p></div>
-        <div className="flex flex-wrap gap-2"><Badge variant="outline">{c.status === 'needs_reconnect' ? 'Reconnect required' : 'Connected'}</Badge>{c.status === 'needs_reconnect' ? <Button size="sm" disabled={busy} onClick={() => { setChecked(false); setConsent({ kind: c.feed_kind as AccountFeedKind, connectionId: c.id }); }}>Reconnect</Button> : <Button size="icon" variant="outline" title="Refresh accounts" aria-label="Refresh accounts" disabled={busy} onClick={() => void runRefresh(c.id)}><RefreshCw className="size-4"/></Button>}<Button size="icon" variant="ghost" title="Disconnect accounts" aria-label="Disconnect accounts" disabled={busy} onClick={() => setUnlink(c.id)}><Unplug className="size-4"/></Button></div></div>
+        <div className="flex flex-wrap gap-2"><Badge variant="outline">{c.status === 'needs_reconnect' ? 'Reconnect required' : 'Connected'}</Badge>{c.status === 'needs_reconnect' ? <Button size="sm" disabled={busy || Boolean(personalFeedLockReason(c.feed_kind as AccountFeedKind))} onClick={() => { setChecked(false); setConsent({ kind: c.feed_kind as AccountFeedKind, connectionId: c.id }); }}>Reconnect</Button> : <Button size="icon" variant="outline" title="Refresh accounts" aria-label="Refresh accounts" disabled={busy} onClick={() => void runRefresh(c.id)}><RefreshCw className="size-4"/></Button>}<Button size="icon" variant="ghost" title="Disconnect accounts" aria-label="Disconnect accounts" disabled={busy} onClick={() => setUnlink(c.id)}><Unplug className="size-4"/></Button></div></div>
       {data.snapshots.filter(a => a.connection_id === c.id).map(a => <div key={a.provider_account_id} className="space-y-2">
         <div className="flex flex-wrap justify-between gap-2 text-sm"><span className="font-medium">{a.account_name}{a.account_mask ? ` · ••••${a.account_mask}` : ''}</span><span>{money(a.current_balance_cents, a.currency)}</span></div>
         <p className="text-xs text-muted-foreground">{a.account_subtype ?? a.account_type} · {a.currency}{a.provider_as_of ? ` · Institution updated ${new Date(a.provider_as_of).toLocaleString('en-US')}` : ' · Institution update time unavailable'}</p>

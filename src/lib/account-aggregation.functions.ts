@@ -1,7 +1,7 @@
 import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
 import { requireSupabaseAuth } from './require-auth';
-import { ACCOUNT_FEED_CONSENT_VERSION, latestFeedSnapshots, type AccountSnapshot } from './account-aggregation';
+import { ACCOUNT_FEED_CONSENT_VERSION, latestFeedSnapshots, personalFeedLockReason, type AccountSnapshot } from './account-aggregation';
 
 export const getPersonalAccountFeeds = createServerFn({ method: 'GET' }).middleware([requireSupabaseAuth]).handler(async ({ context }) => {
   const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
@@ -17,6 +17,8 @@ export const getPersonalAccountFeeds = createServerFn({ method: 'GET' }).middlew
 export const startPersonalAccountFeed = createServerFn({ method: 'POST' }).middleware([requireSupabaseAuth])
   .validator((d: unknown) => z.object({ kind: z.enum(['bank', 'brokerage']), consent: z.literal(true), consentVersion: z.literal(ACCOUNT_FEED_CONSENT_VERSION), connectionId: z.string().uuid().optional() }).parse(d))
   .handler(async ({ context, data }) => {
+    const lockReason = personalFeedLockReason(data.kind);
+    if (lockReason) throw new Error(lockReason);
     const { startAccountFeedLink, accountFeedConfiguration } = await import('./account-aggregation-provider.server');
     if (!accountFeedConfiguration().configured) throw new Error('Account connections are not configured yet.');
     const { ownedFeedConnection, decryptConnectionKey, appendFeedEvent } = await import('./account-aggregation.server');
@@ -35,6 +37,8 @@ export const finishPersonalAccountFeed = createServerFn({ method: 'POST' }).midd
     const detail = consent.data.detail as { kind?: string; version?: string };
     const kind = detail.kind;
     if ((kind !== 'bank' && kind !== 'brokerage') || detail.version !== ACCOUNT_FEED_CONSENT_VERSION) throw new Error('Please confirm the current account consent.');
+    const lockReason = personalFeedLockReason(kind);
+    if (lockReason) throw new Error(lockReason);
     const { ownedFeedConnection, encryptConnectionKey, appendFeedEvent, refreshOwnedAccountFeed } = await import('./account-aggregation.server');
     let connectionId = consent.data.connection_id;
     if (connectionId) await ownedFeedConnection(context.userId, connectionId);

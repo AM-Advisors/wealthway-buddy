@@ -1,5 +1,10 @@
 export const ACCOUNT_FEED_CONSENT_VERSION = '2026-10-21';
 export type AccountFeedKind = 'bank' | 'brokerage';
+export const PERSONAL_BANK_FEED_LOCKED = true;
+export const PERSONAL_BANK_FEED_LOCK_MESSAGE = 'Bank connections are currently locked. Contact the Harmonious team to have this unlocked.';
+export function personalFeedLockReason(kind: AccountFeedKind): string | null {
+  return kind === 'bank' && PERSONAL_BANK_FEED_LOCKED ? PERSONAL_BANK_FEED_LOCK_MESSAGE : null;
+}
 export type FeedHolding = {
   securityId: string; name: string; ticker: string | null; quantity: number | null;
   valueCents: number | null; costCents: number | null; currency: string | null; priceAsOf: string | null;
