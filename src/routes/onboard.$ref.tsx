@@ -30,7 +30,6 @@ export const Route = createFileRoute("/onboard/$ref")({
   beforeLoad: async ({ params }) => {
     // Lets the fund manager see the invitation was clicked, even before sign-in.
     void noteInvitationOpenedFn({ data: { reference: params.ref } }).catch(() => null);
-
   },
   component: InvitationEntry,
 });

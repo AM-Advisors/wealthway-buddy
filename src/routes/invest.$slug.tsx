@@ -1,4 +1,4 @@
-import { createFileRoute, notFound, useNavigate, useSearch } from "@tanstack/react-router";
+import { createFileRoute, notFound, useNavigate, useLocation, useHydrated } from "@tanstack/react-router";
 import { useMutation } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
@@ -48,14 +48,17 @@ export const Route = createFileRoute("/invest/$slug")({
 });
 
 function InvestEntry() {
-  const { invite } = useSearch({ from: "/invest/$slug" });
+  const hydrated = useHydrated();
+  useLocation({ select: (location) => location.searchStr });
   const { slug } = Route.useParams();
-  return invite ? <main className="mx-auto max-w-3xl px-4 py-16"><InvitationLinkGate reference={invite} fund={slug}><InvestLanding /></InvitationLinkGate></main> : <InvestLanding />;
+  // Read the original URL after hydration: parsed search can turn numeric references into rounded numbers.
+  if (!hydrated) return <p className="mx-auto max-w-3xl px-4 py-16">Checking your invitation…</p>;
+  const invite = new URLSearchParams(window.location.search).get("invite");
+  return invite ? <div className="mx-auto max-w-3xl px-4 py-16"><InvitationLinkGate reference={invite} fund={slug}><InvestLanding invite={invite} /></InvitationLinkGate></div> : <InvestLanding />;
 }
 
-function InvestLanding() {
+function InvestLanding({ invite }: { invite?: string }) {
   const { fund } = Route.useLoaderData();
-  const { invite } = useSearch({ from: "/invest/$slug" });
   const { slug } = Route.useParams();
   const navigate = useNavigate();
   const { user, loading } = useAuth();

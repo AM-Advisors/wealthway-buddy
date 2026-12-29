@@ -2055,5 +2055,5 @@
 ## Expired investor invitation recovery
 - [x] Add private hashed-reference history and atomic email recovery coordination without granting access.
 - [x] Add automatic expired-email recovery and a truthful email-check prompt on both invitation entries.
-- [ ] Verify rules and fictional desktop/phone recovery; no real email or investor edits.
-- Publishing and real signed-in delivery verification remain pending.
+- [x] Verify 127 invitation checks and fictional desktop/phone recovery, retries, both entries and unchanged active-link sign-in; no real email or investor edits.
+- Publishing and real signed-in delivery verification remain pending. References replaced before recovery history existed may still require a fund-team resend.

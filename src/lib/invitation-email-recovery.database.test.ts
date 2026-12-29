@@ -18,6 +18,7 @@ beforeAll(async () => {
     create table investor_onboardings(id uuid primary key,invitation_id uuid,investor_user_id uuid,removed_at timestamptz,stage text);
     insert into offerings values('${fund}','Fictional fund','fictional-fund');`);
   await db.exec(readFileSync(new URL("../../drizzle/migrations/0522_expired_investor_email_recovery.sql", import.meta.url), "utf8"));
+  await db.exec(readFileSync(new URL("../../drizzle/migrations/0523_private_invitation_recovery_grants.sql", import.meta.url), "utf8"));
 }, 30000);
 afterAll(() => db.close());
 beforeEach(async () => {
@@ -101,6 +102,7 @@ describe("atomic invitation recovery", () => {
   it("keeps reference lookup and recovery private to the server service", async () => {
     expect((await db.query("select has_function_privilege('authenticated','prepare_invitation_email_recovery(text,uuid,text,text)','EXECUTE') as auth,has_function_privilege('anon','prepare_invitation_email_recovery(text,uuid,text,text)','EXECUTE') as anon")).rows).toEqual([{auth:false,anon:false}]);
     expect((await db.query("select relrowsecurity from pg_class where relname in ('invitation_recovery_references','invitation_email_recoveries')")).rows).toEqual([{relrowsecurity:true},{relrowsecurity:true}]);
+    expect((await db.query("select has_table_privilege('anon','invitation_recovery_references','SELECT') as anon,has_table_privilege('authenticated','invitation_email_recoveries','SELECT') as auth")).rows).toEqual([{anon:false,auth:false}]);
     expect((await db.query("select reference_hash from invitation_recovery_references")).rows).toEqual([{reference_hash:hash(old)}]);
   });
 });

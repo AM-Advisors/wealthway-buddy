@@ -109,7 +109,7 @@ export const INVITATION_STATUSES = [
 ] as const;
 export type InvitationStatus = (typeof INVITATION_STATUSES)[number];
 
-const TERMINAL_INVITATION: ReadonlySet<string> = new Set(["expired", "declined", "cancelled", "revoked"]);
+const TERMINAL_INVITATION: ReadonlySet<string> = new Set(["expired", "declined", "cancelled", "revoked", "disabled"]);
 
 /**
  * An invitation is a pointer, never an authorization. It can be usable or not;

@@ -3662,6 +3662,13 @@
       "when": 1798534006966,
       "tag": "0522_expired_investor_email_recovery",
       "breakpoints": true
+    },
+    {
+      "idx": 523,
+      "version": "7",
+      "when": 1798534552175,
+      "tag": "0523_private_invitation_recovery_grants",
+      "breakpoints": true
     }
   ]
 }

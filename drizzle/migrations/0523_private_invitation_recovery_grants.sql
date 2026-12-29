@@ -1,0 +1,2 @@
+REVOKE ALL ON public.invitation_recovery_references, public.invitation_email_recoveries FROM PUBLIC, anon, authenticated;
+GRANT ALL ON public.invitation_recovery_references, public.invitation_email_recoveries TO service_role;
