@@ -106,6 +106,27 @@ export const Route = createFileRoute("/api/public/webhooks/didit")({
         } catch { manualError = manualError ?? "person_verification_write_failed"; }
         if (personLinked > 0) manual = { ...manual, linked: manual.linked + personLinked };
 
+        // Company checks the platform started land on that investor's company check. Checks started elsewhere fall through.
+        if (sessionId && (body["session_kind"] === "business" || (body["decision"] as any)?.session_kind === "business")) {
+          try {
+            const { applyCompanyCheckNotice } = await import("@/lib/entity-check.server");
+            const decision = (body["decision"] ?? null) as Record<string, any> | null;
+            const company = await applyCompanyCheckNotice({
+              sessionId,
+              vendorData: body["vendor_data"] ? String(body["vendor_data"]) : decision?.["vendor_data"] ? String(decision["vendor_data"]) : null,
+              status,
+              decision: fullPayloadVerified ? decision : null,
+            });
+            if (company.matched) {
+              if (!(await finish(null, manualError))) return new Response("storage error", { status: 503 });
+              return Response.json({ ok: !manualError, company: true }, { status: manualError ? 503 : 200 });
+            }
+          } catch {
+            await finish(null, "company_check_processing_failed");
+            return new Response("verification processing incomplete", { status: 503 });
+          }
+        }
+
         // Account-level identity checks (portal access gate) are handled separately.
         try {
           const acct = await import("@/lib/account-kyc.server");

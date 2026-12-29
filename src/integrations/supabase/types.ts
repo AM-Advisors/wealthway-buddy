@@ -18635,6 +18635,82 @@ export type Database = {
           },
         ]
       }
+      entity_check_results: {
+        Row: {
+          candidates: Json | null
+          created_at: string
+          id: string
+          last_sent_at: string | null
+          link_url: string | null
+          method: string
+          note: string | null
+          offering_id: string | null
+          onboarding_id: string | null
+          profile_id: string
+          provider_ref: string | null
+          provider_status: string | null
+          sent_to: string | null
+          started_by: string | null
+          status: string
+          summary: NonNullable<Json>
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          candidates?: Json | null
+          created_at?: string
+          id?: string
+          last_sent_at?: string | null
+          link_url?: string | null
+          method: string
+          note?: string | null
+          offering_id?: string | null
+          onboarding_id?: string | null
+          profile_id: string
+          provider_ref?: string | null
+          provider_status?: string | null
+          sent_to?: string | null
+          started_by?: string | null
+          status: string
+          summary?: NonNullable<Json>
+          updated_at?: string
+        }
+        Update: {
+          candidates?: Json | null
+          created_at?: string
+          id?: string
+          last_sent_at?: string | null
+          link_url?: string | null
+          method?: string
+          note?: string | null
+          offering_id?: string | null
+          onboarding_id?: string | null
+          profile_id?: string
+          provider_ref?: string | null
+          provider_status?: string | null
+          sent_to?: string | null
+          started_by?: string | null
+          status?: string
+          summary?: NonNullable<Json>
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "entity_check_results_onboarding_id_fkey"
+            columns: ["onboarding_id"]
+            isOneToOne: false
+            referencedRelation: "investor_onboardings"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "entity_check_results_profile_id_fkey"
+            columns: ["profile_id"]
+            isOneToOne: false
+            referencedRelation: "investment_profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       entity_verifications: {
         Row: {
           address_line1: string | null
@@ -39087,6 +39163,7 @@ export type Database = {
           date_formed: string | null
           demo_marked_at: string | null
           demo_marked_by: string | null
+          didit_kyb_workflow_id: string | null
           didit_workflow_id: string | null
           drive_folder_url: string | null
           drive_links: NonNullable<Json>
@@ -39183,6 +39260,7 @@ export type Database = {
           date_formed?: string | null
           demo_marked_at?: string | null
           demo_marked_by?: string | null
+          didit_kyb_workflow_id?: string | null
           didit_workflow_id?: string | null
           drive_folder_url?: string | null
           drive_links?: NonNullable<Json>
@@ -39278,6 +39356,7 @@ export type Database = {
           date_formed?: string | null
           demo_marked_at?: string | null
           demo_marked_by?: string | null
+          didit_kyb_workflow_id?: string | null
           didit_workflow_id?: string | null
           drive_folder_url?: string | null
           drive_links?: NonNullable<Json>

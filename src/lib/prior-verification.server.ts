@@ -228,7 +228,9 @@ export async function runAutomaticEntityVerification(userId: string, onboardingI
   const notice = { ref: `${row.id}:${now}`, offeringId: row.offering_id, subjectName: name, subjectProfileId: ent.profile.id, subjectOnboardingId: row.id, path: `/ops/fund/${encodeURIComponent(row.offering_id)}/investor/${encodeURIComponent(row.id)}` };
   await notifyVerificationConfirmation({ ...notice, check: "KYB", status: patch.kyb_status ?? "approved" });
   await notifyVerificationConfirmation({ ...notice, ref: `${notice.ref}:entity`, check: "AML", status: entityAml });
-  return { alreadyComplete: false, kyb: patch.kyb_status ?? "approved", entityAml };
+  // Registry record for the Company check card; evidence only, skipped when a lookup is already on file.
+  const registry = await (await import("@/lib/entity-check.server")).lookupIfNone(userId, onboardingId);
+  return { alreadyComplete: false, kyb: patch.kyb_status ?? "approved", entityAml, registryLookup: registry.ran ? (registry as any).status ?? null : null };
 }
 
 /** Harmonious decides a business check waiting for review; approval refreshes every investment on the profile. */

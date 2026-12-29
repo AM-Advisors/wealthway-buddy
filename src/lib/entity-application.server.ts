@@ -219,6 +219,8 @@ export async function submitApplication(userId: string, profileId: string) {
   }).eq("id", ev.id).eq("updated_at", ev.updated_at).neq("kyb_status", "approved").select("id").single();
   if (error) throw new Error("The application couldn't be submitted. Please try again.");
   await log(db, profileId, userId, "entity_application_submitted", { screening });
+  // The registry lookup runs once on the next scheduled pass; it adds evidence and never approves.
+  await (await import("@/lib/entity-check.server")).queueCompanyLookup(profileId, userId);
   const { notifyVerificationConfirmation } = await import("@/lib/ops-slack-notify.server");
   await notifyVerificationConfirmation({
     check: "KYB",

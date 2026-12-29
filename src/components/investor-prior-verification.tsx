@@ -67,7 +67,7 @@ export function InvestorPriorVerification({ onboardingId, onSaved }: { onboardin
       if (r.alreadyComplete) toast.success("The business check is already complete.");
       else if (r.entityAml === "review" || r.entityAml === "declined") toast.warning("The automatic screening needs Harmonious review. The business check has not been approved.");
       else toast.success("Automatic screening finished. The business details are waiting for Harmonious review.");
-      qc.invalidateQueries({ queryKey: key }); onSaved?.();
+      qc.invalidateQueries({ queryKey: key }); qc.invalidateQueries({ queryKey: ["company-check", onboardingId] }); onSaved?.();
     },
     onError: (err) => toast.error((err as Error).message),
   });

@@ -2079,3 +2079,14 @@
 - [ ] Help page needs approval in the Help center before fund managers can see it.
 - [ ] Manager guide PDF not regenerated.
 - [ ] Not exercised against real records: the live board reader, a real reminder email, a real request, and the scheduled check (none run until published).
+
+## Full company check on company and fund investors (approved Dec 29)
+- [x] Company check card under Verification & actions: registry record, told beside registry, officers and owners, documents, screening, questionnaire answers, warnings, listed people and check history.
+- [x] Automatic lookup from details on file (one exact match is retrieved; otherwise a reviewer picks); queued once when a company's details are submitted and run by the existing scheduled job.
+- [x] Full check by link to a contact already on the investment; one email, re-send at most once a day, expired links replaced; results land on the investor and move the check to review only.
+- [x] Finished company checks are now read from the address that answers for them.
+- [x] Harmonious-only list of earlier checks with no investor, attached one at a time by explicit choice.
+- [x] Rule tests, access tests and fictional desktop/phone walkthrough pass.
+- [ ] Not exercised against real records: a real lookup, a real full check link and email, a real provider notice, and the card on a real investor (none run until published).
+- [ ] Per-fund company check setups exist with the provider but are not recorded on the funds; every fund uses the general setup until they are.
+- [ ] The 6 earlier checks with full results are still unattached; Harmonious attaches each from the matching investor's record after publishing.

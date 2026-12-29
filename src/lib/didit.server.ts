@@ -155,6 +155,12 @@ export function amlStatusFromDecision(decision: any): { status: CheckStatus; mat
   return { status, matches };
 }
 
+/** Where a finished check is read from: the address for people first, then the one company checks answer on. */
+export function decisionUrls(sessionId: string): string[] {
+  const id = encodeURIComponent(sessionId);
+  return [`https://verification.didit.me/v2/session/${id}/decision/`, `https://verification.didit.me/v3/session/${id}/decision/`];
+}
+
 /**
  * Fetches a session's decision from Didit. Used when a webhook arrives for a
  * session we have not recorded locally (e.g. started outside the portal), so we
@@ -166,15 +172,16 @@ export async function fetchDiditSessionDecision(
   const apiKey = process.env["DIDIT_API_KEY"];
   if (!apiKey || !sessionId) return null;
   try {
-    const res = await fetch(
-      `https://verification.didit.me/v2/session/${encodeURIComponent(sessionId)}/decision/`,
-      { headers: { "x-api-key": apiKey, accept: "application/json" }, signal: AbortSignal.timeout(8000) },
-    );
-    if (!res.ok) {
-      console.error("[didit] decision fetch failed", sessionId, res.status);
-      return null;
+    let lastStatus = 0;
+    for (const url of decisionUrls(sessionId)) {
+      const res = await fetch(url, { headers: { "x-api-key": apiKey, accept: "application/json" }, signal: AbortSignal.timeout(8000) });
+      if (res.ok) return (await res.json()) as Record<string, any>;
+      lastStatus = res.status;
+      // Company checks answer "not found" on the first address; anything else is a real failure.
+      if (res.status !== 404) break;
     }
-    return (await res.json()) as Record<string, any>;
+    console.error("[didit] decision fetch failed", sessionId, lastStatus);
+    return null;
   } catch (e) {
     console.error("[didit] decision fetch error", e instanceof Error ? e.message : String(e));
     return null;

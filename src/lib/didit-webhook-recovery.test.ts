@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createHmac } from 'node:crypto';
 
 const state = vi.hoisted(() => ({
-  events: [] as any[], manual: vi.fn(), account: vi.fn(), accountApply: vi.fn(), fetch: vi.fn(), failLog: false,
+  events: [] as any[], manual: vi.fn(), account: vi.fn(), accountApply: vi.fn(), fetch: vi.fn(), company: vi.fn(), failLog: false,
 }));
 vi.mock('@tanstack/react-router', () => ({ createFileRoute: () => (options: any) => options }));
 vi.mock('@/integrations/supabase/client.server', () => ({ supabaseAdmin: {
@@ -30,6 +30,8 @@ vi.mock('@/lib/didit-auto-apply.server', () => ({ autoApplyDiditSession: state.m
 vi.mock('@/lib/account-kyc.server', () => ({ accountCheckByProviderRef: state.account, isAccountDecisionEvent: (kind: string) => kind === 'status.updated', applyAccountDecision: state.accountApply }));
 vi.mock('@/lib/kyc-verification.server', () => ({ resolveVerification: async () => null, ensureVerification: vi.fn(), syncVerification: vi.fn() }));
 vi.mock('@/lib/manager-alerts.server', () => ({ drainManagerAlerts: vi.fn() }));
+vi.mock('@/lib/person-kyc-link.server', () => ({ applyPersonKycLinkSession: async () => ({ linked: 0, status: null }) }));
+vi.mock('@/lib/entity-check.server', () => ({ applyCompanyCheckNotice: state.company }));
 vi.mock('@/lib/fund-verification-link.server', () => ({ noteFundLinkSession: vi.fn() }));
 import { Route } from '@/routes/api/public/webhooks/didit';
 
@@ -51,7 +53,7 @@ beforeEach(() => {
   vi.clearAllMocks(); vi.stubEnv('DIDIT_WEBHOOK_SECRET', secret);
   state.events = []; state.failLog = false;
   state.manual.mockResolvedValue({ linked: 1, applied: 1, failed: 0 });
-  state.account.mockResolvedValue(null); state.accountApply.mockResolvedValue(undefined); state.fetch.mockResolvedValue(null);
+  state.account.mockResolvedValue(null); state.company.mockResolvedValue({ matched: false }); state.accountApply.mockResolvedValue(undefined); state.fetch.mockResolvedValue(null);
 });
 describe('authenticated verification callback lifecycle', () => {
   it('passes full signed evidence to manual write-back and records completion', async () => {
@@ -108,5 +110,36 @@ describe('authenticated verification callback lifecycle', () => {
     state.failLog = true;
     expect((await handler({ request: request() })).status).toBe(503);
     expect(state.events[0]?.processed_at).toBeNull();
+  });
+});
+
+describe('company check notices', () => {
+  const company = () => ({ ...body(), event_id: 'synthetic-company-event', session_kind: 'business', decision: { session_kind: 'business', status: 'Approved', vendor_data: '22222222-2222-4222-8222-222222222222' } });
+  beforeEach(() => { state.manual.mockResolvedValue({ linked: 0, applied: 0, failed: 0 }); });
+  it('lands a check the platform started on its investor and stops there', async () => {
+    state.company.mockResolvedValue({ matched: true, status: 'finished' });
+    const res = await handler({ request: request(company()) });
+    expect(res.status).toBe(200); expect(await res.json()).toEqual({ ok: true, company: true });
+    expect(state.company).toHaveBeenCalledWith(expect.objectContaining({ sessionId: sid, vendorData: '22222222-2222-4222-8222-222222222222', status: 'Approved', decision: expect.objectContaining({ session_kind: 'business' }) }));
+    expect(state.events[0]).toMatchObject({ error: null }); expect(state.account).not.toHaveBeenCalled();
+  });
+  it('never trusts result details covered only by a simple status signature', async () => {
+    state.company.mockResolvedValue({ matched: true, status: 'finished' });
+    await handler({ request: request(company(), 'simple') });
+    expect(state.company).toHaveBeenCalledWith(expect.objectContaining({ decision: null }));
+  });
+  it('leaves a check started elsewhere to the existing handling', async () => {
+    state.company.mockResolvedValue({ matched: false });
+    await handler({ request: request(company()) });
+    expect(state.account).toHaveBeenCalled();
+  });
+  it('asks for a retry when the result could not be saved', async () => {
+    state.company.mockRejectedValue(new Error('synthetic outage'));
+    expect((await handler({ request: request(company()) })).status).toBe(503);
+    expect(state.events[0]?.error).toBe('company_check_processing_failed');
+  });
+  it('is not consulted for a person check', async () => {
+    await handler({ request: request() });
+    expect(state.company).not.toHaveBeenCalled();
   });
 });

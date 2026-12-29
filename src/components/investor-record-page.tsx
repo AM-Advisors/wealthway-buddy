@@ -7,6 +7,7 @@ import { PersonalInvestmentLinkCard } from "@/components/personal-investment-lin
 import { InvestorReviewPanel } from "@/components/fund-tabs/investors-tab";
 import { InvestorHelpers, InvestorQuickEdit } from "@/components/investor-panel-extras";
 import { InvestorPeopleAndContacts } from "@/components/investor-people-contacts";
+import { EntityCheckCard } from "@/components/entity-check-card";
 import { InvestorPriorVerification } from "@/components/investor-prior-verification";
 import { UploadForInvestor } from "@/components/upload-for-investor";
 import { InvestorStepHistory } from "@/components/investor-step-history";
@@ -305,6 +306,7 @@ export function InvestorRecordPage({ fundId, onboardingId, initial }: { fundId: 
         </div> : <p className="text-muted-foreground">This investor has no portal login yet and no screening is recorded. Verification starts after they accept their invite and sign in.</p>}
       </CardContent></Card> : null}
         {staff && data.overview.investorUserId ? <InvestorVerificationCard investorUserId={data.overview.investorUserId} /> : null}
+        {staff || data.viewer === "manager" ? <EntityCheckCard onboardingId={onboardingId} onChanged={refresh} /> : null}
         <InvestorPriorVerification onboardingId={onboardingId} onSaved={refresh} />
         <InvestorQuickEdit onboardingId={onboardingId} onSaved={refresh} />
         <InvestorHelpers onboardingId={onboardingId} />

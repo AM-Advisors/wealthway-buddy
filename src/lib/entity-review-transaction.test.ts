@@ -21,7 +21,7 @@ beforeAll(async () => {
     create table investor_onboardings(id uuid, investment_profile_id uuid, stage text);
     create table onboarding_readiness_summaries(onboarding_id uuid);
   `);
-  await db.exec(readFileSync(new URL("../../drizzle/migrations/0457_entity_verification_evidence.sql", import.meta.url), "utf8"));
+  await db.exec(readFileSync(new URL("../../drizzle/migrations/0460_entity_verification_evidence.sql", import.meta.url), "utf8"));
   await db.query("insert into user_roles values ($1,'operations'),($2,'operations')", [preparer, reviewer]);
   await db.query("insert into investor_onboardings values ($1,$2,'started')", [investment, profile]);
 }, 30000);
