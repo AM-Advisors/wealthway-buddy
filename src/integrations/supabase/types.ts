@@ -34427,6 +34427,30 @@ export type Database = {
           },
         ]
       }
+      manager_attention_scans: {
+        Row: {
+          offering_id: string
+          ran_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          offering_id: string
+          ran_at?: string
+        }
+        Update: {
+          offering_id?: string
+          ran_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "manager_attention_scans_offering_id_fkey"
+            columns: ["offering_id"]
+            isOneToOne: true
+            referencedRelation: "offerings"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       manager_onboarding_documents: {
         Row: {
           box_error: string | null

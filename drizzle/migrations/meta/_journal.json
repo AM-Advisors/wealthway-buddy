@@ -3669,6 +3669,13 @@
       "when": 1798534552175,
       "tag": "0523_private_invitation_recovery_grants",
       "breakpoints": true
+    },
+    {
+      "idx": 524,
+      "version": "7",
+      "when": 1798536586352,
+      "tag": "0524_manager_attention_scans",
+      "breakpoints": true
     }
   ]
 }

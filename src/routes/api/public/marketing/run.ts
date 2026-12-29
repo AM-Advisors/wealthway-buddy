@@ -43,6 +43,8 @@ export const Route = createFileRoute("/api/public/marketing/run")({
         // Prepares due compliance reports for second-person approval; never sends on its own.
         out["compliance_reports"] = await (await import("@/lib/compliance-schedules.server")).prepareDueReports().catch((e) => ({ error: String(e) }));
         out["investor_progress"] = await (await import("@/lib/investor-progress-email.server")).drainProgressEmails(100).catch((e) => ({ error: String(e) }));
+        // Tells fund managers about stalls and items that became theirs; a few funds per run, each at most hourly.
+        out["manager_attention"] = await (await import("@/lib/manager-board.server")).runManagerAttention(now).catch((e) => ({ error: String(e) }));
         return Response.json(out);
       },
     },

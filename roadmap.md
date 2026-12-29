@@ -2069,3 +2069,13 @@
 - [x] Add automatic expired-email recovery and a truthful email-check prompt on both invitation entries.
 - [x] Verify 127 invitation checks and fictional desktop/phone recovery, retries, both entries and unchanged active-link sign-in; no real email or investor edits.
 - Publishing and real signed-in delivery verification remain pending. References replaced before recovery history existed may still require a fund-team resend.
+
+## Fund manager insight and self service for onboarding (approved Dec 29)
+- [x] Investor progress board on the fund's Investors screen with views, counts, search and one next action per investor.
+- [x] "How to finish this" for every open item; reminder about one item (7 day quiet period, logged); Ask Harmonious about this (fund request tied to investor and item).
+- [x] Per-fund alert settings (needs you, stalled, daily or weekly summary) and automatic investor reminders (3, 7 or 14 days, account holders only, stop after four); notices also appear under the bell.
+- [x] Scheduled check hooked into the existing 5 minute job: a few funds per run, hourly per fund, first check per fund silent; flags items held by Harmonious more than 5 business days.
+- [x] "Managing your investors" help page written; rule tests and fictional desktop/phone walkthrough pass.
+- [ ] Help page needs approval in the Help center before fund managers can see it.
+- [ ] Manager guide PDF not regenerated.
+- [ ] Not exercised against real records: the live board reader, a real reminder email, a real request, and the scheduled check (none run until published).
