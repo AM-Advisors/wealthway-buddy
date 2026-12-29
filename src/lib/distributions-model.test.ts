@@ -753,4 +753,14 @@ describe("fund manager entry on a distribution", () => {
     expect(managerBankEntryHighRisk(false, true, false)).toBe(false);
     expect(managerBankEntryHighRisk(true, false, false)).toBe(false);
   });
+  it("a changed amount after manager approval needs the manager to approve again", async () => {
+    const { managerReapprovalStage } = await import("@/lib/distributions-model");
+    const changed = { managerApproved: true, fromCents: 100_000, toCents: 120_000 };
+    expect(managerReapprovalStage({ ...changed, batchStatus: "manager_approval" })).toBe("manager_approval");
+    expect(managerReapprovalStage({ ...changed, batchStatus: "investor_confirmation" })).toBe("manager_approval");
+    expect(managerReapprovalStage({ ...changed, batchStatus: "final_approval" })).toBe("harmonious_review");
+    expect(managerReapprovalStage({ ...changed, toCents: 100_000, batchStatus: "manager_approval" })).toBeNull();
+    expect(managerReapprovalStage({ ...changed, managerApproved: false, batchStatus: "manager_approval" })).toBeNull();
+    expect(managerReapprovalStage({ ...changed, batchStatus: "approved" })).toBeNull();
+  });
 });

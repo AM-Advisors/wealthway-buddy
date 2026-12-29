@@ -44,7 +44,8 @@ export function EnterForInvestor({ row, fundId, cashOnly, showRecordLink, onSave
     setBusy("amount");
     try {
       const r = await saveAmount({ data: { lineId: row.lineId, newGrossCents: Math.round(n * 100), reason: reason.trim() } });
-      toast.success(r.balances ? "Amount saved." : "Amount saved. The distribution no longer adds up, so adjust the other amounts before approval.");
+      const again = r.managerMustApproveAgain ? " The fund manager's earlier approval was set aside and managers were emailed to approve again." : "";
+      toast.success((r.balances ? "Amount saved." : "Amount saved. The distribution no longer adds up, so adjust the other amounts before approval.") + again);
       setReason(""); onSaved();
     } catch (e) { toast.error((e as Error).message); } finally { setBusy(null); }
   }

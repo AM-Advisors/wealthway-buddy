@@ -1696,6 +1696,17 @@ export function enteredAmountError(input: {
   return null;
 }
 
+/**
+ * A changed amount sets aside a manager approval given on the old amounts.
+ * Returns the stage the distribution returns to so a manager can approve again, or null when nothing reopens.
+ */
+export function managerReapprovalStage(input: { managerApproved: boolean; batchStatus: string; fromCents: number; toCents: number }): BatchStatus | null {
+  if (!input.managerApproved || input.fromCents === input.toCents) return null;
+  if (input.batchStatus === "manager_approval" || input.batchStatus === "investor_confirmation") return "manager_approval";
+  if (input.batchStatus === "harmonious_review" || input.batchStatus === "final_approval") return "harmonious_review";
+  return null;
+}
+
 /** People who entered an amount by hand count as preparers, so they cannot give the final approval. */
 export function amountEntryChain(lines: Array<{ entitlement_detail?: unknown }>): ApprovalChainEntry[] {
   const out: ApprovalChainEntry[] = [];

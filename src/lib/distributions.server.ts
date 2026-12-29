@@ -18,7 +18,7 @@
  */
 import { investorDateOptions, investorTimingLabel, payoutDateChoiceError } from "@/lib/distribution-payout-timing";
 import { identityEvidenceWithRecentClear, missingInfoItems } from "@/lib/distribution-info-request";
-import { basisStaleness, staleBasisOverrideError, payoutSentDateError, periodRefusesDate, payoutDestinationBlockers } from "@/lib/distributions-model";
+import { managerReapprovalStage, basisStaleness, staleBasisOverrideError, payoutSentDateError, periodRefusesDate, payoutDestinationBlockers } from "@/lib/distributions-model";
 import { evaluateWithholding, withholdingDecisionError, type PolicyRule } from "@/lib/withholding-policy";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { onboardingActor, type OnboardingActor } from "@/lib/investor-onboarding.server";
@@ -1796,13 +1796,30 @@ export async function enterInvestorAmount(userId: string, input: { lineId: strin
     detail: { fromCents: Number(line.gross_cents), toCents: input.newGrossCents, originalCents: originalGrossCents },
     actorUserId: actor.userId, actorRole: role,
   });
+  // An approval given on the old amounts is set aside and kept in history; a manager approves the corrected amounts.
+  const reopenTo = managerReapprovalStage({ managerApproved: Boolean(batch.manager_approved_by), batchStatus: String(batch.status), fromCents: Number(line.gross_cents), toCents: input.newGrossCents });
+  if (reopenTo) {
+    const { error: reopenError } = await db().from("distribution_batches")
+      .update({ manager_approved_by: null, manager_approved_at: null, status: reopenTo })
+      .eq("id", batch.id).eq("status", String(batch.status));
+    if (reopenError) fail("The amount was saved, but the earlier manager approval could not be set aside. Try again.");
+    await recordEvent({
+      offeringId: batch.offering_id, batchId: String(batch.id), distributionLineId: input.lineId,
+      event: "distribution_manager_approval_set_aside", fromStatus: String(batch.status), toStatus: reopenTo,
+      reason: "An investor's amount changed after the fund manager approved.",
+      detail: { previousApprover: String(batch.manager_approved_by), previousApprovedAt: batch.manager_approved_at ?? null, fromCents: Number(line.gross_cents), toCents: input.newGrossCents },
+      actorUserId: actor.userId, actorRole: role,
+    });
+    batch.manager_approved_by = null;
+    batch.status = reopenTo;
+  }
   // Corrected amounts on a distribution a manager still has to approve get their own notice.
   const { distributionAwaitsManager } = await import("./fund-review-notify.server");
   if (distributionAwaitsManager(batch)) {
     const after = await batchRow(String(line.batch_id));
     await emailManagersApprovalNeeded(after, actor.userId, role, `${nowIso().slice(0, 10)}:${Number(after.total_gross_cents ?? 0)}`);
   }
-  return { ok: true, balances: totals.balances, problems: totals.problems };
+  return { ok: true, balances: totals.balances, problems: totals.problems, managerMustApproveAgain: Boolean(reopenTo) };
 }
 
 export async function refreshBatchTotals(batchId: string) {
