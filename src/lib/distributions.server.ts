@@ -1563,6 +1563,17 @@ async function emailManagersApprovalNeeded(batch: any, actorUserId: string, acto
   return notification;
 }
 
+/** Retry the current review's manager notice only; never repeat or bypass review. */
+export async function sendDistributionManagerReview(userId: string, batchId: string) {
+  const batch = await batchRow(batchId);
+  const { actor, role } = await assertCan(userId, String(batch.offering_id), "request");
+  if (!batch.reviewed_by || !["harmonious_review", "manager_approval"].includes(String(batch.status)) || batch.manager_approved_by || batch.final_approved_by) {
+    fail("A recorded Harmonious review and pending manager approval are required before emailing fund managers.");
+  }
+  const notification = await emailManagersApprovalNeeded(batch, actor.userId, role);
+  return { notification };
+}
+
 export async function managerApproveDistribution(userId: string, batchId: string) {
   const batch = await batchRow(batchId);
   const { actor, role } = await roleForOffering(userId, String(batch.offering_id));

@@ -2038,3 +2038,7 @@
 - [x] Tests and fictional QA walk-through (desktop and phone)
 - [ ] Waiting on Alyssa: Harmonious has no screen to verify and approve investor bank details (the checks exist, no buttons use them); offer to build
 - [ ] Not verified: signed-in run as a real fund manager; publishing
+
+## Distribution manager-review action
+- [x] Show a notification-only action after recorded review; 54 focused tests and fictional desktop/phone click-through pass.
+- Live email delivery and publishing remain unrequested.

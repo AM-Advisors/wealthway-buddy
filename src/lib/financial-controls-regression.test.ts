@@ -177,6 +177,7 @@ import {
   managerApproveDistribution,
   postDistributionPayment,
   reviewDistribution,
+  sendDistributionManagerReview,
 } from "./distributions.server";
 import { batchTransitionError, executionBlockers, payoutDestinationBlockers } from "./distributions-model";
 
@@ -345,7 +346,7 @@ describe("REGRESSION D - distribution review separation", () => {
   it("records the reviewer once and preserves the action in the append-only audit history", async () => {
     const result = await reviewDistribution(REVIEWER, "batch-proposed");
     expect(result).toMatchObject({ status: "harmonious_review", notification: { sent: true } });
-    expect(notifyFundReview).toHaveBeenCalledExactlyOnceWith("distribution", "batch-proposed");
+    expect(notifyFundReview).toHaveBeenCalledExactlyOnceWith("distribution", "batch-proposed", {});
     const update = writes.find((w) => w.table === "distribution_batches" && w.op === "update");
     expect(update?.payload).toMatchObject({ status: "harmonious_review", reviewed_by: REVIEWER });
     const event = writes.find((w) => w.table === "distribution_events");
@@ -359,5 +360,33 @@ describe("REGRESSION D - distribution review separation", () => {
     expect(batchTransitionError("proposed", "final_approval")).toBeNull(); // one approval may come straight from proposed
     expect(batchTransitionError("proposed", "approved")).toBeTruthy();
     expect(batchTransitionError("proposed", "manager_approval")).toBeTruthy();
+  });
+});
+
+
+describe("notification-only distribution manager review", () => {
+  it("requires the recorded review before a notice can be sent", async () => {
+    await expect(sendDistributionManagerReview(REVIEWER, "batch-proposed")).rejects.toThrow(/recorded Harmonious review/i);
+    expect(notifyFundReview).not.toHaveBeenCalled();
+    expect(moneyWrites()).toEqual([]);
+  });
+  it("emails the managers without changing amounts, approval or payments", async () => {
+    await sendDistributionManagerReview(REVIEWER, "batch-reviewed");
+    expect(notifyFundReview).toHaveBeenCalledWith("distribution", "batch-reviewed", {});
+    expect(moneyWrites()).toEqual([]);
+    expect(rpcCalls).toEqual([]);
+  });
+  it("refuses a caller without exact-fund authority", async () => {
+    await expect(sendDistributionManagerReview(INVESTOR, "batch-reviewed")).rejects.toThrow(/Forbidden|authority|cannot/i);
+    expect(notifyFundReview).not.toHaveBeenCalled();
+    expect(moneyWrites()).toEqual([]);
+  });
+  it("does not request approval again after it has been recorded", async () => {
+    const row = tables["distribution_batches"]?.find((r) => r.id === "batch-reviewed");
+    if (!row) throw new Error("Missing reviewed fixture");
+    row.manager_approved_by = MANAGER;
+    await expect(sendDistributionManagerReview(REVIEWER, "batch-reviewed")).rejects.toThrow(/pending manager approval/i);
+    expect(notifyFundReview).not.toHaveBeenCalled();
+    expect(moneyWrites()).toEqual([]);
   });
 });

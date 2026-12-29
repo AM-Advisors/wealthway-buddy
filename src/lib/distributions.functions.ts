@@ -105,6 +105,13 @@ export const reviewDistributionFn = createServerFn({ method: "POST" }).middlewar
     return reviewDistribution(context.userId, data.batchId);
   });
 
+export const sendDistributionManagerReviewFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
+  .inputValidator((input) => z.object({ batchId: z.string().uuid() }).parse(input))
+  .handler(async ({ data, context }) => {
+    const { sendDistributionManagerReview } = await import("@/lib/distributions.server");
+    return sendDistributionManagerReview(context.userId, data.batchId);
+  });
+
 export const managerApproveDistributionFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
   .validator((input: { batchId: string }) => input)
   .handler(async ({ data, context }) => {

@@ -1,6 +1,6 @@
 import { QA_FUND_ID, QA_FUND_NAME } from "./fictional-data";
 
-export const QA_CAPITAL_ACTIVITY_FNS = ["capitalCallBoardFn", "capitalCallDetailForStaffFn", "fundDistributionsFn", "distributionSheetFn", "managerDistributionBoardFn", "distributionsWorkspaceFn", "saveDistributionSaleDetailsFn", "enterInvestorAmountFn", "requestPaymentInstructionFn"] as const;
+export const QA_CAPITAL_ACTIVITY_FNS = ["capitalCallBoardFn", "capitalCallDetailForStaffFn", "fundDistributionsFn", "distributionSheetFn", "managerDistributionBoardFn", "distributionsWorkspaceFn", "sendDistributionManagerReviewFn", "saveDistributionSaleDetailsFn", "enterInvestorAmountFn", "requestPaymentInstructionFn"] as const;
 const call = { id: "qa-capital-call", title: "Fictional follow-on capital call", status: "requested", callNumber: 1, version: 1, investors: 1, calledCents: 1000000, receivedCents: 0, feeCents: 0, dueDate: "2026-12-31", noticeDate: "2026-12-24", canApprove: true, purpose: "Fictional follow-on investment" };
 const batch = { id: "qa-distribution", title: "Fictional return of capital", status: "completed", kind: "cash", declaredCents: 500000, cashCents: 500000, harmoniousFeeCents: 0, feeCents: 0, preparedAt: "2026-12-24", payoutTiming: "as_received", payoutDates: [], payoutTimingNote: null, paymentDate: null, actualSentDates: [], investorsChooseDate: false, shareCount: null, saleShareCount: null, salePricePerShare: null };
 
@@ -60,7 +60,13 @@ export function handleQaCapitalActivity(fn: string, data: any, role: string): un
         withholdingCents: r.withholdingCents, netCents: r.netCents, paymentState: r.paymentState,
       })),
     };
-    case "distributionsWorkspaceFn": return { batches: [], lines: [], exceptions: [], bankTransactions: [], funds: [] };
+    case "distributionsWorkspaceFn": return {
+      batches: [{ id: draft["id"], title: draft["title"], status: "harmonious_review", distributionType: "return_of_capital", declaredAmountCents: 300000, totalGrossCents: 300000, totalWithholdingCents: 0, totalNetCents: 300000, recipientCount: 2, balances: true, managerApproved: false, finalApproved: false, withholdingReviewed: false }],
+      lines: [], exceptions: [], bankTransactions: [], funds: [],
+    };
+    case "sendDistributionManagerReviewFn":
+      if (data?.batchId !== draft["id"] || role !== "staff") throw new Error("Only the fictional staff review is available.");
+      return { notification: { recipients: 2, eligible: 2, failed: 0, suppressed: 0, skipped: 0 } };
     default: throw new Error("This action is not modeled. No real action was taken.");
   }
 }

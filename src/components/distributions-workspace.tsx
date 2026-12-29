@@ -32,6 +32,7 @@ import {
   postDistributionPaymentFn,
   proposeDistributionFn,
   requestDistributionFn,
+  sendDistributionManagerReviewFn,
   publishDistributionNoticeFn,
   resolveDistributionExceptionFn,
   reviewDistributionFn,
@@ -63,6 +64,7 @@ export function DistributionsWorkspace({ batchId, offeringId }: { batchId?: stri
   const approveReversal = useServerFn(approveDistributionReversalFn);
   const propose = useServerFn(proposeDistributionFn);
   const request = useServerFn(requestDistributionFn);
+  const sendManagerReview = useServerFn(sendDistributionManagerReviewFn);
   const askBank = useServerFn(requestDistributionBankDetailsFn);
 
   const [bucket, setBucket] = useState("all");
@@ -99,6 +101,13 @@ export function DistributionsWorkspace({ batchId, offeringId }: { batchId?: stri
     return emailed > 0
       ? `Review recorded. ${emailed} fund manager${emailed === 1 ? " was" : "s were"} emailed to approve.`
       : "Review recorded, but no fund manager could be emailed. Check the fund's managers have confirmed accounts.";
+  });
+  const sendManagerM = act(sendManagerReview, (result: any) => {
+    const notice = result?.notification;
+    if (Number(notice?.recipients ?? 0) > 0) return `${notice.recipients} fund manager${notice.recipients === 1 ? " was" : "s were"} emailed to review and approve. No payment was sent.`;
+    if (Number(notice?.failed ?? 0) > 0) return "Some manager emails could not be sent. Try again; approvals are unchanged.";
+    if (Number(notice?.suppressed ?? 0) > 0) return "No new email was sent. This review's notices may already have been sent or delivery may be blocked. Approvals are unchanged.";
+    return "No fund manager could be emailed. Check the fund's managers have confirmed accounts.";
   });
   const proposeM = act(propose, "Proposal prepared for review; no transfer was initiated.");
   const requestM = act(request, "Sent for Harmonious review. Fund managers are emailed as soon as the review is recorded.");
@@ -229,6 +238,11 @@ export function DistributionsWorkspace({ batchId, offeringId }: { batchId?: stri
                 },
               ]}
             />
+            {["harmonious_review", "manager_approval"].includes(b.status) && !b.managerApproved && !b.finalApproved ? <div className="rounded-lg border bg-muted/20 p-4 space-y-3">
+              <p className="font-medium">Ready for fund manager review</p>
+              <p className="text-sm text-muted-foreground">Harmonious review is recorded. Email the fund managers a link to these amounts and their approval screen. This does not approve the distribution, email investors or send a payment. Previously sent notices for this review are not duplicated.</p>
+              <Button size="sm" disabled={sendManagerM.pending} onClick={() => sendManagerM.run({ batchId: b.id })}>Send to fund managers for review</Button>
+            </div> : null}
             <div className="flex flex-wrap gap-2">
             {b.status === "draft" ? <Button size="sm" variant="outline" onClick={() => requestM.run({ batchId: b.id })}>Send for Harmonious review</Button> : null}
             {b.status === "proposed" ? <Button size="sm" variant="outline" onClick={() => reviewM.run({ batchId: b.id })}>
