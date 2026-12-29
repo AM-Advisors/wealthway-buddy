@@ -2,9 +2,10 @@ import { useState, type ReactNode } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 
-import { addDistributionDestinationFn, editRelatedPartyFn, updateInvestorRecordFn } from "@/lib/investor-record.functions";
+import { addDistributionDestinationFn, editRelatedPartyFn, reinviteRelatedPartyFn, syncRelatedPartyVerificationFn, updateInvestorRecordFn } from "@/lib/investor-record.functions";
 import { isPaperworkContactRole, relatedRoleLabel } from "@/lib/investor-record-model";
 import { RELATED_REVIEW_MESSAGE } from "@/lib/related-person-model";
+import { canReinviteRelatedParty, canSyncRelatedParty } from "@/lib/related-party-verification";
 import { entityRequirements, missingPersonFields, needsFullDetails } from "@/lib/entity-investor-requirements";
 import { prettyStatus } from "@/lib/status";
 import { Button } from "@/components/ui/button";
@@ -53,9 +54,12 @@ export function EntityRequirementsList({ legalName, einOnFile, related }: { lega
 type PersonDraft = { email: string; phone: string; dob: string; ssn: string };
 
 /** Editable owners, control persons and signers. Every change is checked and recorded on the server. */
-export function RelatedPartiesEditor({ onboardingId, related, editable, onChanged, entity = false }: { onboardingId: string; related: Related[]; editable: boolean; onChanged: () => void; entity?: boolean }) {
+export function RelatedPartiesEditor({ onboardingId, related, editable, onChanged, entity = false, removed = false }: { onboardingId: string; related: Related[]; editable: boolean; onChanged: () => void; entity?: boolean; removed?: boolean }) {
   const edit = useServerFn(editRelatedPartyFn);
+  const syncVerify = useServerFn(syncRelatedPartyVerificationFn);
+  const reinvite = useServerFn(reinviteRelatedPartyFn);
   const [busy, setBusy] = useState(false);
+  const [rowAction, setRowAction] = useState<{ id: string; kind: "sync" | "reinvite" } | null>(null);
   const blank = { firstName: "", lastName: "", email: "", phone: "", dob: "", ssn: "", role: "beneficial_owner", pct: "", signer: false };
   const [draft, setDraft] = useState(blank);
   const [adding, setAdding] = useState(false);
@@ -125,6 +129,11 @@ export function RelatedPartiesEditor({ onboardingId, related, editable, onChange
             const full = needsFullDetails({ role: cur.role, ownershipPercent: pct(cur.pct), signer: cur.signer });
             const missing = missingPersonFields({ id: r.id, name: r.name, role: r.role, ownershipPercent: r.ownershipPercent, signer: r.signer, email: r.email ?? null, dobOnFile: Boolean(r.dobOnFile), ssnOnFile: Boolean(r.ssnOnFile) });
             const hasDraft = Boolean(dd.email.trim() || dd.phone.trim() || dd.dob || dd.ssn);
+            const showSync = !removed && canSyncRelatedParty(r);
+            const showReinvite = !removed && canReinviteRelatedParty(r);
+            const thisSyncing = rowAction?.id === r.id && rowAction.kind === "sync";
+            const thisReinviting = rowAction?.id === r.id && rowAction.kind === "reinvite";
+            const actionBusy = busy || rowAction !== null;
             return (
               <li key={r.id} className="space-y-3 rounded-md border p-3 text-sm">
                 <div className="flex flex-wrap items-start justify-between gap-2">
@@ -153,13 +162,31 @@ export function RelatedPartiesEditor({ onboardingId, related, editable, onChange
                     {r.ssnOnFile && !r.ssnLast4 ? <p className="h-9 py-2 text-muted-foreground">On file, stored encrypted</p>
                       : <Input id={`rs-${r.id}`} inputMode="numeric" autoComplete="off" data-private disabled={!editable} placeholder={r.ssnLast4 ? `On file ending ${r.ssnLast4}` : "9 digits"} value={dd.ssn} onChange={(e) => setD({ ssn: digits(e.target.value) })} />}</div>
                 </div>
-                {editable ? <div className="flex flex-wrap gap-2">
-                  <Button size="sm" disabled={busy || (dd.ssn !== "" && dd.ssn.length !== 9)} onClick={async () => {
-                    const roleChanged = cur.role !== r.role || pct(cur.pct) !== r.ownershipPercent || cur.signer !== r.signer;
-                    if (roleChanged && !(await run({ update: { relationshipId: r.id, role: cur.role, ownershipPercent: pct(cur.pct), isSigner: cur.signer } }, "Role saved"))) return;
-                    if (hasDraft && await run({ details: { relationshipId: r.id, email: dd.email.trim() || null, phone: dd.phone.trim() || null, dateOfBirth: dd.dob || null, ssn: dd.ssn || null } }, "Details saved")) setDetails((s) => ({ ...s, [r.id]: { email: "", phone: "", dob: "", ssn: "" } }));
-                  }}>Save {r.name.split(" ")[0] || "person"}</Button>
-                  <Button size="sm" variant="ghost" disabled={busy} onClick={() => run({ removeId: r.id }, "Removed")}>Remove</Button>
+                {editable || showSync || showReinvite ? <div className="flex flex-wrap gap-2">
+                  {editable ? <>
+                    <Button size="sm" disabled={actionBusy || (dd.ssn !== "" && dd.ssn.length !== 9)} onClick={async () => {
+                      const roleChanged = cur.role !== r.role || pct(cur.pct) !== r.ownershipPercent || cur.signer !== r.signer;
+                      if (roleChanged && !(await run({ update: { relationshipId: r.id, role: cur.role, ownershipPercent: pct(cur.pct), isSigner: cur.signer } }, "Role saved"))) return;
+                      if (hasDraft && await run({ details: { relationshipId: r.id, email: dd.email.trim() || null, phone: dd.phone.trim() || null, dateOfBirth: dd.dob || null, ssn: dd.ssn || null } }, "Details saved")) setDetails((s) => ({ ...s, [r.id]: { email: "", phone: "", dob: "", ssn: "" } }));
+                    }}>Save {r.name.split(" ")[0] || "person"}</Button>
+                    <Button size="sm" variant="ghost" disabled={actionBusy} onClick={() => run({ removeId: r.id }, "Removed")}>Remove</Button>
+                  </> : null}
+                  {showSync ? <Button size="sm" variant="outline" disabled={actionBusy} onClick={async () => {
+                    setRowAction({ id: r.id, kind: "sync" });
+                    try {
+                      const res = await syncVerify({ data: { onboardingId, relationshipId: r.id } });
+                      toast.success(res.message);
+                      onChanged();
+                    } catch (e) { toast.error((e as Error).message); } finally { setRowAction(null); }
+                  }}>{thisSyncing ? "Syncing…" : "Sync verification result"}</Button> : null}
+                  {showReinvite ? <Button size="sm" variant="outline" disabled={actionBusy} onClick={async () => {
+                    setRowAction({ id: r.id, kind: "reinvite" });
+                    try {
+                      const res = await reinvite({ data: { onboardingId, relationshipId: r.id } });
+                      toast.success(`Identity check invitation sent to ${res.email}.`);
+                      onChanged();
+                    } catch (e) { toast.error((e as Error).message); } finally { setRowAction(null); }
+                  }}>{thisReinviting ? "Sending…" : "Re-invite"}</Button> : null}
                 </div> : null}
               </li>
             );

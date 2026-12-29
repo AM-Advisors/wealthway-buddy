@@ -151,6 +151,14 @@ export const editRelatedPartyFn = createServerFn({ method: "POST" }).middleware(
   }).parse)
   .handler(async ({ data, context }) => (await srv()).editRelatedParty(context.userId, data as any));
 
+export const syncRelatedPartyVerificationFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
+  .validator(z.object({ onboardingId: uuid, relationshipId: uuid, sessionId: uuid.nullable().optional() }).parse)
+  .handler(async ({ data, context }) => (await import("@/lib/related-party-verification.server")).syncRelatedPartyVerification(context.userId, data));
+
+export const reinviteRelatedPartyFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
+  .validator(z.object({ onboardingId: uuid, relationshipId: uuid }).parse)
+  .handler(async ({ data, context }) => (await import("@/lib/related-party-verification.server")).reinviteRelatedParty(context.userId, data));
+
 export const addDistributionDestinationFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
   .validator(z.object({
     onboardingId: uuid,
