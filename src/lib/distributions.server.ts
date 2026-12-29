@@ -17,7 +17,7 @@
  * Not when a screen says so, and never on a provider callback alone.
  */
 import { investorDateOptions, investorTimingLabel, payoutDateChoiceError } from "@/lib/distribution-payout-timing";
-import { identityEvidenceWithRecentClear, missingInfoItems } from "@/lib/distribution-info-request";
+import { identityEvidenceWithLoginCheck, identityEvidenceWithRecentClear, missingInfoItems } from "@/lib/distribution-info-request";
 import { ownInvestmentError, managerReapprovalStage, basisStaleness, staleBasisOverrideError, payoutSentDateError, periodRefusesDate, payoutDestinationBlockers } from "@/lib/distributions-model";
 import { evaluateWithholding, withholdingDecisionError, type PolicyRule } from "@/lib/withholding-policy";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
@@ -1319,7 +1319,7 @@ async function identityEvidenceForLine(line: any, batch: any) {
       .limit(1)
       .maybeSingle();
     if (onboarding?.person_id) {
-      const [{ data: checks }, { data: person }] = await Promise.all([
+      const [{ data: checks }, { data: person }, { data: loginChecks }] = await Promise.all([
         db()
           .from("identity_check_results")
           .select("check_kind, harmonious_status, evaluated_at")
@@ -1330,13 +1330,21 @@ async function identityEvidenceForLine(line: any, batch: any) {
           .select("kyc_status, kyc_verified_at, identity_verified_at")
           .eq("id", onboarding.person_id)
           .maybeSingle(),
+        db()
+          .from("account_identity_checks")
+          .select("status, decided_at, created_at")
+          .eq("person_id", onboarding.person_id)
+          .order("created_at", { ascending: false }),
       ]);
       const latest = (kind: string) => ((checks ?? []) as any[]).find((c) => String(c.check_kind) === kind);
       const identity = latest("identity");
-      out.kyc = identityEvidenceWithRecentClear(
-        evidenceFrom(identity?.harmonious_status),
-        person?.kyc_status,
-        person?.kyc_verified_at ?? person?.identity_verified_at,
+      out.kyc = identityEvidenceWithLoginCheck(
+        identityEvidenceWithRecentClear(
+          evidenceFrom(identity?.harmonious_status),
+          person?.kyc_status,
+          person?.kyc_verified_at ?? person?.identity_verified_at,
+        ),
+        (loginChecks ?? []) as any[],
       );
       out.aml = evidenceFrom(latest("aml")?.harmonious_status);
       // The AML screening is the sanctions-list screening; a sanctions hold overrides it below.
@@ -3555,9 +3563,10 @@ export async function infoStateForBatch(batch: any, lines: any[]) {
     (l.investment_profile_id ? obs.find((o) => String(o.investment_profile_id ?? "") === String(l.investment_profile_id) && o.person_id)?.person_id : null) ??
     personByPosition.get(String(l.position_id ?? "")) ?? null;
   const personIds = [...new Set(lines.map(personFor).filter(Boolean).map(String))];
-  const [checks, persons] = await Promise.all([
+  const [checks, persons, loginChecks] = await Promise.all([
     personIds.length ? db().from("identity_check_results").select("person_id, check_kind, harmonious_status, evaluated_at").in("person_id", personIds).eq("check_kind", "identity").order("evaluated_at", { ascending: false }) : none,
     personIds.length ? db().from("persons").select("id, email, kyc_status, kyc_verified_at, identity_verified_at").in("id", personIds) : none,
+    personIds.length ? db().from("account_identity_checks").select("person_id, status, decided_at, created_at").in("person_id", personIds).order("created_at", { ascending: false }) : none,
   ]);
   const personById = new Map(((persons.data ?? []) as any[]).map((p) => [String(p.id), p]));
   const emailByPerson = new Map(((persons.data ?? []) as any[]).map((p) => [String(p.id), String(p.email ?? "").trim().toLowerCase() || null]));
@@ -3589,10 +3598,13 @@ export async function infoStateForBatch(batch: any, lines: any[]) {
       confirmedAt: l.investor_confirmed_at ?? null,
       confirmationOpen,
       taxDocument: taxState(tax),
-      identity: identityEvidenceWithRecentClear(
-        evidenceFrom(check?.harmonious_status),
-        person?.kyc_status,
-        person?.kyc_verified_at ?? person?.identity_verified_at,
+      identity: identityEvidenceWithLoginCheck(
+        identityEvidenceWithRecentClear(
+          evidenceFrom(check?.harmonious_status),
+          person?.kyc_status,
+          person?.kyc_verified_at ?? person?.identity_verified_at,
+        ),
+        ((loginChecks.data ?? []) as any[]).filter((c) => personId && String(c.person_id) === String(personId)),
       ),
     });
     return { line: l, items, personEmail: personId ? emailByPerson.get(String(personId)) ?? null : null, onboardingId: onboarding ? String(onboarding.id) : null };

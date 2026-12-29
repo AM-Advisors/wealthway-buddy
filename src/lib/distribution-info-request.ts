@@ -29,6 +29,22 @@ export function identityEvidenceWithRecentClear(
   return identityClearedRecently(personStatus, personClearedAt, now) ? "clear" : current;
 }
 
+export interface LoginIdentityCheck { status?: unknown; decided_at?: unknown; created_at?: unknown }
+
+const UNDECIDED_LOGIN_STATUSES = new Set(["", "not_started", "pending", "in_progress", "started"]);
+
+/**
+ * The person's login identity check is their one identity check, so an approved one counts here too.
+ * Only the newest check with a result is read (pass newest first): a later declined, expired or
+ * in-review check is never skipped to reach an older approval. Same 120 day window, adverse evidence wins.
+ */
+export function identityEvidenceWithLoginCheck(current: InfoEvidence, checks: LoginIdentityCheck[], now = new Date()): InfoEvidence {
+  if (current === "clear" || current === "blocked" || current === "expired") return current;
+  const decided = checks.find((c) => !UNDECIDED_LOGIN_STATUSES.has(String(c.status ?? "").trim().toLowerCase()));
+  if (!decided) return current;
+  return identityClearedRecently(decided.status, decided.decided_at ?? decided.created_at, now) ? "clear" : current;
+}
+
 export type InfoItemKey = "account" | "bank_details" | "payout_confirmation" | "tax_form" | "tax_form_renewal" | "identity_check";
 
 export interface InfoFacts {

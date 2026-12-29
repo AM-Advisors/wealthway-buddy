@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { countLabel, identityEvidenceWithRecentClear, missingInfoItems, outcomeLabel, requestOpen, resendProblem, type InfoFacts } from "./distribution-info-request";
+import { countLabel, identityEvidenceWithLoginCheck, identityEvidenceWithRecentClear, missingInfoItems, outcomeLabel, requestOpen, resendProblem, type InfoFacts } from "./distribution-info-request";
 
 const complete: InfoFacts = {
   kind: "cash", netCents: 500_000, hasAccount: true, destinationVerified: true, approvedAccountOnFile: true, accountInReview: false,
@@ -46,6 +46,25 @@ describe("distribution information request", () => {
     expect(identityEvidenceWithRecentClear("unknown", "approved", null, now)).toBe("unknown");
     expect(identityEvidenceWithRecentClear("blocked", "approved", recent, now)).toBe("blocked");
     expect(identityEvidenceWithRecentClear("expired", "approved", recent, now)).toBe("expired");
+  });
+  it("counts an approved login identity check as done, within the same 120 days", () => {
+    const now = new Date("2026-12-29T15:00:00Z");
+    const day = 24 * 60 * 60 * 1000;
+    const ago = (d: number) => new Date(now.getTime() - d * day).toISOString();
+    expect(identityEvidenceWithLoginCheck("unknown", [{ status: "approved", decided_at: null, created_at: ago(4) }], now)).toBe("clear");
+    expect(identityEvidenceWithLoginCheck("unknown", [{ status: "pending", created_at: ago(0) }, { status: "approved", created_at: ago(4) }], now)).toBe("clear");
+    expect(identityEvidenceWithLoginCheck("unknown", [{ status: "approved", created_at: ago(121) }], now)).toBe("unknown");
+    expect(identityEvidenceWithLoginCheck("unknown", [{ status: "approved", decided_at: ago(2), created_at: ago(200) }], now)).toBe("clear");
+    expect(identityEvidenceWithLoginCheck("unknown", [], now)).toBe("unknown");
+  });
+  it("never reaches past a later declined, expired or in-review login check, and never overrides adverse evidence", () => {
+    const now = new Date("2026-12-29T15:00:00Z");
+    const recent = "2026-12-25T15:00:00Z";
+    for (const status of ["declined", "expired", "review"]) {
+      expect(identityEvidenceWithLoginCheck("unknown", [{ status, created_at: "2026-12-28T00:00:00Z" }, { status: "approved", created_at: recent }], now)).toBe("unknown");
+    }
+    expect(identityEvidenceWithLoginCheck("blocked", [{ status: "approved", created_at: recent }], now)).toBe("blocked");
+    expect(identityEvidenceWithLoginCheck("expired", [{ status: "approved", created_at: recent }], now)).toBe("expired");
   });
   it("never turns a blocked result or a hold into a request to the investor", () => {
     expect(keys({ identity: "blocked", taxDocument: "blocked" })).toEqual([]);
