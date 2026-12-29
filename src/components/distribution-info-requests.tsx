@@ -9,15 +9,26 @@ import { distributionInfoStatusFn, resendDistributionInfoRequestFn } from "@/lib
 
 const day = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : null);
 
-/**
- * Fund team and Harmonious: which investors still owe information on an approved
- * distribution, what they were asked for and whether the email went out. Asking only.
- */
-export function DistributionInfoRequests({ batchId }: { batchId: string }) {
+export type DistributionInfoRow = {
+  lineId: string;
+  displayName: string;
+  items: string[];
+  requestedAt: string | null;
+  outcome: string | null;
+  outcomeLabel: string;
+};
+
+/** Loads missing-info status per investor line and handles per-row Send / Send again. */
+export function useDistributionInfoRequests(batchId: string, enabled = true) {
   const queryClient = useQueryClient();
   const load = useServerFn(distributionInfoStatusFn);
   const resend = useServerFn(resendDistributionInfoRequestFn);
-  const { data } = useQuery({ queryKey: ["distribution-info-status", batchId], queryFn: () => load({ data: { batchId } }), retry: false });
+  const { data } = useQuery({
+    queryKey: ["distribution-info-status", batchId],
+    queryFn: () => load({ data: { batchId } }),
+    enabled,
+    retry: false,
+  });
   const sendM = useMutation({
     mutationFn: (lineId: string) => resend({ data: { lineId } }),
     onSuccess: (r: any) => {
@@ -29,8 +40,26 @@ export function DistributionInfoRequests({ batchId }: { batchId: string }) {
     },
     onError: (e: any) => toast.error(e?.message ?? "That didn't send."),
   });
-  if (!data?.open) return null;
-  const rows = data.rows as Array<{ lineId: string; displayName: string; items: string[]; requestedAt: string | null; outcome: string | null; outcomeLabel: string }>;
+  const open = Boolean(data?.open);
+  const rows: DistributionInfoRow[] = open ? (data?.rows ?? []) : [];
+  const byLineId = new Map(rows.map((r) => [r.lineId, r]));
+  return {
+    open,
+    rows,
+    byLineId,
+    resend: (lineId: string) => sendM.mutate(lineId),
+    isSending: sendM.isPending,
+    sendingLineId: sendM.isPending ? sendM.variables : null,
+  };
+}
+
+/**
+ * Fund team and Harmonious: which investors still owe information on an approved
+ * distribution, what they were asked for and whether the email went out. Asking only.
+ */
+export function DistributionInfoRequests({ batchId }: { batchId: string }) {
+  const { open, rows, resend, isSending } = useDistributionInfoRequests(batchId, true);
+  if (!open) return null;
   return (
     <section aria-label="Investor information needed" className="space-y-2 rounded-md border p-3">
       <p className="text-base font-medium">{countLabel(rows.length)}</p>
@@ -50,7 +79,7 @@ export function DistributionInfoRequests({ batchId }: { batchId: string }) {
                 {r.requestedAt ? <span className="text-xs text-muted-foreground">{r.outcome === "sent" ? "Emailed" : "Tried"} {day(r.requestedAt)}</span> : null}
               </div>
             </div>
-            <Button size="sm" variant="outline" className="shrink-0" disabled={sendM.isPending} onClick={() => sendM.mutate(r.lineId)}>
+            <Button size="sm" variant="outline" className="shrink-0" disabled={isSending} onClick={() => resend(r.lineId)}>
               {r.requestedAt ? "Send again" : "Send email"}
             </Button>
           </li>

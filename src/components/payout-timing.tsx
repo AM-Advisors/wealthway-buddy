@@ -207,6 +207,7 @@ export function PayoutTimingCard({
   const [busy, setBusy] = useState(false);
   const [newDate, setNewDate] = useState("");
   const [addingDate, setAddingDate] = useState(false);
+  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
   const groups = payoutGroups({
     timing: batch.payoutTiming,
     dates: batch.payoutDates,
@@ -353,9 +354,20 @@ export function PayoutTimingCard({
                   )}
                 </div>
                 {g.lineIds.length > 0 && (
-                  <p className="text-muted-foreground">
-                    {g.lineIds.map((id) => names[id] ?? "Investor").join(", ")}
-                  </p>
+                  g.lineIds.length <= 5 || expandedGroups[g.key] ? (
+                    <div className="mt-1 flex flex-wrap items-baseline gap-x-2 text-xs text-muted-foreground">
+                      <span>{g.lineIds.map((id) => names[id] ?? "Investor").join(", ")}</span>
+                      {g.lineIds.length > 5 && (
+                        <button type="button" className="underline hover:text-foreground" onClick={() => setExpandedGroups((prev) => ({ ...prev, [g.key]: false }))}>
+                          Hide names
+                        </button>
+                      )}
+                    </div>
+                  ) : (
+                    <button type="button" className="mt-1 text-xs text-muted-foreground underline hover:text-foreground" onClick={() => setExpandedGroups((prev) => ({ ...prev, [g.key]: true }))}>
+                      Show all {g.lineIds.length} names
+                    </button>
+                  )
                 )}
               </div>
             </li>

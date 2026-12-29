@@ -46,6 +46,18 @@ export function qaCompleteInvestor(state: QaDistributionInfo, lineId: string) {
 }
 
 export function handleQaDistributionInfoCall(fn: string, data: any, state: QaDistributionInfo, role: "staff" | "manager" = "staff"): unknown {
+  if (data?.batchId === "qa-distribution-draft" && fn === "distributionInfoStatusFn") {
+    return {
+      open: true,
+      rows: [
+        { lineId: "qa-line-1", displayName: "Jordan Example", items: ["Bank details", "Confirm details"], requestedAt: "2026-12-28T15:00:00Z", outcome: "sent", outcomeLabel: "Information requested" },
+        { lineId: "qa-line-2", displayName: "Example Family Trust", items: ["Bank details", "Identity check"], requestedAt: null, outcome: null, outcomeLabel: "Not emailed yet" },
+      ],
+    };
+  }
+  if (fn === "resendDistributionInfoRequestFn" && (data?.lineId === "qa-line-1" || data?.lineId === "qa-line-2")) {
+    return { outcome: "sent" };
+  }
   const needing = state.rows.filter((r) => missingInfoItems(r.facts).length > 0);
   switch (fn) {
     case "distributionInfoStatusFn":

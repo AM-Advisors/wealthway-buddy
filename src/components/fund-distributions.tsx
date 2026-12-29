@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { DistributionInfoRequests } from "@/components/distribution-info-requests";
+import { useDistributionInfoRequests } from "@/components/distribution-info-requests";
 import { useDistributionWorkflow } from "@/components/distribution-batch-actions";
 import { InvestorInfoConfirmations } from "@/components/investor-info-confirmations";
 import { EnterForInvestor } from "@/components/distribution-investor-entry";
@@ -33,6 +33,7 @@ const toNum = (s: string) => { const n = Number(s.replace(/[$,\s]/g, "")); retur
 const toCount = (s: string) => { const n = toNum(s); return n == null ? null : Math.floor(n); };
 const perShare = (p: number | null | undefined) => p == null ? "-" : p.toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 4 });
 const err = (e: unknown) => toast.error((e as Error).message);
+const shortDay = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : null);
 
 export function FundDistributions({ fundId, mode }: { fundId: string; mode: "client" | "harmonious" }) {
   const load = useServerFn(fundDistributionsFn);
@@ -172,12 +173,14 @@ function DistributionDetail({ batchId, fundId, mode, isStaff, onClose }: { batch
   const [search, setSearch] = useState("");
   const [stageFilter, setStageFilter] = useState("all");
   const [dateFilter, setDateFilter] = useState("all");
+  const [showEditors, setShowEditors] = useState(false);
   const workflow = useDistributionWorkflow({
     batchId, offeringId: fundId, mode,
     enabled: Boolean(q.data?.canRunDistribution),
     managerApproved: Boolean(q.data?.batch?.managerApproved),
     onChanged: refresh,
   });
+  const infoRequests = useDistributionInfoRequests(batchId, Boolean(q.data?.batch?.managerApproved));
   if (q.isPending) return <p className="text-sm text-muted-foreground">Loading sheet…</p>;
   if (q.isError) return <p className="text-sm" role="alert">{(q.error as Error).message}</p>;
   const { batch: b, rows, deductions } = q.data;
@@ -186,15 +189,28 @@ function DistributionDetail({ batchId, fundId, mode, isStaff, onClose }: { batch
   const approved = ["approved", "executing", "completed"].includes(b.status);
   const investedCents = investedTotalCents(rows);
   const setDates = b.payoutTiming === "set_dates";
+  const isRowPaid = (r: (typeof rows)[number]) => r.actualSentDates.length > 0 || ["submitted", "confirmed"].includes(r.paymentState);
+  const rowNeedsInfo = (r: (typeof rows)[number]) => {
+    if (infoRequests.open) return infoRequests.byLineId.has(r.lineId);
+    const wsLine = workflow.lineById.get(r.lineId);
+    return (hasCash && r.cashCents > 0 && !r.destinationVerified) || (hasShares && (r.shares ?? 0) > 0 && !r.shareDestination) || Boolean(wsLine && !wsLine.identityVerified);
+  };
+  const paidCount = rows.filter(isRowPaid).length;
+  const needsInfoCount = infoRequests.open ? infoRequests.rows.length : rows.filter((r) => !isRowPaid(r) && rowNeedsInfo(r)).length;
+  const readyCount = rows.filter((r) => !isRowPaid(r) && !rowNeedsInfo(r)).length;
   const filteredRows = rows.filter((r) => {
     if (search.trim() && !r.investor.toLowerCase().includes(search.trim().toLowerCase())) return false;
-    if (stageFilter !== "all" && workflow.lineById.get(r.lineId)?.stage !== stageFilter) return false;
+    if (stageFilter === "__needs_info__" && !rowNeedsInfo(r)) return false;
+    else if (stageFilter === "__ready__" && (isRowPaid(r) || rowNeedsInfo(r))) return false;
+    else if (stageFilter === "__paid__" && !isRowPaid(r)) return false;
+    else if (!["all", "__needs_info__", "__ready__", "__paid__"].includes(stageFilter) && workflow.lineById.get(r.lineId)?.stage !== stageFilter) return false;
     if (setDates && dateFilter !== "all") {
       if (dateFilter === "__none__" && r.payoutDateChoice) return false;
       if (dateFilter !== "__none__" && r.payoutDateChoice !== dateFilter) return false;
     }
     return true;
   });
+  const canEditFeesOrSale = !approved && (isStaff || (hasCash && q.data.canEnterDetails));
 
   async function exportSheet() {
     const XLSX = await import("xlsx");
@@ -258,50 +274,76 @@ function DistributionDetail({ batchId, fundId, mode, isStaff, onClose }: { batch
         <Button variant="ghost" size="sm" onClick={onClose}>Close</Button>
       </CardHeader>
       <CardContent className="space-y-4">
-        <dl className="grid gap-3 rounded-md border p-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
-          <div><dt className="text-muted-foreground">Investment amount</dt><dd>{usd(investedCents)}<div className="text-xs text-muted-foreground">Capital received from the {rows.length} investor(s) in this distribution</div></dd></div>
-          <div><dt className="text-muted-foreground">Prepared date</dt><dd>{b.preparedAt ? new Date(b.preparedAt).toLocaleDateString() : "Not recorded"}</dd></div>
-          <div><dt className="text-muted-foreground">Planned distribution date(s)</dt><dd>{payoutTimingSummary({ timing: b.payoutTiming, dates: b.payoutDates, note: b.payoutTimingNote, plannedDate: b.paymentDate })}</dd></div>
-          <div><dt className="text-muted-foreground">Actual distribution date(s)</dt><dd>{b.actualSentDates.length ? b.actualSentDates.join(", ") : "Not recorded"}</dd></div>
+        <dl className="grid gap-2 rounded-md border p-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
+          <div><dt className="text-xs text-muted-foreground">Investment amount</dt><dd className="font-medium">{usd(investedCents)} <span className="text-xs font-normal text-muted-foreground">({rows.length} investors)</span></dd></div>
+          <div><dt className="text-xs text-muted-foreground">Prepared</dt><dd className="font-medium">{b.preparedAt ? new Date(b.preparedAt).toLocaleDateString() : "Not recorded"}</dd></div>
+          <div><dt className="text-xs text-muted-foreground">Planned payment date(s)</dt><dd className="font-medium">{payoutTimingSummary({ timing: b.payoutTiming, dates: b.payoutDates, note: b.payoutTimingNote, plannedDate: b.paymentDate })}</dd></div>
+          <div><dt className="text-xs text-muted-foreground">Actual sent date(s)</dt><dd className="font-medium">{b.actualSentDates.length ? b.actualSentDates.join(", ") : "Not recorded"}</dd></div>
         </dl>
-        <p className="text-sm text-muted-foreground">The prepared date is when the calculation was created. Actual dates come from recorded investor bank transfers, not approval, sale or fee-payment dates. Different investors may be paid on different dates.</p>
         <ol className="flex flex-wrap gap-2 text-xs">{steps.map((s, i) => <li key={s.l}><Badge variant={s.done ? "default" : "outline"}>{i + 1}. {s.l}{s.done ? " ✓" : ""}</Badge></li>)}</ol>
         {(mode === "client" || q.data.canRunDistribution) && workflow.approvalBar}
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <SheetPdfButton b={b} rows={rows} hasCash={hasCash} hasShares={hasShares} deductions={deductions} extra={{ fundName: q.data.fundName, carry: q.data.carry, approvals: q.data.approvals }} />
           {hasCash && <StatementsButton b={b} rows={rows} deductions={deductions} extra={{ fundName: q.data.fundName, carry: q.data.carry, approvals: q.data.approvals }} />}
           <Button size="sm" variant="outline" onClick={exportSheet}>Excel</Button>
           {isStaff && approved && hasCash && <Button size="sm" onClick={downloadBank}>Download bank file</Button>}
           {isStaff && approved && hasShares && <Button size="sm" onClick={transferLetter}>Share transfer letter</Button>}
+          {canEditFeesOrSale && (
+            <Button size="sm" variant="ghost" onClick={() => setShowEditors((v) => !v)}>
+              {showEditors ? "Hide fees & sale details" : "Edit fees & sale details"}
+            </Button>
+          )}
         </div>
         <PayoutTimingCard
           batch={b} approved={approved} canEdit={q.data.canSetTiming} onSaved={refresh}
           names={Object.fromEntries(rows.map((r) => [r.lineId, r.investor]))}
           lines={rows.map((r) => ({ id: r.lineId, netCents: r.cashCents > 0 ? r.netCents : 0, bankReady: r.destinationVerified, choice: r.payoutDateChoice, paid: r.actualSentDates.length > 0 || ["submitted", "confirmed"].includes(r.paymentState) }))}
         />
-        {isStaff && !approved && (b.kind === "cash"
+        {showEditors && isStaff && !approved && (b.kind === "cash"
           ? <DeductionsEditor batchId={batchId} cashCents={b.cashCents} deductions={deductions} feeCents={b.harmoniousFeeCents} feePaidOn={b.feePaidOn} saleShareCount={b.saleShareCount} salePricePerShare={b.salePricePerShare} onSaved={refresh} />
           : <FeeEditor batchId={batchId} feeCents={b.harmoniousFeeCents} paidOn={b.feePaidOn} saleShareCount={b.saleShareCount} salePricePerShare={b.salePricePerShare} showSale={hasCash} onSaved={refresh} />)}
-        {hasCash && <SaleDetailsBox b={b} editable={(isStaff || q.data.canEnterDetails) && !approved} batchId={batchId} onSaved={refresh} />}
-        {(approved || !isStaff) && deductions.length > 0 && <DeductionsSummary deductions={deductions} />}
-        {b.managerApproved && <DistributionInfoRequests batchId={batchId} />}
+        {showEditors && hasCash && <SaleDetailsBox b={b} editable={(isStaff || q.data.canEnterDetails) && !approved} batchId={batchId} onSaved={refresh} />}
+        {!showEditors && deductions.length > 0 && <DeductionsSummary deductions={deductions} />}
         <div className="space-y-3 border-t pt-4">
-          <div className="flex flex-wrap items-end justify-between gap-3">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label="Investors and payments overview">
+            <button type="button" onClick={() => setStageFilter("all")} className={`rounded-md border p-2.5 text-left transition-colors ${stageFilter === "all" ? "border-primary bg-accent/30" : "hover:bg-muted/40"}`}>
+              <div className="text-xs text-muted-foreground">Total investors</div>
+              <div className="text-lg font-semibold tabular-nums">{rows.length}</div>
+            </button>
+            <button type="button" onClick={() => setStageFilter("__needs_info__")} className={`rounded-md border p-2.5 text-left transition-colors ${stageFilter === "__needs_info__" ? "border-primary bg-accent/30" : "hover:bg-muted/40"}`}>
+              <div className="text-xs text-muted-foreground">Still need information</div>
+              <div className="text-lg font-semibold tabular-nums">{needsInfoCount}</div>
+            </button>
+            <button type="button" onClick={() => setStageFilter("__ready__")} className={`rounded-md border p-2.5 text-left transition-colors ${stageFilter === "__ready__" ? "border-primary bg-accent/30" : "hover:bg-muted/40"}`}>
+              <div className="text-xs text-muted-foreground">Ready to pay</div>
+              <div className="text-lg font-semibold tabular-nums">{readyCount}</div>
+            </button>
+            <button type="button" onClick={() => setStageFilter("__paid__")} className={`rounded-md border p-2.5 text-left transition-colors ${stageFilter === "__paid__" ? "border-primary bg-accent/30" : "hover:bg-muted/40"}`}>
+              <div className="text-xs text-muted-foreground">Paid</div>
+              <div className="text-lg font-semibold tabular-nums">{paidCount}</div>
+            </button>
+          </div>
+          <div className="flex flex-wrap items-end justify-between gap-2">
             <div>
               <h3 className="text-sm font-semibold">Investors and payments ({filteredRows.length} of {rows.length})</h3>
-              <p className="text-xs text-muted-foreground">Amounts, requested payment dates, bank verification and payment recording in one place. No money is sent from here.</p>
+              <p className="text-xs text-muted-foreground">
+                {infoRequests.open && infoRequests.rows.length > 0
+                  ? "Each investor who still owes details is emailed their upcoming distribution and what is needed. Nothing is paid until checks pass."
+                  : "Amounts, missing information, payment dates and payment recording in one chart. No money is sent from here."}
+              </p>
             </div>
             <div className="flex flex-wrap items-end gap-2">
               <Input aria-label="Search investor" className="h-9 w-48" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search investor" />
-              {q.data.canRunDistribution && (
-                <Select value={stageFilter} onValueChange={setStageFilter}>
-                  <SelectTrigger aria-label="Filter by status" className="h-9 w-44"><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All statuses</SelectItem>
-                    {Object.entries(OPERATIONS_STAGE_LABELS).map(([k, label]) => <SelectItem key={k} value={k}>{label}</SelectItem>)}
-                  </SelectContent>
-                </Select>
-              )}
+              <Select value={stageFilter} onValueChange={setStageFilter}>
+                <SelectTrigger aria-label="Filter by status" className="h-9 w-48"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All investors ({rows.length})</SelectItem>
+                  <SelectItem value="__needs_info__">Still need information ({needsInfoCount})</SelectItem>
+                  <SelectItem value="__ready__">Ready to pay ({readyCount})</SelectItem>
+                  <SelectItem value="__paid__">Paid ({paidCount})</SelectItem>
+                  {q.data.canRunDistribution && Object.entries(OPERATIONS_STAGE_LABELS).map(([k, label]) => <SelectItem key={k} value={k}>{label}</SelectItem>)}
+                </SelectContent>
+              </Select>
               {setDates && (
                 <Select value={dateFilter} onValueChange={setDateFilter}>
                   <SelectTrigger aria-label="Filter by payment date" className="h-9 w-40"><SelectValue /></SelectTrigger>
@@ -314,39 +356,72 @@ function DistributionDetail({ batchId, fundId, mode, isStaff, onClose }: { batch
               )}
             </div>
           </div>
-          <ul className="divide-y rounded-md border" aria-label="Investors and payments">
-            {filteredRows.map((r) => {
-              const wsLine = workflow.lineById.get(r.lineId);
-              const paid = r.actualSentDates.length > 0 || ["submitted", "confirmed"].includes(r.paymentState);
-              return (
-                <li key={r.lineId} className="space-y-2.5 p-3">
-                  <div className="flex flex-wrap items-start justify-between gap-2">
+          <div className="overflow-hidden rounded-md border">
+            <div className={`hidden border-b bg-muted/40 px-3 py-2 text-xs font-medium text-muted-foreground md:grid md:items-center md:gap-3 ${setDates ? "md:grid-cols-[minmax(0,1.35fr)_minmax(0,1.15fr)_minmax(0,1.6fr)_10.5rem]" : "md:grid-cols-[minmax(0,1.4fr)_minmax(0,1.15fr)_minmax(0,1.8fr)]"}`}>
+              <span>Investor</span>
+              <span>Amounts</span>
+              <span>Information &amp; status</span>
+              {setDates && <span>Payment date</span>}
+            </div>
+            <ul className="divide-y" aria-label="Investors and payments">
+              {filteredRows.map((r) => {
+                const wsLine = workflow.lineById.get(r.lineId);
+                const infoRow = infoRequests.byLineId.get(r.lineId);
+                const paid = isRowPaid(r);
+                return (
+                  <li
+                    key={r.lineId}
+                    className="space-y-2 p-3 text-sm"
+                  >
+                    <div className={`grid grid-cols-1 gap-2 md:items-start md:gap-3 ${setDates ? "md:grid-cols-[minmax(0,1.35fr)_minmax(0,1.15fr)_minmax(0,1.6fr)_10.5rem]" : "md:grid-cols-[minmax(0,1.4fr)_minmax(0,1.15fr)_minmax(0,1.8fr)]"}`}>
                     <div className="min-w-0 space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-medium">{r.investor}</span>
+                      <p className="font-medium leading-snug">{r.investor}</p>
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <Badge variant={wsLine?.stage === "exception" ? "destructive" : "outline"} className="capitalize">
                           {wsLine?.stageLabel ?? r.paymentState.replaceAll("_", " ")}
                         </Badge>
-                        {hasCash && r.cashCents > 0 && (
-                          r.destinationVerified
-                            ? <Badge variant="secondary">Wire: {r.destination}</Badge>
-                            : r.bankDetailsInReview
-                              ? <Badge variant="outline">Wire waiting for verification</Badge>
-                              : <Badge variant="destructive">Wire not verified</Badge>
-                        )}
-                        {wsLine && !wsLine.identityVerified && <Badge variant="outline">Identity needed</Badge>}
                         {r.shareTransfer && <Badge variant="outline">Shares {r.shareTransfer}</Badge>}
                       </div>
-                      <p className="text-sm text-muted-foreground">
-                        <span className="font-medium text-foreground">{usd(r.netCents)} net</span>
-                        {hasCash && <> · {usd(r.cashCents)} cash · {usd(r.withholdingCents)} withheld</>}
-                        {hasShares && <> · {r.shares?.toLocaleString() ?? 0} shares ({usd(r.shareValueCents)})</>}
-                        {" · "}{usd(r.paidInCents ?? 0)} invested ({r.ownershipPct}%)
-                      </p>
                       {r.enteredAmount && (
                         <p className="text-xs text-muted-foreground">
-                          Amount entered by {r.enteredAmount.byRole === "manager" ? "fund manager" : "Harmonious"} · calculated {usd(r.enteredAmount.originalCents)}
+                          Entered by {r.enteredAmount.byRole === "manager" ? "fund manager" : "Harmonious"} · calc {usd(r.enteredAmount.originalCents)}
                         </p>
+                      )}
+                    </div>
+                    <div className="min-w-0 space-y-0.5 tabular-nums">
+                      <p className="font-medium">{usd(r.netCents)} net</p>
+                      <p className="text-xs text-muted-foreground">
+                        {hasCash && <>{usd(r.cashCents)} cash · {usd(r.withholdingCents)} withheld</>}
+                        {hasShares && <>{hasCash ? " · " : ""}{r.shares?.toLocaleString() ?? 0} sh ({usd(r.shareValueCents)})</>}
+                      </p>
+                      <p className="text-xs text-muted-foreground">{usd(r.paidInCents ?? 0)} invested ({r.ownershipPct}%)</p>
+                    </div>
+                    <div className="min-w-0 space-y-1">
+                      {infoRow ? (
+                        <>
+                          <p className="text-xs font-medium text-foreground">Needs: {infoRow.items.join(", ")}</p>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <Badge variant={infoRow.outcome === "sent" ? "secondary" : "outline"}>
+                              {infoRow.outcome === "sent" ? "Information requested" : infoRow.outcomeLabel}
+                            </Badge>
+                            {infoRow.requestedAt && (
+                              <span className="text-xs text-muted-foreground">
+                                {infoRow.outcome === "sent" ? "Emailed" : "Tried"} {shortDay(infoRow.requestedAt)}
+                              </span>
+                            )}
+                          </div>
+                        </>
+                      ) : (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {hasCash && r.cashCents > 0 && (
+                            r.destinationVerified
+                              ? <Badge variant="secondary">Wire: {r.destination}</Badge>
+                              : r.bankDetailsInReview
+                                ? <Badge variant="outline">Wire waiting for verification</Badge>
+                                : <Badge variant="destructive">Wire not verified</Badge>
+                          )}
+                          {wsLine && !wsLine.identityVerified && <Badge variant="outline">Identity needed</Badge>}
+                        </div>
                       )}
                       {hasShares && (r.shares ?? 0) > 0 && (
                         <div className="text-xs text-muted-foreground">
@@ -355,8 +430,8 @@ function DistributionDetail({ batchId, fundId, mode, isStaff, onClose }: { batch
                       )}
                     </div>
                     {setDates && (
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs text-muted-foreground">Payment date</span>
+                      <div className="flex items-center gap-2 md:block">
+                        <span className="text-xs text-muted-foreground md:hidden">Payment date</span>
                         <InlinePayoutDatePicker
                           lineId={r.lineId}
                           investorName={r.investor}
@@ -368,29 +443,40 @@ function DistributionDetail({ batchId, fundId, mode, isStaff, onClose }: { batch
                         />
                       </div>
                     )}
-                  </div>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {q.data.canEnterDetails && (
-                      <EnterForInvestor
-                        row={r}
-                        fundId={q.data.offeringId}
-                        cashOnly={b.kind === "cash"}
-                        showRecordLink={mode === "client"}
-                        dateConfig={{ setDates, dates: b.payoutDates, choice: r.payoutDateChoice, paid, canEdit: q.data.canSetTiming }}
-                        onSaved={refresh}
-                      />
-                    )}
-                    {workflow.renderRowActions(r.lineId)}
-                    {isStaff && approved && (r.shares ?? 0) > 0 && r.shareTransfer !== "confirmed" && <>
-                      <Button size="sm" variant="outline" onClick={async () => { try { await recordTransfer({ data: { lineId: r.lineId, event: "instructed" } }); refresh(); } catch (e) { err(e); } }}>Instructed</Button>
-                      <Button size="sm" variant="outline" onClick={async () => { const ref = window.prompt("Custodian confirmation reference"); if (!ref) return; try { await recordTransfer({ data: { lineId: r.lineId, event: "confirmed", confirmationRef: ref } }); refresh(); } catch (e) { err(e); } }}>Confirmed</Button>
-                    </>}
-                  </div>
-                </li>
-              );
-            })}
-            {filteredRows.length === 0 && <li className="p-4 text-center text-sm text-muted-foreground">No matching investors.</li>}
-          </ul>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                      {infoRow && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={infoRequests.isSending}
+                          onClick={() => infoRequests.resend(r.lineId)}
+                        >
+                          {infoRow.requestedAt ? "Send again" : "Send email"}
+                        </Button>
+                      )}
+                      {q.data.canEnterDetails && (
+                        <EnterForInvestor
+                          row={r}
+                          fundId={q.data.offeringId}
+                          cashOnly={b.kind === "cash"}
+                          showRecordLink={mode === "client"}
+                          dateConfig={{ setDates, dates: b.payoutDates, choice: r.payoutDateChoice, paid, canEdit: q.data.canSetTiming }}
+                          onSaved={refresh}
+                        />
+                      )}
+                      {workflow.renderRowActions(r.lineId)}
+                      {isStaff && approved && (r.shares ?? 0) > 0 && r.shareTransfer !== "confirmed" && <>
+                        <Button size="sm" variant="outline" onClick={async () => { try { await recordTransfer({ data: { lineId: r.lineId, event: "instructed" } }); refresh(); } catch (e) { err(e); } }}>Instructed</Button>
+                        <Button size="sm" variant="outline" onClick={async () => { const ref = window.prompt("Custodian confirmation reference"); if (!ref) return; try { await recordTransfer({ data: { lineId: r.lineId, event: "confirmed", confirmationRef: ref } }); refresh(); } catch (e) { err(e); } }}>Confirmed</Button>
+                      </>}
+                    </div>
+                  </li>
+                );
+              })}
+              {filteredRows.length === 0 && <li className="p-4 text-center text-sm text-muted-foreground">No matching investors.</li>}
+            </ul>
+          </div>
           <p className="text-xs text-muted-foreground">Bank details can be entered by the investor or, for them, by the fund manager or Harmonious, and are confirmed before use. Cash payments count as paid only after the bank transfer is recorded, matched and posted.</p>
         </div>
         {workflow.exceptionsSection}
