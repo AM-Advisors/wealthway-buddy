@@ -20,7 +20,7 @@ Friction:
 Distribution (version 2, $1,973,580, 68 recipients): reviewed, waiting for manager approval. Withholding is unreviewed on all 68 lines, no investor bank details are on file, 58 of 67 investors have not confirmed their information. Managers are refused on review, withholding, corrections, cancelling, history, bank-detail checks, hold releases and recording payments.
 
 ## Your decisions
-All four areas go to managers for their own fund: investor checks, distribution reviews, investor bank details, recording payments. Sign-out timing is still open and is not part of this plan until you answer.
+All four areas go to managers for their own fund: investor checks, distribution reviews, investor bank details, recording payments. Automatic sign-out stays at 15 minutes; no sign-in or security settings change.
 
 ## Steps
 
@@ -70,5 +70,4 @@ All four areas go to managers for their own fund: investor checks, distribution 
 - AGENTS.md: one rule recording that these protected steps accept exact-fund managers.
 
 ## Optional ideas
-- Longer sign-in time for managers (waiting on your answer).
 - A weekly email to the manager summarizing what is still open.
