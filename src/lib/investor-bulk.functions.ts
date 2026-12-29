@@ -25,3 +25,13 @@ export const requestMissingInfoFn = createServerFn({ method: "POST" }).middlewar
 export const bulkSetClassFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
   .validator(fund.extend({ onboardingIds: ids, classKey: z.string().trim().min(1).max(100) }).parse)
   .handler(async ({ data, context }) => (await srv()).bulkSetClass(context.userId, data.fundId, data.onboardingIds, data.classKey));
+
+const invite = () => import("@/lib/bulk-invite.server");
+
+export const inviteUnfinishedPreviewFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
+  .validator(fund.parse)
+  .handler(async ({ data, context }) => (await invite()).inviteUnfinishedPreview(context.userId, data.fundId));
+
+export const inviteUnfinishedBatchFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
+  .validator(fund.extend({ onboardingIds: z.array(z.string().uuid()).min(1).max(10) }).parse)
+  .handler(async ({ data, context }) => (await invite()).inviteUnfinishedBatch(context.userId, data.fundId, data.onboardingIds));

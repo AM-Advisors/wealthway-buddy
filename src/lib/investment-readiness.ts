@@ -476,3 +476,23 @@ export function readinessTaskPlan(openTaskKeys: Set<string>, r: ReadinessResult)
     resolve: [...openTaskKeys].filter((k) => !wanted.has(k)),
   };
 }
+
+/** Work items no current rule can create. "Subscription accepted" completes automatically and is never anyone's to do. */
+export const RETIRED_TASK_KEYS: ReadonlySet<string> = new Set(["acceptance"]);
+const SETTLED_STATUSES: ReadonlySet<string> = new Set(["complete", "not_applicable", "not_started"]);
+
+/**
+ * True when an open work item no longer matches the investment's saved progress, so lists must not show it.
+ * Display-only: readers skip these; only reconcileInvestmentReadiness ever closes a work item.
+ */
+export function isLeftoverReadinessTask(
+  task: { requirement_key: string; created_at?: string | null },
+  summary?: { computed_at?: string | null; terminal?: string | null; checklist?: unknown } | null,
+): boolean {
+  if (RETIRED_TASK_KEYS.has(task.requirement_key)) return true;
+  if (!summary?.computed_at || !task.created_at || String(summary.computed_at) <= String(task.created_at)) return false;
+  if (summary.terminal) return true;
+  if (!Array.isArray(summary.checklist)) return false;
+  const item = (summary.checklist as { key?: string; status?: string }[]).find((i) => i?.key === task.requirement_key);
+  return Boolean(item && SETTLED_STATUSES.has(String(item.status)));
+}

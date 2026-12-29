@@ -3,6 +3,7 @@ import { MyOwnDetailsCard } from "@/components/my-own-details-card";
 import { useEffect, useRef, useState } from "react";
 import { newProfilePrefill } from "@/lib/known-person-facts";
 import { fillMissingInvestorAnswers } from "@/lib/subscription-prefill";
+import { AUTOSAVE_DELAY_MS, autosaveDue, stillNeededLabels } from "@/lib/questionnaire-autosave";
 import { SignDocumentButton } from "@/components/sign-document-button";
 import { AcknowledgeDocumentDialog } from "@/components/acknowledge-document-dialog";
 import { acknowledgeDocumentFn } from "@/lib/fund-setup-canonical.functions";
@@ -343,6 +344,7 @@ export function AboutYou({ d, onboardingId, done }: { d: any; onboardingId: stri
           </div>
           {listsOwners ? <EntityOwnersEditor idPrefix="new-owner" owners={newOwners} onOwnersChange={setNewOwners} none={noOwners} onNoneChange={setNoOwners} /> : null}
           <p className="text-xs text-muted-foreground">We use these details to verify this profile once. Your tax ID is stored encrypted and only the last four digits are ever shown, so your tax form won't ask for it again.</p>
+          {newName.trim().length < 2 || missing ? <p className="text-sm text-muted-foreground">Still needed: {[newName.trim().length < 2 ? "Name" : null, ...fields.filter((f) => f.required && !(kyc[f.key] ?? "").trim()).map((f) => f.label), listsOwners && validateOwners(newOwners, noOwners) !== null ? "Owners" : null].filter(Boolean).join("; ")}.</p> : null}
           <Button
             variant="outline"
             disabled={newName.trim().length < 2 || missing}
@@ -374,7 +376,7 @@ export function AboutYou({ d, onboardingId, done }: { d: any; onboardingId: stri
               <p className="mt-1 text-xs text-muted-foreground">Minimum {money(minimum)}.</p>
             ) : null}
             {minimum > 0 && amount && Math.round(Number(amount.replace(/[,$]/g, "")) * 100) > 0 && Math.round(Number(amount.replace(/[,$]/g, "")) * 100) < minimum ? (
-              <p className="mt-1 text-xs text-muted-foreground">Below the minimum - your fund manager needs a side letter to accept this amount.</p>
+              <p className="mt-1 text-xs text-muted-foreground">Below the minimum. Your fund manager needs a side letter to accept this amount.</p>
             ) : null}
           </div>
           <Button
@@ -423,7 +425,17 @@ function Verify({ d, onboardingId }: { d: any; onboardingId: string }) {
         {status === "complete" ? (
           <Badge>Verification complete</Badge>
         ) : status === "in_progress" ? (
-          <p className="text-sm">Verification in progress. We'll let you know if we need anything else.</p>
+          <div className="space-y-3">
+            <p className="text-sm">Verification in progress. We'll let you know if we need anything else.</p>
+            {/* A check that was started but never finished must stay reachable; the server resumes it or confirms it is under review. */}
+            {open.some((r) => r.key === "identity_verification") ? (
+              <div className="space-y-1">
+                <Button variant="outline" onClick={() => start.mutate()} disabled={start.isPending}>{start.isPending ? "Opening…" : "Continue identity check"}</Button>
+                <p className="text-xs text-muted-foreground">Did not finish your identity check? Continue it here. If you already finished, there is nothing more to do.</p>
+              </div>
+            ) : null}
+            {entityProfileId ? <Button asChild variant="outline"><Link to="/profile/$profileId/verification" params={{ profileId: entityProfileId }}>Open company or trust check</Link></Button> : null}
+          </div>
         ) : (
           <>
             {identityDone ? (
@@ -508,7 +520,7 @@ function QuestionUpload({ fundId, value, onUploaded }: { fundId: string | null; 
 }
 
 /** The one investor questionnaire form, shared by the portal and the direct onboarding link. */
-export function QuestionnaireForm({ d, done, locked, onSave, saving, financialBackground }: { d: any; onboardingId: string; done: boolean; locked: boolean; onSave: (answers: Record<string, string>, submit: boolean, signature?: QuestionnaireSignatureInput) => void; saving: boolean; financialBackground?: React.ReactNode }) {
+export function QuestionnaireForm({ d, done, locked, onSave, onAutoSave, saving, financialBackground }: { d: any; onboardingId: string; done: boolean; locked: boolean; onAutoSave?: (answers: Record<string, string>) => Promise<unknown>; onSave: (answers: Record<string, string>, submit: boolean, signature?: QuestionnaireSignatureInput) => void; saving: boolean; financialBackground?: React.ReactNode }) {
   const questions: any[] = d.questionnaire?.questions ?? [];
   const [agreed, setAgreed] = useState(false);
   const [signerName, setSignerName] = useState("");
@@ -528,7 +540,26 @@ export function QuestionnaireForm({ d, done, locked, onSave, saving, financialBa
   const lockedVals = (d.questionnaireLocked ?? {}) as Record<string, string | null>;
   const visible = questions.filter((q) => !isAccreditationQuestion(q.key) && questionVisible(q, answers, d.profileType ?? null));
   const missing = visible.filter((q) => q.required && !q.satisfiedBy && !String(answers[q.key] ?? "").trim());
-  const set = (k: string, v: string) => { dirty.current.add(k); setAnswers((a) => ({ ...a, [k]: v })); };
+  const set = (k: string, v: string) => { dirty.current.add(k); setChanged(true); setAnswers((a) => ({ ...a, [k]: v })); };
+  // Unfinished answers are saved quietly a few seconds after typing stops, so leaving the page or an
+  // automatic sign-out never loses them. This never submits or signs anything.
+  const [changed, setChanged] = useState(false);
+  const [autoState, setAutoState] = useState<"idle" | "saving" | "saved" | "failed">("idle");
+  const lastSavedKey = useRef(savedKey);
+  const failedKey = useRef<string | null>(null);
+  const answersKey = JSON.stringify(answers);
+  useEffect(() => {
+    if (!onAutoSave || failedKey.current === answersKey || !autosaveDue({ done, locked, changed, answersKey, lastSavedKey: lastSavedKey.current, busy: saving || autoState === "saving" })) return;
+    const timer = setTimeout(() => {
+      setAutoState("saving");
+      onAutoSave(JSON.parse(answersKey) as Record<string, string>).then(
+        () => { lastSavedKey.current = answersKey; setAutoState("saved"); },
+        () => { failedKey.current = answersKey; setAutoState("failed"); },
+      );
+    }, AUTOSAVE_DELAY_MS);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [answersKey, changed, done, locked, saving, autoState === "saving"]);
   // Answers we already have (verified records, earlier funds, saved progress) sit in one
   // collapsed list to check; the rest are asked a few at a time. Fixed at first render so
   // questions don't jump while the investor types.
@@ -625,6 +656,8 @@ export function QuestionnaireForm({ d, done, locked, onSave, saving, financialBa
               {last
                 ? <Button disabled={saving || missing.length > 0 || !canSign} onClick={() => onSave(answers, true, { signerName: signerName.trim(), agreed: true, disclosureVersion: QUESTIONNAIRE_DISCLOSURE_VERSION })}>{done ? "Sign and save changes" : "Sign and submit answers"}</Button>
                 : <Button disabled={saving || pageMissing.length > 0} onClick={() => { onSave(answers, false); setPage(pg + 1); }}>Next</Button>}
+              {!last && pageMissing.length > 0 && <p className="w-full text-sm text-muted-foreground">Still needed on this page: {stillNeededLabels(pageQs, answers).join("; ")}.</p>}
+              {onAutoSave && !done && (autoState === "saving" || autoState === "failed" || (autoState === "saved" && answersKey === lastSavedKey.current)) ? <p className="w-full text-xs text-muted-foreground" role="status">{autoState === "saving" ? "Saving your answers…" : autoState === "saved" ? "Your answers are saved. You can leave and come back." : "Your answers could not be saved yet. Stay on this page and we will try again when you change an answer."}</p> : null}
               {last && missing.length === 0 && !canSign && <p className="w-full text-xs text-muted-foreground">Tick the box and type your name above to sign.</p>}
               {last && missing.length > 0 && <p className="w-full text-xs text-muted-foreground">Still needed: {missing.length} answer{missing.length === 1 ? "" : "s"}{missing.some((q) => prefilled.has(q.key)) ? " in the filled-in list above" : ""}.</p>}
             </div>
@@ -819,7 +852,7 @@ export function Sign({ d, onboardingId, done }: { d: any; onboardingId: string; 
   const body = (k: SignTaskKey) => {
     switch (k) {
       case "subscription_questionnaire":
-        return <QuestionnaireForm d={d} onboardingId={onboardingId} done={questionnaireDone} locked={signed} onSave={(answers, submit, signature) => saveQ.mutate({ data: { onboardingId, answers, submit, ...(signature ? { signature } : {}) } } as any)} saving={saveQ.isPending} financialBackground={<FinancialBackgroundPanel onboardingId={onboardingId} done={done} />} />;
+        return <QuestionnaireForm d={d} onboardingId={onboardingId} done={questionnaireDone} locked={signed} onSave={(answers, submit, signature) => saveQ.mutate({ data: { onboardingId, answers, submit, ...(signature ? { signature } : {}) } } as any)} saving={saveQ.isPending} onAutoSave={(answers) => questionnaireFn({ data: { onboardingId, answers, submit: false } } as any)} financialBackground={<FinancialBackgroundPanel onboardingId={onboardingId} done={done} />} />;
       case "accreditation":
         return <AccreditationStep d={d} onboardingId={onboardingId} questionnaireDone={questionnaireDone} done={done} />;
       case "bsa_aml":
@@ -919,6 +952,7 @@ export function Sign({ d, onboardingId, done }: { d: any; onboardingId: string; 
               <Input id="signer" value={signer} onChange={(e) => setSigner(e.target.value)} />
             </div>
             <Button disabled={signer.trim().length < 2 || confirm.isPending || (d.questionnaireSubscription && !finalAgreed)} onClick={() => confirm.mutate({ data: { onboardingId, signerName: signer.trim(), ...(d.questionnaireSubscription ? { agreed: finalAgreed, disclosureVersion: QUESTIONNAIRE_DISCLOSURE_VERSION } : {}) } })}>Submit subscription</Button>
+            {signer.trim().length < 2 || (d.questionnaireSubscription && !finalAgreed) ? <p className="text-sm text-muted-foreground">{d.questionnaireSubscription && !finalAgreed ? "Tick the box above and type your full legal name to submit." : "Type your full legal name to submit."}</p> : null}
           </div>
         );
       }

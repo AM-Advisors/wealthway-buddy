@@ -3917,26 +3917,37 @@ export async function closeReadinessFor(userId: string, onboardingId: string, cl
 
 export async function readinessQueue(userId: string) {
   await assertStaff(userId);
+  const { isLeftoverReadinessTask } = await import("@/lib/investment-readiness");
   const { data } = await db().from("investment_readiness_tasks").select("*").eq("status", "open").order("created_at", { ascending: true }).limit(500);
-  const tasks = (data ?? []) as any[];
+  const open = (data ?? []) as any[];
+  const allIds = [...new Set(open.map((t) => t.onboarding_id))];
+  // Saved progress decides which items are still real; leftovers from older rules are never listed.
+  const summaries = new Map<string, any>();
+  for (let i = 0; i < allIds.length; i += 200) {
+    const { data: sums } = await db().from("onboarding_readiness_summaries").select("onboarding_id, computed_at, terminal, checklist").in("onboarding_id", allIds.slice(i, i + 200));
+    for (const s of (sums ?? []) as any[]) summaries.set(s.onboarding_id, s);
+  }
+  const tasks = open.filter((t) => !isLeftoverReadinessTask(t, summaries.get(t.onboarding_id)));
   const offIds = [...new Set(tasks.map((t) => t.offering_id).filter(Boolean))];
   const onbIds = [...new Set(tasks.map((t) => t.onboarding_id))];
   const [{ data: offs }, { data: onbs }] = await Promise.all([
     offIds.length ? db().from("offerings").select("id,name").in("id", offIds) : { data: [] },
-    onbIds.length ? db().from("investor_onboardings").select("id,investor_user_id,stage").in("id", onbIds) : { data: [] },
+    onbIds.length ? db().from("investor_onboardings").select("id,investor_user_id,stage,persons(legal_first_name,legal_last_name,preferred_name)").in("id", onbIds) : { data: [] },
   ]);
-  const uids = [...new Set(((onbs ?? []) as any[]).map((o) => o.investor_user_id))];
+  const uids = [...new Set(((onbs ?? []) as any[]).map((o) => o.investor_user_id).filter(Boolean))];
   const { data: people } = uids.length ? await db().from("profiles").select("user_id, legal_name").in("user_id", uids) : { data: [] as any[] };
   const fund = new Map(((offs ?? []) as any[]).map((o) => [o.id, o.name]));
   const onb = new Map(((onbs ?? []) as any[]).map((o) => [o.id, o]));
   const who = new Map(((people ?? []) as any[]).map((p) => [p.user_id, p.legal_name]));
+  // Investors added before they have an account are named from their investor record.
+  const recordName = (o: any) => { const p = o?.persons; return p ? (p.preferred_name || [p.legal_first_name, p.legal_last_name].filter(Boolean).join(" ") || null) : null; };
   const now = Date.now();
   return tasks.map((t) => ({
     id: t.id,
     onboardingId: t.onboarding_id,
     offeringId: t.offering_id,
     fundName: fund.get(t.offering_id) ?? "Fund",
-    investorName: who.get(onb.get(t.onboarding_id)?.investor_user_id) ?? "Investor",
+    investorName: who.get(onb.get(t.onboarding_id)?.investor_user_id) ?? recordName(onb.get(t.onboarding_id)) ?? "Investor",
     title: t.title,
     owner: t.owner,
     stage: onb.get(t.onboarding_id)?.stage ?? null,

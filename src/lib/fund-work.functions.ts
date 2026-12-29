@@ -44,7 +44,7 @@ const READERS: Record<FundWorkSourceKey, Reader> = {
     .map((r) => ({ id: r.id, title: `SS-4 for ${r.signer_name ?? "signer"} to sign`, status: r.status, side: "manager", at: r.created_at })),
   w9_signatures: async (d, id) => (await rows(d.from("fund_w9_signature_requests").select("id,status,created_at").eq("offering_id", id).eq("status", "pending").limit(20)))
     .map((r) => ({ id: r.id, title: "Fund W-9 to sign", status: r.status, side: "manager", at: r.created_at })),
-  investor_todos: async (d, id) => (await rows(d.from("investment_readiness_tasks").select("id,title,owner,status,onboarding_id,created_at,became_actionable_at").eq("offering_id", id).eq("status", "open").is("resolved_at", null).limit(300)))
+  investor_todos: async (d, id) => (await rows(d.from("investment_readiness_tasks").select("id,title,owner,status,onboarding_id,created_at,became_actionable_at").eq("offering_id", id).neq("requirement_key", "acceptance").eq("status", "open").is("resolved_at", null).limit(300)))
     .map((r) => ({ id: r.id, title: r.title, status: r.status, side: r.owner === "fund_manager" ? "manager" : r.owner === "harmonious" ? "harmonious" : "investor", at: r.became_actionable_at ?? r.created_at, onboardingId: r.onboarding_id })),
   close_filings: async (d, id) => (await rows(d.from("fund_close_filings").select("id,filing_type,jurisdiction,status,prepared_at").eq("offering_id", id).not("status", "in", "(filed,not_required,cancelled)").limit(100)))
     .map((r) => ({ id: r.id, title: `${String(r.filing_type).replace(/_/g, " ")}${r.jurisdiction ? ` · ${r.jurisdiction}` : ""}`, status: r.status, side: "harmonious", at: r.prepared_at ?? new Date(0).toISOString() })),

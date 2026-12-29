@@ -40,7 +40,7 @@ async function buildOpsFundsDashboard(userId: string, supabase: any) {
   const [{ data: offs }, { data: onbs }, { data: tasks }, { data: setups }, { data: managers }, { data: links }] = await Promise.all([
     db().from("offerings").select("id, name, client_id, is_open, is_demo").order("name").limit(1000),
     db().from("investor_onboardings").select(ONBOARDING_COLUMNS).not("stage", "in", "(declined,cancelled)").limit(5000),
-    db().from("investment_readiness_tasks").select("offering_id, owner").eq("status", "open").limit(5000),
+    db().from("investment_readiness_tasks").select("offering_id, owner").eq("status", "open").neq("requirement_key", "acceptance").limit(5000),
     db().from("fund_setups").select("offering_id, target_close, final_close").limit(1000),
     db().from("fund_managers").select("offering_id, user_id").limit(5000),
     db().from("fund_onboarding_links").select("offering_id, status").eq("status", "active"),

@@ -58,7 +58,7 @@ export async function loadOperations(uid: string, opts: { includeTest?: boolean 
     db.from("fund_calendar_items").select("id, fund_id, title, category, due_date, status, report_status, responsible_party, responsible_team, client_visibility, period_label, task_id").neq("status", "CANCELLED").gte("due_date", addDays(today, -120)).lte("due_date", addDays(today, 120)).limit(LIMIT),
     db.from("capital_calls").select("id, offering_id, title, status, total_called_cents, total_received_cents, due_date, requested_at").limit(LIMIT),
     db.from("distribution_batches").select("id, offering_id, title, status, payment_status, total_gross_cents, payment_date, recipient_count, final_approved_at, completed_at").limit(LIMIT),
-    db.from("investment_readiness_tasks").select("id, onboarding_id, offering_id, requirement_key, owner, status, created_at, became_actionable_at").eq("status", "open").limit(LIMIT * 2),
+    db.from("investment_readiness_tasks").select("id, onboarding_id, offering_id, requirement_key, owner, status, created_at, became_actionable_at").eq("status", "open").neq("requirement_key", "acceptance").limit(LIMIT * 2),
     db.from("investor_onboardings").select("id, offering_id, person_id, assigned_to, stage").is("removed_at", null).limit(LIMIT * 2),
     db.from("service_sla_policies").select("id, warning_threshold_percentage").limit(500),
     db.from("ops_exceptions").select("*").limit(LIMIT),

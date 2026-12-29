@@ -1,5 +1,17 @@
 # Roadmap
 
+## Investor onboarding stops and slowdowns
+- [x] Closed 365 leftover work-list items (all "accept subscription" items and items a newer progress calculation shows finished); lists now skip leftovers.
+- [x] "Invite everyone who still owes something" on the fund's investor screen, with preview, confirmation, batches and a no-email list; rule tests and fictional desktop/phone walkthrough pass.
+- [x] Investor questionnaire saves answers as the investor goes; waiting buttons say what is still needed; an unfinished identity check can be continued.
+- [x] Stalled investors list no longer reads every investor's full record.
+- [ ] Tax form and tax questions as one short step, and one guided owners plus business-check step for companies and trusts: not built yet.
+- [ ] Full fictional walkthrough for individual, company and trust investors from invitation to finished: not run yet.
+- [ ] Reminder action for investors who have an account but stopped part way: not built (existing progress emails still apply).
+- [ ] Operations work list still reads whole tables on each load; minute polling was already removed earlier. Load time not measured.
+- Pre-existing failing check: "applyBankActivity reconciles after a successful mutation" (not from this work).
+- Nothing published; no real emails sent.
+
 ## 1836 access and distribution remediation
 - [x] Read-only reconciliation of current investors, delivery evidence, access paths, exceptions and distribution sources.
 - [x] Prepare fictional election and separate-batch readiness preview, including proposed Alpha SPV and existing-1836 reinvestment choices; no production persistence or payment.

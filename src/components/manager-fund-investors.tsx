@@ -28,6 +28,7 @@ import { AddExistingInvestor } from "@/components/add-existing-investor";
 import { BulkAddInvestors } from "@/components/bulk-add-investors";
 import { bulkSendKycLinksFn } from "@/lib/investor-bulk.functions";
 import { whatsLeft } from "@/lib/whats-left-model";
+import { InviteUnfinished } from "@/components/invite-unfinished";
 import { BulkInvestorRecords } from "@/components/bulk-investor-records";
 import { CreateInvestor } from "@/components/create-investor";
 import { FundOnboardingSettings } from "@/components/fund-onboarding-settings";
@@ -280,6 +281,7 @@ export function ManagerFundInvestors({ fundId, moreSections }: { fundId: string;
       {change?.kind === "transfer" && <MembershipTransferDialog fundId={fundId} onboardingId={change.onboardingId} investorName={change.name} open onOpenChange={(o) => { if (!o) setChange(null); }} onSaved={refresh} />}
       {change?.kind === "signature" && <SignatureUpdateDialog fundId={fundId} onboardingId={change.onboardingId} investorName={change.name} open onOpenChange={(o) => { if (!o) setChange(null); }} />}
 
+      {!showTests && manageable ? <InviteUnfinished fundId={fundId} onSent={refresh} openInvestor={(onboardingId, name) => <Link to={recordTo} params={{ fundId, onboardingId }} search={{ tab: "profile" }} className="underline">{name}</Link>} /> : null}
       {!showTests && manageable && left.length > 0 ? <section aria-label="What's left" className="space-y-2 rounded-xl border bg-card p-4">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h3 className="font-heading text-base font-semibold">What's left</h3>
