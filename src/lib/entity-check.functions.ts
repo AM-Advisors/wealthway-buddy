@@ -24,3 +24,7 @@ export const syncCompanyCheckFn = createServerFn({ method: "POST" }).middleware(
 export const attachCompanyCheckFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
   .validator(onboarding.extend({ sessionId: z.string().uuid() }).parse)
   .handler(async ({ data, context }) => (await srv()).attachCompanyCheck(context.userId, data));
+
+export const runCompanyCheckFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
+  .validator(onboarding.parse)
+  .handler(async ({ data, context }) => (await srv()).runCompanyCheck(context.userId, data.onboardingId));

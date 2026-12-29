@@ -3,12 +3,13 @@
  * Lookup first (registry search + retrieval from details on file), then a full check by link
  * only when a reviewer asks for it. Every result is kept as history in entity_check_results.
  * Authority: Harmonious staff or that exact fund's managers (assertOnboardingAccess); investors never read this.
- * A result is evidence only: nothing here approves a company check, and the reviewer still decides.
+ * A result is evidence. The one automatic approval is autoApproveCompanyIfReady (rule: autoApproval in the model);
+ * anything it does not approve waits for a person in decideEntityVerification.
  */
 import { assertOnboardingAccess } from "@/lib/investor-onboarding.server";
 import {
   METHOD_LABEL, STATUS_LABEL, candidatesFromSearch, compareTold, hasResultData, latestWithRegistry, linkStatus, nextStatus,
-  companyChecklist, normalizeCompanyName, pickCandidate, projectCompanyCheck, registryCountryCode, registryFlags, resendDecision, usStateCode,
+  AUTO_APPROVAL_NOTE, autoApproval, companyChecklist, normalizeCompanyName, pickCandidate, projectCompanyCheck, registryCountryCode, registryFlags, resendDecision, usStateCode,
   type CheckMethod, type CheckStatus, type CheckSummary, type RegistryCandidate, type ToldDetails,
 } from "@/lib/entity-check-model";
 import { lookupEligibility, trustPath, TRUST_PATH_LABEL } from "@/lib/investing-party-model";
@@ -165,9 +166,14 @@ export async function companyCheckCard(userId: string, onboardingId: string, inc
   const people = await listedPeople(d, ent.profile.id);
   const registry = latest?.summary?.registry ?? null;
   const flags = registryFlags(told, registry);
-  const { count: docCount } = await d.from("investor_documents").select("id", { count: "exact", head: true }).eq("investment_profile_id", ent.profile.id).neq("doc_kind", "accreditation_proof");
   const isTrust = String(ent.profile.profile_type) === "trust";
+  const companyDocuments = await companyDocumentCount(d, ent);
+  const auto = autoApproval(autoFacts(ent, told, flags, companyDocuments));
+  const { entityDecider } = await import("@/lib/prior-verification.server");
+  const canDecide = ent.ev?.kyb_status === "review" && (await entityDecider(d, userId, a.role, a.row, ent.profile.id)).allowed;
   return {
+    waitingOn: auto.waitingOn, canDecide,
+    approvedAutomatically: ent.ev?.kyb_status === "approved" && !ent.ev?.reviewer_id && String(ent.ev?.review_notes ?? "").startsWith("Approved automatically"),
     isCompany: true as const,
     notNeeded: !elig.run, notNeededReason: elig.reason,
     trustPath: isTrust ? TRUST_PATH_LABEL[trustPath(ent.profile.tax_id_type, ent.profile.trust_registered)] : null,
@@ -176,18 +182,95 @@ export async function companyCheckCard(userId: string, onboardingId: string, inc
       registry, flags, lookupApplies: elig.run, lookupReason: elig.reason,
       taxOnFile: Boolean(text(ent.profile.tax_id_last4) ?? text(ent.ev?.tax_id_last4)), people,
       noOwnersOver25: ent.profile.details?.kyc?.no_owners_over_25 === true, ownersApply: ownersApply(ent.profile.profile_type),
-      screeningStatus: String(ent.ev?.entity_aml_status ?? "not_started"), documentsOnFile: Number(docCount ?? 0) + (latest?.summary?.documents.length ?? 0),
-      businessStatus: String(ent.ev?.kyb_status ?? "not_started"),
+      screeningStatus: String(ent.ev?.entity_aml_status ?? "not_started"), documentsOnFile: companyDocuments + (latest?.summary?.documents.length ?? 0),
+      businessStatus: String(ent.ev?.kyb_status ?? "not_started"), waitingOn: auto.waitingOn,
     }),
     companyName: told.legalName ?? text(ent.profile.display_label) ?? "This company",
     businessStatus: String(ent.ev?.kyb_status ?? "not_started"), screeningStatus: String(ent.ev?.entity_aml_status ?? "not_started"),
     told, results, latestId: latest?.id ?? null, compare: compareTold(told, latest?.summary?.registry ?? null),
     listedPeople: people, contacts: await contacts(d, a.row, ent.profile.id),
-    lookupProblem: !told.legalName ? "Add the company's legal name under Details first." : !country ? "Add where the company was formed under Details first. A US company needs its state." : null,
+    lookupProblem: !told.legalName ? "Add the company's legal name under Details first." : !country ? "The registry lookup needs the state the company was formed in. You can still run the company check with the name and tax number." : null,
     linkProblem: workflowId ? null : "The full company check is not set up for this fund yet. Ask Harmonious to turn it on.",
     openLink: openLink ? { id: openLink.id, statusLabel: openLink.statusLabel, sentTo: openLink.sentTo, resend: resendDecision({ status: openLink.status, lastSentAt: openLink.lastSentAt }, Date.now()) } : null,
     staff, unattached: staff && includeUnattached ? await unattachedChecks(d, told.legalName) : [],
   };
+}
+
+/** Company papers on file: profile Documents (rejected ones dropped) plus the business page's uploads. Tax forms and proof of accreditation never count. */
+async function companyDocumentCount(d: any, ent: { profile: any; ev: any }) {
+  const { data: docs } = await d.from("investor_documents").select("doc_kind, review_status").eq("investment_profile_id", ent.profile.id).limit(200);
+  const { businessDocumentEvidence } = await import("@/lib/business-documents");
+  return businessDocumentEvidence((docs ?? []) as any[], (ent.ev?.formation_documents ?? []) as any[], String(ent.profile.profile_type)).length;
+}
+
+function autoFacts(ent: { profile: any; ev: any }, told: ToldDetails, flags: ReturnType<typeof registryFlags>, companyDocuments: number) {
+  return {
+    profileType: text(ent.profile.profile_type), businessStatus: String(ent.ev?.kyb_status ?? "not_started"), screeningStatus: String(ent.ev?.entity_aml_status ?? "not_started"),
+    hasName: !!told.legalName, taxOnFile: Boolean(text(ent.profile.tax_id_last4) ?? text(ent.ev?.tax_id_last4)), companyDocuments, flags,
+    // A reviewer's name on a check that is open again means a person already sent it back once.
+    sentBackByReviewer: !!ent.ev?.reviewer_id && ent.ev?.kyb_status !== "approved",
+  };
+}
+
+/**
+ * Approve a company check by itself when the rule allows it. Called after anything that adds evidence
+ * (submission, screening, registry record, finished full check). Never throws and never approves on a page view.
+ */
+export async function autoApproveCompanyIfReady(profileId: string | null | undefined, ctx: { actor: string | null; trigger: string }): Promise<{ approved: boolean; waitingOn: string[] }> {
+  try {
+    if (!profileId) return { approved: false, waitingOn: [] };
+    const d = await db();
+    const ent = await company(d, profileId);
+    if (!ent?.ev) return { approved: false, waitingOn: [] };
+    const told = toldDetails(ent.profile, ent.ev);
+    const { data: rows } = await d.from("entity_check_results").select("*").eq("profile_id", ent.profile.id).order("created_at", { ascending: false }).limit(40);
+    const latest = latestWithRegistry(((rows ?? []) as any[]).map(view));
+    const flags = registryFlags(told, latest?.summary?.registry ?? null);
+    const companyDocuments = await companyDocumentCount(d, ent);
+    const decision = autoApproval(autoFacts(ent, told, flags, companyDocuments));
+    if (!decision.approve) return { approved: false, waitingOn: decision.waitingOn };
+    const now = new Date().toISOString();
+    const { data: saved, error } = await d.from("entity_verifications")
+      .update({ kyb_status: "approved", verified_at: now, review_notes: AUTO_APPROVAL_NOTE, updated_at: now })
+      .eq("id", ent.ev.id).eq("updated_at", ent.ev.updated_at).eq("kyb_status", "review").eq("entity_aml_status", "approved").is("reviewer_id", null).select("id");
+    if (error || !(saved ?? []).length) return { approved: false, waitingOn: ["The check changed while it was being approved. Press Run company check again."] };
+    await d.from("investment_profile_events").insert({
+      profile_id: ent.profile.id, actor_id: ctx.actor, event: "entity_verification_auto_approved",
+      detail: { trigger: ctx.trigger, company_documents: companyDocuments, registry_on_file: !!latest?.summary?.registry, registry_notes: flags.map((f) => f.key), rule: "document_tax_number_clean_screening" },
+    });
+    const { data: obs } = await d.from("investor_onboardings").select("id, offering_id").eq("investment_profile_id", ent.profile.id).is("removed_at", null).not("stage", "in", "(declined,cancelled)");
+    const list = (obs ?? []) as any[];
+    if (list[0]) await logEvent(d, list[0], "company_check_auto_approved", ctx.actor, { trigger: ctx.trigger });
+    const { reconcileAfter } = await import("@/lib/investor-onboarding.server");
+    await reconcileAfter(list.map((o) => String(o.id)), { actorUserId: ctx.actor, trigger: "entity_verification_auto_approved" });
+    return { approved: true, waitingOn: [] };
+  } catch (e) {
+    console.error("[company-check] automatic approval skipped", e instanceof Error ? e.message : "error");
+    return { approved: false, waitingOn: [] };
+  }
+}
+
+/** The one button on the card: screen and submit the company from what is on file (name and tax number are enough), then approve it when the rule allows. */
+export async function runCompanyCheck(userId: string, onboardingId: string) {
+  const a = await access(userId, onboardingId);
+  const d = await db();
+  const ent = await company(d, a.row.investment_profile_id);
+  if (!ent) throw new Error("This investment is not through a company, fund or trust.");
+  const told = toldDetails(ent.profile, ent.ev);
+  if (!told.legalName) throw new Error("Add the company's legal name under Details first.");
+  if (!text(ent.profile.tax_id_last4) && !text(ent.ev?.tax_id_last4)) throw new Error("Add the company's tax number (EIN) under Details first.");
+  const business = String(ent.ev?.kyb_status ?? "not_started");
+  const screening = String(ent.ev?.entity_aml_status ?? "not_started");
+  if (business === "approved") return { approved: true, alreadyApproved: true, waitingOn: [] as string[] };
+  let result: { approved: boolean; waitingOn: string[] };
+  if (business === "review" && ["approved", "review", "declined"].includes(screening)) {
+    result = await autoApproveCompanyIfReady(ent.profile.id, { actor: userId, trigger: "company_check_run" });
+  } else {
+    const r = await (await import("@/lib/prior-verification.server")).runAutomaticEntityVerification(userId, onboardingId);
+    result = { approved: r.autoApproved === true, waitingOn: r.waitingOn ?? [] };
+  }
+  await logEvent(d, a.row, "company_check_run", userId, { approved: result.approved });
+  return { approved: result.approved, alreadyApproved: false, waitingOn: result.waitingOn };
 }
 
 async function logEvent(d: any, row: any, event: string, actor: string | null, detail: Record<string, unknown>) {
@@ -254,7 +337,8 @@ export async function runCompanyLookup(userId: string, input: { onboardingId: st
     status = (await lookup(d, { profile: ent.profile, ev: ent.ev, onboardingId: a.row.id, offeringId: a.row.offering_id, actor: userId })).status;
   }
   await logEvent(d, a.row, "company_lookup_run", userId, { status, picked: !!input.candidateId });
-  return { status, statusLabel: STATUS_LABEL[status] };
+  const auto = await autoApproveCompanyIfReady(ent.profile.id, { actor: userId, trigger: "company_lookup_run" });
+  return { status, statusLabel: STATUS_LABEL[status], autoApproved: auto.approved };
 }
 
 /** Part of "Run automatic business check": look the company up once, unless a lookup is already on file. Never blocks the screening. */
@@ -295,6 +379,7 @@ export async function runQueuedCompanyLookups(limit = 3) {
       const ent = await company(d, row.profile_id);
       if (!ent || skipsCompanyCheck(ent.profile)) { await d.from("entity_check_results").update({ status: "failed", note: "No company check is needed for this investor." }).eq("id", row.id); skipped++; continue; }
       await lookup(d, { profile: ent.profile, ev: ent.ev, onboardingId: row.onboarding_id, offeringId: row.offering_id, actor: row.started_by, resultId: String(row.id) });
+      await autoApproveCompanyIfReady(row.profile_id, { actor: row.started_by, trigger: "company_lookup_scheduled" });
       ran++;
     } catch (e) {
       await d.from("entity_check_results").update({ status: "failed", note: e instanceof Error ? e.message.slice(0, 300) : "The lookup could not run.", updated_at: new Date().toISOString() }).eq("id", row.id);
@@ -431,7 +516,9 @@ export async function applyCompanyCheckNotice(input: { sessionId: string | null;
     else if (row && input.sessionId && row.provider_ref !== input.sessionId) row = null;
   }
   if (!row) return { matched: false as const };
-  return { matched: true as const, status: await refresh(d, row, input.status, input.decision) };
+  const status = await refresh(d, row, input.status, input.decision);
+  await autoApproveCompanyIfReady(row.profile_id, { actor: null, trigger: "full_company_check_finished" });
+  return { matched: true as const, status };
 }
 
 /** Re-read one check from the provider (the Sync button). */

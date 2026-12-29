@@ -8,7 +8,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { AssistedIdentityCheck } from "@/components/assisted-identity-check";
-import { decideEntityVerificationFn, investorMissingInfoFn, loadPriorVerificationFn, runAutomaticEntityVerificationFn, syncProviderSessionFn } from "@/lib/prior-verification.functions";
+import { investorMissingInfoFn, loadPriorVerificationFn, runAutomaticEntityVerificationFn, syncProviderSessionFn } from "@/lib/prior-verification.functions";
 
 const PERSON: [string, string][] = [
   ["legal_first_name", "Legal first name"], ["legal_middle_name", "Middle name"], ["legal_last_name", "Last name"],
@@ -65,22 +65,10 @@ export function InvestorPriorVerification({ onboardingId, onSaved }: { onboardin
     mutationFn: () => automaticEntityFn({ data: { onboardingId } }),
     onSuccess: (r) => {
       if (r.alreadyComplete) toast.success("The business check is already complete.");
+      else if (r.autoApproved) toast.success("Screening is clean and the documents are on file, so the business check is approved.");
       else if (r.entityAml === "review" || r.entityAml === "declined") toast.warning("The automatic screening needs Harmonious review. The business check has not been approved.");
       else toast.success("Automatic screening finished. The business details are waiting for Harmonious review.");
       qc.invalidateQueries({ queryKey: key }); qc.invalidateQueries({ queryKey: ["company-check", onboardingId] }); onSaved?.();
-    },
-    onError: (err) => toast.error((err as Error).message),
-  });
-  const decideFn = useServerFn(decideEntityVerificationFn);
-  const [deciding, setDeciding] = useState<null | "approve" | "decline">(null);
-  const [cleared, setCleared] = useState(false);
-  const [reason, setReason] = useState("");
-  const decide = useMutation({
-    mutationFn: (action: "approve" | "decline") => decideFn({ data: { onboardingId, action, screeningCleared: cleared, note: reason.trim() || null } }),
-    onSuccess: (r) => {
-      toast.success(r.status === "approved" ? "Business check approved. The investor's open item is cleared." : "Business check sent back to the investor.");
-      setDeciding(null); setCleared(false); setReason("");
-      qc.invalidateQueries(); onSaved?.();
     },
     onError: (err) => toast.error((err as Error).message),
   });
@@ -106,29 +94,7 @@ export function InvestorPriorVerification({ onboardingId, onSaved }: { onboardin
             {d.kyb !== null && <><Badge variant="outline">Business: {label(d.kyb)}</Badge><Badge variant="outline">Business screening: {label(d.entityAml)}</Badge></>}
           </div>
           <p className="text-xs text-muted-foreground">{missing.length ? `Still missing: ${missing.join(", ")}.` : "Nothing missing."}</p>
-          {d.canDecideEntity && (
-            <div className="space-y-2 rounded-md border bg-muted/40 p-3">
-              <p className="text-sm font-medium">This business check is waiting for your decision.</p>
-              {deciding === null ? (
-                <div className="flex flex-wrap gap-2">
-                  <Button size="sm" onClick={() => setDeciding("approve")}>Approve business check</Button>
-                  <Button size="sm" variant="outline" onClick={() => setDeciding("decline")}>Send back</Button>
-                </div>
-              ) : (
-                <div className="space-y-2">
-                  {deciding === "approve" && d.entityAml === "review" && (
-                    <label className="flex items-start gap-2 text-sm"><Checkbox checked={cleared} onCheckedChange={(v) => setCleared(v === true)} /><span>I reviewed the possible screening match and ruled it out.</span></label>
-                  )}
-                  <div className="space-y-1"><Label htmlFor="ev-reason">{deciding === "decline" ? "What should the investor fix?" : "Note (optional)"}</Label><Input id="ev-reason" value={reason} onChange={(x) => setReason(x.target.value)} /></div>
-                  <div className="flex flex-wrap gap-2">
-                    <Button size="sm" disabled={decide.isPending} onClick={() => decide.mutate(deciding)}>{decide.isPending ? "Saving…" : deciding === "approve" ? "Confirm approval" : "Confirm send back"}</Button>
-                    <Button size="sm" variant="ghost" onClick={() => setDeciding(null)}>Cancel</Button>
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
-          {d.entity && d.kyb !== "approved" ? <p className="text-xs text-muted-foreground">The automatic check uses the saved business or trust details. Screening runs immediately; an authorized reviewer still decides the business verification.</p> : null}
+          {d.entity && d.kyb !== "approved" ? <p className="text-xs text-muted-foreground">The automatic check uses the saved business or trust details. Screening runs immediately. With a clean result and the documents on file the check approves by itself; otherwise approve or send back in the Company check section above.</p> : null}
         </>
       )}
       {open && (

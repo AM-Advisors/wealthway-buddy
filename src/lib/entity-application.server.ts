@@ -219,10 +219,14 @@ export async function submitApplication(userId: string, profileId: string) {
   }).eq("id", ev.id).eq("updated_at", ev.updated_at).neq("kyb_status", "approved").select("id").single();
   if (error) throw new Error("The application couldn't be submitted. Please try again.");
   await log(db, profileId, userId, "entity_application_submitted", { screening });
-  // The registry lookup runs once on the next scheduled pass; it adds evidence and never approves.
-  await (await import("@/lib/entity-check.server")).queueCompanyLookup(profileId, userId);
+  // The registry lookup runs once on the next scheduled pass and adds evidence.
+  const checks = await import("@/lib/entity-check.server");
+  await checks.queueCompanyLookup(profileId, userId);
+  // With its document, tax number and a clean screening on file, the company check approves by itself.
+  const auto = await checks.autoApproveCompanyIfReady(profileId, { actor: userId, trigger: "entity_application_submitted" });
   const { notifyVerificationConfirmation } = await import("@/lib/ops-slack-notify.server");
-  await notifyVerificationConfirmation({
+  // Nobody is asked to confirm a check that already approved by itself.
+  if (!auto.approved) await notifyVerificationConfirmation({
     check: "KYB",
     status: "review",
     ref: `${ev.id}:submitted:${now}`,

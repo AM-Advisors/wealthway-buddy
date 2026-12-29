@@ -1,10 +1,10 @@
 /** Fictional company investor for the Company check card. Same rules as the real card; nothing is looked up, emailed or charged. */
 import {
-  METHOD_LABEL, STATUS_LABEL, companyChecklist, compareTold, hasResultData, registryFlags, latestWithRegistry, pickCandidate, projectCompanyCheck, resendDecision,
+  METHOD_LABEL, STATUS_LABEL, autoApproval, companyChecklist, compareTold, hasResultData, registryFlags, latestWithRegistry, pickCandidate, projectCompanyCheck, resendDecision,
   type CheckMethod, type CheckStatus, type CheckSummary, type RegistryCandidate, type ToldDetails,
 } from "../entity-check-model";
 
-export const QA_COMPANY_CHECK_FNS = ["companyCheckCardFn", "runCompanyLookupFn", "sendFullCompanyCheckFn", "syncCompanyCheckFn", "attachCompanyCheckFn"] as const;
+export const QA_COMPANY_CHECK_FNS = ["companyCheckCardFn", "runCompanyLookupFn", "sendFullCompanyCheckFn", "syncCompanyCheckFn", "attachCompanyCheckFn", "runCompanyCheckFn"] as const;
 export const QA_COMPANY_ONBOARDING_ID = "0c000000-0000-4000-8000-0000000000c1";
 
 const told: ToldDetails = { legalName: "Blake Example LLC", entityType: "llc", jurisdiction: "Delaware", formed: "2019-03-04", address: "9 Sample Street, Austin, TX, 78701", taxLast4: "6789" };
@@ -25,7 +25,7 @@ const candidates: RegistryCandidate[] = [
 interface Row { id: string; method: CheckMethod; status: CheckStatus; createdAt: string; updatedAt: string; sentTo: string | null; lastSentAt: string | null; note: string | null; summary: CheckSummary | null; candidates: RegistryCandidate[] }
 
 export function createQaCompanyCheck() {
-  return { rows: [] as Row[], emails: [] as { to: string }[], attached: false, lookups: 0 };
+  return { rows: [] as Row[], emails: [] as { to: string }[], attached: false, lookups: 0, screened: false, approved: false };
 }
 type State = ReturnType<typeof createQaCompanyCheck>;
 
@@ -48,10 +48,14 @@ export function qaCompanyCheckCall(name: string, data: any, state: { companyChec
     const qaRegistry = latest?.summary?.registry ?? null;
     const qaFlags = registryFlags(told, qaRegistry);
     const inReview = st.rows.some((r) => r.status === "in_review");
+    const qaBusiness = st.approved ? "approved" : inReview || st.screened ? "review" : "not_started";
+    const qaScreening = inReview ? "review" : st.screened ? "approved" : "not_started";
+    const qaAuto = autoApproval({ profileType: "llc", businessStatus: qaBusiness, screeningStatus: qaScreening, hasName: true, taxOnFile: true, companyDocuments: 1, flags: qaFlags, sentBackByReviewer: false });
     return {
+      waitingOn: qaAuto.waitingOn, canDecide: staff && qaBusiness === "review", approvedAutomatically: st.approved,
       flags: qaFlags, notNeededReason: null, trustPath: null,
-      checklist: companyChecklist({ registry: qaRegistry, flags: qaFlags, lookupApplies: true, lookupReason: null, taxOnFile: true, people: qaPeople, noOwnersOver25: false, ownersApply: true, screeningStatus: inReview ? "review" : "not_started", documentsOnFile: latest?.summary?.documents.length ?? 0, businessStatus: inReview ? "review" : "not_started" }),
-      isCompany: true, notNeeded: false, companyName: told.legalName, businessStatus: st.rows.some((r) => r.status === "in_review") ? "review" : "not_started", screeningStatus: st.rows.some((r) => r.status === "in_review") ? "review" : "not_started",
+      checklist: companyChecklist({ registry: qaRegistry, flags: qaFlags, lookupApplies: true, lookupReason: null, taxOnFile: true, people: qaPeople, noOwnersOver25: false, ownersApply: true, screeningStatus: qaScreening, documentsOnFile: 1 + (latest?.summary?.documents.length ?? 0), businessStatus: qaBusiness, waitingOn: qaAuto.waitingOn }),
+      isCompany: true, notNeeded: false, companyName: told.legalName, businessStatus: qaBusiness, screeningStatus: qaScreening,
       told, results, latestId: latest?.id ?? null, compare: compareTold(told, latest?.summary?.registry ?? null),
       listedPeople: [{ name: "Avery Example", role: "manager", signer: true, ownershipPercent: 40, identity: "approved", email: "avery@example.test" }, { name: "Casey Example", role: "beneficial owner", signer: false, ownershipPercent: 60, identity: "pending", email: "casey@example.test" }],
       contacts: [{ email: "avery@example.test", name: "Avery Example" }, { email: "casey@example.test", name: "Casey Example" }],
@@ -59,6 +63,16 @@ export function qaCompanyCheckCall(name: string, data: any, state: { companyChec
       openLink: open ? { id: open.id, statusLabel: open.statusLabel, sentTo: open.sentTo, resend: resendDecision({ status: open.status, lastSentAt: open.lastSentAt }, Date.now()) } : null,
       staff, unattached: staff && data.includeUnattached === true && !st.attached ? [{ sessionId: "0c000000-0000-4000-8000-0000000002a1", status: "In Review", receivedAt: "2026-10-14T22:43:00.000Z", companyName: "Blake Example LLC", hasFullResult: true, sameName: true }] : [],
     };
+  }
+  if (name === "runCompanyCheckFn") {
+    // Same rule as the real check: the fictional company has its name, tax number and one document on file.
+    if (st.approved) return { approved: true, alreadyApproved: true, waitingOn: [] };
+    const inReview = st.rows.some((r) => r.status === "in_review");
+    st.screened = true;
+    const registry = latestWithRegistry(st.rows.map((r) => ({ ...r, summary: hasResultData(r.summary) ? r.summary : null })))?.summary?.registry ?? null;
+    const decision = autoApproval({ profileType: "llc", businessStatus: "review", screeningStatus: inReview ? "review" : "approved", hasName: true, taxOnFile: true, companyDocuments: 1, flags: registryFlags(told, registry), sentBackByReviewer: false });
+    st.approved = decision.approve;
+    return { approved: decision.approve, alreadyApproved: false, waitingOn: decision.waitingOn };
   }
   if (name === "runCompanyLookupFn") {
     if (data.resultId && data.candidateId) {

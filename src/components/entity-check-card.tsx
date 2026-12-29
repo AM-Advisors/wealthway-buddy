@@ -5,7 +5,8 @@ import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { attachCompanyCheckFn, companyCheckCardFn, runCompanyLookupFn, sendFullCompanyCheckFn, syncCompanyCheckFn } from "@/lib/entity-check.functions";
+import { EntityDecisionPanel } from "@/components/entity-decision-panel";
+import { attachCompanyCheckFn, companyCheckCardFn, runCompanyCheckFn, runCompanyLookupFn, sendFullCompanyCheckFn, syncCompanyCheckFn } from "@/lib/entity-check.functions";
 import { CHECKLIST_STATE_LABEL, type CheckSummary } from "@/lib/entity-check-model";
 
 const words = (s: string | null | undefined) => (s ?? "not started").replace(/_/g, " ");
@@ -105,6 +106,7 @@ export function EntityCheckCard({ onboardingId, onChanged, showInternalChecks = 
   const sendFn = useServerFn(sendFullCompanyCheckFn);
   const syncFn = useServerFn(syncCompanyCheckFn);
   const attachFn = useServerFn(attachCompanyCheckFn);
+  const runFn = useServerFn(runCompanyCheckFn);
   const q = useQuery({ queryKey: key, queryFn: () => load({ data: { onboardingId, includeUnattached: showInternalChecks } }), retry: false });
   const [openId, setOpenId] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
@@ -115,7 +117,17 @@ export function EntityCheckCard({ onboardingId, onChanged, showInternalChecks = 
 
   const lookup = useMutation({
     mutationFn: (pick?: { resultId: string; candidateId: string }) => lookupFn({ data: { onboardingId, ...(pick ?? {}) } }),
-    onSuccess: (r) => { if (r.status === "resolved") toast.success("Registry record found."); else if (r.status === "candidates") toast.message("More than one company fits. Pick the right one below."); else if (r.status === "no_match") toast.warning("No registry record was found. You can send the full company check instead."); else toast.message(r.statusLabel); done(); },
+    onSuccess: (r) => { if (r.autoApproved) toast.success("Registry record found. The company check is approved."); else if (r.status === "resolved") toast.success("Registry record found."); else if (r.status === "candidates") toast.message("More than one company fits. Pick the right one below."); else if (r.status === "no_match") toast.warning("No registry record was found. You can send the full company check instead."); else toast.message(r.statusLabel); done(); },
+    onError: fail,
+  });
+  const run = useMutation({
+    mutationFn: () => runFn({ data: { onboardingId } }),
+    onSuccess: (r) => {
+      if (r.alreadyApproved) toast.success("This company check is already approved.");
+      else if (r.approved) toast.success("Company check approved. The investor's open item is cleared.");
+      else toast.message(r.waitingOn[0] ?? "The check ran. It is waiting for a person to decide.");
+      void qc.invalidateQueries(); onChanged?.();
+    },
     onError: fail,
   });
   const send = useMutation({
@@ -155,7 +167,7 @@ export function EntityCheckCard({ onboardingId, onChanged, showInternalChecks = 
           <CardTitle className="min-w-0 text-lg break-words">Company check: {d.companyName}</CardTitle>
           <div className="flex shrink-0 flex-wrap gap-1 sm:justify-end"><Badge variant={tone(d.businessStatus) as any}>Business: {words(d.businessStatus)}</Badge><Badge variant={tone(d.screeningStatus) as any}>Screening: {words(d.screeningStatus)}</Badge></div>
         </div>
-        <p className="text-sm text-muted-foreground">Everything on file about this company. A check adds evidence here; it never approves the company. Approve or send back in the section below.</p>
+        <p className="text-sm text-muted-foreground">Everything on file about this company. The check approves by itself once the company's document, its tax number and a clean screening are on file. Anything unusual waits for a person here.</p>
       </CardHeader>
       <CardContent className="space-y-6">
         {d.checklist?.length ? (
@@ -175,6 +187,21 @@ export function EntityCheckCard({ onboardingId, onChanged, showInternalChecks = 
           </section>
         ) : null}
         {d.trustPath ? <p className="text-sm text-muted-foreground">How this trust is set up: {d.trustPath}</p> : null}
+        <section aria-label="Approval" className="space-y-3 rounded-md border p-4">
+          <h4 className="text-base font-semibold">Approval</h4>
+          {d.businessStatus === "approved" ? (
+            <p className="text-base">{d.approvedAutomatically ? "Approved automatically: the company's document and tax number are on file and the screening is clean." : "Approved."}</p>
+          ) : (
+            <>
+              {d.waitingOn.length ? (
+                <div className="space-y-1"><p className="text-base">Not approved yet. Still needed:</p><ul className="list-disc space-y-1 pl-5 text-base">{d.waitingOn.map((w) => <li key={w}>{w}</li>)}</ul></div>
+              ) : <p className="text-base">Everything needed is on file. Press Run company check to approve it.</p>}
+              <div className="flex flex-wrap gap-2"><Button disabled={run.isPending} onClick={() => run.mutate()}>{run.isPending ? "Checking…" : "Run company check"}</Button></div>
+              <p className="text-sm text-muted-foreground">Uses the company name and tax number already saved. It screens the company once, then approves it when nothing is missing or conflicting.</p>
+              {d.canDecide ? <EntityDecisionPanel onboardingId={onboardingId} screening={d.screeningStatus} onDone={done} /> : null}
+            </>
+          )}
+        </section>
         <section aria-label="Next step" className="space-y-3 rounded-md border bg-muted/40 p-4">
           {picking ? (
             <div className="space-y-3">
@@ -191,7 +218,7 @@ export function EntityCheckCard({ onboardingId, onChanged, showInternalChecks = 
           ) : !hasLookup ? (
             <p className="text-base">No registry record is on file yet. Look the company up from the details already saved. The investor does nothing.</p>
           ) : latest?.summary?.registry ? (
-            <p className="text-base">A registry record is on file. Review it below, then approve or send back. If something is missing, send the full company check.</p>
+            <p className="text-base">A registry record is on file. If something is missing, send the full company check.</p>
           ) : (
             <p className="text-base">The lookup did not find enough. Send the full company check so the company can confirm its details, owners and documents.</p>
           )}

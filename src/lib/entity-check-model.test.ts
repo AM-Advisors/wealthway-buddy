@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  autoApproval, registryFlags, type AutoApprovalInput, type RegistryView,
   candidatesFromSearch, compareTold, latestWithRegistry, linkStatus, nextStatus, pickCandidate, projectCompanyCheck,
   registryCountryCode, resendDecision, usStateCode, type RegistryCandidate,
 } from "./entity-check-model";
@@ -124,5 +125,42 @@ describe("progress and history", () => {
     expect(resendDecision({ status: "expired", lastSentAt: "2026-12-29T11:00:00Z" }, now).action).toBe("new");
     expect(resendDecision({ status: "sent", lastSentAt: "2026-12-29T11:00:00Z" }, now).action).toBe("wait");
     expect(resendDecision({ status: "in_progress", lastSentAt: "2026-12-27T11:00:00Z" }, now).action).toBe("resend");
+  });
+});
+
+describe("when a company check approves by itself", () => {
+  const ready: AutoApprovalInput = { profileType: "partnership", businessStatus: "review", screeningStatus: "approved", hasName: true, taxOnFile: true, companyDocuments: 1, flags: [], sentBackByReviewer: false };
+  const record = (over: Partial<RegistryView> = {}): RegistryView => ({ legalName: "Asa Example, L.P.", registrationNumber: "1", companyType: null, registryStatus: "Unknown", formed: null, registeredAddress: null, region: "TX", country: "US", taxLast4: null, otherNames: null, fromRegistry: true, resolved: true, ownershipNote: null, ...over });
+  const toldAsa = { legalName: "Asa Example, L.P.", jurisdiction: "Texas", taxLast4: "1234" };
+  it("approves once the document, tax number and a clean screening are on file", () => {
+    expect(autoApproval(ready)).toEqual({ approve: true, waitingOn: [] });
+  });
+  it("approves with a name and tax number even when no registry record was looked up", () => {
+    expect(autoApproval({ ...ready, flags: registryFlags(toldAsa, null) }).approve).toBe(true);
+  });
+  it("still approves when the registry simply did not say whether the company is active", () => {
+    expect(autoApproval({ ...ready, flags: registryFlags(toldAsa, record()) }).approve).toBe(true);
+  });
+  it("waits for the document and the tax number", () => {
+    expect(autoApproval({ ...ready, companyDocuments: 0 }).approve).toBe(false);
+    expect(autoApproval({ ...ready, taxOnFile: false }).approve).toBe(false);
+    expect(autoApproval({ ...ready, hasName: false }).approve).toBe(false);
+  });
+  it("never approves a possible screening match, a failed screening or a screening that has not run", () => {
+    for (const screeningStatus of ["review", "declined", "not_started", "pending"]) expect(autoApproval({ ...ready, screeningStatus }).approve).toBe(false);
+  });
+  it("never approves over a conflicting registry record", () => {
+    expect(autoApproval({ ...ready, flags: registryFlags(toldAsa, record({ registryStatus: "Dissolved" })) }).approve).toBe(false);
+    expect(autoApproval({ ...ready, flags: registryFlags(toldAsa, record({ region: "WY" })) }).approve).toBe(false);
+    expect(autoApproval({ ...ready, flags: registryFlags(toldAsa, record({ legalName: "Asa Other LLC" })) }).approve).toBe(false);
+    expect(autoApproval({ ...ready, flags: registryFlags(toldAsa, record({ taxLast4: "9999" })) }).approve).toBe(false);
+  });
+  it("never approves an unconfirmed investor type or a check a reviewer sent back", () => {
+    expect(autoApproval({ ...ready, profileType: "other_entity" }).approve).toBe(false);
+    expect(autoApproval({ ...ready, sentBackByReviewer: true }).approve).toBe(false);
+    expect(autoApproval({ ...ready, businessStatus: "declined" }).approve).toBe(false);
+  });
+  it("does nothing to a check that is already approved", () => {
+    expect(autoApproval({ ...ready, businessStatus: "approved" })).toEqual({ approve: false, waitingOn: [] });
   });
 });

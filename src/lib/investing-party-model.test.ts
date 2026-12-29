@@ -123,8 +123,9 @@ describe("checking a registry record before trusting it", () => {
     expect(flags.find((f) => f.key === "state")?.needsReviewer).toBe(true);
     expect(registryFlags(told, registry()).length).toBe(0);
   });
-  it("flags inactive, dissolved and unknown status instead of treating it as passing", () => {
-    for (const s of ["Inactive", "Dissolved", "Unknown", null]) expect(registryFlags(told, registry({ registryStatus: s })).some((f) => f.key === "status" && f.needsReviewer)).toBe(true);
+  it("holds an inactive or dissolved company for a person, and only notes a status the registry did not give", () => {
+    for (const s of ["Inactive", "Dissolved"]) expect(registryFlags(told, registry({ registryStatus: s })).some((f) => f.key === "status" && f.adverse)).toBe(true);
+    for (const s of ["Unknown", null]) expect(registryFlags(told, registry({ registryStatus: s })).some((f) => f.key === "status" && !f.adverse)).toBe(true);
   });
   it("says what the registry left out", () => {
     const flags = registryFlags(told, registry({ formed: null, ownershipNote: "Owners were not requested from the registry." }));
@@ -144,10 +145,10 @@ describe("checking a registry record before trusting it", () => {
 describe("company check checklist", () => {
   const base = { registry: registry(), flags: [], lookupApplies: true, lookupReason: null, taxOnFile: true, noOwnersOver25: false, ownersApply: true, screeningStatus: "approved", documentsOnFile: 1, businessStatus: "review",
     people: [{ role: "beneficial owner", signer: false, ownershipPercent: 60, identity: "approved" }, { role: "manager", signer: true, ownershipPercent: null, identity: "approved" }] };
-  it("is all done except the reviewer's decision when everything is in", () => {
+  it("is all done except the approval when everything is in", () => {
     const lines = companyChecklist(base);
     expect(lines.filter((l) => l.state !== "done").map((l) => l.key)).toEqual(["decision"]);
-    expect(lines.find((l) => l.key === "decision")?.next).toMatch(/Everything is in/);
+    expect(lines.find((l) => l.key === "decision")?.next).toMatch(/Run company check/);
   });
   it("says who each open line waits on", () => {
     const lines = companyChecklist({ ...base, registry: null, taxOnFile: false, documentsOnFile: 0, screeningStatus: "not_started", people: [{ role: "beneficial owner", signer: false, ownershipPercent: 60, identity: "pending" }] });

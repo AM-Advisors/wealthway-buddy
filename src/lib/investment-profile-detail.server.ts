@@ -128,10 +128,12 @@ export async function saveFormation(userId: string, d: FormationInput) {
   const synced = await db.from("investment_profiles").update({ legal_name: d.legal_name.trim() }).eq("id", d.profileId);
   if (synced.error) throw new Error(synced.error.message);
   await log(db, d.profileId, userId, "formation_submitted");
-  // The registry lookup runs once on the next scheduled pass; it adds evidence and never approves.
-  await (await import("@/lib/entity-check.server")).queueCompanyLookup(d.profileId, userId);
+  // The registry lookup runs once on the next scheduled pass and adds evidence.
+  const checks = await import("@/lib/entity-check.server");
+  await checks.queueCompanyLookup(d.profileId, userId);
+  const auto = await checks.autoApproveCompanyIfReady(d.profileId, { actor: userId, trigger: "formation_submitted" });
   const ownerUserId = profile.owner_user_id ?? userId;
-  await (await import("@/lib/ops-slack-notify.server")).notifyVerificationConfirmation({
+  if (!auto.approved) await (await import("@/lib/ops-slack-notify.server")).notifyVerificationConfirmation({
     check: "KYB",
     status: "review",
     ref: `${kyb.id}:${kyb.kyb_status}`,

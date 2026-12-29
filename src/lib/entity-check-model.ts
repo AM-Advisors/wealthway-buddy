@@ -2,7 +2,7 @@
  * Company check for investors that are companies, funds or trusts with their own tax ID.
  * Pure rules only: where to look a company up, which registry candidate is safe to pick
  * without a person choosing, and the plain view of a result that reviewers read.
- * A result is evidence. Nothing here approves a company check.
+ * A result is evidence. autoApproval is the only rule that approves without a person, and only when nothing conflicts.
  */
 
 export type CheckMethod = "lookup" | "link" | "attached";
@@ -106,7 +106,7 @@ export function pickCandidate(candidates: RegistryCandidate[], told: { name: str
   return null;
 }
 
-export interface RegistryFlag { key: "state" | "status" | "formed" | "owners" | "name" | "tax"; label: string; needsReviewer: boolean }
+export interface RegistryFlag { key: "state" | "status" | "formed" | "owners" | "name" | "tax"; label: string; needsReviewer: boolean; adverse: boolean }
 const BAD_STATUS = /inactive|dissolv|revoked|forfeit|cancel|terminat|struck|withdrawn|suspend|delinquent|expired/i;
 /** What a reviewer must look at on a registry record before relying on it. An empty list means nothing stood out. */
 export function registryFlags(told: Pick<ToldDetails, "legalName" | "jurisdiction" | "taxLast4">, registry: RegistryView | null): RegistryFlag[] {
@@ -114,15 +114,44 @@ export function registryFlags(told: Pick<ToldDetails, "legalName" | "jurisdictio
   const out: RegistryFlag[] = [];
   const toldState = usStateCode(told.jurisdiction);
   const regState = usStateCode(registry.region);
-  if (toldState && regState && toldState !== regState) out.push({ key: "state", label: `Registered in ${regState}, but we were told ${toldState}. Confirm this is the same company.`, needsReviewer: true });
-  if (told.legalName && registry.legalName && normalizeCompanyName(told.legalName) !== normalizeCompanyName(registry.legalName)) out.push({ key: "name", label: "The registered name is not exactly the name we were given.", needsReviewer: true });
-  if (told.taxLast4 && registry.taxLast4 && told.taxLast4 !== registry.taxLast4) out.push({ key: "tax", label: "The tax number on the registry does not match the one we were given.", needsReviewer: true });
+  if (toldState && regState && toldState !== regState) out.push({ key: "state", label: `Registered in ${regState}, but we were told ${toldState}. Confirm this is the same company.`, needsReviewer: true, adverse: true });
+  if (told.legalName && registry.legalName && normalizeCompanyName(told.legalName) !== normalizeCompanyName(registry.legalName)) out.push({ key: "name", label: "The registered name is not exactly the name we were given.", needsReviewer: true, adverse: true });
+  if (told.taxLast4 && registry.taxLast4 && told.taxLast4 !== registry.taxLast4) out.push({ key: "tax", label: "The tax number on the registry does not match the one we were given.", needsReviewer: true, adverse: true });
   const status = registry.registryStatus ?? "";
-  if (BAD_STATUS.test(status)) out.push({ key: "status", label: `The registry lists this company as ${status.toLowerCase()}.`, needsReviewer: true });
-  else if (!status || /unknown/i.test(status)) out.push({ key: "status", label: "The registry did not say whether this company is active.", needsReviewer: true });
-  if (!registry.formed) out.push({ key: "formed", label: "The registry did not give a formation date.", needsReviewer: false });
-  if (registry.ownershipNote) out.push({ key: "owners", label: "The registry did not include owners. They need to be listed by the investor or confirmed with the full company check.", needsReviewer: false });
+  if (BAD_STATUS.test(status)) out.push({ key: "status", label: `The registry lists this company as ${status.toLowerCase()}.`, needsReviewer: true, adverse: true });
+  else if (!status || /unknown/i.test(status)) out.push({ key: "status", label: "The registry did not say whether this company is active.", needsReviewer: false, adverse: false });
+  if (!registry.formed) out.push({ key: "formed", label: "The registry did not give a formation date.", needsReviewer: false, adverse: false });
+  if (registry.ownershipNote) out.push({ key: "owners", label: "The registry did not include owners. They need to be listed by the investor or confirmed with the full company check.", needsReviewer: false, adverse: false });
   return out;
+}
+
+export interface AutoApprovalInput {
+  profileType: string | null; businessStatus: string; screeningStatus: string; hasName: boolean; taxOnFile: boolean;
+  companyDocuments: number; flags: RegistryFlag[]; sentBackByReviewer: boolean;
+}
+export const AUTO_APPROVAL_NOTE = "Approved automatically: company document and tax number on file, clean screening, nothing conflicting on the registry record.";
+/**
+ * Whether a company check approves by itself. It needs the legal name, the tax number, a company document and a clean
+ * screening. A possible screening match, a conflicting registry record, an unconfirmed investor type or a check a
+ * reviewer already sent back always waits for a person.
+ */
+export function autoApproval(i: AutoApprovalInput): { approve: boolean; waitingOn: string[] } {
+  const status = i.businessStatus.toLowerCase();
+  const screening = i.screeningStatus.toLowerCase();
+  if (status === "approved") return { approve: false, waitingOn: [] };
+  const w: string[] = [];
+  if (i.profileType === "other_entity") w.push("Confirm what kind of investor this is first.");
+  if (!i.hasName) w.push("Add the company's legal name.");
+  if (!i.taxOnFile) w.push("Add the company's tax number (EIN).");
+  if (i.companyDocuments < 1) w.push("Add a company document, such as the formation certificate or agreement.");
+  for (const f of i.flags) if (f.adverse) w.push(f.label);
+  if (screening === "review") w.push("The screening found a possible match. A person needs to review it.");
+  else if (screening === "declined") w.push("The screening failed. A person needs to decide this check.");
+  else if (screening !== "approved") w.push("Run the company check to screen the company.");
+  if (i.sentBackByReviewer) w.push("A reviewer sent this check back earlier, so a person decides it.");
+  else if (status === "declined") w.push("This check was sent back. A person decides it once the investor has fixed it.");
+  else if (status !== "review" && screening === "approved") w.push("Run the company check to submit it.");
+  return { approve: w.length === 0, waitingOn: w };
 }
 
 export type ChecklistState = "done" | "investor" | "reviewer";
@@ -132,20 +161,23 @@ export interface ChecklistInput {
   registry: RegistryView | null; flags: RegistryFlag[]; lookupApplies: boolean; lookupReason: string | null;
   taxOnFile: boolean; people: { role: string; signer: boolean; ownershipPercent: number | null; identity: string }[];
   noOwnersOver25: boolean; ownersApply: boolean; screeningStatus: string; documentsOnFile: number; businessStatus: string;
+  /** Why the check has not approved by itself yet; shown on the approval line. */
+  waitingOn?: string[];
 }
 const ok = (s: string) => s.toLowerCase() === "approved";
 /** One line per part of a company check, each with who it waits on and the one next action. */
 export function companyChecklist(i: ChecklistInput): ChecklistLine[] {
-  const reviewerFlags = i.flags.filter((f) => f.needsReviewer);
+  const reviewerFlags = i.flags.filter((f) => f.adverse);
   const owners = i.people.filter((p) => ["beneficial owner", "owner", "beneficial_owner"].includes(p.role));
   const controls = i.people.filter((p) => p.signer || ["control person", "control_person", "authorized signer", "authorized_signer", "trustee", "officer", "manager"].includes(p.role));
   const unverified = (list: typeof i.people) => list.filter((p) => !ok(p.identity)).length;
   const lines: ChecklistLine[] = [];
   lines.push(!i.lookupApplies
     ? { key: "registry", label: "Registry record", state: "done", next: i.lookupReason }
+    : !i.registry && i.documentsOnFile > 0 ? { key: "registry", label: "Registry record", state: "done", next: "Not looked up. The company document on file is used instead." }
     : !i.registry ? { key: "registry", label: "Registry record", state: "reviewer", next: "Look up the company record, or send the full company check." }
     : reviewerFlags.length ? { key: "registry", label: "Registry record", state: "reviewer", next: reviewerFlags[0]?.label ?? null }
-    : { key: "registry", label: "Registry record", state: "done", next: null });
+    : { key: "registry", label: "Registry record", state: "done", next: i.flags[0]?.label ?? null });
   lines.push(i.taxOnFile
     ? { key: "tax", label: "Tax number on file", state: i.flags.some((f) => f.key === "tax") ? "reviewer" : "done", next: i.flags.find((f) => f.key === "tax")?.label ?? null }
     : { key: "tax", label: "Tax number on file", state: "investor", next: "The investor adds the tax number under their details." });
@@ -160,13 +192,13 @@ export function companyChecklist(i: ChecklistInput): ChecklistLine[] {
     : { key: "control", label: "Person who controls or signs", state: "investor", next: "The person who controls or signs still needs to confirm their identity." });
   lines.push(ok(i.screeningStatus)
     ? { key: "screening", label: "Screening", state: "done", next: null }
-    : { key: "screening", label: "Screening", state: "reviewer", next: ["review", "declined"].includes(i.screeningStatus.toLowerCase()) ? "Review the screening result below." : "Run the automatic business check below." });
+    : { key: "screening", label: "Screening", state: "reviewer", next: ["review", "declined"].includes(i.screeningStatus.toLowerCase()) ? "Review the screening result below." : "Press Run company check." });
   lines.push(i.documentsOnFile > 0
     ? { key: "documents", label: "Documents on file", state: "done", next: null }
     : { key: "documents", label: "Documents on file", state: "investor", next: "The investor uploads the formation or trust pages, or completes the full company check." });
   lines.push(ok(i.businessStatus)
-    ? { key: "decision", label: "Reviewer decision", state: "done", next: null }
-    : { key: "decision", label: "Reviewer decision", state: "reviewer", next: lines.every((l) => l.state === "done") ? "Everything is in. Approve or send back below." : "Approve or send back once the lines above are done." });
+    ? { key: "decision", label: "Approval", state: "done", next: null }
+    : { key: "decision", label: "Approval", state: "reviewer", next: i.waitingOn?.length ? i.waitingOn[0] ?? null : "Press Run company check to approve it." });
   return lines;
 }
 

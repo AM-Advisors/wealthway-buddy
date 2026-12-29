@@ -94,7 +94,7 @@ async function isVerificationDecider(d: any, userId: string) {
  * Who decides a business or trust check: a Harmonious reviewer, or the fund's own manager when this
  * investing party's only open investments are in that fund. access() already excludes the investor.
  */
-async function entityDecider(d: any, userId: string, role: string, row: any, profileId: string): Promise<{ allowed: boolean; asManager: boolean; reason?: string }> {
+export async function entityDecider(d: any, userId: string, role: string, row: any, profileId: string): Promise<{ allowed: boolean; asManager: boolean; reason?: string }> {
   if (await isVerificationDecider(d, userId)) return { allowed: true, asManager: false };
   if (role !== "manager") return { allowed: false, asManager: false, reason: "Only Harmonious Operations and compliance, or this fund's manager, can decide business checks." };
   const { data: others } = await d.from("investor_onboardings").select("id").eq("investment_profile_id", profileId).neq("offering_id", row.offering_id).is("removed_at", null).not("stage", "in", "(declined,cancelled)").limit(1);
@@ -188,7 +188,7 @@ export async function runAutomaticEntityVerification(userId: string, onboardingI
   const ent = await entityProfile(d, row.investment_profile_id);
   if (!ent) throw new Error("This investment is not through a business or trust.");
   if (ent.ev?.kyb_status === "approved" && ent.ev?.entity_aml_status === "approved") {
-    return { alreadyComplete: true, kyb: "approved", entityAml: "approved" };
+    return { alreadyComplete: true, kyb: "approved", entityAml: "approved", registryLookup: null, autoApproved: false, waitingOn: [] as string[] };
   }
   const name = String(ent.ev?.legal_name ?? ent.profile.legal_name ?? "").trim();
   if (name.length < 2) throw new Error("Add the trust or business legal name before running the automatic check.");
@@ -224,13 +224,16 @@ export async function runAutomaticEntityVerification(userId: string, onboardingI
   });
   const { reconcileAfter } = await import("@/lib/investor-onboarding.server");
   await reconcileAfter([row.id], { actorUserId: userId, trigger: "automatic_entity_verification_run" });
+  // Registry record for the Company check card; evidence only, skipped when a lookup is already on file.
+  const checks = await import("@/lib/entity-check.server");
+  const registry = await checks.lookupIfNone(userId, onboardingId);
+  // Clean screening with the company's document and tax number on file approves by itself; anything else waits for a person.
+  const auto = await checks.autoApproveCompanyIfReady(ent.profile.id, { actor: userId, trigger: "automatic_entity_verification_run" });
   const { notifyVerificationConfirmation } = await import("@/lib/ops-slack-notify.server");
   const notice = { ref: `${row.id}:${now}`, offeringId: row.offering_id, subjectName: name, subjectProfileId: ent.profile.id, subjectOnboardingId: row.id, path: `/ops/fund/${encodeURIComponent(row.offering_id)}/investor/${encodeURIComponent(row.id)}` };
-  await notifyVerificationConfirmation({ ...notice, check: "KYB", status: patch.kyb_status ?? "approved" });
+  await notifyVerificationConfirmation({ ...notice, check: "KYB", status: auto.approved ? "approved" : patch.kyb_status ?? "approved" });
   await notifyVerificationConfirmation({ ...notice, ref: `${notice.ref}:entity`, check: "AML", status: entityAml });
-  // Registry record for the Company check card; evidence only, skipped when a lookup is already on file.
-  const registry = await (await import("@/lib/entity-check.server")).lookupIfNone(userId, onboardingId);
-  return { alreadyComplete: false, kyb: patch.kyb_status ?? "approved", entityAml, registryLookup: registry.ran ? (registry as any).status ?? null : null };
+  return { alreadyComplete: false, kyb: auto.approved ? "approved" : patch.kyb_status ?? "approved", entityAml, registryLookup: registry.ran ? (registry as any).status ?? null : null, autoApproved: auto.approved, waitingOn: auto.waitingOn };
 }
 
 /** Harmonious decides a business check waiting for review; approval refreshes every investment on the profile. */
@@ -251,8 +254,8 @@ export async function decideEntityVerification(userId: string, input: { onboardi
   if (runError || submissionError || !runs || !subs) throw new Error("Preparation history could not be verified. Retry before deciding this check.");
   const preparerIds = [...((runs ?? []) as any[]).map((r) => r.actor_user_id), ...((subs ?? []) as any[]).map((r) => r.actor_id)].filter(Boolean).map(String);
   const { entityDecisionError } = await import("@/lib/entity-decision-model");
-  // A manager who also ran the check decides it as a separate, logged self-approval.
-  const selfPrepared = decider.asManager && preparerIds.includes(userId);
+  // Someone with approval rights who also ran the check decides it as a separate, logged self-approval.
+  const selfPrepared = preparerIds.includes(userId);
   if (selfPrepared) await (await import("@/lib/self-approval.server")).selfApprove(userId, "entity_verification_decision", [ent.ev.id], input.note ?? undefined);
   const facts = { action: input.action, kybStatus: ent.ev.kyb_status, amlStatus: ent.ev.entity_aml_status, screeningCleared: input.screeningCleared, deciderId: userId, preparerIds: selfPrepared ? preparerIds.filter((id) => id !== userId) : preparerIds, note: input.note };
   const err = entityDecisionError(facts);
