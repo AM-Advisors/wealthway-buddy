@@ -1,57 +1,35 @@
-# Fill in the missing company points and screen every company
+# Upload Official Bank Wire Instructions on Investor Payout Details
 
-## What you asked for
+## What this adds
 
-Pull the three open points on a company's registry record (active or not, formation date, owners) from the registry or another source, apply them to the investor's company check, and make sure screening runs on every company.
+Whenever payout bank details are entered for a distribution — by the investor, a fund manager, or Harmonious — the person entering them can attach a copy of the official wire instructions letter from the bank (PDF or image). Reviewers can then open that file right inside the confirmation step before approving the bank details.
 
-## What I confirmed first
+## User experience
 
-- The five 1836 lookups all saved with status "Unknown", no formation date and no owners. Only our short summary of each answer was kept, so it is not yet known whether the registry left status and date out or whether we read the wrong part of the answer.
-- All five already have a formation date the investor gave us.
-- The basic registry record never includes owners. You chose **Investor lists only**, so owner records are never bought.
-- Screening on a company runs today only when the investor submits company details or a staff member presses the business check. In 1836, 2 of 19 companies and trusts have a screening on file; 17 do not.
+1. **Investor portal ("Where your money is sent"):**
+   - Add a file upload field labeled **Official bank wire instructions (PDF or image)** inside the payout bank details form.
+   - Show the attached file name next to pending and confirmed bank details on file, with a link for the investor to open their own uploaded copy.
+2. **Fund manager and Harmonious entry:**
+   - Add the same file upload field to **Bank details for payment** on the distribution entry panel and on the investor record page, so a copy received from the investor can be saved alongside the typed routing and account numbers.
+3. **Confirming bank details:**
+   - In **Confirm these bank details**, show a **View bank instructions** button whenever a file is attached (or a clear note that no bank letter was attached), so the reviewer can compare the official bank document against the submitted details before confirming.
+4. **Optional vs. required:**
+   - The upload is **optional (recommended)** by default so investors without a bank letter on hand are not blocked from submitting; if you want it required before submitting wire details, say so and we will enforce it.
 
-## What will change
+## What stays unchanged
 
-### 1. Active or not, and formation date
-
-1. Keep the full registry answer privately with each lookup (staff-only, never shown to managers or investors), so nothing the registry sent is lost.
-2. Read the status and date from every place the registry may put them, including the search result the company was picked from. If that fixes it, the five existing records are re-read from what is kept from then on; the five already saved would need one fresh lookup each (about $2 to $3 each) only if you approve it.
-3. When the registry truly gives nothing:
-   - **Formation date:** use the date the investor gave, shown as "From investor details", and mark it "Matches formation papers" once a reviewer confirms it against the uploaded formation document. The warning goes away once a date is on file.
-   - **Active or not:** the reviewer confirms it once, choosing how (state registry website, certificate of good standing, formation papers) with the date checked. A certificate of good standing upload is offered to the investor only when the reviewer asks for it, not by default.
-4. When the registry and the investor disagree on the date, show both side by side and ask a reviewer to pick, with the choice logged. Nothing is overwritten silently.
-
-### 2. Owners
-
-- Owners always come from the investor (the existing 25%+ owners step, each owner emailed their own identity check) or from the full company check by link.
-- The line "The registry did not include owners" stops reading as a warning. It becomes a checklist line: "Owners: listed by investor" (done), "Waiting on investor", or "No one owns 25% or more".
-- No button or automatic step buys owner records.
-
-### 3. Screening on every company
-
-- Every automatic company lookup also runs the company screening (about $0.20 each), using the registered name when it differs from the name we were told, and saves the result on the company check.
-- Registered trusts and companies added by a manager, by import or by Harmonious get the same screening when their lookup runs, not only when the investor submits.
-- A clear screening marks the Screening line done. Any possible match goes to a reviewer, as today. Screening never approves the company check by itself, and an approved screening is never re-run or reopened.
-- Trusts on a personal SSN keep their current path: the person is screened, not a company.
-- The fund's investor list shows which companies have no screening yet, with one "Run screening" action per company for staff and that fund's managers.
-
-### 4. The 1836 companies already on file
-
-Nothing runs until you say so. After publishing, I would bring you the list of the 17 without a screening (about $3.40 in total) and run them only on your go-ahead, the same way the five lookups were run.
-
-## What stays the same
-
-- Who may approve a company check, and that approval is a separate human step.
-- Earlier unconnected checks stay Harmonious-only.
-- No investor emails are sent by any of this except the existing owner identity-check emails.
-- Not live until you publish.
+- Confirming bank details remains a separate human step; uploading a file never auto-confirms bank details or moves money.
+- Replaced bank details still observe the waiting period, and earlier versions and their uploaded files are kept for the audit trail (never overwritten or deleted).
+- Full account and routing numbers remain masked on screen; uploaded files stay private and are only readable by the investor who owns them, that exact fund's managers, and authorized Harmonious staff.
+- Fund-side wire instructions (where funds receive investor wires) and Close Request wire attachments already support file uploads and stay unchanged.
 
 ## Technical details
 
-- Migration: `entity_check_results` gains `raw_response jsonb` (service-role only, excluded from every card reader), `status_confirmation jsonb` (how, date, by whom), `formation_source text`, and `screening jsonb`; no changes to existing rows.
-- `entity-check-model.ts`: widen `projectRegistry` to read alternate status/date fields and the picked search candidate; `registryFlags` takes investor-provided formation date, status confirmation and owners state so the three flags resolve; `companyChecklist` gets `formed`, `status` and reworded `owners` lines; new `formationCompare`.
-- `entity-check.server.ts`: `retrieve` stores the raw answer and candidate status; after a resolved lookup call the existing `screenEntityName` (prior-verification.server.ts) once, guarded by `entity_aml_status` not already approved/review, writing `entity_verifications.entity_aml_status`/`screened_at` and the result row; new `confirmCompanyStatus` and `confirmFormationDate` (staff or exact-fund manager, never own company, logged through `logEvent`).
-- `entity-check.functions.ts` + `entity-check-card.tsx`: confirm controls, source badges, reworded owners line; manager investor list gets the "no screening yet" marker using existing readers.
-- QA fixture and tests: status-unknown record resolved by confirmation, date mismatch, screening run once and never re-run when approved, managers never receive raw answers; Playwright walkthrough on the fictional company at desktop and phone widths.
-- Memory: record "Investor lists only" for owners and automatic company screening in `features/company-check-method.md`.
+- **Database:** Additive migration adding `instruction_document_path text`, `instruction_document_name text`, and `instruction_document_uploaded_at timestamptz` to `public.investor_payment_instructions`.
+- **Private storage:** Upload files server-side into the existing private `payment-documents` bucket under `payout-instructions/<owner_or_profile_id>/<uuid>/<safe_name>`, validating file type (PDF, PNG, JPEG, WEBP, HEIC) and size (up to 15 MB).
+- **Server functions & authority:**
+  - Extend `requestPaymentInstruction` / `requestPaymentInstructionFn` (`src/lib/distributions.server.ts`, `src/lib/distributions.functions.ts`) and `addDistributionDestination` / `addDistributionDestinationFn` (`src/lib/investor-record.server.ts`, `src/lib/investor-record.functions.ts`) to accept an optional `instructionDocument` (`fileName`, `contentType`, `base64`), store it in `payment-documents`, and record its metadata on the newly inserted `investor_payment_instructions` version.
+  - Surface `documentName` and `hasDocument` in `maskedInstruction` (`src/lib/distributions.server.ts`) and `payoutDetailsStatus` (`src/lib/payout-details-confirm.server.ts`).
+  - Add `payoutInstructionDocumentUrlFn` returning a short-lived signed URL after verifying either the owning investor (`investor_user_id === userId`) or exact-fund `distributionAuthority` (staff or that fund's manager).
+- **UI:** Update `src/components/investor-distributions.tsx`, `src/components/distribution-investor-entry.tsx`, `src/components/investor-record-extras.tsx`, and `src/components/confirm-payout-details.tsx`.
+- **Tests & QA:** Add unit tests covering attachment persistence, size/type validation, and exact-fund/owner access control on the download URL; update the fictional QA sandbox fixture (`capital-activity-fixture.ts`) and verify in Playwright.
