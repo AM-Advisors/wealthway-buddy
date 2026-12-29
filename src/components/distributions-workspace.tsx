@@ -45,7 +45,7 @@ const money = (cents: number | null | undefined) =>
 
 /** Everything Harmonious needs to move a distribution safely from proposal to posted. */
 /** All distributions, or (batchId) just one, shown inside that fund's distribution. */
-export function DistributionsWorkspace({ batchId }: { batchId?: string } = {}) {
+export function DistributionsWorkspace({ batchId, offeringId }: { batchId?: string; offeringId?: string } = {}) {
   const queryClient = useQueryClient();
   const load = useServerFn(distributionsWorkspaceFn);
   const review = useServerFn(reviewDistributionFn);
@@ -73,10 +73,10 @@ export function DistributionsWorkspace({ batchId }: { batchId?: string } = {}) {
   const [search, setSearch] = useState("");
   const [resolutions, setResolutions] = useState<Record<string, string>>({});
 
-  const { data: rawData, isLoading, error } = useQuery({
-    queryKey: ["distributions-workspace"],
-    queryFn: () => load({ data: {} }),
-    retry: false,
+  const { data: rawData, isLoading, error, refetch } = useQuery({
+    queryKey: ["distributions-workspace", offeringId ?? "all"],
+    queryFn: () => load({ data: offeringId ? { offeringId } : {} }),
+    retry: 1,
   });
   const data = useMemo(() => {
     if (!rawData || !batchId) return rawData;
@@ -91,12 +91,17 @@ export function DistributionsWorkspace({ batchId }: { batchId?: string } = {}) {
 
   const refresh = () => { void queryClient.invalidateQueries({ queryKey: ["distributions-workspace"] }); void queryClient.invalidateQueries({ queryKey: ["distribution-sheet"] }); };
 
-  const act = (fn: (input: any) => Promise<any>, success: string) =>
+  const act = (fn: (input: any) => Promise<any>, success: string | ((result: any) => string)) =>
     useMutationLike(fn, success, refresh);
 
-  const reviewM = act(review, "Sent for approval.");
+  const reviewM = act(review, (result: any) => {
+    const emailed = Number(result?.notification?.recipients ?? 0);
+    return emailed > 0
+      ? `Review recorded. ${emailed} fund manager${emailed === 1 ? " was" : "s were"} emailed to approve.`
+      : "Review recorded, but no fund manager could be emailed. Check the fund's managers have confirmed accounts.";
+  });
   const proposeM = act(propose, "Proposal prepared for review; no transfer was initiated.");
-  const requestM = act(request, "Manager approval requested.");
+  const requestM = act(request, "Sent for Harmonious review. Fund managers are emailed as soon as the review is recorded.");
   const approveM = act(finalApprove, "Approved. Payments can now be released.");
   const cancelM = act(cancel, "Distribution cancelled.");
   const executeM = act(execute, "Bank transfer recorded. It completes only after reconciliation and posting.");
@@ -122,10 +127,16 @@ export function DistributionsWorkspace({ batchId }: { batchId?: string } = {}) {
 
   if (isLoading) return <p className="text-sm text-muted-foreground">Loading distributions…</p>;
   if (error) {
+    const message = String((error as any)?.message ?? "");
+    // Browsers report a dropped connection as "Load failed" or "Failed to fetch".
+    const dropped = /load failed|failed to fetch|networkerror/i.test(message);
     return (
-      <p className="text-sm text-destructive">
-        {(error as any)?.message ?? "This workspace isn't available to you."}
-      </p>
+      <div className="space-y-2">
+        <p className="text-sm text-destructive">
+          {dropped ? "This section did not finish loading. Nothing was changed." : message || "This workspace isn't available to you."}
+        </p>
+        <Button size="sm" variant="outline" onClick={() => void refetch()}>Try again</Button>
+      </div>
     );
   }
 
@@ -219,10 +230,10 @@ export function DistributionsWorkspace({ batchId }: { batchId?: string } = {}) {
               ]}
             />
             <div className="flex flex-wrap gap-2">
-            {b.status === "draft" ? <Button size="sm" variant="outline" onClick={() => requestM.run({ batchId: b.id })}>Request manager approval</Button> : null}
-            <Button size="sm" variant="outline" onClick={() => reviewM.run({ batchId: b.id })}>
-              Send for approval
-            </Button>
+            {b.status === "draft" ? <Button size="sm" variant="outline" onClick={() => requestM.run({ batchId: b.id })}>Send for Harmonious review</Button> : null}
+            {b.status === "proposed" ? <Button size="sm" variant="outline" onClick={() => reviewM.run({ batchId: b.id })}>
+              Record review and email fund managers
+            </Button> : null}
             <Button
               size="sm"
               variant="outline"
@@ -471,11 +482,11 @@ function CheckItem({ label, ok, detail }: { label: string; ok: boolean; detail: 
 }
 
 /** Small helper so each action shares the same toast and refresh behavior. */
-function useMutationLike(fn: (input: any) => Promise<any>, success: string, refresh: () => void) {
+function useMutationLike(fn: (input: any) => Promise<any>, success: string | ((result: any) => string), refresh: () => void) {
   const mutation = useMutation({
     mutationFn: (input: any) => fn({ data: input } as any),
-    onSuccess: () => {
-      toast.success(success);
+    onSuccess: (result: any) => {
+      toast.success(typeof success === "function" ? success(result) : success);
       refresh();
     },
     onError: (e: any) => toast.error(e?.message ?? "That didn't go through."),

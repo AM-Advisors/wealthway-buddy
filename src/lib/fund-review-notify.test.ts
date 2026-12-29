@@ -44,8 +44,8 @@ describe("event-bound routine reviews", () => {
       { user_id: "outside", offering_id: "other-fund" },
     ];
     const result = await sendFundReview(db, "distribution", "item");
-    expect(result).toMatchObject({ sent: true, recipients: 2, failed: 0, suppressed: 0 });
-    expect(send).toHaveBeenCalledTimes(2);
+    expect(result).toMatchObject({ sent: true, recipients: 3, eligible: 3, failed: 0, suppressed: 0 });
+    expect(send).toHaveBeenCalledTimes(3);
     expect(send.mock.calls[0]?.[0]).toBe("fund-review");
     expect(send.mock.calls[0]?.[1]).toBe("manager@example.com");
     expect(send.mock.calls[0]?.[2]).toMatchObject({
@@ -57,10 +57,39 @@ describe("event-bound routine reviews", () => {
         portalUrl: "https://app.harmonious.co/manager/fund/fund/transactions",
       },
     });
-    expect(send.mock.calls[1]?.[1]).toBe("backup@example.com");
+    expect(send.mock.calls.map((call) => call[1])).toEqual(["manager@example.com", "backup@example.com", "reviewer@example.com"]);
   });
-  it("distribution review does not email managers after the review stage", async () => {
-    await sendFundReview(fixture("distribution", "manager_approval"), "distribution", "item");
+  it("a manager who prepared the distribution is still emailed, since their approval is still needed", async () => {
+    const db = fixture("distribution", "harmonious_review");
+    db.tables["fund_managers"] = [{ user_id: "preparer", offering_id: "fund" }];
+    await sendFundReview(db, "distribution", "item");
+    expect(send).toHaveBeenCalledExactlyOnceWith("fund-review", "preparer@example.com", expect.anything());
+  });
+  it("corrected amounts send a fresh notice while a manager's approval is still needed", async () => {
+    const db = fixture("distribution", "manager_approval");
+    await sendFundReview(db, "distribution", "item", { corrected: "2026-12-29:197358000" });
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send.mock.calls[0]?.[2]).toMatchObject({
+      idempotencyKey: "fund-review:distribution:item:manager:corrected:2026-12-29:197358000",
+      templateData: { item: "Distribution with corrected amounts · $1,973,580.00 · 68 investors" },
+    });
+  });
+  it("a repeat of the same correction reuses its key, so it cannot email twice", async () => {
+    const db = fixture("distribution", "harmonious_review");
+    await sendFundReview(db, "distribution", "item", { corrected: "2026-12-29:197358000" });
+    await sendFundReview(db, "distribution", "item", { corrected: "2026-12-29:197358000" });
+    expect(send.mock.calls[0]?.[2].idempotencyKey).toBe(send.mock.calls[1]?.[2].idempotencyKey);
+  });
+  for (const status of ["draft", "proposed", "final_approval", "approved", "cancelled"]) {
+    it(`no approval email while the distribution is ${status}`, async () => {
+      await sendFundReview(fixture("distribution", status), "distribution", "item", { corrected: "2026-12-29:1" });
+      expect(send).not.toHaveBeenCalled();
+    });
+  }
+  it("no approval email once a manager has approved", async () => {
+    const db = fixture("distribution", "manager_approval");
+    db.tables["distribution_batches"]![0].manager_approved_by = "manager";
+    await sendFundReview(db, "distribution", "item");
     expect(send).not.toHaveBeenCalled();
   });
   it("one failed distribution email does not stop the other manager's notice", async () => {

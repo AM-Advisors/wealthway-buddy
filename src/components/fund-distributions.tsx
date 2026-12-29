@@ -290,7 +290,7 @@ function DistributionDetail({ batchId, fundId, mode, isStaff, onClose }: { batch
         <p className="text-xs text-muted-foreground">Bank details can be entered by the investor or, for them, by the fund manager; Harmonious verifies them before use. Cash payments are marked paid only after the bank reference is recorded and reconciled below.</p>
         <section aria-labelledby={`dist-approvals-${batchId}`} className="space-y-3 border-t pt-4">
           <h3 id={`dist-approvals-${batchId}`} className="text-sm font-semibold">{mode === "harmonious" ? "Approvals and payment recording" : "Review and approve"}</h3>
-          {mode === "harmonious" ? <DistributionsWorkspace batchId={batchId} /> : <ManagerDistributions offeringId={fundId} batchId={batchId} />}
+          {mode === "harmonious" ? <DistributionsWorkspace batchId={batchId} offeringId={fundId} /> : <ManagerDistributions offeringId={fundId} batchId={batchId} />}
         </section>
       </CardContent>
     </Card>

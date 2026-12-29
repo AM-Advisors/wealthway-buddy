@@ -1540,9 +1540,27 @@ export async function reviewDistribution(userId: string, batchId: string) {
     "distribution_reviewed",
   );
   // The review is already saved. Email delivery is best-effort and never changes approval authority.
-  const { notifyFundReview } = await import("./fund-review-notify.server");
-  const notification = await notifyFundReview("distribution", String(batch.id));
+  const notification = await emailManagersApprovalNeeded(batch, actor.userId, "harmonious");
   return { ...moved, notification };
+}
+
+/**
+ * Tells every exact-fund manager that a distribution needs their approval, and keeps a record of it.
+ * A correction sends one fresh notice per manager per day and total. Never approves, notifies investors or pays.
+ */
+async function emailManagersApprovalNeeded(batch: any, actorUserId: string, actorRole: string, corrected?: string) {
+  const { notifyFundReview } = await import("./fund-review-notify.server");
+  const notification = await notifyFundReview("distribution", String(batch.id), corrected ? { corrected } : {});
+  const n = notification as { recipients?: number; eligible?: number; failed?: number; suppressed?: number; skipped?: number };
+  await recordEvent({
+    offeringId: batch.offering_id,
+    batchId: String(batch.id),
+    event: corrected ? "distribution_manager_correction_emailed" : "distribution_manager_approval_emailed",
+    detail: { emailed: n.recipients ?? 0, eligible: n.eligible ?? 0, failed: n.failed ?? 0, suppressed: n.suppressed ?? 0, skipped: n.skipped ?? 0 },
+    actorUserId,
+    actorRole,
+  }).catch(() => console.error("[distribution] manager notice record unavailable"));
+  return notification;
 }
 
 export async function managerApproveDistribution(userId: string, batchId: string) {
@@ -1778,6 +1796,12 @@ export async function enterInvestorAmount(userId: string, input: { lineId: strin
     detail: { fromCents: Number(line.gross_cents), toCents: input.newGrossCents, originalCents: originalGrossCents },
     actorUserId: actor.userId, actorRole: role,
   });
+  // Corrected amounts on a distribution a manager still has to approve get their own notice.
+  const { distributionAwaitsManager } = await import("./fund-review-notify.server");
+  if (distributionAwaitsManager(batch)) {
+    const after = await batchRow(String(line.batch_id));
+    await emailManagersApprovalNeeded(after, actor.userId, role, `${nowIso().slice(0, 10)}:${Number(after.total_gross_cents ?? 0)}`);
+  }
   return { ok: true, balances: totals.balances, problems: totals.problems };
 }
 
@@ -3110,10 +3134,10 @@ export async function distributionsWorkspace(userId: string, offeringId?: string
   const { data: lines } = batchIds.length
     ? await db().from("distribution_lines").select("*").in("batch_id", batchIds)
     : { data: [] };
-  const { data: exceptions } = await db()
-    .from("distribution_exceptions")
-    .select("*")
-    .eq("status", "open");
+  let exceptionQuery = db().from("distribution_exceptions").select("*").eq("status", "open");
+  // One fund's screen reads only that fund's open items.
+  if (offeringId) exceptionQuery = exceptionQuery.eq("offering_id", offeringId);
+  const { data: exceptions } = await exceptionQuery;
 
   const openByLine = new Set(
     ((exceptions ?? []) as any[]).map((e) => String(e.distribution_line_id ?? "")),
@@ -3150,7 +3174,12 @@ export async function distributionsWorkspace(userId: string, offeringId?: string
   }
   const { approvedPersonVerification } = await import("@/lib/person-identity.server");
   const identityByPerson = new Map<string, boolean>();
-  for (const pid of new Set(personByKey.values())) identityByPerson.set(pid, Boolean(await approvedPersonVerification(pid)));
+  const personIds = [...new Set(personByKey.values())];
+  for (let i = 0; i < personIds.length; i += 8) {
+    const group = personIds.slice(i, i + 8);
+    const found = await Promise.all(group.map((pid) => approvedPersonVerification(pid)));
+    group.forEach((pid, index) => identityByPerson.set(pid, Boolean(found[index])));
+  }
 
   const now = nowIso();
   const rows = ((lines ?? []) as any[]).map((l) => {
