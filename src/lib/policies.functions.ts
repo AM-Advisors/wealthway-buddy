@@ -5,7 +5,8 @@ import { z } from "zod";
 import { requireSupabaseAuth, requireSupabaseAuthUnverified } from "@/lib/require-auth";
 
 /** Everyone signing in accepts the current privacy notice, terms of use,
- *  fee schedule and electronic-records consent before using the platform. */
+ *  fee schedule and electronic-records consent before using the platform.
+ *  The migration agreement is added only for a manager who is also an active signatory. */
 
 export const POLICY_KINDS = [
   { key: "privacy", label: "Privacy notice" },
@@ -58,8 +59,19 @@ export const getPolicyStatus = createServerFn({ method: "GET" })
       .select("document_id, kind, version, accepted_at")
       .eq("user_id", context.userId);
 
+    const { canSignFundMigrationAgreement, policiesVisibleTo } = await import("@/lib/policy-access.server");
+    let canSignMigration = false;
+    if (current.has("migration")) {
+      try {
+        const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+        canSignMigration = await canSignFundMigrationAgreement(context.supabase, context.userId, supabaseAdmin);
+      } catch (e) {
+        console.error("fund migration policy eligibility", e);
+      }
+    }
+
     const acceptedIds = new Set(((accepted ?? []) as any[]).map((a) => a.document_id));
-    const documents = [...current.values()].sort(
+    const documents = policiesVisibleTo([...current.values()], canSignMigration).sort(
       (a, b) =>
         POLICY_KINDS.findIndex((k) => k.key === a.kind) - POLICY_KINDS.findIndex((k) => k.key === b.kind),
     );
@@ -133,6 +145,20 @@ export const acceptPolicies = createServerFn({ method: "POST" })
     const list = (docs ?? []) as any[];
     if (list.length !== data.documentIds.length) {
       throw new Error("Those documents are no longer current. Reload the page and try again.");
+    }
+
+    if (list.some((doc) => doc.kind === "migration")) {
+      const { canSignFundMigrationAgreement } = await import("@/lib/policy-access.server");
+      let allowed = false;
+      try {
+        const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+        allowed = await canSignFundMigrationAgreement(context.supabase, context.userId, supabaseAdmin);
+      } catch {
+        throw new Error("We could not confirm your fund signing authority. Reload the page and try again.");
+      }
+      if (!allowed) {
+        throw new Error("Only a fund manager who is also an active fund signatory can sign the fund migration agreement.");
+      }
     }
 
     const ip =
@@ -235,20 +261,22 @@ export const savePolicyDocument = createServerFn({ method: "POST" })
         .eq("kind", data.kind)
         .neq("version", version);
 
-      const { notifyClientAdmins } = await import("@/lib/client-notify.server");
-      await notifyClientAdmins(null, {
-        eventKey: `policy-published:${data.kind}:${version}`,
-        headline: `New document to sign · ${data.title}`,
-        intro:
-          "a new version of one of your Harmonious documents is ready for sign-off. You will be asked to accept it the next time you sign in.",
-        details: [
-          { label: "Document", value: data.title },
-          { label: "Version", value: `v${version}` },
-          { label: "Effective", value: data.effectiveDate },
-        ],
-        actionLabel: "Review and sign",
-        actionPath: "/sign-off",
-      });
+      if (data.kind !== "migration") {
+        const { notifyClientAdmins } = await import("@/lib/client-notify.server");
+        await notifyClientAdmins(null, {
+          eventKey: `policy-published:${data.kind}:${version}`,
+          headline: `New document to sign · ${data.title}`,
+          intro:
+            "a new version of one of your Harmonious documents is ready for sign-off. You will be asked to accept it the next time you sign in.",
+          details: [
+            { label: "Document", value: data.title },
+            { label: "Version", value: `v${version}` },
+            { label: "Effective", value: data.effectiveDate },
+          ],
+          actionLabel: "Review and sign",
+          actionPath: "/sign-off",
+        });
+      }
     }
 
     return { ok: true, republished: true, version };

@@ -32,8 +32,8 @@ function ClientSignOffsPage() {
         <CardHeader>
           <CardTitle className="text-base">Portal policies</CardTitle>
           <CardDescription>
-            Privacy, terms, fee schedule, electronic records and migration documents you sign once
-            for the portal.
+            Privacy, terms, fee schedule, electronic records and any other portal documents that
+            apply to you.
           </CardDescription>
         </CardHeader>
         <div className="px-6 pb-6">

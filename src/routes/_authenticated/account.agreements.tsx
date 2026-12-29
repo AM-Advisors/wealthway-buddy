@@ -50,7 +50,7 @@ function AgreementsPage() {
         <p className="mt-1 text-sm text-muted-foreground">Platform-wide acknowledgments. Your fund and client contracts are under Documents.</p>
       </div>
       <Card>
-        <CardHeader><CardTitle className="text-base">Platform Agreements</CardTitle><CardDescription>Terms, electronic records consent, privacy and migration terms.</CardDescription></CardHeader>
+        <CardHeader><CardTitle className="text-base">Platform Agreements</CardTitle><CardDescription>Terms, electronic records consent, privacy and any other accepted platform terms.</CardDescription></CardHeader>
         <CardContent><Rows rows={d?.agreements ?? []} empty={q.isLoading ? "Loading…" : "Nothing accepted yet."} /></CardContent>
       </Card>
       <Card>

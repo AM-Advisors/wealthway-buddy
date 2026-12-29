@@ -21,7 +21,7 @@ export const Route = createFileRoute("/_authenticated/sign-off")({
       {
         name: "description",
         content:
-          "Read and sign the privacy notice, platform terms, fee schedule, electronic-records consent and fund migration agreement, and see when each was signed.",
+          "Read and sign the platform documents that apply to you, and see when each was signed.",
       },
       { property: "og:title", content: "Your sign-off | Harmonious" },
       {
@@ -90,8 +90,8 @@ function SignOffPage() {
         )}
       </div>
       <p className="mb-6 mt-2 text-sm text-muted-foreground">
-        The privacy notice, platform terms, fee schedule, electronic-records consent and fund
-        migration agreement. You sign each one once, and again only if it is updated.
+        These are the platform documents that apply to you. You sign each one once, and again only
+        if it is updated.
       </p>
 
       <div className="space-y-3">
