@@ -40,8 +40,14 @@ export async function sendSubscriptionSignNotice(db: any, actorId: string, input
     let cur: any = await links.getPersonalLink(actorId, ob.id)
     if (!cur.link) { await links.createPersonalLink(actorId, ob.id); cur = await links.getPersonalLink(actorId, ob.id) }
     if (!cur.link || cur.link.state === 'disabled') throw new Error('This invitation is turned off. Ask Harmonious to replace it.')
+    // Sending can renew an expired link or follow a corrected email, so the link is read again afterwards:
+    // the second email must carry the link that opens, never the one that was just replaced.
+    if (cur.link.state !== 'claimed' || cur.link.expired) {
+      const sent = await links.sendPersonalLink(actorId, ob.id); invited = Boolean(sent.emailSent)
+      cur = await links.getPersonalLink(actorId, ob.id)
+      if (!cur.link || cur.link.expired || cur.link.state === 'disabled') throw new Error('This invitation could not be renewed. Ask Harmonious to replace it.')
+    }
     invitationUrl = cur.link.url
-    if (cur.link.state !== 'claimed') { const sent = await links.sendPersonalLink(actorId, ob.id); invited = Boolean(sent.emailSent) }
   } else {
     const { data: auth, error: authError } = await db.auth.admin.getUserById(ob.investor_user_id)
     if (authError || !auth?.user?.email) throw new Error('Investor email unavailable.')
@@ -97,7 +103,7 @@ export async function autoSendSubscriptionReady(db: any, onboardingId: string, a
     // The canonical engine rechecks exact-fund staff/manager authority before creating a link.
     let cur: any = await links.getPersonalLink(actorId, ob.id)
     if (!cur.link) { await links.createPersonalLink(actorId, ob.id); cur = await links.getPersonalLink(actorId, ob.id) }
-    if (!cur.link || ['disabled', 'expired'].includes(cur.link.state)) return { sent: false }
+    if (!cur.link || cur.link.expired || ['disabled', 'expired'].includes(cur.link.state)) return { sent: false }
     invitationUrl = cur.link.url
   }
   if (!recipient) return { sent: false }

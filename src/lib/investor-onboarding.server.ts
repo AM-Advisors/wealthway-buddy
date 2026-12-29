@@ -3946,7 +3946,7 @@ async function linkView(row: any) {
   const { data: inv } = await db().from("fund_invitations").select("id, token, status, expires_at, last_sent_at, accepted_at, created_at").eq("id", row.invitation_id).maybeSingle();
   if (!inv) return null;
   const expired = inv.expires_at && inv.expires_at < nowIso();
-  return { url: onboardInvitationUrl(String(inv.token)), createdAt: inv.created_at, expiresAt: inv.expires_at, lastSentAt: inv.last_sent_at, claimed: Boolean(row.investor_user_id || inv.accepted_at), state: inv.status === "revoked" || inv.status === "disabled" ? "disabled" : row.investor_user_id || inv.accepted_at ? "claimed" : expired ? "expired" : "active" };
+  return { url: onboardInvitationUrl(String(inv.token)), createdAt: inv.created_at, expiresAt: inv.expires_at, lastSentAt: inv.last_sent_at, claimed: Boolean(row.investor_user_id || inv.accepted_at), expired: Boolean(expired), state: inv.status === "revoked" || inv.status === "disabled" ? "disabled" : row.investor_user_id || inv.accepted_at ? "claimed" : expired ? "expired" : "active" };
 }
 /** Personal links: staff, this fund's managers, or a fund team member with "Manage investors". */
 async function managerOrStaff(userId: string, offeringId: string) {

@@ -58,4 +58,16 @@ describe('subscription emails before account creation', () => {
     expect(await autoSendSubscriptionReady(fakeDb(), 'fictional-investment')).toEqual({ sent: false })
     expect(mocks.send).not.toHaveBeenCalled()
   })
+  it('manual send uses the renewed link when the invite was expired, never the replaced one', async () => {
+    mocks.get.mockResolvedValueOnce({ link: { state: 'expired', expired: true, url: 'https://onboard.harmonious.co/onboard/old-token' } })
+    mocks.get.mockResolvedValueOnce({ link: { state: 'active', expired: false, url: 'https://onboard.harmonious.co/onboard/renewed-token' } })
+    await sendSubscriptionSignNotice(fakeDb(), 'staff', { fundId: 'fictional-fund', onboardingId: 'fictional-investment' })
+    expect(mocks.invite).toHaveBeenCalledExactlyOnceWith('staff', 'fictional-investment')
+    expect(mocks.send).toHaveBeenCalledWith('signing-reminder', 'casey@example.test', expect.objectContaining({ templateData: expect.objectContaining({ ctaUrl: 'https://onboard.harmonious.co/onboard/renewed-token' }) }))
+  })
+  it('automatic send never emails an accepted link that has expired', async () => {
+    mocks.get.mockResolvedValueOnce({ link: { state: 'claimed', expired: true, url: 'https://onboard.harmonious.co/onboard/old-token' } })
+    expect(await autoSendSubscriptionReady(fakeDb(), 'fictional-investment', 'staff')).toEqual({ sent: false })
+    expect(mocks.send).not.toHaveBeenCalled()
+  })
 })

@@ -31,7 +31,7 @@ export function PersonalInvestmentLinkCard({ onboardingId, email, noAccount }: {
           {accountLabel ? <Badge>{accountLabel}</Badge> : null}
           <Badge variant={badge.tone === "bad" ? "destructive" : badge.tone === "good" || (!accountLabel && data.link.state === "claimed") ? "default" : "secondary"}>{badge.label}</Badge>
           <span>{data.link.lastSentAt ? `Last emailed ${new Date(data.link.lastSentAt).toLocaleString()}` : "Not emailed"}</span>
-          {data.link.expiresAt ? <span>Expires {new Date(data.link.expiresAt).toLocaleDateString()}</span> : null}</div>
+          {data.link.state === "claimed" ? (data.link.expired ? <span>Link expired. Resending sends a new one.</span> : null) : data.link.expiresAt ? <span>Expires {new Date(data.link.expiresAt).toLocaleDateString()}</span> : null}</div>
         {delivery?.tone === "bad" ? <p className="text-destructive" role="alert">The last invite{delivery.recipient ? ` to ${delivery.recipient}` : ""} did not arrive: {delivery.label.toLowerCase()}.{delivery.detail ? ` ${delivery.detail}` : ""} Check the email address, then resend.</p>
           : badge.label === "Sent, delivery not confirmed" ? <p className="text-muted-foreground">The invite was sent, but the recipient's mail server has not confirmed it arrived yet. Use Check status in a minute.</p> : null}
         {sentElsewhere && delivery ? <p className="text-muted-foreground">The last invite went to {delivery.recipient}. Resend to email the address shown above with a fresh link.</p> : null}
