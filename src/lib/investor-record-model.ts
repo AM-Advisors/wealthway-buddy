@@ -399,10 +399,11 @@ export function rosterReadiness(r: ReadinessRow | undefined): RosterReadiness {
 /** Summary for the single Fund Investors roster: counts only canonical investments shown in the roster; invitations counted separately. */
 export function fundInvestorsSummary(recordIds: string[], readiness: (ReadinessRow & { nextAction?: { owner?: string | null } | null })[], pendingInvitations: number) {
   const byId = new Map(readiness.map((r) => [r.onboardingId, r]));
-  const s = { total: recordIds.length, invited: pendingInvitations, onboarding: 0, needsAttention: 0, needsInvestor: 0, needsHarmonious: 0, ready: 0, funded: 0 };
+  const s = { total: recordIds.length, invited: pendingInvitations, onboarding: 0, needsAttention: 0, needsInvestor: 0, needsHarmonious: 0, ready: 0, funded: 0, readyOrFunded: 0 };
   for (const id of recordIds) {
     const r = byId.get(id);
-    if (r?.readiness?.items?.some((i) => i.key === "funding" && i.status === "complete")) s.funded++;
+    const funded = Boolean(r?.readiness?.items?.some((i) => i.key === "funding" && i.status === "complete"));
+    if (funded) s.funded++;
     const st = rosterReadiness(r);
     if (st === "ready") s.ready++;
     else if (st !== "closed") {
@@ -412,6 +413,7 @@ export function fundInvestorsSummary(recordIds: string[], readiness: (ReadinessR
       if (who === "Investor") s.needsInvestor++;
       else if (who === "Harmonious") s.needsHarmonious++;
     }
+    if (st === "ready" || funded) s.readyOrFunded++;
   }
   return s;
 }

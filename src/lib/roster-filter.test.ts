@@ -22,6 +22,17 @@ describe("investor roster filter boxes", () => {
   it("funded investors fall under Ready or funded", () => {
     expect(rosterFilterMatches("done", row("investor", [{ key: "funding", status: "complete" }]))).toBe(true);
   });
+  it("Ready or funded counts an investor who is both ready and funded only once", () => {
+    const both = { ...row("investor", [{ key: "funding", status: "complete" }], true), onboardingId: "both" };
+    const readyOnly = { ...row("investor", [{ key: "about", status: "complete" }], true), onboardingId: "ready-only" };
+    const fundedOnly = { ...row("investor", [{ key: "funding", status: "complete" }], false), onboardingId: "funded-only" };
+    const rows = [both, readyOnly, fundedOnly, waitingInvestor];
+    const s = fundInvestorsSummary(rows.map((r) => r.onboardingId), rows, 0);
+    expect(s.ready).toBe(2);
+    expect(s.funded).toBe(2);
+    expect(s.readyOrFunded).toBe(3);
+    expect(rows.filter((r) => rosterFilterMatches("done", r)).length).toBe(s.readyOrFunded);
+  });
   it("progress counts completed steps", () => {
     expect(rosterProgress(waitingInvestor)).toEqual({ done: 1, total: 2 });
   });
