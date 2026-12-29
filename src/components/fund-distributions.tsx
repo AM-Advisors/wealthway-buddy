@@ -36,11 +36,11 @@ const perShare = (p: number | null | undefined) => p == null ? "-" : p.toLocaleS
 const err = (e: unknown) => toast.error((e as Error).message);
 const shortDay = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : null);
 
-export function FundDistributions({ fundId, mode }: { fundId: string; mode: "client" | "harmonious" }) {
+export function FundDistributions({ fundId, mode, initialBatchId = null }: { fundId: string; mode: "client" | "harmonious"; initialBatchId?: string | null }) {
   const load = useServerFn(fundDistributionsFn);
   const q = useQuery({ queryKey: ["fund-distributions", fundId], queryFn: () => load({ data: { offeringId: fundId } }) });
   const [open, setOpen] = useState(false);
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(initialBatchId);
   if (q.isPending) return <p className="text-sm text-muted-foreground">Loading distributions…</p>;
   if (q.isError) return <p className="text-sm" role="alert">{(q.error as Error).message}</p>;
   const { batches, isStaff, lastTiming } = q.data;

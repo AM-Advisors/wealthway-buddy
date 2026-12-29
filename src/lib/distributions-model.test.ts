@@ -8,6 +8,7 @@ import { ownInvestmentError,
   calculateWithholding,
   canActOnDistribution,
   clientOwnsWithholding,
+  currentDistributionBatchId,
   capitalAccountEffect,
   changedDestinationFields,
   checkBatchBalance,
@@ -35,6 +36,18 @@ import { ownInvestmentError,
   type ExecutionFacts,
   type WithholdingRule,
 } from "@/lib/distributions-model";
+
+describe("current distribution", () => {
+  it("opens the newest distribution that was not replaced or cancelled", () => {
+    expect(currentDistributionBatchId([
+      { id: "old", status: "superseded", createdAt: "2026-12-20" },
+      { id: "new", status: "manager_approval", createdAt: "2026-12-22" },
+      { id: "dropped", status: "cancelled", createdAt: "2026-12-28" },
+    ])).toBe("new");
+    expect(currentDistributionBatchId([{ id: "old", status: "superseded", createdAt: "2026-12-20" }])).toBeNull();
+    expect(currentDistributionBatchId([])).toBeNull();
+  });
+});
 
 describe("client-owned withholding", () => {
   it("marks only batches explicitly assigned to the client", () => {

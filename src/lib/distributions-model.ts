@@ -1823,6 +1823,15 @@ const MANAGER_STATE_COPY: Record<string, { badge: string; title: string; descrip
  * right now, and what to say when it is not. Keeps a screen from offering a button
  * the server will refuse.
  */
+/** The distribution a fund is working on now: the newest one that was not replaced or cancelled. */
+export function currentDistributionBatchId(
+  batches: Array<{ id: string; status: string; createdAt?: string | null }>,
+): string | null {
+  const live = batches.filter((b) => !["superseded", "cancelled"].includes(b.status));
+  if (live.length === 0) return null;
+  return [...live].sort((a, b) => String(b.createdAt ?? "").localeCompare(String(a.createdAt ?? "")))[0]!.id;
+}
+
 export function managerApprovalState(batch: {
   status: string;
   managerApproved: boolean;

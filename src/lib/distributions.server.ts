@@ -44,6 +44,7 @@ import {
   changedDestinationFields,
   complianceGateBlockers,
   clientOwnsWithholding,
+  currentDistributionBatchId,
   investorPaymentLabel,
   matchAdvancesSettlement,
   matchOutbound,
@@ -3405,7 +3406,32 @@ export async function managerDistributionBoard(userId: string, offeringId?: stri
     ? await db().from("distribution_lines").select("*").in("batch_id", batchIds)
     : { data: [] };
 
+  // Every fund this person works on, so the page opens the same full
+  // breakdown the fund screen shows instead of a second, shorter list.
+  const batchList = (batches ?? []) as any[];
+  const fundIds = offeringId
+    ? [offeringId]
+    : allowed ?? [...new Set(batchList.map((b) => String(b.offering_id)))];
+  const { data: fundRows } = fundIds.length
+    ? await db().from("offerings").select("id, name").in("id", fundIds)
+    : { data: [] };
+  const fundName = new Map(((fundRows ?? []) as any[]).map((f) => [String(f.id), String(f.name ?? "Fund")]));
+  const funds = fundIds
+    .map((id) => {
+      const own = batchList.filter((b) => String(b.offering_id) === id);
+      return {
+        id,
+        name: fundName.get(id) ?? "Fund",
+        distributionCount: own.length,
+        currentBatchId: currentDistributionBatchId(
+          own.map((b) => ({ id: String(b.id), status: String(b.status), createdAt: b.created_at as string | null })),
+        ),
+      };
+    })
+    .sort((a, b) => Number(Boolean(b.currentBatchId)) - Number(Boolean(a.currentBatchId)) || a.name.localeCompare(b.name));
+
   return {
+    funds,
     batches: ((batches ?? []) as any[]).map((b) => ({
       id: String(b.id),
       offeringId: String(b.offering_id),

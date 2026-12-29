@@ -9,7 +9,7 @@ export const Route = createFileRoute("/_authenticated/manager/distributions")({
       {
         name: "description",
         content:
-          "Review and approve distributions for the funds you manage, with investor totals, withholding and payment progress.",
+          "The full investor breakdown, approvals and payment progress for distributions in the funds you manage.",
       },
       { property: "og:title", content: "Fund distributions | Harmonious" },
       {
@@ -28,8 +28,8 @@ function ManagerDistributionsPage() {
     <main className="mx-auto w-full max-w-none px-4 py-8">
       <h1 className="text-2xl font-semibold">Fund distributions</h1>
       <p className="mt-1 text-sm text-muted-foreground">
-        Approve what your fund pays out. Harmonious verifies each investor's destination and gives
-        the final approval before any money leaves.
+        Every investor in each distribution, with amounts, missing information and payment progress.
+        This is the same breakdown shown on the fund's own page.
       </p>
       <div className="mt-6">
         <ManagerDistributions />

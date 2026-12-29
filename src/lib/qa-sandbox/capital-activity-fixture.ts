@@ -92,6 +92,7 @@ export function handleQaCapitalActivity(fn: string, data: any, role: string): un
       return { ok: true, informationNeeded: 0, informationRequested: 0 };
     }
     case "managerDistributionBoardFn": return {
+      funds: [{ id: QA_FUND_ID, name: "Fictional Fund", distributionCount: 1, currentBatchId: draft["id"] }],
       batches: [{
         id: draft["id"], offeringId: QA_FUND_ID, title: draft["title"], status: draft["status"], distributionType: "return_of_capital",
         recipientCount: draftRows.length, totalGrossCents: draft["cashCents"], totalWithholdingCents: 0, totalNetCents: draft["cashCents"],
