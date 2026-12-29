@@ -95,7 +95,7 @@ describe("official bank wire instructions upload", () => {
     expect(state.uploads[0]).toMatchObject({ bucket: "payment-documents", contentType: "application/pdf" });
     expect(state.uploads[0]!.path).toMatch(/^payout-instructions\/inv-1\/.*\/wire-letter\.pdf$/);
     expect(res.instruction).toMatchObject({ hasDocument: true, documentName: "wire-letter.pdf" });
-    expect(maskedInstruction({ id: "x", instruction_document_path: null }).hasDocument).toBe(false);
+    expect(maskedInstruction({ id: "x", instruction_document_path: null })?.hasDocument).toBe(false);
 
     const instId = state.instructions[0]!.id;
     await expect(payoutInstructionDocumentUrl("inv-1", instId)).resolves.toMatchObject({ fileName: "wire-letter.pdf" });
