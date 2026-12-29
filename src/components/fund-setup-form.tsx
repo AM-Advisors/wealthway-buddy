@@ -14,7 +14,7 @@ import { fundEinFn } from "@/lib/fund-tabs.functions";
 import { History } from "@/components/fund-manager-setup-loader";
 import { FundSignatoriesCard } from "@/components/fund-signatories-card";
 import { OfferingDocumentsSetup } from "@/components/offering-documents-setup";
-import { FORM_SECTIONS, changedBySection, type FieldDef } from "@/lib/fund-setup-form-model";
+import { FORM_SECTIONS, changedBySection, setupTextTooLong, type FieldDef } from "@/lib/fund-setup-form-model";
 
 import { FundOriginControl } from "@/components/fund-origin-control";
 import { FormationEvidenceSection } from "@/components/fund-setup-extras";
@@ -85,6 +85,8 @@ export function FundSetupForm({ offeringId, mode, staffExtras, workspace = false
     if (canEditNotes) for (const [k] of Object.values(STEP_TEXT)) { const e = clientNotesEdit({ client_notes: picked[k] as string }, detailPrior(k)); if (picked[k] !== undefined && e !== null) textEdits[k] = e; }
     const notes = Object.keys(textEdits).length ? textEdits : null;
     if (!Object.keys(todo).length && notes === null) { toast.message("Nothing changed"); return false; }
+    const tooLong = Object.values(todo).map((payload) => setupTextTooLong(payload)).find(Boolean);
+    if (tooLong) { toast.error(tooLong); return false; }
     setBusy(true);
     const failed: string[] = [];
     const savedKeys: string[] = [];
@@ -124,7 +126,7 @@ export function FundSetupForm({ offeringId, mode, staffExtras, workspace = false
     const label = <span className="pointer-events-none absolute left-4 top-2 text-[11px] font-medium text-muted-foreground">{f.label}{f.required && " *"}</span>;
     if (f.multiline) return (
       <label className="relative block">
-        <textarea className={`${cls.replace("h-14", "min-h-28")} resize-y py-4 pt-6`} rows={4} placeholder={f.placeholder} value={v(f.key)} disabled={locked || f.disabled} onChange={(e) => set(f.key, e.target.value)} />
+        <textarea className={`${cls.replace("h-14", "min-h-28")} resize-y py-4 pt-6`} rows={4} maxLength={f.maxLength ?? 500} placeholder={f.placeholder} value={v(f.key)} disabled={locked || f.disabled} onChange={(e) => set(f.key, e.target.value)} />
         {label}
       </label>
     );

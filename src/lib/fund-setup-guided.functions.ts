@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import { PURCHASE_TERMS_MAX, setupTextTooLong } from "@/lib/fund-setup-form-model";
 import { requireSupabaseAuth } from "@/lib/require-auth";
 import { SETUP_STEPS } from "@/lib/fund-setup-waiting";
 
@@ -13,7 +14,7 @@ export const guidedSetupFn = createServerFn({ method: "POST" })
 
 export const staffSaveSetupFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .validator(z.object({ offeringId: uuid, section: z.enum(["fund_details", "fees_team"]), payload: z.record(z.string().max(40), z.string().max(500)).refine((r) => Object.keys(r).length <= 30) }).parse)
+  .validator(z.object({ offeringId: uuid, section: z.enum(["fund_details", "fees_team"]), payload: z.record(z.string().max(40), z.string().max(PURCHASE_TERMS_MAX)).refine((r) => Object.keys(r).length <= 30).superRefine((r, ctx) => { const m = setupTextTooLong(r); if (m) ctx.addIssue({ code: "custom", message: m }); }) }).parse)
   .handler(async ({ data, context }) => (await eng()).staffSave(context.supabase, context.userId, data));
 
 export const proposeDefaultsFn = createServerFn({ method: "POST" })

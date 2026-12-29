@@ -4,7 +4,10 @@ import { requireSupabaseAuth } from "@/lib/require-auth";
 
 const eng = () => import("@/lib/fund-manager-submissions.server");
 const uuid = z.string().uuid();
-const short = z.union([z.string().max(500), z.number()]).nullish();
+import { PURCHASE_TERMS_MAX, setupTextTooLong } from "@/lib/fund-setup-form-model";
+
+// Per-field length is checked by setupTextTooLong so purchase terms can be longer than other answers.
+const short = z.union([z.string().max(PURCHASE_TERMS_MAX), z.number()]).nullish();
 
 export const listFundSubmissionsFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -18,7 +21,7 @@ export const submitFundInfoFn = createServerFn({ method: "POST" })
       offeringId: uuid,
       section: z.enum(["fund_details", "fees_team", "bank", "document"]),
       docKind: z.enum(["ein_letter", "signed_w9", "operating_agreement", "ppm", "subscription_agreement", "other"]).nullish(),
-      payload: z.record(z.string().max(40), short).refine((r) => Object.keys(r).length <= 30),
+      payload: z.record(z.string().max(40), short).refine((r) => Object.keys(r).length <= 30).superRefine((r, ctx) => { const m = setupTextTooLong(r); if (m) ctx.addIssue({ code: "custom", message: m }); }),
       file: z.object({ name: z.string().min(1).max(200), base64: z.string().max(14_500_000) }).nullish(),
     }).parse,
   )

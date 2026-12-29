@@ -1,4 +1,7 @@
 /** Field layout for the shared Fund Setup form. Each field saves through an existing setup section. */
+/** Standard limit for a setup answer, and the larger one for full purchase terms. */
+export const SETUP_TEXT_MAX = 500;
+export const PURCHASE_TERMS_MAX = 5000;
 export type FieldDef = {
   key: string;
   label: string;
@@ -7,6 +10,8 @@ export type FieldDef = {
   type?: "text" | "date" | "number";
   placeholder?: string;
   multiline?: boolean;
+  /** Longest text this field accepts; other fields keep the standard 500. */
+  maxLength?: number;
   options?: readonly (readonly [string, string])[];
   disabled?: boolean;
   fixed?: string;
@@ -43,7 +48,7 @@ export const FORM_SECTIONS: { id: string; title: string; fields: FieldDef[] }[] 
     { key: "targetAssetSecurityType", label: "Security type", section: fd },
     { key: "targetAssetPurchaseAmount", label: "Purchase amount ($)", section: fd, type: "number" },
     { key: "targetAssetClosingDate", label: "Expected closing date", section: fd, type: "date" },
-    { key: "targetAssetPurchaseTerms", label: "Purchase terms", section: fd, required: true, multiline: true, placeholder: "Price, units, valuation, closing conditions and other terms" },
+    { key: "targetAssetPurchaseTerms", label: "Purchase terms", section: fd, required: true, multiline: true, maxLength: PURCHASE_TERMS_MAX, placeholder: "Price, units, valuation, closing conditions and other terms" },
   ] },
   { id: "jurisdiction", title: "Jurisdiction", fields: [
     { key: "country", label: "Country", disabled: true, fixed: "United States" },
@@ -109,4 +114,16 @@ export function classSummaryRows(c: {
   const rows: [string, string][] = [["Investment range", range], ["Management fee", fee], ["Carried interest", carry], ["Preferred return", pref]];
   if (c.carry?.applicability) rows.push(["Profit sharing", c.carry.applicability]);
   return { title: c.name, range, rows };
+}
+
+const SETUP_TEXT_LIMITS: Record<string, { max: number; label: string }> = { targetAssetPurchaseTerms: { max: PURCHASE_TERMS_MAX, label: "Purchase terms" } };
+/** Plain-language problem when a saved setup answer is too long, or null. Shared by the staff and manager saves. */
+export function setupTextTooLong(payload: Record<string, unknown>): string | null {
+  for (const [key, value] of Object.entries(payload)) {
+    if (typeof value !== "string") continue;
+    const limit = SETUP_TEXT_LIMITS[key];
+    const max = limit?.max ?? SETUP_TEXT_MAX;
+    if (value.length > max) return limit ? `${limit.label} can be up to ${max.toLocaleString("en-US")} characters. Shorten it and save again.` : `One answer is longer than ${max} characters. Shorten it and save again.`;
+  }
+  return null;
 }

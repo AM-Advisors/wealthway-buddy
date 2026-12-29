@@ -37,3 +37,21 @@ describe("clientNotesEdit", () => {
     expect(clientNotesEdit({ client_notes: " Original notes " }, "Original notes")).toBeNull();
   });
 });
+
+describe("setup answer length", () => {
+  it("accepts purchase terms well beyond 500 characters, up to the larger limit", async () => {
+    const { setupTextTooLong, PURCHASE_TERMS_MAX } = await import("./fund-setup-form-model");
+    expect(setupTextTooLong({ targetAssetPurchaseTerms: "x".repeat(2400) })).toBeNull();
+    expect(setupTextTooLong({ targetAssetPurchaseTerms: "x".repeat(PURCHASE_TERMS_MAX) })).toBeNull();
+    expect(setupTextTooLong({ targetAssetPurchaseTerms: "x".repeat(PURCHASE_TERMS_MAX + 1) })).toMatch(/Purchase terms can be up to 5,000 characters/);
+  });
+  it("keeps the 500 character limit on every other answer", async () => {
+    const { setupTextTooLong } = await import("./fund-setup-form-model");
+    expect(setupTextTooLong({ legalName: "x".repeat(500) })).toBeNull();
+    expect(setupTextTooLong({ legalName: "x".repeat(501) })).toMatch(/longer than 500 characters/);
+  });
+  it("the staff and manager saves share the same limit", async () => {
+    const { readFileSync } = await import("node:fs");
+    for (const f of ["src/lib/fund-setup-guided.functions.ts", "src/lib/fund-manager-submissions.functions.ts"]) expect(readFileSync(f, "utf8")).toContain("setupTextTooLong(r)");
+  });
+});
