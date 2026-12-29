@@ -63,6 +63,8 @@ export interface InfoFacts {
   /** The investor can still confirm on their own (the distribution is not finally approved). */
   confirmationOpen: boolean;
   taxDocument: InfoEvidence;
+  /** An uploaded form is with Harmonious for review; do not ask the investor for another. */
+  taxDocumentReviewPending?: boolean;
   identity: InfoEvidence;
 }
 
@@ -95,8 +97,10 @@ export function missingInfoItems(f: InfoFacts): InfoItem[] {
   const needsCash = f.kind !== "shares" && f.netCents > 0;
   if (needsCash && !f.destinationVerified && !f.approvedAccountOnFile && !f.accountInReview) out.push(item("bank_details"));
   if (f.hasAccount && f.confirmationRequired && !f.confirmedAt && f.confirmationOpen) out.push(item("payout_confirmation"));
-  if (f.taxDocument === "missing" || f.taxDocument === "unknown") out.push(item("tax_form"));
-  else if (f.taxDocument === "expired") out.push(item("tax_form_renewal"));
+  if (!f.taxDocumentReviewPending) {
+    if (f.taxDocument === "missing" || f.taxDocument === "unknown") out.push(item("tax_form"));
+    else if (f.taxDocument === "expired") out.push(item("tax_form_renewal"));
+  }
   if (f.identity === "unknown" || f.identity === "missing" || f.identity === "expired") out.push(item("identity_check"));
   return out;
 }

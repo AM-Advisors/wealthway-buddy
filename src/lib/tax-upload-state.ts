@@ -16,9 +16,11 @@ export type TaxUpload = {
  */
 export function pendingTaxUpload(rows: TaxUpload[], investment: { id: string; investment_profile_id: string | null; investor_user_id: string | null; person_id?: string | null }) {
   if (!investment.investment_profile_id) return null;
-  const sameParty = (row: TaxUpload) => investment.investor_user_id
-    ? row.user_id === investment.investor_user_id
-    : !!investment.person_id && row.prepared_for_person_id === investment.person_id;
+  const sameParty = (row: TaxUpload) =>
+    // A staff-prepared copy keeps its person link when the investor later creates
+    // or signs in to an account; the account link must not orphan that evidence.
+    (!!investment.person_id && row.prepared_for_person_id === investment.person_id)
+    || (!!investment.investor_user_id && row.user_id === investment.investor_user_id);
   if (!investment.investor_user_id && !investment.person_id) return null;
   return rows.find((row) => row.doc_kind === "tax_form"
     && row.onboarding_id === investment.id

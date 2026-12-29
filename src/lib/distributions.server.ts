@@ -18,6 +18,9 @@
  */
 import { investorDateOptions, investorTimingLabel, payoutDateChoiceError } from "@/lib/distribution-payout-timing";
 import { identityEvidenceWithLoginCheck, identityEvidenceWithRecentClear, missingInfoItems } from "@/lib/distribution-info-request";
+import { taxDocumentEvidence, type DistributionTaxForm } from "@/lib/distribution-tax-evidence";
+import { pendingTaxUpload, type TaxUpload } from "@/lib/tax-upload-state";
+import { taxFormsForProfiles } from "@/lib/w9-reuse.server";
 import { ownInvestmentError, managerReapprovalStage, basisStaleness, staleBasisOverrideError, payoutSentDateError, periodRefusesDate, payoutDestinationBlockers } from "@/lib/distributions-model";
 import { evaluateWithholding, withholdingDecisionError, type PolicyRule } from "@/lib/withholding-policy";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
@@ -1358,6 +1361,40 @@ function evidenceFrom(status: string | null | undefined): EvidenceState {
   return "unknown";
 }
 
+async function taxEvidenceForLine(line: any, batch: any, preloadedForms?: DistributionTaxForm[]): Promise<EvidenceState> {
+  const d = db();
+  const profileId = line.investment_profile_id ? String(line.investment_profile_id) : null;
+  let taxQuery = d.from("investor_tax_profiles").select("documentation_status, documentation_expires_on").order("updated_at", { ascending: false }).limit(1);
+  taxQuery = profileId ? taxQuery.eq("investment_profile_id", profileId) : taxQuery.eq("investor_user_id", line.investor_user_id ?? "00000000-0000-0000-0000-000000000000");
+  let onboardingQuery = d.from("investor_onboardings")
+    .select("id, offering_id, investment_profile_id, investor_user_id, person_id")
+    .eq("offering_id", batch.offering_id).is("removed_at", null)
+    .order("updated_at", { ascending: false }).limit(1);
+  if (profileId) onboardingQuery = onboardingQuery.eq("investment_profile_id", profileId);
+  else if (line.investor_user_id) onboardingQuery = onboardingQuery.eq("investor_user_id", line.investor_user_id);
+  else onboardingQuery = onboardingQuery.eq("id", "00000000-0000-0000-0000-000000000000");
+  const [{ data: tax }, loadedForms, { data: onboarding }] = await Promise.all([
+    taxQuery.maybeSingle(),
+    preloadedForms !== undefined ? Promise.resolve(preloadedForms) : profileId ? taxFormsForProfiles(d, [profileId]) : Promise.resolve([]),
+    onboardingQuery.maybeSingle(),
+  ]);
+  const forms = loadedForms;
+  const { data: uploadRows } = onboarding
+    ? await d.from("investor_documents")
+      .select("id, onboarding_id, investment_profile_id, user_id, prepared_for_person_id, doc_kind, review_status, file_name")
+      .eq("onboarding_id", onboarding.id).eq("doc_kind", "tax_form").order("uploaded_at", { ascending: false })
+    : { data: [] };
+  const completedOutside = onboarding
+    ? pendingTaxUpload(((uploadRows ?? []) as TaxUpload[]).filter((row) => row.review_status === "completed_outside"), onboarding)
+    : null;
+  const profileState: EvidenceState = !tax
+    ? "missing"
+    : tax.documentation_expires_on && String(tax.documentation_expires_on) < today()
+      ? "expired"
+      : evidenceFrom(tax.documentation_status);
+  return taxDocumentEvidence({ profileState, profileId, forms, completedOutside, today: today() });
+}
+
 async function activeLineHolds(line: any, batch: any): Promise<{ scope: string; reason: string }[]> {
   const { data, error } = await db()
     .from("compliance_holds")
@@ -1380,7 +1417,7 @@ async function activeLineHolds(line: any, batch: any): Promise<{ scope: string; 
  * line. Anything that has no authoritative record comes back "unknown", which
  * the gate turns into REVIEW_REQUIRED - never an assumed pass.
  */
-async function identityEvidenceForLine(line: any, batch: any) {
+async function identityEvidenceForLine(line: any, batch: any, taxForms?: DistributionTaxForm[]) {
   const out = { kyc: "unknown" as EvidenceState, aml: "unknown" as EvidenceState, sanctions: "unknown" as EvidenceState, taxDocument: "missing" as EvidenceState };
   if (line.investor_user_id) {
     const { data: onboarding } = await db()
@@ -1429,13 +1466,7 @@ async function identityEvidenceForLine(line: any, batch: any) {
     if (hold.reason === "sanctions_concern") out.sanctions = "blocked";
     if (hold.reason === "aml_concern") out.aml = "blocked";
   }
-  let taxQuery = db().from("investor_tax_profiles").select("documentation_status, documentation_expires_on").order("updated_at", { ascending: false }).limit(1);
-  taxQuery = line.investment_profile_id ? taxQuery.eq("investment_profile_id", line.investment_profile_id) : taxQuery.eq("investor_user_id", line.investor_user_id ?? "00000000-0000-0000-0000-000000000000");
-  const { data: tax } = await taxQuery.maybeSingle();
-  if (tax) {
-    if (tax.documentation_expires_on && String(tax.documentation_expires_on) < today()) out.taxDocument = "expired";
-    else out.taxDocument = evidenceFrom(tax.documentation_status);
-  }
+  out.taxDocument = await taxEvidenceForLine(line, batch, taxForms);
   return out;
 }
 
@@ -1508,7 +1539,9 @@ export async function reviewDistributionWithholding(userId: string, batchId: str
     .from("distribution_withholdings")
     .select("*")
     .in("distribution_line_id", ((lines ?? []) as any[]).map((l) => l.id));
-  const evidence = await Promise.all(((lines ?? []) as any[]).map((l) => identityEvidenceForLine(l, batch)));
+  const taxProfileIds = [...new Set(((lines ?? []) as any[]).map((l) => l.investment_profile_id).filter(Boolean).map(String))];
+  const taxForms = taxProfileIds.length ? await taxFormsForProfiles(db(), taxProfileIds) : [];
+  const evidence = await Promise.all(((lines ?? []) as any[]).map((l) => identityEvidenceForLine(l, batch, taxForms)));
   const blockers = withholdingReviewBlockers({
     reviewedBy: actor.userId,
     preparedBy: withholdingSelfPrepared ? null : batch.prepared_by ? String(batch.prepared_by) : null,
@@ -3616,7 +3649,7 @@ export async function infoStateForBatch(batch: any, lines: any[]) {
   const profileIds = [...new Set(lines.map((l) => l.investment_profile_id).filter(Boolean).map(String))];
   const positionIds = [...new Set(lines.map((l) => l.position_id).filter(Boolean).map(String))];
   const none = { data: [] as any[] };
-  const [positions, onboardings, instructions, taxByProfile, taxByUser, preAccount] = await Promise.all([
+  const [positions, onboardings, instructions, taxByProfile, taxByUser, preAccount, taxForms] = await Promise.all([
     positionIds.length ? db().from("investor_positions").select("id, person_id").in("id", positionIds) : none,
     db().from("investor_onboardings").select("id, person_id, investor_user_id, investment_profile_id, updated_at").eq("offering_id", offeringId).is("removed_at", null).order("updated_at", { ascending: false }),
     userIds.length
@@ -3627,6 +3660,7 @@ export async function infoStateForBatch(batch: any, lines: any[]) {
     profileIds.length
       ? db().from("investor_payment_instructions").select("investment_profile_id, status, verification_status").eq("offering_id", offeringId).is("investor_user_id", null).in("investment_profile_id", profileIds).is("revoked_at", null).is("superseded_at", null)
       : none,
+    profileIds.length ? taxFormsForProfiles(db(), profileIds) : Promise.resolve([]),
   ]);
   const personByPosition = new Map(((positions.data ?? []) as any[]).map((p) => [String(p.id), p.person_id ? String(p.person_id) : null]));
   const obs = (onboardings.data ?? []) as any[];
@@ -3637,11 +3671,18 @@ export async function infoStateForBatch(batch: any, lines: any[]) {
     (l.investment_profile_id ? obs.find((o) => String(o.investment_profile_id ?? "") === String(l.investment_profile_id) && o.person_id)?.person_id : null) ??
     personByPosition.get(String(l.position_id ?? "")) ?? null;
   const personIds = [...new Set(lines.map(personFor).filter(Boolean).map(String))];
-  const [checks, persons, loginChecks] = await Promise.all([
+  const obIds = obs.map((o) => String(o.id));
+  const [checks, persons, loginChecks, taxUploads] = await Promise.all([
     personIds.length ? db().from("identity_check_results").select("person_id, check_kind, harmonious_status, evaluated_at").in("person_id", personIds).eq("check_kind", "identity").order("evaluated_at", { ascending: false }) : none,
     personIds.length ? db().from("persons").select("id, email, kyc_status, kyc_verified_at, identity_verified_at").in("id", personIds) : none,
     personIds.length ? db().from("account_identity_checks").select("person_id, status, decided_at, created_at").in("person_id", personIds).order("created_at", { ascending: false }) : none,
+    obIds.length ? db().from("investor_documents").select("id, onboarding_id, investment_profile_id, user_id, prepared_for_person_id, doc_kind, review_status, file_name").in("onboarding_id", obIds).eq("doc_kind", "tax_form").order("uploaded_at", { ascending: false }) : none,
   ]);
+  const uploadsByOnboarding = new Map<string, TaxUpload[]>();
+  for (const row of (taxUploads.data ?? []) as TaxUpload[]) {
+    const key = String(row.onboarding_id ?? "");
+    uploadsByOnboarding.set(key, [...(uploadsByOnboarding.get(key) ?? []), row]);
+  }
   const personById = new Map(((persons.data ?? []) as any[]).map((p) => [String(p.id), p]));
   const emailByPerson = new Map(((persons.data ?? []) as any[]).map((p) => [String(p.id), String(p.email ?? "").trim().toLowerCase() || null]));
   const taxState = (row: any): EvidenceState => {
@@ -3660,7 +3701,23 @@ export async function infoStateForBatch(batch: any, lines: any[]) {
       : ((taxByUser.data ?? []) as any[]).find((t) => String(t.investor_user_id) === String(l.investor_user_id ?? ""));
     const check = ((checks.data ?? []) as any[]).find((c) => String(c.person_id) === String(personId ?? ""));
     const person = personId ? personById.get(String(personId)) : null;
-    const onboarding = personId ? obs.find((o) => String(o.person_id ?? "") === String(personId)) : null;
+    const onboarding = (l.investment_profile_id ? obs.find((o) => String(o.investment_profile_id ?? "") === String(l.investment_profile_id)) : null)
+      ?? (l.investor_user_id ? obs.find((o) => String(o.investor_user_id ?? "") === String(l.investor_user_id)) : null)
+      ?? (personId ? obs.find((o) => String(o.person_id ?? "") === String(personId)) : null);
+    const uploadRows = onboarding ? uploadsByOnboarding.get(String(onboarding.id)) ?? [] : [];
+    const completedOutside = onboarding
+      ? pendingTaxUpload(uploadRows.filter((row) => row.review_status === "completed_outside"), onboarding)
+      : null;
+    const reviewUpload = onboarding
+      ? pendingTaxUpload(uploadRows.filter((row) => ["new", "accepted"].includes(row.review_status ?? "new")), onboarding)
+      : null;
+    const taxDocument = taxDocumentEvidence({
+      profileState: taxState(tax),
+      profileId: l.investment_profile_id ? String(l.investment_profile_id) : null,
+      forms: taxForms,
+      completedOutside,
+      today: today(),
+    });
     const items = missingInfoItems({
       kind: String(batch.distribution_kind ?? "cash"),
       netCents: Number(l.cash_cents ?? l.net_cents ?? 0),
@@ -3671,7 +3728,8 @@ export async function infoStateForBatch(batch: any, lines: any[]) {
       confirmationRequired: Boolean(l.investor_confirmation_required),
       confirmedAt: l.investor_confirmed_at ?? null,
       confirmationOpen,
-      taxDocument: taxState(tax),
+      taxDocument,
+      taxDocumentReviewPending: taxDocument !== "clear" && Boolean(reviewUpload),
       identity: identityEvidenceWithLoginCheck(
         identityEvidenceWithRecentClear(
           evidenceFrom(check?.harmonious_status),

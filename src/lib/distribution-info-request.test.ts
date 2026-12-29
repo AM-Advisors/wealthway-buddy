@@ -26,6 +26,11 @@ describe("distribution information request", () => {
     expect(keys({ taxDocument: "missing" })).toEqual(["tax_form"]);
     expect(keys({ taxDocument: "expired" })).toEqual(["tax_form_renewal"]);
   });
+  it("does not ask for another tax form while an uploaded copy is awaiting review", () => {
+    expect(keys({ taxDocument: "missing", taxDocumentReviewPending: true })).toEqual([]);
+    expect(keys({ taxDocument: "expired", taxDocumentReviewPending: true })).toEqual([]);
+    expect(keys({ taxDocument: "missing", taxDocumentReviewPending: true, identity: "missing" })).toEqual(["identity_check"]);
+  });
   it("asks for the identity check when none is approved", () => {
     expect(keys({ identity: "unknown" })).toEqual(["identity_check"]);
     expect(keys({ identity: "expired" })).toEqual(["identity_check"]);

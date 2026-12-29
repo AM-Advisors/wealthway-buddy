@@ -51,6 +51,12 @@ describe("uploaded tax-form handoff", () => {
     const manual = { id: "knutz-investment", investment_profile_id: "knutz-profile", investor_user_id: null, person_id: "knutz-person" };
     expect(pendingTaxUpload([{ ...copy, onboarding_id: manual.id, investment_profile_id: manual.investment_profile_id, user_id: "staff-uploader", prepared_for_person_id: "someone-else" }], manual)).toBeNull();
   });
+  it("a staff-prepared copy still counts after the investor links an account", () => {
+    const linked = { id: "asa-investment", investment_profile_id: "asa-profile", investor_user_id: "asa-account", person_id: "asa-person" };
+    const staffCopy: TaxUpload = { ...copy, onboarding_id: linked.id, investment_profile_id: linked.investment_profile_id, user_id: "staff-uploader", prepared_for_person_id: "asa-person", review_status: "completed_outside" };
+    expect(taxStateWithUpload({ state: "missing" }, pendingTaxUpload([staffCopy], linked)).state).toBe("valid");
+    expect(pendingTaxUpload([{ ...staffCopy, prepared_for_person_id: "someone-else" }], linked)).toBeNull();
+  });
 });
 
 describe("tax classification from an uploaded tax form", () => {
