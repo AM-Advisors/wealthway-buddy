@@ -75,4 +75,3 @@
 - Routine reviewers need live exact-fund grants; pending-event emails choose one eligible owner. Protected actions stay unchanged. Why: manager-led work, no implicit powers.
 
 - Fund overview presentation rules live in src/components/AGENTS.md to keep hold views consolidated.
-- Exact-fund managers run their fund's distribution through distributionAuthority/MANAGER_DISTRIBUTION_ACTIONS (review, withholding, corrections, exceptions, recording a payment already sent), confirm payout details via payout-details-confirm.server.ts, release confirmation holds, decide company checks through commit_entity_review(p_manager_offering) and resolve investment exceptions; ownInvestmentError blocks their own investment, same-person steps log selfApprove, and reconciling, posting and reversals stay staff-only — why: user-approved manager self-sufficiency without the platform moving money.
