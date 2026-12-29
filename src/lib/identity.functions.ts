@@ -225,7 +225,7 @@ export const addProfileRelationship = createServerFn({ method: "POST" })
 
     const { data: profile } = await db
       .from("investment_profiles")
-      .select("id, owner_user_id")
+      .select("id, owner_user_id, profile_type, couple_mode, legal_name, display_label")
       .eq("id", data.profile_id)
       .maybeSingle();
     if (!profile || profile.owner_user_id !== userId) {
@@ -235,10 +235,24 @@ export const addProfileRelationship = createServerFn({ method: "POST" })
     // Never silently reuse a Person found by email: possible matches go to Harmonious review.
     const name = data.full_name.trim();
     const { addRelatedPerson } = await import("@/lib/related-person.server");
-    await addRelatedPerson({
+    const res = await addRelatedPerson({
       profileId: data.profile_id, firstName: name.split(/\s+/)[0]!, lastName: name.includes(" ") ? name.slice(name.indexOf(" ") + 1) : "",
       email: data.person_email, role: data.role, ownershipPercent: data.ownership_percent ?? null, actorUserId: userId, verificationStatus: "not_started",
     });
+
+    if (data.role === "joint_owner" && profile.profile_type === "joint" && (profile.couple_mode ?? "both") === "both") {
+      try {
+        const { data: rel } = await db.from("investment_profile_relationships").select("person_id").eq("id", res.relationshipId).maybeSingle();
+        const { data: person } = rel?.person_id ? await db.from("persons").select("*").eq("id", rel.person_id).maybeSingle() : { data: null };
+        if (person) {
+          const { sendPersonKycLink } = await import("@/lib/person-kyc-link.server");
+          await sendPersonKycLink(person, userId, {
+            relatedTo: { companyName: String(profile.legal_name ?? profile.display_label ?? "your joint investment"), roleLabel: "a joint owner" },
+          });
+        }
+      } catch (e) { console.error("[profile] joint owner identity check not sent", e instanceof Error ? e.message : "error"); }
+    }
+    await (await import("@/lib/investor-onboarding.server")).reconcileReadinessForSubjects({ investmentProfileId: data.profile_id }, "profile_relationship_added").catch(() => undefined);
 
     return { ok: true };
   });

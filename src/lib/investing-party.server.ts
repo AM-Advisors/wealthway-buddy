@@ -71,7 +71,7 @@ export async function investingPartyCard(userId: string, onboardingId: string) {
   const review = typeReview({ profileType: type, legalName: profile.legal_name ?? profile.display_label, taxIdType: profile.tax_id_type, trustRegistered: profile.trust_registered, typeConfirmedAt: profile.type_confirmed_at, flagged: profile.needs_type_confirmation });
   const reviewer = a.role !== "investor";
   const started = await signingStarted(a.row);
-  let couple: null | { mode: "both" | "one_acts"; others: { name: string; email: string | null; verified: boolean }[]; consent: { status: "none" | "sent" | "signed" | "withdrawn" | "expired"; sentTo: string | null; signedAt: string | null; canSendAgain: boolean } } = null;
+  let couple: null | { mode: "both" | "one_acts"; others: { name: string; email: string | null; verified: boolean }[]; consent: { status: "none" | "sent" | "signed" | "withdrawn" | "expired"; sentTo: string | null; signedAt: string | null; canSendAgain: boolean }; canAddOther: boolean } = null;
   if (type === "joint") {
     const others = await jointOwners(d, profile.id);
     const c = await latestConsent(d, profile.id);
@@ -80,6 +80,8 @@ export async function investingPartyCard(userId: string, onboardingId: string) {
       mode: effectiveCoupleMode(type, profile.couple_mode) ?? "both",
       others: others.map((o) => ({ name: personName(o.persons), email: text(o.persons.email), verified: String(o.persons.kyc_status) === "approved" })),
       consent: { status, sentTo: text(c?.sent_to), signedAt: text(c?.signed_at), canSendAgain: !c?.last_sent_at || Date.now() - Date.parse(c.last_sent_at) >= DAY },
+      // An investor can always add the missing second person on a couple's investment, even when papers are already on file.
+      canAddOther: profile.status !== "locked" && (reviewer || !started || others.length === 0),
     };
   }
   const path = type === "trust" ? trustPath(profile.tax_id_type, profile.trust_registered) : null;
@@ -122,6 +124,53 @@ export async function saveCoupleChoice(userId: string, input: { onboardingId: st
   await d.from("investor_onboarding_events").insert({ onboarding_id: a.row.id, offering_id: a.row.offering_id, event: "couple_choice_saved", actor_user_id: userId, detail: { choice: input.choice, removed_other: input.choice === "individual" ? others.length : 0 } });
   await reconcileAfter([a.row.id], { actorUserId: userId, trigger: "couple_choice_saved" });
   return { ok: true, choice: input.choice };
+}
+
+/** Adds the other person on a couple's investment and, when both verify, emails them an identity check. */
+export async function addJointOwner(userId: string, input: { onboardingId: string; firstName: string; lastName: string; email: string }) {
+  const a = await assertOnboardingAccess(userId, input.onboardingId);
+  const d = await db();
+  const profile = await profileFor(d, a.row);
+  if (!profile || String(profile.profile_type) !== "joint") fail("This is only for investments held by a couple.");
+  if (profile.status === "locked") fail("This investing record is locked.");
+  const others = await jointOwners(d, profile.id);
+  if (a.role === "investor" && others.length > 0 && await signingStarted(a.row)) {
+    fail("Signing has started, so ask the fund or Harmonious to add another person.");
+  }
+  const email = input.email.trim().toLowerCase();
+  if (others.some((o) => text(o.persons?.email)?.toLowerCase() === email)) fail("That person is already listed on this investment.");
+  const primaryId = a.row.person_id ?? profile.person_id ?? null;
+  if (primaryId) {
+    const { data: primary } = await d.from("persons").select("email").eq("id", primaryId).maybeSingle();
+    if (text(primary?.email)?.toLowerCase() === email) fail("Enter the other person's email, not your own.");
+  }
+  const { addRelatedPerson } = await import("@/lib/related-person.server");
+  const res = await addRelatedPerson({
+    profileId: String(profile.id), offeringId: String(a.row.offering_id), firstName: input.firstName.trim(), lastName: input.lastName.trim(),
+    email, role: "joint_owner", actorUserId: userId, entrySource: a.role === "investor" ? "investor" : "staff", verificationStatus: "not_started",
+  });
+  const mode = effectiveCoupleMode("joint", profile.couple_mode) ?? "both";
+  let emailed = false;
+  if (mode === "both") {
+    try {
+      const [{ data: rel }, { data: fund }] = await Promise.all([
+        d.from("investment_profile_relationships").select("person_id").eq("id", res.relationshipId).maybeSingle(),
+        d.from("offerings").select("name").eq("id", a.row.offering_id).maybeSingle(),
+      ]);
+      const { data: person } = rel?.person_id ? await d.from("persons").select("*").eq("id", rel.person_id).maybeSingle() : { data: null };
+      if (person) {
+        const { sendPersonKycLink } = await import("@/lib/person-kyc-link.server");
+        const sent = await sendPersonKycLink(person, userId, {
+          relatedTo: { companyName: text(profile.legal_name) ?? text(profile.display_label) ?? "your joint investment", fundName: text(fund?.name), roleLabel: "a joint owner" },
+        });
+        emailed = sent.emailed;
+      }
+    } catch (e) { console.error("[investing-party] joint owner identity check not sent", e instanceof Error ? e.message : "error"); }
+  }
+  await d.from("investor_onboarding_events").insert({ onboarding_id: a.row.id, offering_id: a.row.offering_id, event: "joint_owner_added", actor_user_id: userId, detail: { relationship_id: res.relationshipId, mode, emailed } });
+  const { data: siblings } = await d.from("investor_onboardings").select("id").eq("investment_profile_id", profile.id).is("removed_at", null);
+  await reconcileAfter(((siblings ?? []) as any[]).map((s) => String(s.id)), { actorUserId: userId, trigger: "joint_owner_added" });
+  return { ok: true, relationshipId: res.relationshipId, mode, emailed };
 }
 
 /** A trust answers how it is taxed and, with its own EIN, whether it is registered with a state. */

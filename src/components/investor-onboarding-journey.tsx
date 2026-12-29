@@ -370,7 +370,11 @@ export function AboutYou({ d, onboardingId, done }: { d: any; onboardingId: stri
         {owners && owners.state !== "valid" && owners.state !== "not_applicable" ? (
           <p className="rounded-md bg-muted p-3 text-sm">
             {owners.reason ?? "We still need the people who own, control or sign for this investor."}{" "}
-            <Link to="/profile" className="underline">Add them to this profile</Link>.
+            {d.investmentProfileId ? (
+              <Link to="/profile/$profileId" params={{ profileId: d.investmentProfileId }} className="underline">Add them to this profile</Link>
+            ) : (
+              <Link to="/profile" className="underline">Add them to this profile</Link>
+            )}.
           </p>
         ) : null}
         {d.investmentProfileId ? <EntityOwnersCard onboardingId={onboardingId} onChanged={done} /> : null}

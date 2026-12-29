@@ -1,7 +1,7 @@
 /** Fictional couple, trust and company for the "Who is investing" walkthrough. Same rules as the real card; nothing is saved, emailed or looked up. */
 import { SUGGESTED_LABEL, TRUST_PATH_LABEL, consentText, effectiveCoupleMode, startChoiceFor, trustItems, trustNextQuestion, trustPath, typeReview } from "../investing-party-model";
 
-export const QA_INVESTING_PARTY_FNS = ["investingPartyCardFn", "saveCoupleChoiceFn", "saveTrustAnswersFn", "confirmInvestingTypeFn", "typeReviewListFn", "requestCoupleConsentFn", "withdrawCoupleConsentFn", "coupleConsentViewFn", "signCoupleConsentFn"] as const;
+export const QA_INVESTING_PARTY_FNS = ["investingPartyCardFn", "saveCoupleChoiceFn", "addJointOwnerFn", "saveTrustAnswersFn", "confirmInvestingTypeFn", "typeReviewListFn", "requestCoupleConsentFn", "withdrawCoupleConsentFn", "coupleConsentViewFn", "signCoupleConsentFn"] as const;
 export const QA_COUPLE_ID = "0d000000-0000-4000-8000-0000000000a1";
 export const QA_TRUST_ID = "0d000000-0000-4000-8000-0000000000a2";
 export const QA_LLC_ID = "0d000000-0000-4000-8000-0000000000a3";
@@ -53,7 +53,7 @@ export function qaInvestingPartyCall(name: string, data: any, state: { investing
     return {
       hasProfile: true, role: reviewer ? (state.role === "staff" ? "staff" : "manager") : "investor", profileType: p.profileType, startChoice: startChoiceFor(p.profileType), name: p.name,
       canAnswer: true, canConfirmType: reviewer, signingStarted: false,
-      couple: mode ? { mode, others: p.other && !p.otherRemoved ? [{ name: p.other.name, email: p.other.email, verified: false }] : [], consent: { status: st.consent.status, sentTo: st.consent.status === "none" ? null : p.other?.email ?? null, signedAt: st.consent.status === "signed" ? new Date().toISOString() : null, canSendAgain: !st.consent.sentAt || Date.now() - st.consent.sentAt >= DAY } } : null,
+      couple: mode ? { mode, others: p.other && !p.otherRemoved ? [{ name: p.other.name, email: p.other.email, verified: false }] : [], consent: { status: st.consent.status, sentTo: st.consent.status === "none" ? null : p.other?.email ?? null, signedAt: st.consent.status === "signed" ? new Date().toISOString() : null, canSendAgain: !st.consent.sentAt || Date.now() - st.consent.sentAt >= DAY }, canAddOther: true } : null,
       trust: path ? { path, label: TRUST_PATH_LABEL[path], next: trustNextQuestion(path), items: trustItems(path), taxNumberOnFile: false, state: p.state, registrationNumber: null } : null,
       review: reviewer ? { reasons: r.reasons, suggested: r.suggested, suggestedLabel: SUGGESTED_LABEL[r.suggested], confirmedAt: p.confirmedAt } : null,
     };
@@ -70,6 +70,16 @@ export function qaInvestingPartyCall(name: string, data: any, state: { investing
     if (data.choice === "individual") Object.assign(p, { profileType: "individual", coupleMode: null, otherRemoved: true });
     else Object.assign(p, { profileType: "joint", coupleMode: data.choice });
     return { ok: true, choice: data.choice };
+  }
+  if (name === "addJointOwnerFn") {
+    if (p.profileType !== "joint") throw new Error("This is only for investments held by a couple.");
+    const email = String(data.email ?? "").trim().toLowerCase();
+    const full = `${String(data.firstName ?? "").trim()} ${String(data.lastName ?? "").trim()}`.trim();
+    p.other = { name: full, email };
+    p.otherRemoved = false;
+    const mode = effectiveCoupleMode(p.profileType, p.coupleMode) ?? "both";
+    if (mode === "both") st.emails.push({ to: email });
+    return { ok: true, relationshipId: "0d000000-0000-4000-8000-0000000000f1", mode, emailed: mode === "both" };
   }
   if (name === "saveTrustAnswersFn") {
     if (p.profileType !== "trust") throw new Error("These questions are for trusts.");

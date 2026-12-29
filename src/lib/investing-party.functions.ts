@@ -14,6 +14,10 @@ export const saveCoupleChoiceFn = createServerFn({ method: "POST" }).middleware(
   .validator(onboarding.extend({ choice: z.enum(["both", "one_acts", "individual"]) }).parse)
   .handler(async ({ data, context }) => (await srv()).saveCoupleChoice(context.userId, data));
 
+export const addJointOwnerFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
+  .validator(onboarding.extend({ firstName: z.string().trim().min(1).max(80), lastName: z.string().trim().min(1).max(80), email: z.string().trim().email().max(255) }).parse)
+  .handler(async ({ data, context }) => (await srv()).addJointOwner(context.userId, data));
+
 export const saveTrustAnswersFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
   .validator(onboarding.extend({
     taxIdType: z.enum(["ssn", "ein"]).nullish(), registered: z.boolean().nullish(), state: z.string().trim().max(40).nullish(),

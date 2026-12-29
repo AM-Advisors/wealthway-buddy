@@ -11,7 +11,7 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { COMPANY_KINDS, COUPLE_CHOICES, type CoupleChoice } from "@/lib/investing-party-model";
 import { US_STATE_OPTIONS } from "@/lib/entity-check-model";
-import { confirmInvestingTypeFn, investingPartyCardFn, requestCoupleConsentFn, saveCoupleChoiceFn, saveTrustAnswersFn, withdrawCoupleConsentFn } from "@/lib/investing-party.functions";
+import { addJointOwnerFn, confirmInvestingTypeFn, investingPartyCardFn, requestCoupleConsentFn, saveCoupleChoiceFn, saveTrustAnswersFn, withdrawCoupleConsentFn } from "@/lib/investing-party.functions";
 
 const TYPE_CHOICES: { value: string; label: string }[] = [
   { value: "individual", label: "One person" }, { value: "joint", label: "A couple" }, { value: "trust", label: "A trust" },
@@ -30,6 +30,7 @@ export function InvestingPartyCard({ onboardingId, onChanged }: { onboardingId: 
   const key = ["investing-party", onboardingId];
   const load = useServerFn(investingPartyCardFn);
   const coupleFn = useServerFn(saveCoupleChoiceFn);
+  const addOtherFn = useServerFn(addJointOwnerFn);
   const trustFn = useServerFn(saveTrustAnswersFn);
   const confirmFn = useServerFn(confirmInvestingTypeFn);
   const consentFn = useServerFn(requestCoupleConsentFn);
@@ -41,12 +42,24 @@ export function InvestingPartyCard({ onboardingId, onChanged }: { onboardingId: 
   const [newType, setNewType] = useState("");
   const [reason, setReason] = useState("");
   const [withdrawing, setWithdrawing] = useState(false);
+  const [showAddOther, setShowAddOther] = useState(false);
+  const [otherFirst, setOtherFirst] = useState("");
+  const [otherLast, setOtherLast] = useState("");
+  const [otherEmail, setOtherEmail] = useState("");
   const done = () => {
     void qc.invalidateQueries({ queryKey: key }); void qc.invalidateQueries({ queryKey: ["company-check", onboardingId] });
     void qc.invalidateQueries({ queryKey: ["onboarding", onboardingId] }); void qc.invalidateQueries({ queryKey: ["type-review"] }); onChanged?.();
   };
   const fail = (e: unknown) => toast.error(e instanceof Error ? e.message : "Something went wrong. Please try again.");
   const couple = useMutation({ mutationFn: (choice: CoupleChoice) => coupleFn({ data: { onboardingId, choice } }), onSuccess: () => { toast.success("Saved."); done(); }, onError: fail });
+  const addOther = useMutation({
+    mutationFn: () => addOtherFn({ data: { onboardingId, firstName: otherFirst.trim(), lastName: otherLast.trim(), email: otherEmail.trim() } }),
+    onSuccess: (r) => {
+      toast.success(r.emailed ? "Added. We emailed them an identity check." : r.mode === "one_acts" ? "Added. You can send their consent below." : "Added.");
+      setOtherFirst(""); setOtherLast(""); setOtherEmail(""); setShowAddOther(false); done();
+    },
+    onError: fail,
+  });
   const trust = useMutation({
     mutationFn: (v: { taxIdType?: "ssn" | "ein"; registered?: boolean; state?: string; registrationNumber?: string }) => trustFn({ data: { onboardingId, ...v } }),
     onSuccess: () => { toast.success("Saved."); setAskRegistered(false); done(); }, onError: fail,
@@ -124,7 +137,26 @@ export function InvestingPartyCard({ onboardingId, onChanged }: { onboardingId: 
                   <div className="min-w-0"><p className="font-medium break-words">{o.name}</p><p className="truncate text-muted-foreground">{o.email ?? "No email on file"}</p></div>
                   <Badge variant="outline" className="w-fit shrink-0">{d.couple!.mode === "both" ? (o.verified ? "Identity confirmed" : "Identity check needed") : `Consent: ${CONSENT_LABEL[d.couple!.consent.status]?.toLowerCase()}`}</Badge>
                 </li>))}</ul>
-            ) : <p className="text-base">Add the other person on this investment under its people, with their email.</p>}
+            ) : !d.couple.canAddOther ? <p className="text-base">Add the other person on this investment under its people, with their email.</p> : null}
+            {d.couple.canAddOther && (!d.couple.others.length || showAddOther) ? (
+              <div className="space-y-3 rounded-md border bg-muted/40 p-4">
+                <p className="text-base font-medium">{d.couple.others.length ? "Add another joint owner" : "Add the other person on this investment"}</p>
+                <p className="text-sm text-muted-foreground">{d.couple.mode === "both" ? "We will email them a link to verify their identity." : "After you add them, you can send their one-time consent link below."}</p>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="space-y-1"><Label htmlFor={`joint-first-${onboardingId}`}>First name</Label><Input id={`joint-first-${onboardingId}`} value={otherFirst} onChange={(e) => setOtherFirst(e.target.value)} /></div>
+                  <div className="space-y-1"><Label htmlFor={`joint-last-${onboardingId}`}>Last name</Label><Input id={`joint-last-${onboardingId}`} value={otherLast} onChange={(e) => setOtherLast(e.target.value)} /></div>
+                  <div className="space-y-1 sm:col-span-2"><Label htmlFor={`joint-email-${onboardingId}`}>Email</Label><Input id={`joint-email-${onboardingId}`} type="email" value={otherEmail} onChange={(e) => setOtherEmail(e.target.value)} /></div>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Button disabled={addOther.isPending || !otherFirst.trim() || !otherLast.trim() || !otherEmail.includes("@")} onClick={() => addOther.mutate()}>
+                    {addOther.isPending ? "Adding…" : "Add the other person"}
+                  </Button>
+                  {d.couple.others.length ? <Button variant="ghost" onClick={() => setShowAddOther(false)}>Cancel</Button> : null}
+                </div>
+              </div>
+            ) : d.couple.canAddOther ? (
+              <Button variant="outline" size="sm" onClick={() => setShowAddOther(true)}>Add another person</Button>
+            ) : null}
             {d.couple.mode === "one_acts" && d.couple.others.length ? (
               <div className="space-y-2 rounded-md border bg-muted/40 p-4">
                 <p className="text-base">{d.couple.consent.status === "signed" ? `The other person signed their consent${d.couple.consent.signedAt ? ` on ${new Date(d.couple.consent.signedAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}` : ""}.` : "The other person signs a short consent once. They get one email with a secure link and need no account."}</p>

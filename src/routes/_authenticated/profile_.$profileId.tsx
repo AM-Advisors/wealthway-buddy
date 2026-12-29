@@ -41,7 +41,7 @@ const BASES = [
 ];
 const METHODS = ["Letter from CPA, attorney or adviser", "Tax returns or W-2s", "Brokerage or bank statements", "Professional license lookup"];
 const ROLES = [
-  ["beneficial_owner", "Beneficial owner (25%+)"], ["control_person", "Control person"], ["manager", "Manager"],
+  ["joint_owner", "Joint owner"], ["beneficial_owner", "Beneficial owner (25%+)"], ["control_person", "Control person"], ["manager", "Manager"],
   ["member", "Member"], ["trustee", "Trustee"], ["authorized_signer", "Authorized signer"],
 ] as const;
 
@@ -83,7 +83,7 @@ function ProfileDetailPage() {
         <p className="text-sm text-muted-foreground">{INVESTMENT_PROFILE_LABELS[p.profile_type as InvestmentProfileType] ?? p.profile_type}</p>
       </div>
       <BasicsCard data={data} onSaved={refresh} />
-      {data.isEntity ? <OwnersCard data={data} onSaved={refresh} /> : null}
+      {data.isEntity || p.profile_type === "joint" ? <OwnersCard data={data} onSaved={refresh} /> : null}
       {data.isEntity ? (
         <section className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card p-5">
           <div><h2 className="text-lg">Business verification</h2><p className="text-sm text-muted-foreground">Details, address, EIN and documents in one application.</p></div>
@@ -143,15 +143,16 @@ function BasicsCard({ data, onSaved }: { data: any; onSaved: () => void }) {
 
 function OwnersCard({ data, onSaved }: { data: any; onSaved: () => void }) {
   const add = useServerFn(addProfileRelationship);
+  const isJoint = data.profile.profile_type === "joint";
   const [name, setName] = useState(""); const [email, setEmail] = useState("");
-  const [pct, setPct] = useState(""); const [role, setRole] = useState<string>("beneficial_owner");
+  const [pct, setPct] = useState(""); const [role, setRole] = useState<string>(isJoint ? "joint_owner" : "beneficial_owner");
   const m = useMutation({
-    mutationFn: () => add({ data: { profile_id: data.profile.id, full_name: name, person_email: email, role: role as any, ...(pct ? { ownership_percent: Number(pct) } : {}) } }),
-    onSuccess: () => { toast.success("Added. They'll verify their own identity."); setName(""); setEmail(""); setPct(""); onSaved(); },
+    mutationFn: () => add({ data: { profile_id: data.profile.id, full_name: name, person_email: email, role: (isJoint ? "joint_owner" : role) as any, ...(!isJoint && pct ? { ownership_percent: Number(pct) } : {}) } }),
+    onSuccess: () => { toast.success(isJoint ? "Added. We emailed them an identity check if needed." : "Added. They'll verify their own identity."); setName(""); setEmail(""); setPct(""); onSaved(); },
     onError: (e: any) => toast.error(e?.message ?? "Couldn't add."),
   });
   return (
-    <Card title="Beneficial owners" desc="Everyone owning 25% or more, plus one person who controls the entity.">
+    <Card title={isJoint ? "Joint owner" : "Beneficial owners"} desc={isJoint ? "The other person on this joint account." : "Everyone owning 25% or more, plus one person who controls the entity."}>
       <ul className="space-y-2">
         {data.owners.map((o: any) => (
           <li key={o.id} className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border p-3 text-sm">
@@ -163,16 +164,20 @@ function OwnersCard({ data, onSaved }: { data: any; onSaved: () => void }) {
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Full name" value={name} onChange={setName} />
         <Field label="Email" type="email" value={email} onChange={setEmail} />
-        <div>
-          <Label>Role</Label>
-          <Select value={role} onValueChange={setRole}>
-            <SelectTrigger><SelectValue /></SelectTrigger>
-            <SelectContent>{ROLES.map(([v, l]) => <SelectItem key={v} value={v}>{l}</SelectItem>)}</SelectContent>
-          </Select>
-        </div>
-        <Field label="Ownership %" type="number" value={pct} onChange={setPct} />
+        {!isJoint ? (
+          <>
+            <div>
+              <Label>Role</Label>
+              <Select value={role} onValueChange={setRole}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>{ROLES.filter(([v]) => v !== "joint_owner").map(([v, l]) => <SelectItem key={v} value={v}>{l}</SelectItem>)}</SelectContent>
+              </Select>
+            </div>
+            <Field label="Ownership %" type="number" value={pct} onChange={setPct} />
+          </>
+        ) : null}
       </div>
-      <Button variant="outline" onClick={() => m.mutate()} disabled={m.isPending || name.length < 2 || !email}>Add person</Button>
+      <Button variant="outline" onClick={() => m.mutate()} disabled={m.isPending || name.length < 2 || !email}>{isJoint ? "Add joint owner" : "Add person"}</Button>
     </Card>
   );
 }

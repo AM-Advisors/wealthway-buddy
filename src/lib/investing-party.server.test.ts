@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({
   tables: {} as Record<string, any[]>, role: "staff" as "staff" | "manager" | "investor", ownInvestment: false, signed: false, exclusive: true,
-  reconcile: vi.fn(), sendEmail: vi.fn(), queue: vi.fn(), assign: vi.fn(), seq: 0,
+  reconcile: vi.fn(), sendEmail: vi.fn(), sendKyc: vi.fn(), addRelated: vi.fn(), queue: vi.fn(), assign: vi.fn(), seq: 0,
 }));
 const PROFILE = "10000000-0000-4000-8000-000000000001";
 const ONBOARDING = "20000000-0000-4000-8000-000000000001";
@@ -53,8 +53,10 @@ vi.mock("@/lib/email-templates/send-email", () => ({ sendTemplateEmail: state.se
 vi.mock("@/lib/entity-check.server", () => ({ queueCompanyLookup: state.queue }));
 vi.mock("@/lib/onboarding-participants.server", () => ({ assignParticipant: state.assign }));
 vi.mock("@/lib/app-origins", () => ({ appUrl: (_s: string, path: string) => `https://app.example.test${path}` }));
+vi.mock("@/lib/person-kyc-link.server", () => ({ sendPersonKycLink: state.sendKyc }));
+vi.mock("@/lib/related-person.server", () => ({ addRelatedPerson: state.addRelated }));
 
-import { confirmInvestingType, coupleConsentView, investingPartyCard, requestCoupleConsent, saveCoupleChoice, saveTrustAnswers, signCoupleConsent, typeReviewList, withdrawCoupleConsent } from "./investing-party.server";
+import { addJointOwner, confirmInvestingType, coupleConsentView, investingPartyCard, requestCoupleConsent, saveCoupleChoice, saveTrustAnswers, signCoupleConsent, typeReviewList, withdrawCoupleConsent } from "./investing-party.server";
 
 const profile = () => state.tables["investment_profiles"]![0]!;
 const tokenFromEmail = () => String(state.sendEmail.mock.calls.at(-1)?.[2]?.templateData?.portalUrl ?? "").split("/").pop() ?? "";
@@ -62,6 +64,15 @@ const tokenFromEmail = () => String(state.sendEmail.mock.calls.at(-1)?.[2]?.temp
 beforeEach(() => {
   state.role = "staff"; state.ownInvestment = false; state.signed = false; state.exclusive = true; state.seq = 0;
   state.reconcile.mockReset(); state.queue.mockReset(); state.assign.mockReset(); state.sendEmail.mockReset(); state.sendEmail.mockResolvedValue({ sent: true });
+  state.sendKyc.mockReset(); state.sendKyc.mockResolvedValue({ id: "kyc1", emailed: true, url: "https://id.example.test" });
+  state.addRelated.mockReset();
+  state.addRelated.mockImplementation(async (input: any) => {
+    const person = { id: `p-new-${++state.seq}`, legal_first_name: input.firstName, legal_last_name: input.lastName, email: input.email, kyc_status: "not_started", merged_into_person_id: null };
+    state.tables["persons"]!.push(person);
+    const rel = { id: `rel-new-${state.seq}`, profile_id: input.profileId, person_id: person.id, role: input.role, status: "active", persons: person };
+    state.tables["investment_profile_relationships"]!.push(rel);
+    return { relationshipId: rel.id, underReview: false };
+  });
   state.tables = {
     investment_profiles: [{ id: PROFILE, profile_type: "other_entity", legal_name: "Stacy & Vincent Example", display_label: "Stacy & Vincent Example", status: "active", tax_id_type: null, tax_id_last4: null, details: {}, person_id: "p1", couple_mode: null, responsible_person_id: null, trust_registered: null, type_confirmed_at: null, needs_type_confirmation: false }],
     investor_onboardings: [{ id: ONBOARDING, offering_id: FUND, investment_profile_id: PROFILE, investor_user_id: "investor-user", removed_at: null, merged_into_onboarding_id: null }],
@@ -182,6 +193,29 @@ describe("couples", () => {
     await withdrawCoupleConsent("m", { onboardingId: ONBOARDING, reason: "changed mind" });
     expect(state.tables["joint_account_consents"]![0]!.withdrawn_at).toBeTruthy();
     expect(state.tables["joint_account_consents"]![0]!.typed_name).toBe("Vincent Example");
+  });
+  it("lets an investor add a missing joint owner even after papers are signed, emails an identity check for both, and blocks extra post-signing adds", async () => {
+    state.role = "investor"; state.signed = true;
+    state.tables["investment_profile_relationships"] = [];
+    const cardBefore: any = await investingPartyCard("investor-user", ONBOARDING);
+    expect(cardBefore.couple.canAddOther).toBe(true);
+    await expect(addJointOwner("investor-user", { onboardingId: ONBOARDING, firstName: "Stacy", lastName: "Example", email: "stacy@example.test" })).rejects.toThrow(/not your own/);
+    const added = await addJointOwner("investor-user", { onboardingId: ONBOARDING, firstName: "Vincent", lastName: "Example", email: "vincent@example.test" });
+    expect(added).toMatchObject({ ok: true, mode: "both", emailed: true });
+    expect(state.sendKyc).toHaveBeenCalledTimes(1);
+    expect(state.reconcile).toHaveBeenCalledWith([ONBOARDING], expect.objectContaining({ trigger: "joint_owner_added" }));
+    const cardAfter: any = await investingPartyCard("investor-user", ONBOARDING);
+    expect(cardAfter.couple.others).toHaveLength(1);
+    expect(cardAfter.couple.canAddOther).toBe(false);
+    await expect(addJointOwner("investor-user", { onboardingId: ONBOARDING, firstName: "Third", lastName: "Person", email: "third@example.test" })).rejects.toThrow(/Signing has started/);
+  });
+  it("skips the identity-check email when one person acts for both", async () => {
+    state.role = "investor";
+    state.tables["investment_profile_relationships"] = [];
+    await saveCoupleChoice("investor-user", { onboardingId: ONBOARDING, choice: "one_acts" });
+    const added = await addJointOwner("investor-user", { onboardingId: ONBOARDING, firstName: "Vincent", lastName: "Example", email: "vincent@example.test" });
+    expect(added).toMatchObject({ ok: true, mode: "one_acts", emailed: false });
+    expect(state.sendKyc).not.toHaveBeenCalled();
   });
 });
 
