@@ -2051,3 +2051,9 @@
 - [x] Tests for the new rules and a fictional desktop/phone manager walkthrough pass.
 - [ ] Two recorded screen errors (invitation link Dec 28, investor capital page Dec 29): the record keeps no detail, so the cause is not identified; needs a reproduction or the person's description.
 - [ ] Not published; no signed-in check as a real manager; no live 1836 record changed by this work.
+
+## Expired investor invitation recovery
+- [x] Add private hashed-reference history and atomic email recovery coordination without granting access.
+- [x] Add automatic expired-email recovery and a truthful email-check prompt on both invitation entries.
+- [ ] Verify rules and fictional desktop/phone recovery; no real email or investor edits.
+- Publishing and real signed-in delivery verification remain pending.

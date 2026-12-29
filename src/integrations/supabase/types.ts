@@ -32350,6 +32350,69 @@ export type Database = {
           },
         ]
       }
+      invitation_email_recoveries: {
+        Row: {
+          attempt_id: string | null
+          claimed_at: string | null
+          invitation_id: string
+          sent_at: string | null
+          token_hash: string
+        }
+        ComputedFields: never
+        Insert: {
+          attempt_id?: string | null
+          claimed_at?: string | null
+          invitation_id: string
+          sent_at?: string | null
+          token_hash: string
+        }
+        Update: {
+          attempt_id?: string | null
+          claimed_at?: string | null
+          invitation_id?: string
+          sent_at?: string | null
+          token_hash?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "invitation_email_recoveries_invitation_id_fkey"
+            columns: ["invitation_id"]
+            isOneToOne: true
+            referencedRelation: "fund_invitations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      invitation_recovery_references: {
+        Row: {
+          created_at: string
+          email_hash: string
+          invitation_id: string
+          reference_hash: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          email_hash: string
+          invitation_id: string
+          reference_hash: string
+        }
+        Update: {
+          created_at?: string
+          email_hash?: string
+          invitation_id?: string
+          reference_hash?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "invitation_recovery_references_invitation_id_fkey"
+            columns: ["invitation_id"]
+            isOneToOne: false
+            referencedRelation: "fund_invitations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       invoice_lines: {
         Row: {
           amount_cents: number
@@ -56521,6 +56584,15 @@ export type Database = {
         Returns: string
       }
       find_verified_user_by_email: { Args: { _email: string }; Returns: string }
+      finish_invitation_email_recovery: {
+        Args: {
+          p_attempt_id: string
+          p_invitation_id: string
+          p_sent: boolean
+          p_token_hash: string
+        }
+        Returns: boolean
+      }
       foundation_component_released: {
         Args: { _component: string; _dimension: string }
         Returns: boolean
@@ -56739,6 +56811,15 @@ export type Database = {
           _gross_cents: number
           _payment_id: string
           _reduce_capital_cents: number
+        }
+        Returns: Json
+      }
+      prepare_invitation_email_recovery: {
+        Args: {
+          p_attempt_id: string
+          p_fund?: string
+          p_new_token: string
+          p_reference_hash: string
         }
         Returns: Json
       }

@@ -3187,7 +3187,7 @@ export async function inviteInvestor(
  * The one onboarding email. Only the opaque invitation reference travels in
  * the link - never KYC, profile, bank or document identifiers.
  */
-export async function sendOnboardInvitationEmail(invitation: any, offering: any, actorUserId: string, log?: { onboardingId: string; fundNameAsSender?: boolean }, opts?: { fundNameAsSender?: boolean }) {
+export async function sendOnboardInvitationEmail(invitation: any, offering: any, actorUserId: string, log?: { onboardingId: string; fundNameAsSender?: boolean }, opts?: { fundNameAsSender?: boolean; recoveryKey?: string }) {
   try {
     const { onboardInvitationUrl } = await import("@/lib/onboard-portal-model");
     const { sendTemplateEmail } = await import("@/lib/email-templates/send-email");
@@ -3197,6 +3197,7 @@ export async function sendOnboardInvitationEmail(invitation: any, offering: any,
       .eq("user_id", actorUserId)
       .maybeSingle();
     const result = await sendTemplateEmail("investment-onboarding", invitation.email, {
+      ...(opts?.recoveryKey ? { managed: true, idempotencyKey: opts.recoveryKey } : {}),
       templateData: {
         investorName: invitation.invited_name || "",
         fundName: offering?.name ?? "the fund",
@@ -3206,17 +3207,18 @@ export async function sendOnboardInvitationEmail(invitation: any, offering: any,
         ctaUrl: onboardInvitationUrl(String(invitation.token)),
       },
     });
-    await db().from("fund_invitations").update({ last_sent_at: nowIso() }).eq("id", invitation.id);
+    const sent = Boolean((result as any)?.sent);
+    if (sent) await db().from("fund_invitations").update({ last_sent_at: nowIso() }).eq("id", invitation.id).eq("token", invitation.token);
     if (log) {
       const { logInvestorEmail } = await import("@/lib/investor-emails.server");
-      await logInvestorEmail({ onboardingId: log.onboardingId, offeringId: invitation.offering_id, kind: "invitation", subject: `Complete your investment onboarding for ${offering?.name ?? "the fund"}`, recipient: invitation.email, messageId: (result as any)?.messageId ?? null, sentBy: actorUserId });
+      await logInvestorEmail({ onboardingId: log.onboardingId, offeringId: invitation.offering_id, kind: "invitation", subject: `Complete your investment onboarding for ${offering?.name ?? "the fund"}`, recipient: invitation.email, messageId: (result as any)?.messageId ?? null, sentBy: opts?.recoveryKey ? null : actorUserId, outcome: sent ? "sent" : "failed", ...(opts?.recoveryKey ? { source: "expired_invitation_recovery" } : {}) });
     }
     return Boolean((result as any)?.sent);
   } catch (e) {
     console.error("[onboard] invitation email failed", (e as Error).message);
     if (log) {
       const { logInvestorEmail } = await import("@/lib/investor-emails.server");
-      await logInvestorEmail({ onboardingId: log.onboardingId, offeringId: invitation.offering_id, kind: "invitation", recipient: invitation.email, sentBy: actorUserId, outcome: "failed", note: (e as Error).message.slice(0, 300) });
+      await logInvestorEmail({ onboardingId: log.onboardingId, offeringId: invitation.offering_id, kind: "invitation", recipient: invitation.email, sentBy: opts?.recoveryKey ? null : actorUserId, outcome: "failed", note: (e as Error).message.slice(0, 300) });
     }
     return false;
   }

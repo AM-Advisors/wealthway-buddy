@@ -3,6 +3,7 @@ import { useMutation } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 
+import { InvitationLinkGate } from "@/components/invitation-link-gate";
 import { PENDING_MATCH_MESSAGE } from "@/lib/investor-record-model";
 import { getOfferingLanding, startOnboardingFn } from "@/lib/investor-onboarding.functions";
 import { useAuth } from "@/hooks/useAuth";
@@ -43,8 +44,14 @@ export const Route = createFileRoute("/invest/$slug")({
       ],
     };
   },
-  component: InvestLanding,
+  component: InvestEntry,
 });
+
+function InvestEntry() {
+  const { invite } = useSearch({ from: "/invest/$slug" });
+  const { slug } = Route.useParams();
+  return invite ? <main className="mx-auto max-w-3xl px-4 py-16"><InvitationLinkGate reference={invite} fund={slug}><InvestLanding /></InvitationLinkGate></main> : <InvestLanding />;
+}
 
 function InvestLanding() {
   const { fund } = Route.useLoaderData();

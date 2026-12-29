@@ -3655,6 +3655,13 @@
       "when": 1798532931954,
       "tag": "0521_manager_company_check_decision",
       "breakpoints": true
+    },
+    {
+      "idx": 522,
+      "version": "7",
+      "when": 1798534006966,
+      "tag": "0522_expired_investor_email_recovery",
+      "breakpoints": true
     }
   ]
 }

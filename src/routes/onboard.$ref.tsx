@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 
+import { InvitationLinkGate } from "@/components/invitation-link-gate";
 import { OnboardMessage, OnboardShell } from "@/components/onboard-portal";
 import { supabase } from "@/integrations/supabase/client";
 import { claimOnboardInvitationFn } from "@/lib/investor-onboarding.functions";
@@ -26,14 +27,18 @@ export const Route = createFileRoute("/onboard/$ref")({
       { name: "robots", content: "noindex, nofollow" },
     ],
   }),
-  beforeLoad: async ({ location, params }) => {
+  beforeLoad: async ({ params }) => {
     // Lets the fund manager see the invitation was clicked, even before sign-in.
     void noteInvitationOpenedFn({ data: { reference: params.ref } }).catch(() => null);
-    const { data } = await supabase.auth.getUser();
-    if (!data.user) throw redirect({ to: "/auth", search: { next: location.pathname } as never });
+
   },
-  component: ClaimPage,
+  component: InvitationEntry,
 });
+
+function InvitationEntry() {
+  const { ref } = Route.useParams();
+  return <OnboardShell><InvitationLinkGate reference={ref}><ClaimPage /></InvitationLinkGate></OnboardShell>;
+}
 
 function ClaimPage() {
   const { ref } = Route.useParams();
@@ -43,9 +48,15 @@ function ClaimPage() {
 
   useEffect(() => {
     let live = true;
-    claim({ data: { reference: ref } })
+    supabase.auth.getUser().then(({ data }) => {
+      if (!data.user) {
+        if (live) void navigate({ to: "/auth", search: { next: `/onboard/${ref}` } as never, replace: true });
+        return null;
+      }
+      return claim({ data: { reference: ref } });
+    })
       .then((r: any) => {
-        if (live) void navigate({ to: "/onboard/i/$onboardingId", params: { onboardingId: r.onboardingId }, replace: true });
+        if (live && r) void navigate({ to: "/onboard/i/$onboardingId", params: { onboardingId: r.onboardingId }, replace: true });
       })
       .catch((e: any) => {
         if (live) setError(String(e?.message ?? e).replace(/^Forbidden:\s*/, ""));
@@ -54,12 +65,12 @@ function ClaimPage() {
   }, [ref, claim, navigate]);
 
   return (
-    <OnboardShell>
+    <>
       {error ? (
         <OnboardMessage title="We couldn't open this invitation" body={error} />
       ) : (
         <p className="text-sm text-muted-foreground">Opening your investment…</p>
       )}
-    </OnboardShell>
+    </>
   );
 }
