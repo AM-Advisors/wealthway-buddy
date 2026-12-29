@@ -57,7 +57,7 @@ export function qaCompanyCheckCall(name: string, data: any, state: { companyChec
       contacts: [{ email: "avery@example.test", name: "Avery Example" }, { email: "casey@example.test", name: "Casey Example" }],
       lookupProblem: null, linkProblem: null,
       openLink: open ? { id: open.id, statusLabel: open.statusLabel, sentTo: open.sentTo, resend: resendDecision({ status: open.status, lastSentAt: open.lastSentAt }, Date.now()) } : null,
-      staff, unattached: staff && !st.attached ? [{ sessionId: "0c000000-0000-4000-8000-0000000002a1", status: "In Review", receivedAt: "2026-10-14T22:43:00.000Z", companyName: "Blake Example LLC", hasFullResult: true, sameName: true }] : [],
+      staff, unattached: staff && data.includeUnattached === true && !st.attached ? [{ sessionId: "0c000000-0000-4000-8000-0000000002a1", status: "In Review", receivedAt: "2026-10-14T22:43:00.000Z", companyName: "Blake Example LLC", hasFullResult: true, sameName: true }] : [],
     };
   }
   if (name === "runCompanyLookupFn") {

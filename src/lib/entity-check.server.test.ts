@@ -79,8 +79,14 @@ describe("who may open the company check", () => {
   it("lets the fund's manager read it without the staff-only list", async () => {
     state.role = "manager";
     state.tables["didit_webhook_events"] = [{ session_id: SESSION, status: "In Review", received_at: "2026-10-14", payload: { session_kind: "business" }, company: "Blake Example LLC", hasRegistry: "In Review" }];
-    const card = await companyCheckCard("u", ONBOARDING);
+    const card = await companyCheckCard("u", ONBOARDING, true);
     expect(card).toMatchObject({ isCompany: true, staff: false, unattached: [] });
+  });
+  it("omits unconnected checks by default, even for a staff caller on a client screen", async () => {
+    state.tables["didit_webhook_events"] = [{ session_id: SESSION, status: "In Review", received_at: "2026-10-14", payload: { session_kind: "business" }, company: "Private company", hasRegistry: "In Review" }];
+    const card = await companyCheckCard("u", ONBOARDING);
+    expect(card).toMatchObject({ isCompany: true, unattached: [] });
+    expect(JSON.stringify(card)).not.toContain("Private company");
   });
 });
 
@@ -92,7 +98,7 @@ describe("attaching an earlier check", () => {
     expect(state.tables["entity_check_results"]).toHaveLength(0);
   });
   it("is offered but never attached without the explicit action, and approves nothing when attached", async () => {
-    const card = await companyCheckCard("u", ONBOARDING);
+    const card = await companyCheckCard("u", ONBOARDING, true);
     expect(card).toMatchObject({ unattached: [{ sessionId: SESSION, sameName: true }] });
     expect(state.tables["entity_check_results"]).toHaveLength(0);
     await attachCompanyCheck("u", { onboardingId: ONBOARDING, sessionId: SESSION });

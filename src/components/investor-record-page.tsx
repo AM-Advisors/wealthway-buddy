@@ -308,7 +308,7 @@ export function InvestorRecordPage({ fundId, onboardingId, initial }: { fundId: 
         </div> : <p className="text-muted-foreground">This investor has no portal login yet and no screening is recorded. Verification starts after they accept their invite and sign in.</p>}
       </CardContent></Card> : null}
         {staff && data.overview.investorUserId ? <InvestorVerificationCard investorUserId={data.overview.investorUserId} /> : null}
-        {staff || data.viewer === "manager" ? <><InvestingPartyCard onboardingId={onboardingId} onChanged={refresh} /><EntityCheckCard onboardingId={onboardingId} onChanged={refresh} /></> : null}
+        {staff || data.viewer === "manager" ? <><InvestingPartyCard onboardingId={onboardingId} onChanged={refresh} /><EntityCheckCard onboardingId={onboardingId} onChanged={refresh} showInternalChecks={staff} /></> : null}
         <InvestorPriorVerification onboardingId={onboardingId} onSaved={refresh} />
         <InvestorQuickEdit onboardingId={onboardingId} onSaved={refresh} />
         <InvestorHelpers onboardingId={onboardingId} />

@@ -147,7 +147,7 @@ async function unattachedChecks(d: any, legalName: string | null) {
   })).sort((a, b) => Number(b.sameName) - Number(a.sameName));
 }
 
-export async function companyCheckCard(userId: string, onboardingId: string) {
+export async function companyCheckCard(userId: string, onboardingId: string, includeUnattached = false) {
   const a = await access(userId, onboardingId);
   const d = await db();
   const ent = await company(d, a.row.investment_profile_id);
@@ -186,7 +186,7 @@ export async function companyCheckCard(userId: string, onboardingId: string) {
     lookupProblem: !told.legalName ? "Add the company's legal name under Details first." : !country ? "Add where the company was formed under Details first. A US company needs its state." : null,
     linkProblem: workflowId ? null : "The full company check is not set up for this fund yet. Ask Harmonious to turn it on.",
     openLink: openLink ? { id: openLink.id, statusLabel: openLink.statusLabel, sentTo: openLink.sentTo, resend: resendDecision({ status: openLink.status, lastSentAt: openLink.lastSentAt }, Date.now()) } : null,
-    staff, unattached: staff ? await unattachedChecks(d, told.legalName) : [],
+    staff, unattached: staff && includeUnattached ? await unattachedChecks(d, told.legalName) : [],
   };
 }
 

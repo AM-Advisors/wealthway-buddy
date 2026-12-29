@@ -97,15 +97,15 @@ function ResultDetail({ summary, compare }: { summary: CheckSummary; compare: { 
 }
 
 /** Full company check for investors that are companies, funds or trusts. Harmonious and that fund's managers only. */
-export function EntityCheckCard({ onboardingId, onChanged }: { onboardingId: string; onChanged?: () => void }) {
+export function EntityCheckCard({ onboardingId, onChanged, showInternalChecks = false }: { onboardingId: string; onChanged?: () => void; showInternalChecks?: boolean }) {
   const qc = useQueryClient();
-  const key = ["company-check", onboardingId];
+  const key = ["company-check", onboardingId, { showInternalChecks }];
   const load = useServerFn(companyCheckCardFn);
   const lookupFn = useServerFn(runCompanyLookupFn);
   const sendFn = useServerFn(sendFullCompanyCheckFn);
   const syncFn = useServerFn(syncCompanyCheckFn);
   const attachFn = useServerFn(attachCompanyCheckFn);
-  const q = useQuery({ queryKey: key, queryFn: () => load({ data: { onboardingId } }), retry: false });
+  const q = useQuery({ queryKey: key, queryFn: () => load({ data: { onboardingId, includeUnattached: showInternalChecks } }), retry: false });
   const [openId, setOpenId] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [email, setEmail] = useState("");
@@ -245,7 +245,7 @@ export function EntityCheckCard({ onboardingId, onChanged }: { onboardingId: str
           </section>
         ) : null}
 
-        {d.staff && d.unattached.length ? (
+        {showInternalChecks && d.staff && d.unattached.length ? (
           <section aria-label="Earlier company checks with no investor" data-staff-only className="space-y-2">
             <h4 className="text-base font-semibold">Earlier company checks with no investor</h4>
             <p className="text-sm text-muted-foreground">These finished outside the platform and were never connected to an investor. Attach one only when you are sure it is this company. Attaching adds the evidence here and approves nothing.</p>

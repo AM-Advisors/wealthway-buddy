@@ -6,8 +6,8 @@ const srv = () => import("@/lib/entity-check.server");
 const onboarding = z.object({ onboardingId: z.string().uuid() });
 
 export const companyCheckCardFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
-  .validator(onboarding.parse)
-  .handler(async ({ data, context }) => (await srv()).companyCheckCard(context.userId, data.onboardingId));
+  .validator(onboarding.extend({ includeUnattached: z.boolean().default(false) }).parse)
+  .handler(async ({ data, context }) => (await srv()).companyCheckCard(context.userId, data.onboardingId, data.includeUnattached));
 
 export const runCompanyLookupFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
   .validator(onboarding.extend({ resultId: z.string().uuid().optional(), candidateId: z.string().trim().min(1).max(600).optional() }).refine((x) => !!x.resultId === !!x.candidateId, "Choose a company from the list.").parse)
