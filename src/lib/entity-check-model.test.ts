@@ -22,6 +22,7 @@ describe("where to look a company up", () => {
   it("reads state names and codes", () => {
     expect(usStateCode("US-TX")).toBe("TX");
     expect(usStateCode("State of Wyoming")).toBe("WY");
+    expect(usStateCode("Texas / USA")).toBe("TX");
     expect(usStateCode("ZZ")).toBeNull();
   });
 });

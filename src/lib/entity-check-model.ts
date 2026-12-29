@@ -31,13 +31,13 @@ const COUNTRIES: Record<string, string> = {
   "cayman islands": "KY", "british virgin islands": "VG", bermuda: "BM", luxembourg: "LU", israel: "IL", japan: "JP",
 };
 
-/** Two-letter US state code from a state name, code, "Delaware, USA" or "US-DE". */
+/** Two-letter US state code from a state name, code, "Delaware, USA", "Texas / USA" or "US-DE". */
 export function usStateCode(value: string | null | undefined): string | null {
   const raw = (value ?? "").trim();
   if (!raw) return null;
   const prefixed = /^US[-\s]([A-Za-z]{2})$/i.exec(raw);
   if (prefixed?.[1] && STATE_CODES.has(prefixed[1].toUpperCase())) return prefixed[1].toUpperCase();
-  const first = (raw.split(",")[0] ?? "").trim();
+  const first = (raw.split(/[,/]/)[0] ?? "").trim();
   if (/^[A-Za-z]{2}$/.test(first) && STATE_CODES.has(first.toUpperCase())) return first.toUpperCase();
   return US_STATES[first.toLowerCase().replace(/^state of\s+/, "")] ?? null;
 }
