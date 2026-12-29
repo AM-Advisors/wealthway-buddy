@@ -20,7 +20,9 @@ type Related = {
   id: string; name: string; role: string; ownershipPercent: number | null; signer: boolean; underReview?: boolean;
   email?: string | null; phone?: string | null; hasAccount?: boolean; dobOnFile?: boolean; ssnOnFile?: boolean;
   dateOfBirth?: string | null; ssnLast4?: string | null; taxFormSigner?: boolean; responsibleParty?: boolean;
+  kycStatus?: string | null; amlStatus?: string | null;
 };
+const CHECK_STATUS: Record<string, string> = { approved: "Done", review: "In review", pending: "In progress", not_started: "Not started" };
 
 function RoleSelect({ value, onChange, id }: { value: string; onChange: (v: string) => void; id: string }) {
   return (
@@ -129,6 +131,7 @@ export function RelatedPartiesEditor({ onboardingId, related, editable, onChange
                   <div>
                     <p className="font-medium">{r.name}</p>
                     <p className="text-xs text-muted-foreground">{relatedRoleLabel(r.role)}{r.ownershipPercent != null ? ` · ${r.ownershipPercent}%` : ""}{r.signer ? " · signer" : ""}{r.taxFormSigner ? " · signs the W-9" : ""}{r.responsibleParty ? " · responsible party" : ""}{(r as any).hasAccount ? " · same person as their login account" : ""}</p>
+                    {r.kycStatus || r.amlStatus ? <p className="text-xs text-muted-foreground">ID check: {CHECK_STATUS[r.kycStatus ?? "not_started"] ?? r.kycStatus} · Background: {CHECK_STATUS[r.amlStatus ?? "not_started"] ?? r.amlStatus}</p> : null}
                     {r.underReview ? <p className="text-xs text-muted-foreground">{RELATED_REVIEW_MESSAGE}</p> : null}
                   </div>
                   <span className={`rounded-full px-2 py-0.5 text-xs ${missing.length ? "bg-destructive/10 text-destructive" : "bg-primary/10 text-primary"}`}>{missing.length ? `Needs ${missing.join(", ")}` : "Details complete"}</span>

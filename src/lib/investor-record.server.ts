@@ -811,6 +811,18 @@ export async function editRelatedParty(userId: string, input: {
   if (input.add) {
     const r = input.add;
     if (!RELATED_ROLES.has(r.role) || !r.firstName?.trim() || !r.lastName?.trim()) fail("Enter a first name, last name and role.");
+    const email = r.email?.trim() ? normEmail(r.email) : null;
+    if (email) {
+      const { data: existingRels } = await db().from("investment_profile_relationships")
+        .select("person_id").eq("profile_id", row.investment_profile_id).neq("status", "removed");
+      const existingIds = ((existingRels ?? []) as any[]).map((x) => x.person_id).filter(Boolean);
+      if (existingIds.length) {
+        const { data: existingPeople } = await db().from("persons").select("id, email").in("id", existingIds);
+        if (((existingPeople ?? []) as any[]).some((p) => p.email && normEmail(p.email) === email)) {
+          fail("That person is already listed on this investment. Update their existing row instead.");
+        }
+      }
+    }
     const { addRelatedPerson } = await import("@/lib/related-person.server");
     const res = await addRelatedPerson({ profileId: row.investment_profile_id, offeringId: row.offering_id, firstName: r.firstName, lastName: r.lastName, email: r.email ?? null, role: r.role, ownershipPercent: pct(r.ownershipPercent), isSigner: r.isSigner, actorUserId: actor.userId, entrySource: source });
     await logChanges([{ ...base, id: res.relationshipId, field: `related:${r.role}`, from: null, to: `${r.firstName} ${r.lastName}` }]);
@@ -862,6 +874,7 @@ export async function editRelatedParty(userId: string, input: {
     const { error } = await db().from("investment_profile_relationships").update({ status: "removed" }).eq("id", cur.id);
     if (error) fail(error.message);
     await logChanges([{ ...base, id: cur.id, field: "status", from: cur.status, to: "removed" }]);
+    await reconcileAfter([row.id], { actorUserId: actor.userId, trigger: "investor_record_updated" });
     return { ok: true };
   }
   fail("Nothing to change.");
@@ -1015,7 +1028,7 @@ export async function investorRecordDetail(userId: string, onboardingId: string)
   const [{ data: person }, { data: profile }, { data: rel }, { data: changes }, { data: sugg }, { data: offering }] = await Promise.all([
     row.person_id ? db().from("persons").select("*").eq("id", row.person_id).maybeSingle() : db().from("persons").select("*").eq("user_id", row.investor_user_id).maybeSingle(),
     row.investment_profile_id ? db().from("investment_profiles").select("id, profile_type, display_label, legal_name, details, entry_source, tax_id_last4, tax_id_type, phone, address_line1, address_line2, city, region, postal_code, country").eq("id", row.investment_profile_id).maybeSingle() : { data: null },
-    row.investment_profile_id ? db().from("investment_profile_relationships").select("id, person_id, role, ownership_percent, is_authorized_signer, is_tax_form_signer, status, persons:person_id(legal_first_name, legal_last_name, email, phone, date_of_birth, tax_id_last4, user_id, citizenship_country, address_line1, city, region, postal_code, country)").eq("profile_id", row.investment_profile_id).neq("status", "removed") : { data: [] },
+    row.investment_profile_id ? db().from("investment_profile_relationships").select("id, person_id, role, ownership_percent, is_authorized_signer, is_tax_form_signer, status, persons:person_id(legal_first_name, legal_last_name, email, phone, date_of_birth, tax_id_last4, user_id, citizenship_country, address_line1, city, region, postal_code, country, kyc_status, aml_status)").eq("profile_id", row.investment_profile_id).neq("status", "removed") : { data: [] },
     db().from("investor_record_changes").select("field, source, subject_table, created_at, manager_visible, old_value, new_value").eq("onboarding_id", row.id).order("created_at", { ascending: false }).limit(100),
     db().from("investor_record_suggestions").select("*").eq("onboarding_id", row.id).in("status", ["open", "review_later"]).order("created_at", { ascending: false }),
     db().from("offerings").select("id, name").eq("id", row.offering_id).maybeSingle(),
@@ -1070,6 +1083,7 @@ export async function investorRecordDetail(userId: string, onboardingId: string)
       email: r.persons?.email ?? null, phone: r.persons?.phone ?? null, hasAccount: Boolean(r.persons?.user_id),
       phoneOnFile: Boolean(r.persons?.phone), citizenship: r.persons?.citizenship_country ?? null, citizenshipOnFile: Boolean(r.persons?.citizenship_country), addressOnFile: Boolean(r.persons?.address_line1 && r.persons?.city), address: [r.persons?.address_line1, r.persons?.city, r.persons?.region, r.persons?.postal_code, r.persons?.country].filter(Boolean).join(", ") || null,
       dobOnFile: Boolean(r.persons?.date_of_birth), ssnOnFile: Boolean(r.persons?.tax_id_last4), ...(staff ? { dateOfBirth: r.persons?.date_of_birth ?? null, ssnLast4: r.persons?.tax_id_last4 ?? null } : {}),
+      kycStatus: r.persons?.kyc_status ?? "not_started", amlStatus: r.persons?.aml_status ?? "not_started",
       taxFormSigner: Boolean(r.is_tax_form_signer), responsibleParty: (profile?.details as any)?.responsiblePartyRelationshipId === r.id })),
     investment: {
       amountCents: row.requested_amount_cents, commitmentCents: row.commitment_amount_cents, investmentDate: row.investment_date, unitCount: row.unit_count,

@@ -830,6 +830,22 @@ describe("manager-entered tax ID, owners and signers", () => {
     tables["investment_profile_relationships"] = [{ id: "rel-1", profile_id: tables["investment_profiles"][0].id, role: "owner", status: "active" }];
     await expect(s.editRelatedParty(MGR_A, { onboardingId: r.onboardingId, update: { relationshipId: "rel-1", role: "owner", ownershipPercent: 140 } })).rejects.toThrow(/between 0 and 100/);
   });
+  it("refuses adding a second active related person with the same email on the same investment", async () => {
+    const s = await srv();
+    const r = await s.createInvestor(STAFF, jane());
+    const profileId = tables["investment_profiles"][0].id;
+    tables["persons"].push({ id: "p-dup", legal_first_name: "Sydney", legal_last_name: "Ross", email: "sydney@example.com" });
+    tables["investment_profile_relationships"] = [{ id: "rel-1", profile_id: profileId, person_id: "p-dup", role: "control_person", status: "active" }];
+    await expect(s.editRelatedParty(STAFF, {
+      onboardingId: r.onboardingId,
+      add: { firstName: "Sydney", lastName: "Ross", email: "SYDNEY@example.com", role: "control_person" },
+    })).rejects.toThrow(/already listed on this investment/);
+    await s.editRelatedParty(STAFF, { onboardingId: r.onboardingId, removeId: "rel-1" });
+    await expect(s.editRelatedParty(STAFF, {
+      onboardingId: r.onboardingId,
+      add: { firstName: "Sydney", lastName: "Ross", email: "SYDNEY@example.com", role: "control_person" },
+    })).resolves.toMatchObject({ ok: true });
+  });
   it("saves distribution bank details from Details before the investor signs in", async () => {
     const s = await srv();
     const r = await s.createInvestor(STAFF, jane());
