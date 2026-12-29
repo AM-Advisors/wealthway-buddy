@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useQueryClient } from "@tanstack/react-query";
 import { ConfirmPayoutDetails, payoutDetailsKey } from "@/components/confirm-payout-details";
+import { fileToBase64 } from "@/components/fund-tabs/shared";
 import { enterInvestorAmountFn, requestPaymentInstructionFn } from "@/lib/distributions.functions";
 
 export type EntryRow = {
@@ -38,6 +39,8 @@ export function EnterForInvestor({ row, fundId, cashOnly, showRecordLink, onSave
   const [bankName, setBankName] = useState("");
   const [accountNumber, setAccountNumber] = useState("");
   const [routingNumber, setRoutingNumber] = useState("");
+  const [docFile, setDocFile] = useState<File | null>(null);
+  const [fileKey, setFileKey] = useState(0);
   const [busy, setBusy] = useState<"amount" | "bank" | null>(null);
 
   async function submitAmount() {
@@ -60,10 +63,13 @@ export function EnterForInvestor({ row, fundId, cashOnly, showRecordLink, onSave
     }
     setBusy("bank");
     try {
-      await saveBank({ data: { onboardingId: row.onboardingId, offeringId: fundId, destination: { method, beneficiaryName: beneficiaryName.trim(), bankName: bankName.trim(), accountNumber: accountNumber.trim(), routingNumber: routingNumber.trim(), country: "US", currency: "USD" } } });
+      const instructionDocument = docFile
+        ? { fileName: docFile.name, contentType: docFile.type || "application/octet-stream", base64: await fileToBase64(docFile) }
+        : null;
+      await saveBank({ data: { onboardingId: row.onboardingId, offeringId: fundId, destination: { method, beneficiaryName: beneficiaryName.trim(), bankName: bankName.trim(), accountNumber: accountNumber.trim(), routingNumber: routingNumber.trim(), country: "US", currency: "USD" }, instructionDocument } });
       toast.success("Bank details saved. Confirm them once you have checked them with the investor.");
       await qc.invalidateQueries({ queryKey: payoutDetailsKey(row.onboardingId) });
-      setAccountNumber(""); setRoutingNumber(""); onSaved();
+      setAccountNumber(""); setRoutingNumber(""); setDocFile(null); setFileKey((k) => k + 1); onSaved();
     } catch (e) { toast.error((e as Error).message); } finally { setBusy(null); }
   }
 
@@ -116,6 +122,11 @@ export function EnterForInvestor({ row, fundId, cashOnly, showRecordLink, onSave
                   <div><Label htmlFor={`bank-${row.lineId}`}>Bank</Label><Input id={`bank-${row.lineId}`} value={bankName} onChange={(e) => setBankName(e.target.value)} /></div>
                   <div><Label htmlFor={`rt-${row.lineId}`}>Routing number or SWIFT</Label><Input id={`rt-${row.lineId}`} value={routingNumber} onChange={(e) => setRoutingNumber(e.target.value)} autoComplete="off" data-private /></div>
                   <div className="sm:col-span-2"><Label htmlFor={`acct-${row.lineId}`}>Account number</Label><Input id={`acct-${row.lineId}`} value={accountNumber} onChange={(e) => setAccountNumber(e.target.value)} autoComplete="off" data-private /></div>
+                  <div className="sm:col-span-2">
+                    <Label htmlFor={`doc-${row.lineId}`}>Official bank wire instructions (PDF or image, optional)</Label>
+                    <Input key={fileKey} id={`doc-${row.lineId}`} type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.heic,.heif,application/pdf,image/*" onChange={(e) => setDocFile(e.target.files?.[0] ?? null)} />
+                    <p className="mt-1 text-xs text-muted-foreground">Attach the official wire instructions letter from the investor's bank (up to 15 MB).</p>
+                  </div>
                 </div>
                 <p className="text-xs text-muted-foreground">Only the last digits are shown after saving. The details are confirmed with the investor, as a separate step, before they can be used.</p>
                 <Button size="sm" onClick={submitBank} disabled={busy !== null}>{busy === "bank" ? "Saving…" : "Save bank details"}</Button>

@@ -172,6 +172,11 @@ export const addDistributionDestinationFn = createServerFn({ method: "POST" }).m
       country: z.string().trim().max(60).nullable().optional(),
       currency: z.string().trim().max(3).nullable().optional(),
     }),
+    instructionDocument: z.object({
+      fileName: z.string().trim().min(1).max(200),
+      contentType: z.string().trim().max(80).nullable().optional(),
+      base64: z.string().min(4).max(21_000_000),
+    }).nullable().optional(),
   }).parse)
   .handler(async ({ data, context }) => (await srv()).addDistributionDestination(context.userId, data as any));
 

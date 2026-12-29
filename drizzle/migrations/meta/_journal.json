@@ -3690,6 +3690,13 @@
       "when": 1798561137686,
       "tag": "0526_investing_party_paths",
       "breakpoints": true
+    },
+    {
+      "idx": 527,
+      "version": "7",
+      "when": 1798570792442,
+      "tag": "0527_payout_instruction_document",
+      "breakpoints": true
     }
   ]
 }

@@ -23,8 +23,10 @@ import {
   investorConfirmDistributionFn,
   myDistributionsFn,
   myPaymentInstructionsFn,
+  payoutInstructionDocumentUrlFn,
   requestPaymentInstructionFn,
 } from "@/lib/distributions.functions";
+import { fileToBase64 } from "@/components/fund-tabs/shared";
 
 const money = (cents: number | null | undefined) =>
   typeof cents === "number"
@@ -178,6 +180,7 @@ function PaymentDestinations() {
   const queryClient = useQueryClient();
   const load = useServerFn(myPaymentInstructionsFn);
   const request = useServerFn(requestPaymentInstructionFn);
+  const openDoc = useServerFn(payoutInstructionDocumentUrlFn);
 
   const { data } = useQuery({
     queryKey: ["my-payment-instructions"],
@@ -190,10 +193,15 @@ function PaymentDestinations() {
   const [bankName, setBankName] = useState("");
   const [accountNumber, setAccountNumber] = useState("");
   const [routingNumber, setRoutingNumber] = useState("");
+  const [docFile, setDocFile] = useState<File | null>(null);
+  const [fileKey, setFileKey] = useState(0);
 
   const submit = useMutation({
-    mutationFn: () =>
-      request({
+    mutationFn: async () => {
+      const instructionDocument = docFile
+        ? { fileName: docFile.name, contentType: docFile.type || "application/octet-stream", base64: await fileToBase64(docFile) }
+        : null;
+      return request({
         data: {
           destination: {
             method,
@@ -204,12 +212,16 @@ function PaymentDestinations() {
             country: "US",
             currency: "USD",
           },
+          instructionDocument,
         },
-      }),
+      });
+    },
     onSuccess: () => {
       toast.success("Received. We'll verify these details with you before using them.");
       setAccountNumber("");
       setRoutingNumber("");
+      setDocFile(null);
+      setFileKey((k) => k + 1);
       queryClient.invalidateQueries({ queryKey: ["my-payment-instructions"] });
     },
     onError: (e: any) => toast.error(e?.message ?? "Those details weren't saved."),
@@ -225,10 +237,15 @@ function PaymentDestinations() {
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
-        <ul className="text-sm text-muted-foreground">
+        <ul className="space-y-1 text-sm text-muted-foreground">
           {((data?.instructions ?? []) as any[]).map((i) => (
-            <li key={i.id}>
-              {i.bankName ?? i.method} ending {i.maskedAccount ?? "-"} · {i.status.replace(/_/g, " ")}
+            <li key={i.id} className="flex flex-wrap items-center gap-2">
+              <span>{i.bankName ?? i.method} ending {i.maskedAccount ?? "-"} · {i.status.replace(/_/g, " ")}</span>
+              {i.hasDocument ? (
+                <Button type="button" size="sm" variant="link" className="h-auto p-0" onClick={async () => { try { const r = await openDoc({ data: { instructionId: i.id } }); window.open(r.url, "_blank", "noopener,noreferrer"); } catch (e) { toast.error((e as Error).message); } }}>
+                  View bank instructions ({i.documentName ?? "file"})
+                </Button>
+              ) : null}
             </li>
           ))}
         </ul>
@@ -261,6 +278,11 @@ function PaymentDestinations() {
           <div>
             <Label>Routing number</Label>
             <Input value={routingNumber} onChange={(e) => setRoutingNumber(e.target.value)} />
+          </div>
+          <div className="md:col-span-2">
+            <Label htmlFor="payout-wire-doc">Official bank wire instructions (PDF or image, optional)</Label>
+            <Input key={fileKey} id="payout-wire-doc" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.heic,.heif,application/pdf,image/*" onChange={(e) => setDocFile(e.target.files?.[0] ?? null)} />
+            <p className="mt-1 text-xs text-muted-foreground">Attach the official wire instructions letter or voided check from your bank (up to 15 MB) so we can verify your details faster.</p>
           </div>
         </div>
         <Button disabled={submit.isPending} onClick={() => submit.mutate()}>

@@ -1,6 +1,6 @@
 import { QA_FUND_ID, QA_FUND_NAME } from "./fictional-data";
 
-export const QA_CAPITAL_ACTIVITY_FNS = ["capitalCallBoardFn", "capitalCallDetailForStaffFn", "fundDistributionsFn", "distributionSheetFn", "managerDistributionBoardFn", "distributionsWorkspaceFn", "sendDistributionManagerReviewFn", "saveDistributionSaleDetailsFn", "enterInvestorAmountFn", "requestPaymentInstructionFn", "decideLineWithholdingFn", "reviewDistributionWithholdingFn", "finalApproveDistributionFn", "distributionExecutionCheckFn", "executeDistributionPaymentFn", "distributionAuditTrailFn", "payoutDetailsStatusFn", "confirmPayoutDetailsFn"] as const;
+export const QA_CAPITAL_ACTIVITY_FNS = ["capitalCallBoardFn", "capitalCallDetailForStaffFn", "fundDistributionsFn", "distributionSheetFn", "managerDistributionBoardFn", "distributionsWorkspaceFn", "sendDistributionManagerReviewFn", "saveDistributionSaleDetailsFn", "enterInvestorAmountFn", "requestPaymentInstructionFn", "decideLineWithholdingFn", "reviewDistributionWithholdingFn", "finalApproveDistributionFn", "distributionExecutionCheckFn", "executeDistributionPaymentFn", "distributionAuditTrailFn", "payoutDetailsStatusFn", "confirmPayoutDetailsFn", "payoutInstructionDocumentUrlFn"] as const;
 const call = { id: "qa-capital-call", title: "Fictional follow-on capital call", status: "requested", callNumber: 1, version: 1, investors: 1, calledCents: 1000000, receivedCents: 0, feeCents: 0, dueDate: "2026-12-31", noticeDate: "2026-12-24", canApprove: true, purpose: "Fictional follow-on investment" };
 const batch = { id: "qa-distribution", title: "Fictional return of capital", status: "completed", kind: "cash", declaredCents: 500000, cashCents: 500000, harmoniousFeeCents: 0, feeCents: 0, preparedAt: "2026-12-24", payoutTiming: "as_received", payoutDates: [], payoutTimingNote: null, paymentDate: null, actualSentDates: [], investorsChooseDate: false, shareCount: null, saleShareCount: null, salePricePerShare: null };
 
@@ -17,14 +17,14 @@ const draftRows = [row("qa-line-1", "Jordan Example", 200000), row("qa-line-2", 
 const work = {
   withholding: new Map<string, "review_required" | "reviewer_set">(draftRows.map((r) => [r.lineId, "review_required"])),
   withholdingReviewed: false, finalApproved: false,
-  bank: new Map<string, { masked: string; bankName: string; status: "pending_verification" | "approved"; enteredBy: string }>(),
+  bank: new Map<string, { masked: string; bankName: string; status: "pending_verification" | "approved"; enteredBy: string; documentName: string | null }>(),
   paid: new Set<string>(),
   events: [] as { id: string; event: string; actor_role: string; reason: string | null; created_at: string }[],
 };
 const log = (event: string, role: string, reason: string | null = null) => { work.events.push({ id: `qa-event-${work.events.length + 1}`, event, actor_role: role === "staff" ? "harmonious" : "manager", reason, created_at: new Date().toISOString() }); };
 const lineOf = (lineId: unknown) => { const r = draftRows.find((x) => x.lineId === lineId); if (!r) throw new Error("That distribution line was not found."); return r; };
 const notInvestor = (role: string) => { if (role === "investor") throw new Error("Forbidden: you do not have authority over this fund's distributions."); };
-const masked = (b: { masked: string; bankName: string; status: string } | undefined, want: string) => b && b.status === want ? { id: "qa-instruction", version: 1, method: "wire", label: null, beneficiaryName: "Fictional holder", bankName: b.bankName, country: "US", currency: "USD", maskedAccount: b.masked, maskedRouting: null, status: b.status, verificationStatus: b.status === "approved" ? "verified" : "unverified", effectiveDate: null, coolingOffUntil: null } : null;
+const masked = (b: { masked: string; bankName: string; status: string; documentName: string | null } | undefined, want: string) => b && b.status === want ? { id: "qa-instruction", version: 1, method: "wire", label: null, beneficiaryName: "Fictional holder", bankName: b.bankName, country: "US", currency: "USD", maskedAccount: b.masked, maskedRouting: null, status: b.status, verificationStatus: b.status === "approved" ? "verified" : "unverified", effectiveDate: null, coolingOffUntil: null, hasDocument: Boolean(b.documentName), documentName: b.documentName, documentUploadedAt: b.documentName ? new Date().toISOString() : null } : null;
 
 /** Fictional examples. Only the modeled draft entries change, in memory; everything else stays blocked. */
 export function handleQaCapitalActivity(fn: string, data: any, role: string): unknown {
@@ -55,7 +55,7 @@ export function handleQaCapitalActivity(fn: string, data: any, role: string): un
       if (!r || data?.offeringId !== QA_FUND_ID) throw new Error("Only the fictional investors are available.");
       if (role === "investor") throw new Error("Only Harmonious or this fund's manager can enter details for this investor.");
       r.bankDetailsInReview = true;
-      work.bank.set(r.lineId, { masked: `••••${String(data?.destination?.accountNumber ?? "").slice(-4)}`, bankName: String(data?.destination?.bankName ?? "Fictional Bank"), status: "pending_verification", enteredBy: role });
+      work.bank.set(r.lineId, { masked: `••••${String(data?.destination?.accountNumber ?? "").slice(-4)}`, bankName: String(data?.destination?.bankName ?? "Fictional Bank"), status: "pending_verification", enteredBy: role, documentName: data?.instructionDocument?.fileName ? String(data.instructionDocument.fileName) : null });
       log("payment_instruction_requested", role);
       return { instruction: { maskedAccount: `••••${String(data?.destination?.accountNumber ?? "").slice(-4)}` }, changeId: "qa-change", highRisk: false, changedFields: [], enteredForInvestor: true };
     }
@@ -117,6 +117,9 @@ export function handleQaCapitalActivity(fn: string, data: any, role: string): un
       if (!r) throw new Error("That investor record was not found.");
       const b = work.bank.get(r.lineId);
       return { pending: masked(b, "pending_verification"), approved: masked(b, "approved"), canConfirm: b?.status === "pending_verification", enteredByYou: b?.enteredBy === role, ownInvestment: false };
+    }
+    case "payoutInstructionDocumentUrlFn": {
+      return { url: "data:text/plain,Fictional%20bank%20wire%20instructions", fileName: "fictional-wire-instructions.pdf" };
     }
     case "confirmPayoutDetailsFn": {
       notInvestor(role);

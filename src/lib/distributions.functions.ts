@@ -21,6 +21,7 @@ export const requestPaymentInstructionFn = createServerFn({ method: "POST" }).mi
       onboardingId?: string | null;
       destination: DestinationFields;
       label?: string | null;
+      instructionDocument?: { fileName: string; contentType?: string | null; base64: string } | null;
     }) => input,
   )
   .handler(async ({ data, context }) => {
@@ -64,6 +65,13 @@ export const myPaymentInstructionsFn = createServerFn({ method: "POST" }).middle
   .handler(async ({ context }) => {
     const { myPaymentInstructions } = await import("@/lib/distributions.server");
     return myPaymentInstructions(context.userId);
+  });
+
+export const payoutInstructionDocumentUrlFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
+  .validator(z.object({ instructionId: z.string().uuid() }).parse)
+  .handler(async ({ data, context }) => {
+    const { payoutInstructionDocumentUrl } = await import("@/lib/distributions.server");
+    return payoutInstructionDocumentUrl(context.userId, data.instructionId);
   });
 
 // ------------------------------------------------------------- batches

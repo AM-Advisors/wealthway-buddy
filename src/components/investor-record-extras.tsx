@@ -4,6 +4,7 @@ import { toast } from "sonner";
 
 import { addDistributionDestinationFn, editRelatedPartyFn, reinviteRelatedPartyFn, syncRelatedPartyVerificationFn, updateInvestorRecordFn } from "@/lib/investor-record.functions";
 import { ConfirmPayoutDetails, payoutDetailsKey } from "@/components/confirm-payout-details";
+import { fileToBase64 } from "@/components/fund-tabs/shared";
 import { useQueryClient } from "@tanstack/react-query";
 import { isPaperworkContactRole, relatedRoleLabel } from "@/lib/investor-record-model";
 import { RELATED_REVIEW_MESSAGE } from "@/lib/related-person-model";
@@ -281,6 +282,8 @@ export function DistributionBankCard({ onboardingId }: { onboardingId: string })
   const add = useServerFn(addDistributionDestinationFn);
   const qc = useQueryClient();
   const [f, setF] = useState({ method: "wire", beneficiaryName: "", bankName: "", accountNumber: "", routingNumber: "" });
+  const [docFile, setDocFile] = useState<File | null>(null);
+  const [fileKey, setFileKey] = useState(0);
   const [busy, setBusy] = useState(false);
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   return (
@@ -298,13 +301,22 @@ export function DistributionBankCard({ onboardingId }: { onboardingId: string })
             <div className="space-y-1"><Label htmlFor="db-bank">Bank name</Label><Input id="db-bank" value={f.bankName} onChange={set("bankName")} /></div>
             <div className="space-y-1"><Label htmlFor="db-rt">Routing number</Label><Input id="db-rt" inputMode="numeric" autoComplete="off" data-private value={f.routingNumber} onChange={set("routingNumber")} /></div>
             <div className="space-y-1"><Label htmlFor="db-acct">Account number</Label><Input id="db-acct" inputMode="numeric" autoComplete="off" data-private value={f.accountNumber} onChange={set("accountNumber")} /></div>
+            <div className="space-y-1 sm:col-span-2">
+              <Label htmlFor="db-doc">Official bank wire instructions (PDF or image, optional)</Label>
+              <Input key={fileKey} id="db-doc" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.heic,.heif,application/pdf,image/*" onChange={(e) => setDocFile(e.target.files?.[0] ?? null)} />
+              <p className="text-xs text-muted-foreground">Attach the official wire instructions letter from the bank (up to 15 MB).</p>
+            </div>
             <Button className="self-end sm:w-fit" disabled={busy || !f.beneficiaryName || !f.bankName || !f.accountNumber || !f.routingNumber} onClick={async () => {
               setBusy(true);
               try {
-                await add({ data: { onboardingId, destination: { ...f, method: f.method as "wire" | "ach", currency: "USD", country: "US" } } });
+                const instructionDocument = docFile
+                  ? { fileName: docFile.name, contentType: docFile.type || "application/octet-stream", base64: await fileToBase64(docFile) }
+                  : null;
+                await add({ data: { onboardingId, destination: { ...f, method: f.method as "wire" | "ach", currency: "USD", country: "US" }, instructionDocument } });
                 toast.success("Bank details saved. Confirm them above once you have checked them with the investor.");
                 await qc.invalidateQueries({ queryKey: payoutDetailsKey(onboardingId) });
                 setF({ method: "wire", beneficiaryName: "", bankName: "", accountNumber: "", routingNumber: "" });
+                setDocFile(null); setFileKey((k) => k + 1);
               } catch (e) { toast.error((e as Error).message); } finally { setBusy(false); }
             }}>{busy ? "Saving…" : "Save bank details"}</Button>
           </div>

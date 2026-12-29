@@ -31234,6 +31234,9 @@ export type Database = {
           effective_date: string | null
           fingerprint: string
           id: string
+          instruction_document_name: string | null
+          instruction_document_path: string | null
+          instruction_document_uploaded_at: string | null
           investment_profile_id: string | null
           investor_user_id: string | null
           label: string | null
@@ -31270,6 +31273,9 @@ export type Database = {
           effective_date?: string | null
           fingerprint: string
           id?: string
+          instruction_document_name?: string | null
+          instruction_document_path?: string | null
+          instruction_document_uploaded_at?: string | null
           investment_profile_id?: string | null
           investor_user_id?: string | null
           label?: string | null
@@ -31305,6 +31311,9 @@ export type Database = {
           effective_date?: string | null
           fingerprint?: string
           id?: string
+          instruction_document_name?: string | null
+          instruction_document_path?: string | null
+          instruction_document_uploaded_at?: string | null
           investment_profile_id?: string | null
           investor_user_id?: string | null
           label?: string | null

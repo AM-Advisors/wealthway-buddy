@@ -299,7 +299,33 @@ export function maskedInstruction(row: any) {
     verificationStatus: String(row.verification_status ?? "unverified"),
     effectiveDate: row.effective_date ?? null,
     coolingOffUntil: row.cooling_off_until ?? null,
+    hasDocument: Boolean(row.instruction_document_path),
+    documentName: row.instruction_document_name ?? null,
+    documentUploadedAt: row.instruction_document_uploaded_at ?? null,
   };
+}
+
+export type InstructionDocumentInput = {
+  fileName: string;
+  contentType?: string | null | undefined;
+  base64: string;
+};
+
+const MAX_INSTRUCTION_DOC_BYTES = 15 * 1024 * 1024;
+const ALLOWED_DOC_MIMES = new Set(["application/pdf", "image/png", "image/jpeg", "image/jpg", "image/webp", "image/heic", "image/heif"]);
+const ALLOWED_DOC_EXTS = /\.(pdf|png|jpe?g|webp|heic|heif)$/i;
+
+export function validateInstructionDocument(doc: InstructionDocumentInput): { bytes: Buffer; safeName: string; contentType: string } {
+  const safeName = doc.fileName.replace(/[^\w.\- ]+/g, "_").trim().slice(0, 120) || "wire-instructions.pdf";
+  const mime = String(doc.contentType ?? "").trim().toLowerCase();
+  if (!ALLOWED_DOC_MIMES.has(mime) && !ALLOWED_DOC_EXTS.test(safeName)) {
+    fail("Upload a PDF or image file (PDF, PNG, JPG, WEBP or HEIC) for the official bank wire instructions.");
+  }
+  const bytes = Buffer.from(doc.base64, "base64");
+  if (!bytes.length) fail("The uploaded bank wire instructions file is empty.");
+  if (bytes.length > MAX_INSTRUCTION_DOC_BYTES) fail("Bank wire instructions files must be 15 MB or smaller.");
+  const contentType = ALLOWED_DOC_MIMES.has(mime) ? mime : safeName.toLowerCase().endsWith(".pdf") ? "application/pdf" : "application/octet-stream";
+  return { bytes, safeName, contentType };
 }
 
 async function assertOwnsProfile(userId: string, profileId: string | null) {
@@ -330,6 +356,7 @@ export async function requestPaymentInstruction(
     onboardingId?: string | null;
     destination: DestinationFields;
     label?: string | null;
+    instructionDocument?: InstructionDocumentInput | null;
   },
 ) {
   const actor = await actorFor(userId);
@@ -419,6 +446,16 @@ export async function requestPaymentInstruction(
 
   const { secured, maskedAccount, maskedRouting } = splitDestination(input.destination);
 
+  let uploadedDoc: { path: string; name: string; uploadedAt: string } | null = null;
+  if (input.instructionDocument) {
+    const { bytes, safeName, contentType } = validateInstructionDocument(input.instructionDocument);
+    const scopeFolder = ownerId ?? profileId ?? "investor";
+    const path = `payout-instructions/${scopeFolder}/${crypto.randomUUID()}/${safeName}`;
+    const up = await db().storage.from("payment-documents").upload(path, bytes, { contentType, upsert: false });
+    if (up.error) fail("The bank wire instructions file couldn't be uploaded. Please try again.");
+    uploadedDoc = { path, name: safeName, uploadedAt: nowIso() };
+  }
+
   const { data: created, error } = await db()
     .from("investor_payment_instructions")
     .insert({
@@ -441,6 +478,11 @@ export async function requestPaymentInstruction(
       verification_status: "unverified",
       cooling_off_until: highRisk ? coolingOffUntil(nowIso()) : null,
       created_by: actor.userId,
+      ...(uploadedDoc ? {
+        instruction_document_path: uploadedDoc.path,
+        instruction_document_name: uploadedDoc.name,
+        instruction_document_uploaded_at: uploadedDoc.uploadedAt,
+      } : {}),
     })
     .select("*")
     .single();
@@ -473,7 +515,7 @@ export async function requestPaymentInstruction(
     instructionChangeId: String(change.data?.id ?? change.id ?? ""),
     event: "payment_instruction_requested",
     toStatus: "pending_verification",
-    detail: { changedFields, highRisk, newMasked: maskedAccount, enteredByManager: managerEntry, investorHasAccount: Boolean(ownerId) },
+    detail: { changedFields, highRisk, newMasked: maskedAccount, enteredByManager: managerEntry, investorHasAccount: Boolean(ownerId), hasInstructionDocument: Boolean(uploadedDoc) },
     actorUserId: actor.userId,
     actorRole: actor.isStaff ? "harmonious" : managerEntry ? "fund_manager" : "investor",
   });
@@ -717,6 +759,38 @@ export async function myPaymentInstructions(userId: string) {
     .eq("investor_user_id", actor.userId)
     .order("version", { ascending: false });
   return { instructions: ((data ?? []) as any[]).map(maskedInstruction) };
+}
+
+/** Short-lived link to view the uploaded bank wire instructions copy. Owner, exact-fund manager or Harmonious staff only. */
+export async function payoutInstructionDocumentUrl(userId: string, instructionId: string) {
+  const actor = await actorFor(userId);
+  const { data: row } = await db()
+    .from("investor_payment_instructions")
+    .select("id, investor_user_id, investment_profile_id, offering_id, instruction_document_path, instruction_document_name")
+    .eq("id", instructionId)
+    .maybeSingle();
+  if (!row) fail("Those bank details were not found.");
+  if (!row.instruction_document_path) fail("No bank wire instructions file is attached to these details.");
+  const isOwner = Boolean(row.investor_user_id && String(row.investor_user_id) === actor.userId);
+  if (!isOwner && !actor.isStaff) {
+    let allowed = false;
+    const { fundMembershipAllows, fundAccessDb } = await import("@/lib/fund-access.server");
+    const fdb = await fundAccessDb();
+    if (row.offering_id) {
+      allowed = await fundMembershipAllows(fdb, actor.userId, String(row.offering_id), "manager");
+    } else if (row.investor_user_id || row.investment_profile_id) {
+      let q = db().from("investor_onboardings").select("offering_id").is("removed_at", null).limit(50);
+      q = row.investor_user_id ? q.eq("investor_user_id", row.investor_user_id) : q.eq("investment_profile_id", row.investment_profile_id);
+      const { data: obs } = await q;
+      for (const ob of (obs ?? []) as any[]) {
+        if (ob.offering_id && await fundMembershipAllows(fdb, actor.userId, String(ob.offering_id), "manager")) { allowed = true; break; }
+      }
+    }
+    if (!allowed) forbid("you do not have access to this bank instructions file.");
+  }
+  const { data: signed, error } = await db().storage.from("payment-documents").createSignedUrl(String(row.instruction_document_path), 600);
+  if (error || !signed?.signedUrl) fail("That bank instructions file could not be opened. Please try again.");
+  return { url: signed.signedUrl, fileName: String(row.instruction_document_name ?? "wire-instructions") };
 }
 
 // ------------------------------------------------------ economic inputs

@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { confirmPayoutDetailsFn, payoutDetailsStatusFn } from "@/lib/distributions.functions";
+import { confirmPayoutDetailsFn, payoutDetailsStatusFn, payoutInstructionDocumentUrlFn } from "@/lib/distributions.functions";
 import { PAYOUT_CONFIRM_METHODS } from "@/lib/payout-details-confirm";
 
 export const payoutDetailsKey = (onboardingId: string) => ["payout-details-status", onboardingId] as const;
@@ -20,15 +20,25 @@ export function ConfirmPayoutDetails({ onboardingId, onConfirmed }: { onboarding
   const qc = useQueryClient();
   const load = useServerFn(payoutDetailsStatusFn);
   const confirm = useServerFn(confirmPayoutDetailsFn);
+  const openDoc = useServerFn(payoutInstructionDocumentUrlFn);
   const [method, setMethod] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
+  const [openingId, setOpeningId] = useState<string | null>(null);
   const q = useQuery({ queryKey: payoutDetailsKey(onboardingId), queryFn: () => load({ data: { onboardingId } }), retry: 1 });
 
   if (q.isLoading) return <p className="text-sm text-muted-foreground">Checking bank details on file…</p>;
   if (q.isError || !q.data) return <p className="text-sm text-muted-foreground">Bank details on file could not be loaded. <button type="button" className="underline" onClick={() => void q.refetch()}>Try again</button></p>;
   const { pending, approved, canConfirm, enteredByYou, ownInvestment } = q.data;
   const describe = (d: NonNullable<typeof pending>) => `${d.bankName ?? "Bank"} · ${d.method === "ach" ? "ACH" : "Wire"} · account ending ${String(d.maskedAccount ?? "").slice(-4) || "?"}`;
+
+  async function viewDocument(instructionId: string) {
+    setOpeningId(instructionId);
+    try {
+      const r = await openDoc({ data: { instructionId } });
+      window.open(r.url, "_blank", "noopener,noreferrer");
+    } catch (e) { toast.error((e as Error).message); } finally { setOpeningId(null); }
+  }
 
   async function submit() {
     setBusy(true);
@@ -47,8 +57,18 @@ export function ConfirmPayoutDetails({ onboardingId, onConfirmed }: { onboarding
     <div className="space-y-3 text-sm">
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-medium">On file:</span>
-        {approved ? <><Badge>Confirmed</Badge><span>{describe(approved)}</span></> : !pending ? <span className="text-muted-foreground">No bank details yet.</span> : null}
-        {pending ? <><Badge variant="secondary">Waiting to be confirmed</Badge><span>{describe(pending)}</span></> : null}
+        {approved ? <>
+          <Badge>Confirmed</Badge>
+          <span>{describe(approved)}</span>
+          {approved.hasDocument ? <Button type="button" size="sm" variant="link" className="h-auto p-0" disabled={openingId === approved.id} onClick={() => void viewDocument(approved.id)}>{openingId === approved.id ? "Opening…" : `View bank instructions (${approved.documentName ?? "file"})`}</Button> : null}
+        </> : !pending ? <span className="text-muted-foreground">No bank details yet.</span> : null}
+        {pending ? <>
+          <Badge variant="secondary">Waiting to be confirmed</Badge>
+          <span>{describe(pending)}</span>
+          {pending.hasDocument ? (
+            <Button type="button" size="sm" variant="link" className="h-auto p-0" disabled={openingId === pending.id} onClick={() => void viewDocument(pending.id)}>{openingId === pending.id ? "Opening…" : `View bank instructions (${pending.documentName ?? "file"})`}</Button>
+          ) : <span className="text-xs text-muted-foreground">No bank letter attached</span>}
+        </> : null}
       </div>
       {pending && ownInvestment ? <p className="text-muted-foreground">This is your own investment, so another manager of this fund or Harmonious confirms these details.</p> : null}
       {pending && canConfirm ? (
