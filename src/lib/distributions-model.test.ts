@@ -7,6 +7,7 @@ import { ownInvestmentError,
   calculateEntitlements,
   calculateWithholding,
   canActOnDistribution,
+  clientOwnsWithholding,
   capitalAccountEffect,
   changedDestinationFields,
   checkBatchBalance,
@@ -34,6 +35,15 @@ import { ownInvestmentError,
   type ExecutionFacts,
   type WithholdingRule,
 } from "@/lib/distributions-model";
+
+describe("client-owned withholding", () => {
+  it("marks only batches explicitly assigned to the client", () => {
+    expect(clientOwnsWithholding({ withholding_basis: { responsibility: "client" } })).toBe(true);
+    expect(clientOwnsWithholding({ withholding_basis: { responsibility: "harmonious_review" } })).toBe(false);
+    expect(clientOwnsWithholding({ withholding_basis: null })).toBe(false);
+    expect(clientOwnsWithholding(null)).toBe(false);
+  });
+});
 
 const investor = (over: Partial<EntitlementInput> & { positionId: string }): EntitlementInput => ({
   investorUserId: `user-${over.positionId}`,

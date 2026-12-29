@@ -22,7 +22,7 @@ import { taxDocumentEvidence, type DistributionTaxForm } from "@/lib/distributio
 import { pendingTaxUpload, type TaxUpload } from "@/lib/tax-upload-state";
 import { taxFormsForProfiles } from "@/lib/w9-reuse.server";
 import { ownInvestmentError, managerReapprovalStage, basisStaleness, staleBasisOverrideError, payoutSentDateError, periodRefusesDate, payoutDestinationBlockers } from "@/lib/distributions-model";
-import { evaluateWithholding, withholdingDecisionError, type PolicyRule } from "@/lib/withholding-policy";
+import { withholdingDecisionError } from "@/lib/withholding-policy";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { onboardingActor, type OnboardingActor } from "@/lib/investor-onboarding.server";
 import { commitmentAsOf, type CommitmentEvent } from "@/lib/allocation-model";
@@ -39,11 +39,11 @@ import {
 import {
   batchTransitionError,
   calculateEntitlements,
-  calculateWithholding,
   canActOnDistribution,
   capitalAccountEffect,
   changedDestinationFields,
   complianceGateBlockers,
+  clientOwnsWithholding,
   investorPaymentLabel,
   matchAdvancesSettlement,
   matchOutbound,
@@ -864,37 +864,6 @@ async function availableCashCents(offeringId: string) {
   );
 }
 
-async function taxFactsFor(offeringId: string) {
-  const { data } = await db()
-    .from("investor_tax_profiles")
-    .select("*")
-    .order("updated_at", { ascending: false });
-  const byKey = new Map<string, any>();
-  for (const row of (data ?? []) as any[]) {
-    const key = `${row.investor_user_id ?? ""}:${row.investment_profile_id ?? ""}`;
-    if (!byKey.has(key)) byKey.set(key, row);
-  }
-  void offeringId;
-  return byKey;
-}
-
-/** Approved, adviser-owned withholding rules (fund overrides + defaults). */
-async function loadWithholdingRules(offeringId: string): Promise<PolicyRule[]> {
-  const { data } = await db()
-    .from("tax_withholding_rules")
-    .select("*")
-    .eq("status", "approved")
-    .or(`offering_id.is.null,offering_id.eq.${offeringId}`);
-  return ((data ?? []) as any[]).map((r) => ({
-    id: String(r.id), ruleName: String(r.rule_name), offeringId: r.offering_id ?? null,
-    investorTaxStatus: r.investor_tax_status, distributionCharacter: r.distribution_character,
-    withholdingType: r.withholding_type, rateBps: Number(r.rate_bps), jurisdiction: r.jurisdiction ?? null,
-    effectiveFrom: String(r.effective_from), effectiveTo: r.effective_to ?? null,
-    documentationRequired: Boolean(r.documentation_required), manualReviewRequired: Boolean(r.manual_review_required),
-    status: r.status, approvedBy: r.approved_by ?? null, policySource: r.policy_source ?? null,
-  }));
-}
-
 /**
  * Pilot M2: an authorized reviewer (never the preparer) records the final
  * withholding for a review-required line, with a reason. Totals are re-derived.
@@ -903,6 +872,7 @@ export async function decideLineWithholding(userId: string, input: { lineId: str
   const { data: line } = await db().from("distribution_lines").select("*").eq("id", input.lineId).maybeSingle();
   if (!line) fail("That distribution line was not found.");
   const batch = await batchRow(String(line.batch_id));
+  if (clientOwnsWithholding(batch)) fail("Withholding is the client's responsibility. There is no Harmonious withholding decision for this distribution.");
   const { actor, role } = await assertCan(userId, String(batch.offering_id), "review_withholding");
   const own = ownInvestmentError(actor.userId, line.investor_user_id);
   if (own) forbid(own);
@@ -941,7 +911,7 @@ export async function decideLineWithholding(userId: string, input: { lineId: str
   return { ok: true, netCents: net };
 }
 
-/** @deprecated Calculation aid only; distributions use approved tax_withholding_rules (pilot M2). */
+/** @deprecated Legacy calculation aid only; new client fund distributions do not calculate withholding. */
 export const DEFAULT_WITHHOLDING_RULES: WithholdingRule[] = [
   {
     type: "foreign_person",
@@ -982,7 +952,7 @@ export async function proposeDistribution(
 ) {
   const { actor, role } = await assertCan(userId, input.offeringId, "prepare");
 
-  const [{ data: positions }, { data: onboardings }, capitalAccounts, taxProfiles] = await Promise.all([
+  const [{ data: positions }, { data: onboardings }, capitalAccounts] = await Promise.all([
     db()
       .from("investor_positions")
       .select("id, investor_user_id, investment_profile_id, display_name, class_id, status, is_gp")
@@ -996,7 +966,6 @@ export async function proposeDistribution(
       .is("merged_into_onboarding_id", null)
       .eq("is_test_investor", false),
     capitalAccountsFor(input.offeringId),
-    taxFactsFor(input.offeringId),
   ]);
 
   const rows = ((positions ?? []) as any[]).filter((r) =>
@@ -1162,6 +1131,12 @@ export async function proposeDistribution(
       declared_amount_cents: input.declaredAmountCents,
       reserve_cents: Math.max(0, input.reserveCents ?? 0),
       status: "draft",
+      // Client funds own withholding. Keep the marker on the batch so older
+      // distributions retain their historical review and calculation records.
+      withholding_basis: {
+        responsibility: "client",
+        note: "Withholding is the client's responsibility. Harmonious does not calculate, deduct or review it.",
+      },
       prepared_by: actor.userId,
       prepared_at: nowIso(),
       recipient_count: entitlement.lines.length,
@@ -1170,8 +1145,7 @@ export async function proposeDistribution(
     .single();
   if (error) fail(error.message);
 
-  void input.withholdingRules; // Pilot M2: rates come only from approved policy rules.
-  const policyRules = await loadWithholdingRules(input.offeringId);
+  void input.withholdingRules; // Retained for older callers; no withholding is calculated here.
   const treatment = DISTRIBUTION_TREATMENT[input.distributionType];
 
   let totalGross = 0;
@@ -1179,32 +1153,7 @@ export async function proposeDistribution(
   let totalNet = 0;
 
   for (const line of entitlement.lines) {
-    const taxKey = `${line.investorUserId ?? ""}:${line.investmentProfileId ?? ""}`;
-    const tax = taxProfiles.get(taxKey);
-    const policy = evaluateWithholding({
-      grossCents: line.grossCents,
-      distributionCharacter: input.distributionType,
-      offeringId: input.offeringId,
-      facts: {
-        documentationForm: tax?.documentation_form ?? null,
-        isForeignPerson:
-          tax?.tax_residency_country && String(tax.tax_residency_country).toUpperCase() !== "US"
-            ? true
-            : tax
-              ? false
-              : null,
-        tinOnFile: Boolean(tax?.tin_on_file),
-      },
-      rules: policyRules,
-      asOf: input.effectiveDate ?? today(),
-    });
-    const withholding = {
-      totalCents: policy.amountCents,
-      lines: policy.status === "determined" && policy.rule && policy.amountCents > 0
-        ? [{ type: policy.rule.type, jurisdiction: null, basisCents: line.grossCents, rateBps: policy.rule.rateBps, amountCents: policy.amountCents, reason: `Policy rule: ${policy.rule.name}${policy.rule.source ? ` (${policy.rule.source})` : ""}` }]
-        : [],
-      notes: policy.status === "review_required" ? ["Withholding review required.", ...policy.reasons] : [],
-    };
+    const withholding = { totalCents: 0 };
     const netCents = line.grossCents - withholding.totalCents;
 
     const instruction = line.investorUserId
@@ -1234,7 +1183,7 @@ export async function proposeDistribution(
           ).data
         : null;
 
-    const { data: created } = await db()
+    const { error: lineError } = await db()
       .from("distribution_lines")
       .insert({
         batch_id: batch.id,
@@ -1255,9 +1204,9 @@ export async function proposeDistribution(
         capital_account_cents: line.capitalAccountCents,
         gross_cents: line.grossCents,
         withholding_cents: withholding.totalCents,
-        withholding_status: policy.status,
-        withholding_suggested_cents: policy.suggestedCents,
-        withholding_policy: { taxStatus: policy.taxStatus, rule: policy.rule, reasons: policy.reasons, character: input.distributionType },
+        withholding_status: "client_responsible",
+        withholding_suggested_cents: 0,
+        withholding_policy: { responsibility: "client", character: input.distributionType },
         fee_cents: 0,
         net_cents: netCents,
         characterization: {
@@ -1272,37 +1221,8 @@ export async function proposeDistribution(
         investor_confirmation_required: Boolean(input.investorConfirmationRequired),
         approval_state: "draft",
         effective_date: input.effectiveDate ?? today(),
-      })
-      .select("id")
-      .single();
-
-    for (const w of withholding.lines) {
-      await db().from("distribution_withholdings").insert({
-        distribution_line_id: created.id,
-        offering_id: input.offeringId,
-        withholding_type: w.type,
-        jurisdiction: w.jurisdiction,
-        basis_cents: w.basisCents,
-        rate_bps: w.rateBps,
-        amount_cents: w.amountCents,
-        tax_profile_id: tax?.id ?? null,
-        documentation_form: tax?.documentation_form ?? null,
-        determination_reason: w.reason,
-        determined_by: actor.userId,
       });
-    }
-
-    if (withholding.notes.length > 0) {
-      await raiseException({
-        offeringId: input.offeringId,
-        batchId: String(batch.id),
-        distributionLineId: String(created.id),
-        kind: policy.status === "review_required" ? "withholding_review_required" : "withholding_missing_documentation",
-        severity: "warning",
-        detail: withholding.notes.join(" "),
-        raisedBy: actor.userId,
-      });
-    }
+    if (lineError) fail("Could not save the distribution investor lines.");
 
     totalGross += line.grossCents;
     totalWithholding += withholding.totalCents;
@@ -1529,6 +1449,7 @@ function economicSnapshotFor(batch: any, lines: any[]): EconomicSnapshot {
 /** Harmonious tax reviews the withholding used. Hard-coded rules are an aid, not authority. */
 export async function reviewDistributionWithholding(userId: string, batchId: string) {
   const batch = await batchRow(batchId);
+  if (clientOwnsWithholding(batch)) fail("Withholding is the client's responsibility. There is no Harmonious withholding review for this distribution.");
   const { actor, role: withholdingRole } = await assertCan(userId, String(batch.offering_id), "review_withholding");
   const withholdingSelfPrepared = Boolean(batch.prepared_by) && String(batch.prepared_by) === actor.userId;
   if (["approved", "executing", "completed", "superseded", "cancelled"].includes(String(batch.status))) {
@@ -2035,9 +1956,10 @@ export async function finalApproveDistribution(userId: string, batchId: string) 
   const chainError = await chainCheck([...approvalChain(batch), ...amountEntryChain((approvalLines ?? []) as any[])], "final_approved", actor.userId, [batch.id]);
   if (chainError) fail(chainError);
 
-  // D1: withholding must be a reviewed input, and identity/tax evidence must be current.
-  if (!batch.withholding_reviewed_by) fail("Withholding has not been reviewed by Harmonious tax.");
-  if (((approvalLines ?? []) as any[]).some((l) => l.withholding_status === "review_required")) {
+  // Client funds own withholding. Older distributions keep their recorded review gate.
+  const clientWithholding = clientOwnsWithholding(batch);
+  if (!clientWithholding && !batch.withholding_reviewed_by) fail("Withholding has not been reviewed by Harmonious tax.");
+  if (!clientWithholding && ((approvalLines ?? []) as any[]).some((l) => l.withholding_status === "review_required")) {
     fail("WITHHOLDING REVIEW REQUIRED: at least one investor line has no withholding decision.");
   }
   const identityBlockers: string[] = [];
@@ -2130,6 +2052,12 @@ export async function supersedeDistribution(userId: string, batchId: string, rea
       declared_amount_cents: batch.declared_amount_cents,
       reserve_cents: batch.reserve_cents,
       status: "draft",
+      ...(clientOwnsWithholding(batch) ? {
+        withholding_basis: {
+          responsibility: "client",
+          note: "Withholding is the client's responsibility. Harmonious does not calculate, deduct or review it.",
+        },
+      } : {}),
       prepared_by: actor.userId,
       prepared_at: nowIso(),
     })
@@ -2285,7 +2213,7 @@ export async function executeDistributionPayment(
     availableCashCents: facts.availableCashCents,
     netPaymentCents: facts.netPaymentCents,
     batchBalances: facts.batchBalances,
-    withholdingReviewed: Boolean(batch.withholding_reviewed_by),
+    withholdingReviewed: clientOwnsWithholding(batch) || Boolean(batch.withholding_reviewed_by),
   });
   for (const g of gate) if (!blockers.includes(g.reason)) blockers.push(g.reason);
   const confirmationHold = await informationConfirmationHold(line, batch);
@@ -3441,6 +3369,7 @@ export async function distributionsWorkspace(userId: string, offeringId?: string
       managerApproved: Boolean(b.manager_approved_by),
       finalApproved: Boolean(b.final_approved_by),
       withholdingReviewed: Boolean(b.withholding_reviewed_by),
+      withholdingClientResponsible: clientOwnsWithholding(b),
       economicSnapshotHash: b.economic_snapshot_hash ?? null,
     })),
     lines: rows,
@@ -3491,6 +3420,7 @@ export async function managerDistributionBoard(userId: string, offeringId?: stri
       managerApproved: Boolean(b.manager_approved_by),
       finalApproved: Boolean(b.final_approved_by),
       paymentStatus: String(b.payment_status),
+      withholdingClientResponsible: clientOwnsWithholding(b),
     })),
     lines: ((lines ?? []) as any[]).map(managerSafeLine),
   };

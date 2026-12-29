@@ -1,6 +1,6 @@
 import { QA_FUND_ID, QA_FUND_NAME } from "./fictional-data";
 
-export const QA_CAPITAL_ACTIVITY_FNS = ["capitalCallBoardFn", "capitalCallDetailForStaffFn", "fundDistributionsFn", "distributionSheetFn", "managerDistributionBoardFn", "distributionsWorkspaceFn", "managerApproveDistributionFn", "sendDistributionManagerReviewFn", "saveDistributionSaleDetailsFn", "setDistributionPayoutTimingFn", "setInvestorPayoutDateFn", "enterInvestorAmountFn", "requestPaymentInstructionFn", "decideLineWithholdingFn", "reviewDistributionWithholdingFn", "finalApproveDistributionFn", "distributionExecutionCheckFn", "executeDistributionPaymentFn", "distributionAuditTrailFn", "payoutDetailsStatusFn", "confirmPayoutDetailsFn", "payoutInstructionDocumentUrlFn"] as const;
+export const QA_CAPITAL_ACTIVITY_FNS = ["capitalCallBoardFn", "capitalCallDetailForStaffFn", "fundDistributionsFn", "distributionSheetFn", "distributionBankFileFn", "managerDistributionBoardFn", "distributionsWorkspaceFn", "managerApproveDistributionFn", "sendDistributionManagerReviewFn", "saveDistributionSaleDetailsFn", "setDistributionPayoutTimingFn", "setInvestorPayoutDateFn", "enterInvestorAmountFn", "requestPaymentInstructionFn", "decideLineWithholdingFn", "reviewDistributionWithholdingFn", "finalApproveDistributionFn", "distributionExecutionCheckFn", "executeDistributionPaymentFn", "distributionAuditTrailFn", "payoutDetailsStatusFn", "confirmPayoutDetailsFn", "payoutInstructionDocumentUrlFn"] as const;
 const call = { id: "qa-capital-call", title: "Fictional follow-on capital call", status: "requested", callNumber: 1, version: 1, investors: 1, calledCents: 1000000, receivedCents: 0, feeCents: 0, dueDate: "2026-12-31", noticeDate: "2026-12-24", canApprove: true, purpose: "Fictional follow-on investment" };
 const batch = { id: "qa-distribution", title: "Fictional return of capital", status: "completed", kind: "cash", declaredCents: 500000, cashCents: 500000, harmoniousFeeCents: 0, feeCents: 0, preparedAt: "2026-12-24", payoutTiming: "as_received", payoutDates: [], payoutTimingNote: null, paymentDate: null, actualSentDates: [], investorsChooseDate: false, shareCount: null, saleShareCount: null, salePricePerShare: null };
 
@@ -63,6 +63,10 @@ export function handleQaCapitalActivity(fn: string, data: any, role: string): un
       if (data?.batchId === draft["id"]) return { batch: { ...draft, payoutDates: [...draft["payoutDates"]] }, rows: draftRows.map((r) => ({ ...r })), deductions: [], fundName: QA_FUND_NAME, carry: null, approvals: [], canSetTiming: role !== "investor", canApproveFee: role === "staff", canEnterDetails: role !== "investor" && !work.finalApproved, canRunDistribution: role !== "investor", offeringId: QA_FUND_ID, isStaff: role === "staff" };
       if (data?.batchId !== batch.id) throw new Error("Only the fictional distribution is available.");
       return { batch: { ...batch }, rows: [], deductions: [], fundName: QA_FUND_NAME, carry: 0, approvals: [], canSetTiming: false };
+    case "distributionBankFileFn":
+      notInvestor(role);
+      if (data?.batchId !== draft["id"] || !work.finalApproved) throw new Error("The fictional bank file is available after final approval.");
+      return { filename: "fictional-distribution-bank-file.csv", count: draftRows.length, csv: "Beneficiary,Bank,Account,Amount\nJordan Example,Fictional Bank,0000,2000.00\nExample Family Trust,Fictional Bank,0000,1000.00" };
     case "setDistributionPayoutTimingFn": {
       notInvestor(role);
       if (data?.batchId !== draft["id"]) throw new Error("Only the fictional draft can be changed.");

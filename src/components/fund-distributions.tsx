@@ -17,7 +17,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import {
   setupDistributionFn, fundDistributionsFn, distributionSheetFn,
-  setShareDestinationFn, distributionBankFileFn, recordShareTransferFn, updateDistributionFeeFn, saveDistributionDeductionsFn, saveDistributionSaleDetailsFn,
+  setShareDestinationFn, recordShareTransferFn, updateDistributionFeeFn, saveDistributionDeductionsFn, saveDistributionSaleDetailsFn,
 } from "@/lib/distributions-inkind.functions";
 import { DISTRIBUTION_KIND_LABELS, CASH_DISTRIBUTION_FEE_CENTS, K1_FEE_CENTS, saleTotalCents, poolAfterDeductions, type DeductionItem, type DistributionKind } from "@/lib/distributions-inkind-model";
 import { buildDistributionSheetPdf, buildInvestorStatementsZip, type SheetExtra } from "@/components/distribution-sheet-pdf";
@@ -25,6 +25,7 @@ import { completeSaleFigures, enrichDistributionRows, investedTotalCents } from 
 import { deliverFile } from "@/lib/deliver-file";
 import { DISTRIBUTION_TYPES, DISTRIBUTION_TYPE_LABELS, OPERATIONS_STAGE_LABELS, type DistributionType } from "@/lib/distributions-model";
 import { InlinePayoutDatePicker, PayoutTimingCard, PayoutTimingFields, timingValueError, type PayoutTimingValue } from "@/components/payout-timing";
+import { DistributionBankFileButton } from "@/components/distribution-bank-file-button";
 import { isPayoutTiming, payoutTimingSummary } from "@/lib/distribution-payout-timing";
 
 const usd = (c: number | null | undefined) => c == null ? "-" : (c / 100).toLocaleString("en-US", { style: "currency", currency: "USD" });
@@ -166,7 +167,6 @@ function DistributionDetail({ batchId, fundId, mode, isStaff, onClose }: { batch
   const qc = useQueryClient();
   const load = useServerFn(distributionSheetFn);
   const setDest = useServerFn(setShareDestinationFn);
-  const bankFile = useServerFn(distributionBankFileFn);
   const recordTransfer = useServerFn(recordShareTransferFn);
   const q = useQuery({ queryKey: ["distribution-sheet", batchId], queryFn: () => load({ data: { batchId } }) });
   const refresh = () => { q.refetch(); qc.invalidateQueries({ queryKey: ["fund-distributions", fundId] }); };
@@ -230,14 +230,6 @@ function DistributionDetail({ batchId, fundId, mode, isStaff, onClose }: { batch
     if (b.saleShareCount && b.salePricePerShare) XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet([{ "Shares sold": b.saleShareCount, "Price per share": b.salePricePerShare, "Sale total": (saleTotalCents(b.saleShareCount, b.salePricePerShare) ?? 0) / 100 }]), "Sale details");
     XLSX.writeFile(wb, `distribution-sheet-${b.id.slice(0, 8)}.xlsx`);
   }
-  async function downloadBank() {
-    try {
-      const r = await bankFile({ data: { batchId } });
-      const url = URL.createObjectURL(new Blob([r.csv], { type: "text/csv" }));
-      const a = document.createElement("a"); a.href = url; a.download = r.filename; a.click(); URL.revokeObjectURL(url);
-      toast.success(`Bank file for ${r.count} payment(s). Upload it to the bank yourself, then record each bank reference.`);
-    } catch (e) { err(e); }
-  }
   async function transferLetter() {
     const { jsPDF } = await import("jspdf");
     const doc = new jsPDF();
@@ -254,7 +246,7 @@ function DistributionDetail({ batchId, fundId, mode, isStaff, onClose }: { batch
     { l: "Calculated", done: true },
     { l: "Wire / share accounts verified", done: rows.every((r) => (!hasCash || r.cashCents <= 0 || r.destinationVerified) && (!hasShares || !(r.shares ?? 0) || !!r.shareDestination)) },
     { l: "Manager approved", done: b.managerApproved },
-    { l: "Withholding reviewed", done: Boolean(workflow.wsBatch?.withholdingReviewed) },
+    ...(b.withholdingClientResponsible ? [] : [{ l: "Withholding reviewed", done: Boolean(workflow.wsBatch?.withholdingReviewed) }]),
     { l: "Final approval", done: b.finalApproved },
     { l: "Sent & confirmed", done: b.status === "completed" },
   ];
@@ -286,7 +278,7 @@ function DistributionDetail({ batchId, fundId, mode, isStaff, onClose }: { batch
           <SheetPdfButton b={b} rows={rows} hasCash={hasCash} hasShares={hasShares} deductions={deductions} extra={{ fundName: q.data.fundName, carry: q.data.carry, approvals: q.data.approvals }} />
           {hasCash && <StatementsButton b={b} rows={rows} deductions={deductions} extra={{ fundName: q.data.fundName, carry: q.data.carry, approvals: q.data.approvals }} />}
           <Button size="sm" variant="outline" onClick={exportSheet}>Excel</Button>
-          {isStaff && approved && hasCash && <Button size="sm" onClick={downloadBank}>Download bank file</Button>}
+          {q.data.canRunDistribution && ["approved", "executing"].includes(b.status) && hasCash && <DistributionBankFileButton batchId={batchId} />}
           {isStaff && approved && hasShares && <Button size="sm" onClick={transferLetter}>Share transfer letter</Button>}
           {canEditFeesOrSale && (
             <Button size="sm" variant="ghost" onClick={() => setShowEditors((v) => !v)}>
@@ -391,7 +383,7 @@ function DistributionDetail({ batchId, fundId, mode, isStaff, onClose }: { batch
                     <div className="min-w-0 space-y-0.5 tabular-nums">
                       <p className="font-medium">{usd(r.netCents)} net</p>
                       <p className="text-xs text-muted-foreground">
-                        {hasCash && <>{usd(r.cashCents)} cash · {usd(r.withholdingCents)} withheld</>}
+                        {hasCash && <>{usd(r.cashCents)} cash · {b.withholdingClientResponsible ? "withholding handled by client" : `${usd(r.withholdingCents)} withheld`}</>}
                         {hasShares && <>{hasCash ? " · " : ""}{r.shares?.toLocaleString() ?? 0} sh ({usd(r.shareValueCents)})</>}
                       </p>
                       <p className="text-xs text-muted-foreground">{usd(r.paidInCents ?? 0)} invested ({r.ownershipPct}%)</p>

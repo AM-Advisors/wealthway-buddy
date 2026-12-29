@@ -99,7 +99,7 @@ export function useDistributionWorkflow({
   const lineById = useMemo(() => new Map<string, any>(wsLines.map((l) => [String(l.id), l])), [wsLines]);
   const exceptions = useMemo(() => ((raw?.exceptions ?? []) as any[]).filter((e) => String(e.batchId ?? "") === batchId), [raw, batchId]);
   const isManager = raw?.viewerRole === "manager" || mode === "client";
-  const pendingWithholding = wsLines.filter((l) => l.withholdingStatus === "review_required");
+  const pendingWithholding = wsBatch?.withholdingClientResponsible ? [] : wsLines.filter((l) => l.withholdingStatus === "review_required");
 
   async function acceptSuggestedWithholding() {
     const reason = window.prompt(`Record the suggested withholding for ${pendingWithholding.length} investor${pendingWithholding.length === 1 ? "" : "s"}. Enter your reason (at least 10 characters):`);
@@ -143,11 +143,12 @@ export function useDistributionWorkflow({
           {["harmonious_review", "manager_approval"].includes(wsBatch.status) && !wsBatch.managerApproved && !wsBatch.finalApproved && (
             <Button size="sm" variant="outline" disabled={sendManagerM.pending} onClick={() => sendManagerM.run({ batchId })}>Send to fund managers for review</Button>
           )}
-          {!closed && (
+          {!closed && !wsBatch.withholdingClientResponsible && (
             <Button size="sm" variant="outline" disabled={wsBatch.withholdingReviewed} onClick={() => withholdingM.run({ batchId })}>
               {wsBatch.withholdingReviewed ? "Withholding reviewed" : "Review withholding"}
             </Button>
           )}
+          {wsBatch.withholdingClientResponsible && <Badge variant="secondary">Client handles withholding</Badge>}
           {pendingWithholding.length > 0 && !wsBatch.finalApproved && !closed && (
             <Button size="sm" variant="outline" disabled={withholdingBusy} onClick={() => void acceptSuggestedWithholding()}>
               {withholdingBusy ? "Recording…" : `Record suggested withholding (${pendingWithholding.length})`}

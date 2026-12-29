@@ -1472,6 +1472,15 @@ export type ComplianceGateFacts = {
 export type GateBlocker = { code: string; reason: string };
 
 /**
+ * Client fund distributions do not use a Harmonious withholding calculation.
+ * The marker is stored with the batch so older distributions keep their history.
+ */
+export function clientOwnsWithholding(batch: { withholding_basis?: unknown } | null | undefined): boolean {
+  const basis = batch?.withholding_basis;
+  return Boolean(basis && typeof basis === "object" && !Array.isArray(basis) && (basis as Record<string, unknown>)["responsibility"] === "client");
+}
+
+/**
  * Missing sources never clear: an unknown state becomes REVIEW_REQUIRED, not
  * an assumed pass.
  */

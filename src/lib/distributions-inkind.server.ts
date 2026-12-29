@@ -8,7 +8,7 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import {
   proposeDistribution, distributionAuthority, distributionRole, destinationFromRow, distributionBatchRow, recordDistributionEvent,
 } from "@/lib/distributions.server";
-import { canActOnDistribution } from "@/lib/distributions-model";
+import { canActOnDistribution, clientOwnsWithholding } from "@/lib/distributions-model";
 import { isPayoutTiming, payoutTimingError, payoutTimingLockedReason, payoutTimingValues } from "@/lib/distribution-payout-timing";
 import { allocateShares, distributionFee, validateSetup, sheetApprovalSteps, type DistributionKind } from "@/lib/distributions-inkind-model";
 import type { DistributionType } from "@/lib/distributions-model";
@@ -310,6 +310,7 @@ export async function distributionSheet(userId: string, batchId: string) {
       openingBalanceCents: batch.opening_balance_cents == null ? null : Number(batch.opening_balance_cents),
       bankBalanceCents: batch.bank_balance_cents == null ? null : Number(batch.bank_balance_cents), bankBalanceOn: (batch.bank_balance_on as string | null) ?? null,
       feeApproved: Boolean(batch.fee_approved_at), managerApproved: Boolean(batch.manager_approved_at), finalApproved: Boolean(batch.final_approved_at),
+      withholdingClientResponsible: clientOwnsWithholding(batch),
     },
     canApproveFee: role === "harmonious",
     // Fund managers enter sale details, investor amounts and investor bank details before approval.
@@ -359,7 +360,7 @@ export async function setShareDestination(userId: string, lineId: string, destin
   return { ok: true };
 }
 
-/** Wire/ACH list for authorized staff to upload to the bank themselves. Every download is logged. */
+/** Wire/ACH list for Harmonious or the exact-fund manager to upload to the bank themselves. Every download is logged. */
 export async function distributionBankFile(userId: string, batchId: string) {
   const batch = await distributionBatchRow(batchId);
   await distributionAuthority(userId, String(batch.offering_id), "execute");

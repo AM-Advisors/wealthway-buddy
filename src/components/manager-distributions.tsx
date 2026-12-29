@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { DistributionInfoRequests } from "@/components/distribution-info-requests";
+import { DistributionBankFileButton } from "@/components/distribution-bank-file-button";
 import { DISTRIBUTION_TYPE_LABELS, managerApprovalState } from "@/lib/distributions-model";
 import {
   managerApproveDistributionFn,
@@ -28,7 +29,7 @@ const initials = (name: string) =>
     .map((part) => part[0]?.toUpperCase() ?? "")
     .join("") || "IN";
 
-/** What a fund manager sees: progress and totals, never an investor's bank details. */
+/** What a fund manager sees: progress, totals and approved bank instructions for distribution work. */
 export function ManagerDistributions({ offeringId, batchId }: { offeringId?: string; batchId?: string } = {}) {
   const queryClient = useQueryClient();
   const load = useServerFn(managerDistributionBoardFn);
@@ -90,7 +91,7 @@ export function ManagerDistributions({ offeringId, batchId }: { offeringId?: str
         const approval = managerApprovalState(b);
         const metrics = [
           { label: "Gross distribution", value: money(b.totalGrossCents), icon: DollarSign },
-          { label: "Withholding", value: money(b.totalWithholdingCents), icon: ShieldCheck },
+          { label: "Withholding", value: b.withholdingClientResponsible ? "Client" : money(b.totalWithholdingCents), icon: ShieldCheck },
           { label: "Net to investors", value: money(b.totalNetCents), icon: Wallet },
           { label: "Investors", value: String(b.recipientCount ?? batchLines.length), icon: Users },
         ];
@@ -138,6 +139,13 @@ export function ManagerDistributions({ offeringId, batchId }: { offeringId?: str
                 ))}
               </dl>
 
+              {["approved", "executing"].includes(String(b.status)) && (
+                <div className="flex flex-wrap items-center gap-3 rounded-lg border bg-muted/20 p-3">
+                  <DistributionBankFileButton batchId={String(b.id)} variant="outline" />
+                  <p className="text-xs leading-5 text-muted-foreground">Full payout instructions for the bank. Each download is recorded; this does not send a payment.</p>
+                </div>
+              )}
+
               <section
                 aria-label="Manager approval"
                 className={`rounded-lg border p-4 sm:p-5 ${approval.canApprove ? "border-primary/20 bg-primary/5" : "bg-muted/20"}`}
@@ -173,7 +181,7 @@ export function ManagerDistributions({ offeringId, batchId }: { offeringId?: str
                 <div className="flex flex-wrap items-end justify-between gap-2">
                   <div>
                     <h3 className="font-semibold">Investor breakdown</h3>
-                    <p className="mt-1 text-sm text-muted-foreground">Gross amount, withholding and net payment for each investor.</p>
+                    <p className="mt-1 text-sm text-muted-foreground">Gross amount, {b.withholdingClientResponsible ? "client-owned withholding" : "withholding"} and net payment for each investor.</p>
                   </div>
                   <Badge variant="outline">{batchLines.length} investors</Badge>
                 </div>
@@ -207,7 +215,7 @@ export function ManagerDistributions({ offeringId, batchId }: { offeringId?: str
                             </div>
                             <div>
                               <p className="text-xs text-muted-foreground sm:hidden">Withholding</p>
-                              <p className="mt-1 whitespace-nowrap text-sm sm:mt-0">{money(l.withholdingCents)}</p>
+                              <p className="mt-1 whitespace-nowrap text-sm sm:mt-0">{b.withholdingClientResponsible ? "Client" : money(l.withholdingCents)}</p>
                             </div>
                             <div className="col-span-2 sm:col-span-1">
                               <p className="text-xs text-muted-foreground sm:hidden">Net</p>
@@ -225,7 +233,7 @@ export function ManagerDistributions({ offeringId, batchId }: { offeringId?: str
 
                 <p className="flex items-start gap-2 text-xs leading-5 text-muted-foreground">
                   <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                  Investor bank details are held by Harmonious and are not shown here.
+                  Harmonious and this fund's manager can use the bank instructions for distribution work. Verification and payment safeguards still apply.
                 </p>
               </section>
             </CardContent>

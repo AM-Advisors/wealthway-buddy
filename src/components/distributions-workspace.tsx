@@ -239,7 +239,7 @@ export function DistributionsWorkspace({ batchId, offeringId }: { batchId?: stri
               <Badge variant="outline">{b.recipientCount} investors</Badge>
             </div>
             <CardDescription>
-              Declared {money(b.declaredAmountCents)} · withholding {money(b.totalWithholdingCents)} ·
+              Declared {money(b.declaredAmountCents)} · {b.withholdingClientResponsible ? "withholding handled by client" : `withholding ${money(b.totalWithholdingCents)}`} ·
               net {money(b.totalNetCents)}
               {b.reserveCents ? ` · reserve ${money(b.reserveCents)}` : ""}
               {b.managerApproved ? " · manager approved" : " · awaiting manager"}
@@ -252,7 +252,7 @@ export function DistributionsWorkspace({ batchId, offeringId }: { batchId?: stri
               steps={[
                 { label: "Prepared", done: true },
                 { label: "Manager approved", done: b.managerApproved },
-                { label: "Withholding reviewed", done: b.withholdingReviewed },
+                ...(b.withholdingClientResponsible ? [] : [{ label: "Withholding reviewed", done: b.withholdingReviewed }]),
                 { label: "Final approval", done: b.finalApproved },
                 {
                   label: "Investors ready",
@@ -271,16 +271,16 @@ export function DistributionsWorkspace({ batchId, offeringId }: { batchId?: stri
             {b.status === "proposed" ? <Button size="sm" variant="outline" onClick={() => reviewM.run({ batchId: b.id })}>
               Record review and email fund managers
             </Button> : null}
-            <Button
+            {!b.withholdingClientResponsible && <Button
               size="sm"
               variant="outline"
               disabled={b.withholdingReviewed}
               onClick={() => withholdingM.run({ batchId: b.id })}
             >
               {b.withholdingReviewed ? "Withholding reviewed" : "Review withholding"}
-            </Button>
+            </Button>}
             {(() => {
-              const pending = ((data?.lines ?? []) as any[]).filter((l) => l.batchId === b.id && l.withholdingStatus === "review_required");
+              const pending = b.withholdingClientResponsible ? [] : ((data?.lines ?? []) as any[]).filter((l) => l.batchId === b.id && l.withholdingStatus === "review_required");
               return pending.length > 0 && !b.finalApproved ? (
                 <Button size="sm" variant="outline" disabled={withholdingBusy} onClick={() => void acceptSuggestedWithholding(b.id, pending)}>
                   {withholdingBusy ? "Recording…" : `Record suggested withholding (${pending.length})`}

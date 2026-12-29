@@ -5,6 +5,8 @@
 - [x] Bank connection test mode: an unconfigured deployment no longer defaults to a test environment, and clients and investors are never sent into a sample-data connection; the in-app consent copy no longer names the provider
 - [x] Stacy duCellier: her screen no longer asks for entity verification, it now asks her to add the other person, which the self-service joint owner form handles
 - [x] Peter Goldich: his $37,500 wire is on his record and the fund total now matches the distribution basis
+- [x] Bank instructions: Harmonious and exact-fund managers can download the approved distribution bank file through the same recorded permission check
+- [x] Withholding: client responsibility is recorded for new distributions and the current 1836 distribution; W-9/W-8 requests and other payment safeguards remain
 
 ## Still open
 - [ ] Peter Goldich's wire has no bank line behind it, and the distribution still holds the older basis that says $0 for him, so it needs a new version
