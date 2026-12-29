@@ -140,7 +140,7 @@ export async function runAssistedIdentityCheck(userId: string, input: {
       await engine.reconcileInvestmentReadiness(row.id, { actorUserId, trigger: "identity_cleared_by_helper" });
     } catch (e) { console.error("[assisted-identity] readiness refresh failed", (e as Error).message); }
     const { notifyVerificationConfirmation } = await import("@/lib/ops-slack-notify.server");
-    const notice = { ref: `${row.id}:assisted:${now}`, offeringId: row.offering_id, path: `/ops/fund/${encodeURIComponent(row.offering_id)}?tab=investors` };
+    const notice = { ref: `${row.id}:assisted:${now}`, offeringId: row.offering_id, subjectName: nameOf(p), subjectPersonId: p.id, subjectOnboardingId: row.id, path: `/ops/fund/${encodeURIComponent(row.offering_id)}/investor/${encodeURIComponent(row.id)}` };
     await notifyVerificationConfirmation({ ...notice, check: "KYC", status: "approved" }).catch(() => null);
     if (aml) await notifyVerificationConfirmation({ ...notice, ref: `${notice.ref}:aml`, check: "AML", status: aml }).catch(() => null);
   }

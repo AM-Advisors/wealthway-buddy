@@ -20,13 +20,14 @@ export function operationsNoticeUrl(path?: string | null, offeringId?: string | 
   return appUrl("ops", safe === "/ops" || safe.startsWith("/ops/") ? safe : fallback);
 }
 
-export function verificationNotice(input: { check: VerificationCheck; status?: string | null | undefined; ref: string; offeringId?: string | null; path?: string | null; subjectName?: string | null }) {
+export function verificationNotice(input: { check: VerificationCheck; status?: string | null | undefined; ref: string; offeringId?: string | null; clientId?: string | null; path?: string | null; subjectName?: string | null; account?: boolean }) {
   if (!verificationNeedsConfirmation(input.status)) return null;
   return {
     kind: "verification_confirmation",
-    title: verificationReviewTitle(input.check, input.subjectName),
+    title: verificationReviewTitle(input.check, input.subjectName, Boolean(input.account)),
     ref: `${input.check}:${input.ref}:${input.status}`,
     offeringId: input.offeringId ?? null,
+    ...(input.clientId ? { clientId: input.clientId } : {}),
     path: input.path ?? "/ops/queue",
     once: true,
   };

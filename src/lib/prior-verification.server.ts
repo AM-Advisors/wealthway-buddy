@@ -212,7 +212,7 @@ export async function runAutomaticEntityVerification(userId: string, onboardingI
   const { reconcileAfter } = await import("@/lib/investor-onboarding.server");
   await reconcileAfter([row.id], { actorUserId: userId, trigger: "automatic_entity_verification_run" });
   const { notifyVerificationConfirmation } = await import("@/lib/ops-slack-notify.server");
-  const notice = { ref: `${row.id}:${now}`, offeringId: row.offering_id, path: `/ops/fund/${row.offering_id}/investor/${row.id}` };
+  const notice = { ref: `${row.id}:${now}`, offeringId: row.offering_id, subjectName: name, subjectProfileId: ent.profile.id, subjectOnboardingId: row.id, path: `/ops/fund/${encodeURIComponent(row.offering_id)}/investor/${encodeURIComponent(row.id)}` };
   await notifyVerificationConfirmation({ ...notice, check: "KYB", status: patch.kyb_status ?? "approved" });
   await notifyVerificationConfirmation({ ...notice, ref: `${notice.ref}:entity`, check: "AML", status: entityAml });
   return { alreadyComplete: false, kyb: patch.kyb_status ?? "approved", entityAml };
@@ -345,9 +345,9 @@ export async function loadPriorVerification(userId: string, input: PriorInput) {
 
   await d.from("investor_onboarding_events").insert({ onboarding_id: row.id, offering_id: row.offering_id, event: "prior_verification_loaded", actor_user_id: userId, detail: { provider: input.provider, checkedOn: input.checkedOn, rerun: input.rerun, aml: out.aml ?? null, kyb: out.kyb ?? null } });
   const { notifyVerificationConfirmation } = await import("@/lib/ops-slack-notify.server");
-  const notice = { ref: `${row.id}:${now}`, offeringId: row.offering_id, path: `/ops/fund/${encodeURIComponent(row.offering_id)}?tab=investors` };
-  await notifyVerificationConfirmation({ ...notice, check: "AML", status: out.aml });
-  await notifyVerificationConfirmation({ ...notice, check: "KYB", status: out.kyb });
-  await notifyVerificationConfirmation({ ...notice, ref: `${notice.ref}:entity`, check: "AML", status: out.entityAml });
+  const notice = { ref: `${row.id}:${now}`, offeringId: row.offering_id, subjectOnboardingId: row.id, path: `/ops/fund/${encodeURIComponent(row.offering_id)}/investor/${encodeURIComponent(row.id)}` };
+  await notifyVerificationConfirmation({ ...notice, check: "AML", status: out.aml, subjectPersonId: row.person_id });
+  await notifyVerificationConfirmation({ ...notice, check: "KYB", status: out.kyb, subjectProfileId: row.investment_profile_id });
+  await notifyVerificationConfirmation({ ...notice, ref: `${notice.ref}:entity`, check: "AML", status: out.entityAml, subjectProfileId: row.investment_profile_id });
   return out;
 }

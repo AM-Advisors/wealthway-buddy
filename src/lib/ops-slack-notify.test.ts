@@ -42,7 +42,7 @@ describe("investor Slack wording", () => {
   });
 });
 
-import { alertTaskRows } from "./ops-slack-notify.server";
+import { alertTaskRows, resolveVerificationAlertContext } from "./ops-slack-notify.server";
 describe("alert to-do tasks", () => {
   it("gives each tagged person one open task linking to the item", () => {
     const rows = alertTaskRows({ key: "k1", owners: ["u1", "u1", "u2"], title: "Approval needed: Capital call", place: "Flagger", url: "https://x/ops", offeringId: "f", clientId: null, createdBy: null });
@@ -50,5 +50,65 @@ describe("alert to-do tasks", () => {
     expect(rows[0]!.status).toBe("open");
     expect(rows[0]!.description).toContain("https://x/ops");
     expect(rows[0]!.source_ref).not.toBe(rows[1]!.source_ref);
+  });
+});
+
+describe("resolveVerificationAlertContext", () => {
+  const mockDb = (tables: Record<string, any[]>) => ({
+    from: (table: string) => {
+      let rows = [...(tables[table] ?? [])];
+      const q: any = {
+        select: () => q,
+        eq: (k: string, v: any) => { rows = rows.filter((r) => r[k] === v); return q; },
+        is: (k: string, v: any) => { rows = rows.filter((r) => (r[k] ?? null) === v); return q; },
+        order: () => q,
+        limit: (n: number) => { rows = rows.slice(0, n); return q; },
+        maybeSingle: async () => ({ data: rows[0] ?? null, error: null }),
+      };
+      return q;
+    },
+  });
+
+  it("resolves person name from persons when profiles.legal_name is blank and finds their active fund", async () => {
+    const db = mockDb({
+      profiles: [{ user_id: "u1", legal_name: "   " }],
+      persons: [{ id: "p1", user_id: "u1", legal_first_name: "Jordan", legal_middle_name: null, legal_last_name: "Rivera" }],
+      investor_onboardings: [{ id: "ob1", offering_id: "fund-1", person_id: "p1", investment_profile_id: "ip1", investor_user_id: "u1", removed_at: null }],
+    });
+    const res = await resolveVerificationAlertContext(db, { check: "KYC", status: "review", ref: "c1", subjectUserId: "u1", account: true });
+    expect(res).toEqual({
+      subjectName: "Jordan Rivera",
+      offeringId: "fund-1",
+      clientId: null,
+      path: "/ops/fund/fund-1/investor/ob1",
+    });
+  });
+
+  it("resolves entity legal name, fund, and direct link for business KYB checks", async () => {
+    const db = mockDb({
+      entity_verifications: [{ profile_id: "ip-llc", legal_name: "Oakridge Holdings LLC" }],
+      investor_onboardings: [{ id: "ob2", offering_id: "fund-2", person_id: "p2", investment_profile_id: "ip-llc", investor_user_id: "u2", removed_at: null }],
+    });
+    const res = await resolveVerificationAlertContext(db, { check: "KYB", status: "review", ref: "ev1", subjectProfileId: "ip-llc" });
+    expect(res).toEqual({
+      subjectName: "Oakridge Holdings LLC",
+      offeringId: "fund-2",
+      clientId: null,
+      path: "/ops/fund/fund-2/investor/ob2",
+    });
+  });
+
+  it("falls back to client membership when an account has no fund onboarding", async () => {
+    const db = mockDb({
+      profiles: [{ user_id: "u3", legal_name: "Morgan Lee" }],
+      client_users: [{ user_id: "u3", client_id: "client-9", revoked_at: null }],
+    });
+    const res = await resolveVerificationAlertContext(db, { check: "KYC", status: "review", ref: "c3", subjectUserId: "u3", account: true, path: "/ops/investors/u3?tab=identity" });
+    expect(res).toEqual({
+      subjectName: "Morgan Lee",
+      offeringId: null,
+      clientId: "client-9",
+      path: "/ops/investors/u3?tab=identity",
+    });
   });
 });

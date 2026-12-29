@@ -128,7 +128,16 @@ export async function saveFormation(userId: string, d: FormationInput) {
   const synced = await db.from("investment_profiles").update({ legal_name: d.legal_name.trim() }).eq("id", d.profileId);
   if (synced.error) throw new Error(synced.error.message);
   await log(db, d.profileId, userId, "formation_submitted");
-  await (await import("@/lib/ops-slack-notify.server")).notifyVerificationConfirmation({ check: "KYB", status: "review", ref: `${kyb.id}:${kyb.kyb_status}` });
+  const ownerUserId = profile.owner_user_id ?? userId;
+  await (await import("@/lib/ops-slack-notify.server")).notifyVerificationConfirmation({
+    check: "KYB",
+    status: "review",
+    ref: `${kyb.id}:${kyb.kyb_status}`,
+    subjectName: d.legal_name.trim(),
+    subjectProfileId: d.profileId,
+    subjectUserId: ownerUserId,
+    path: `/ops/investors/${encodeURIComponent(ownerUserId)}?tab=profiles`,
+  });
   return { ok: true };
 }
 

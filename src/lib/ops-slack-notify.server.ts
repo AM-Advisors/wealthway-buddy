@@ -202,18 +202,115 @@ export async function notifySubmission(n: SubmissionNotice): Promise<void> {
   }
 }
 
+const personFullName = (p: { legal_first_name?: string | null; legal_middle_name?: string | null; legal_last_name?: string | null } | null | undefined) =>
+  [p?.legal_first_name, p?.legal_middle_name, p?.legal_last_name].map((v) => String(v ?? "").trim()).filter(Boolean).join(" ") || null;
+
+export type VerificationAlertInput = {
+  check: VerificationCheck;
+  status?: string | null | undefined;
+  ref: string;
+  offeringId?: string | null;
+  clientId?: string | null;
+  path?: string | null;
+  subjectName?: string | null;
+  subjectUserId?: string | null;
+  subjectPersonId?: string | null;
+  subjectProfileId?: string | null;
+  subjectOnboardingId?: string | null;
+  account?: boolean;
+};
+
+/** Resolve recorded person/entity name, fund/client context, and direct Ops link without exposing sensitive fields. */
+export async function resolveVerificationAlertContext(db: any, input: VerificationAlertInput) {
+  let subjectName = input.subjectName?.trim() || null;
+  let offeringId = input.offeringId ?? null;
+  let clientId = input.clientId ?? null;
+  let userId = input.subjectUserId ?? null;
+  let personId = input.subjectPersonId ?? null;
+  let profileId = input.subjectProfileId ?? null;
+  let onboardingId = input.subjectOnboardingId ?? null;
+  const preferEntity = input.check === "KYB" || (Boolean(profileId) && !personId && input.check !== "KYC");
+
+  try {
+    if (onboardingId && (!offeringId || !personId || !profileId || !userId)) {
+      const { data: ob } = await db.from("investor_onboardings").select("id, offering_id, person_id, investment_profile_id, investor_user_id").eq("id", onboardingId).maybeSingle();
+      if (ob) {
+        offeringId = offeringId ?? ob.offering_id ?? null;
+        personId = personId ?? ob.person_id ?? null;
+        profileId = profileId ?? ob.investment_profile_id ?? null;
+        userId = userId ?? ob.investor_user_id ?? null;
+      }
+    }
+    if (!offeringId) {
+      const lookupCol = profileId ? ["investment_profile_id", profileId] : personId ? ["person_id", personId] : userId ? ["investor_user_id", userId] : null;
+      if (lookupCol) {
+        const { data: ob } = await db.from("investor_onboardings").select("id, offering_id, person_id, investment_profile_id, investor_user_id").eq(lookupCol[0], lookupCol[1]).is("removed_at", null).order("updated_at", { ascending: false }).limit(1).maybeSingle();
+        if (ob) {
+          onboardingId = onboardingId ?? ob.id ?? null;
+          offeringId = ob.offering_id ?? null;
+          personId = personId ?? ob.person_id ?? null;
+          profileId = profileId ?? ob.investment_profile_id ?? null;
+          userId = userId ?? ob.investor_user_id ?? null;
+        }
+      }
+    }
+    if (!offeringId && !clientId && userId) {
+      const { data: mgr } = await db.from("fund_managers").select("offering_id").eq("user_id", userId).limit(1).maybeSingle();
+      if (mgr?.offering_id) offeringId = mgr.offering_id;
+      else {
+        const { data: cu } = await db.from("client_users").select("client_id").eq("user_id", userId).is("revoked_at", null).limit(1).maybeSingle();
+        if (cu?.client_id) clientId = cu.client_id;
+      }
+    }
+    if (!subjectName && preferEntity && profileId) {
+      const { data: ev } = await db.from("entity_verifications").select("legal_name").eq("profile_id", profileId).maybeSingle();
+      subjectName = ev?.legal_name?.trim() || null;
+      if (!subjectName) {
+        const { data: ip } = await db.from("investment_profiles").select("legal_name, display_label, owner_user_id").eq("id", profileId).maybeSingle();
+        subjectName = ip?.legal_name?.trim() || ip?.display_label?.trim() || null;
+        userId = userId ?? ip?.owner_user_id ?? null;
+      }
+    }
+    if (!subjectName && personId) {
+      const { data: p } = await db.from("persons").select("legal_first_name, legal_middle_name, legal_last_name, user_id").eq("id", personId).maybeSingle();
+      subjectName = personFullName(p);
+      userId = userId ?? p?.user_id ?? null;
+    }
+    if (!subjectName && userId) {
+      const { data: prof } = await db.from("profiles").select("legal_name").eq("user_id", userId).maybeSingle();
+      subjectName = prof?.legal_name?.trim() || null;
+      if (!subjectName) {
+        const { data: p } = await db.from("persons").select("legal_first_name, legal_middle_name, legal_last_name").eq("user_id", userId).limit(1).maybeSingle();
+        subjectName = personFullName(p);
+      }
+    }
+    if (!subjectName && profileId) {
+      const { data: ip } = await db.from("investment_profiles").select("legal_name, display_label, owner_user_id").eq("id", profileId).maybeSingle();
+      subjectName = ip?.legal_name?.trim() || ip?.display_label?.trim() || null;
+      userId = userId ?? ip?.owner_user_id ?? null;
+    }
+  } catch { /* A missing lookup must not prevent the existing review alert. */ }
+
+  const explicitPath = input.path?.trim() && input.path.trim() !== "/ops/queue" ? input.path.trim() : null;
+  const path =
+    explicitPath ??
+    (offeringId && onboardingId
+      ? `/ops/fund/${encodeURIComponent(offeringId)}/investor/${encodeURIComponent(onboardingId)}`
+      : userId
+        ? `/ops/investors/${encodeURIComponent(userId)}?tab=${preferEntity ? "profiles" : "identity"}`
+        : offeringId
+          ? `/ops/fund/${encodeURIComponent(offeringId)}?tab=investors`
+          : "/ops/queue");
+
+  return { subjectName, offeringId, clientId, path };
+}
+
 /** Called only after an authoritative verification result is saved. No provider details leave. */
-export async function notifyVerificationConfirmation(input: { check: VerificationCheck; status?: string | null | undefined; ref: string; offeringId?: string | null; path?: string | null; subjectUserId?: string | null }): Promise<void> {
+export async function notifyVerificationConfirmation(input: VerificationAlertInput): Promise<void> {
   if (!verificationNotice(input)) return;
-  let subjectName: string | null = null;
-  if (input.subjectUserId) {
-    try {
-      const db = await admin();
-      const { data, error } = await db.from("profiles").select("legal_name").eq("user_id", input.subjectUserId).maybeSingle();
-      if (!error) subjectName = data?.legal_name ?? null;
-    } catch { /* A missing name must not prevent the existing review alert. */ }
-  }
-  const notice = verificationNotice({ ...input, subjectName });
+  const db = await admin();
+  const resolved = await resolveVerificationAlertContext(db, input);
+  const notice = verificationNotice({ ...input, ...resolved });
   if (notice) await notifySubmission(notice);
 }
 

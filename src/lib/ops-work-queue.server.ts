@@ -19,7 +19,7 @@ import { canonicalizeApplications } from "@/lib/verification-status";
 import { AsyncLocalStorage } from "node:async_hooks";
 
 import { requireOperations } from "@/lib/ops-access.functions";
-import { verificationNeedsConfirmation, verificationReviewTitle } from "@/lib/verification-alert-model";
+import { verificationNeedsConfirmation, verificationReviewTitle, type VerificationCheck } from "@/lib/verification-alert-model";
 import { can, type OpsArea, type OpsCapability } from "@/lib/ops-capabilities";
 import { redactActivity } from "@/lib/ops-records";
 import { demoScopeFrom, isDemoItem, type DemoScope } from "@/lib/demo-fund";
@@ -407,8 +407,8 @@ async function identityItems(s: any, lookup: Lookup, now: Date) {
   // Canonical account and business checks can exist before any legacy application.
   const [accounts, entities, profiles] = await Promise.all([
     safely(async () => rows(await s.from("account_identity_checks").select("id,user_id,status,updated_at").in("status", ["review", "declined"]).limit(SOURCE_LIMIT))),
-    safely(async () => rows(await s.from("entity_verifications").select("id,profile_id,kyb_status,entity_aml_status,updated_at").limit(SOURCE_LIMIT))),
-    safely(async () => rows(await s.from("investment_profiles").select("id,owner_user_id").limit(SOURCE_LIMIT))),
+    safely(async () => rows(await s.from("entity_verifications").select("id,profile_id,legal_name,kyb_status,entity_aml_status,updated_at").limit(SOURCE_LIMIT))),
+    safely(async () => rows(await s.from("investment_profiles").select("id,owner_user_id,legal_name,display_label").limit(SOURCE_LIMIT))),
   ]);
   const byProfile = new Map(profiles.map((p: any) => [p.id, p]));
   // Account checks identify the exact login person, not one of their investing entities.
@@ -426,7 +426,7 @@ async function identityItems(s: any, lookup: Lookup, now: Date) {
     if (!profile?.owner_user_id) continue;
     for (const [check, status] of [["KYB", e.kyb_status], ["AML", e.entity_aml_status]]) {
       if (!verificationNeedsConfirmation(status)) continue;
-      out.push(build(lookup, now, { id: `entity-${check}:${e.id}`, source: `onboarding.entity_${check.toLowerCase()}`, area: "onboarding", recordType: "investor", recordId: profile.owner_user_id, recordTab: "profiles", investmentProfileId: e.profile_id, title: `${check} requires confirmation`, reason: "Business verification needs a decision", workflowState: status, requiredAction: "review", at: e.updated_at }));
+      out.push(build(lookup, now, { id: `entity-${check}:${e.id}`, source: `onboarding.entity_${check.toLowerCase()}`, area: "onboarding", recordType: "investor", recordId: profile.owner_user_id, recordTab: "profiles", investmentProfileId: e.profile_id, title: verificationReviewTitle(check as VerificationCheck, e.legal_name || profile.legal_name || profile.display_label), reason: "Business verification needs a decision", workflowState: status, requiredAction: "review", at: e.updated_at }));
     }
   }
   return out;

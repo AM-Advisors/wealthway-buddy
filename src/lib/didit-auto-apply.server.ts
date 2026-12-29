@@ -87,7 +87,14 @@ export async function autoApplyDiditForOnboarding(onboardingId: string, actorUse
   const { normalizeDiditDecision } = await import("@/lib/kyc-verification");
   const normalized = normalizeDiditDecision(decision);
   const { notifyVerificationConfirmation } = await import("@/lib/ops-slack-notify.server");
-  const notice = { ref: ob.questionnaire_didit_session_id, offeringId: ob.offering_id, path: `/ops/fund/${encodeURIComponent(ob.offering_id)}?tab=investors` };
+  const notice = {
+    ref: ob.questionnaire_didit_session_id,
+    offeringId: ob.offering_id,
+    subjectPersonId: ob.person_id,
+    subjectProfileId: ob.investment_profile_id,
+    subjectOnboardingId: ob.id,
+    path: `/ops/fund/${encodeURIComponent(ob.offering_id)}/investor/${encodeURIComponent(ob.id)}`,
+  };
   try {
     await notifyVerificationConfirmation({ ...notice, check: "KYC", status: normalized.providerStatus });
     await notifyVerificationConfirmation({ ...notice, check: "AML", status: normalized.aml.status });

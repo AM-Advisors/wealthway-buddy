@@ -8,6 +8,15 @@ describe("verification confirmation alerts", () => {
     expect(named).toEqual({ ...unnamed, title: "Jane Sample | KYC requires confirmation" });
     expect(verificationReviewTitle("KYC", "Jane Sample", true)).toBe("Jane Sample | Account KYC requires confirmation");
     expect(verificationReviewTitle("KYC", "  ", true)).toBe("Account KYC requires confirmation");
+    expect(verificationNotice({ check: "KYC", status: "review", ref: "acct-1", subjectName: "Jane Sample", account: true, clientId: "client-1", path: "/ops/investors/u1?tab=identity" })).toEqual({
+      kind: "verification_confirmation",
+      title: "Jane Sample | Account KYC requires confirmation",
+      ref: "KYC:acct-1:review",
+      offeringId: null,
+      clientId: "client-1",
+      path: "/ops/investors/u1?tab=identity",
+      once: true,
+    });
   });
   for (const check of ["KYC", "KYB", "AML"] as const) {
     it(`${check} review produces a distinct Operations notice`, () => {

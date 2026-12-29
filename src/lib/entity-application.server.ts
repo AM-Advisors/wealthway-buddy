@@ -220,6 +220,14 @@ export async function submitApplication(userId: string, profileId: string) {
   if (error) throw new Error("The application couldn't be submitted. Please try again.");
   await log(db, profileId, userId, "entity_application_submitted", { screening });
   const { notifyVerificationConfirmation } = await import("@/lib/ops-slack-notify.server");
-  await notifyVerificationConfirmation({ check: "KYB", status: "review", ref: `${ev.id}:submitted:${now}` }).catch(() => {});
+  await notifyVerificationConfirmation({
+    check: "KYB",
+    status: "review",
+    ref: `${ev.id}:submitted:${now}`,
+    subjectName: String(ev.legal_name ?? profile.legal_name ?? "").trim() || null,
+    subjectProfileId: profileId,
+    subjectUserId: profile.owner_user_id ?? userId,
+    path: profile.owner_user_id ? `/ops/investors/${encodeURIComponent(profile.owner_user_id)}?tab=profiles` : null,
+  }).catch(() => {});
   return { status: "review", screening };
 }

@@ -148,8 +148,9 @@ export async function applyAccountDecision(c: any, decision: Record<string, any>
     catch (e) { console.error("[account-kyc] fan-out", e instanceof Error ? e.message : String(e)); }
   }
   const { notifyVerificationConfirmation } = await import("@/lib/ops-slack-notify.server");
-  await notifyVerificationConfirmation({ check: "KYC", status: to, ref: c.id, subjectUserId: c.user_id, path: "/ops/security-compliance?section=overview" });
-  await notifyVerificationConfirmation({ check: "AML", status: n.aml.status, ref: c.id, subjectUserId: c.user_id, path: "/ops/security-compliance?section=overview" });
+  const reviewPath = c.user_id ? `/ops/investors/${encodeURIComponent(c.user_id)}?tab=identity` : "/ops/security-compliance?section=overview";
+  await notifyVerificationConfirmation({ check: "KYC", status: to, ref: c.id, subjectUserId: c.user_id, subjectPersonId: c.person_id ?? null, account: true, path: reviewPath });
+  await notifyVerificationConfirmation({ check: "AML", status: n.aml.status, ref: c.id, subjectUserId: c.user_id, subjectPersonId: c.person_id ?? null, account: true, path: reviewPath });
   return { ...c, status: to };
 }
 
