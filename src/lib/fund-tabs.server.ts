@@ -13,6 +13,7 @@ import { currentProfileTaxDetails } from "@/lib/profile-tax-details.server";
 import { canonicalFundingState, CANONICAL_FUNDING_LABELS, recordedReceivedCents } from "@/lib/funding-status";
 import { FUND_OPERATIONS_ROLES } from "@/lib/staff-roles";
 import { bankActivitySummary } from "@/lib/bank-activity-model";
+import { receivedStageLabel } from "@/lib/fund-record-check-model";
 import { readFundBankActivity } from "@/lib/bank-activity-read.server";
 import { moneyInvestorChoices } from "@/lib/fund-money-names";
 
@@ -219,6 +220,7 @@ export async function investorGrid(fundId: string, onlyOnboardingId?: string, in
         kyc, aml, signed: docs === "Signed" || docs === SIGNING_PHASE_LABEL.awaiting_countersign || docs === "Signed (outside platform)", outForSignature: docs === "Out for signature", funding }),
       lastActivity: o.last_activity_at ?? o.updated_at ?? null,
       stage: o.stage as string,
+      stageLabel: receivedStageLabel(o.stage, o.funding_status, o.funded_amount_cents),
       applicationId: o.application_id ?? null,
       investorUserId: o.investor_user_id ?? null,
       // Test investors go through every step but never count in fund totals.

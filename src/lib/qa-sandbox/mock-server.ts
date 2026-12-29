@@ -20,6 +20,8 @@ import { QA_MANAGER_BOARD_FNS, createQaManagerBoard, qaManagerBoardCall } from "
 import { askHarmoniousAboutItemFn, managerBoardFn, saveAttentionSettingsFn, sendItemReminderFn } from "@/lib/manager-board.functions";
 import { QA_COMPANY_CHECK_FNS, createQaCompanyCheck, qaCompanyCheckCall } from "./entity-check-fixture";
 import { QA_INVESTING_PARTY_FNS, createQaInvestingParty, qaInvestingPartyCall } from "./investing-party-fixture";
+import { QA_RECORD_CHECK_FNS, qaRecordCheckCall } from "./record-check-fixture";
+import { fundRecordCheckFn, refreshFundTodoListsFn } from "../fund-record-check.functions";
 import { addJointOwnerFn, confirmInvestingTypeFn, coupleConsentViewFn, investingPartyCardFn, requestCoupleConsentFn, saveCoupleChoiceFn, saveTrustAnswersFn, signCoupleConsentFn, typeReviewListFn, withdrawCoupleConsentFn } from "@/lib/investing-party.functions";
 import { attachCompanyCheckFn, companyCheckCardFn, runCompanyLookupFn, sendFullCompanyCheckFn, syncCompanyCheckFn } from "@/lib/entity-check.functions";
 import { reviewDetailFn, taggedDepositsFn, applyBankActivityFn } from "@/lib/investor-onboarding.functions";
@@ -124,6 +126,7 @@ export type QaState = {
   managerBoard?: ReturnType<typeof createQaManagerBoard>;
   companyCheck?: ReturnType<typeof createQaCompanyCheck>;
   investingParty?: ReturnType<typeof createQaInvestingParty>;
+  recordCheck?: { refreshed: boolean };
   additionalWireCounted?: boolean;
   statements?: ReturnType<typeof createQaStatements>;
   bankActivity?: QaBankActivity;
@@ -196,6 +199,7 @@ const KNOWN_FNS = [
   ...QA_MANAGER_BOARD_FNS,
   ...QA_COMPANY_CHECK_FNS,
   ...QA_INVESTING_PARTY_FNS,
+  ...QA_RECORD_CHECK_FNS,
   "reviewDetailFn", "taggedDepositsFn", "applyBankActivityFn",
   "updateStatementLineFn", "updateStatementLinesFn", "listStatementsFn", "statementDetailFn", "removeStatementFn", "applyStatementFn", "resendAccountConfirmation", "issueAccountConfirmationCode",
 ] as const;
@@ -205,7 +209,7 @@ function resolveFnName(url: string): string | null {
   for (const [name, fn] of Object.entries({ investingPartyCardFn, saveCoupleChoiceFn, addJointOwnerFn, saveTrustAnswersFn, confirmInvestingTypeFn, typeReviewListFn, requestCoupleConsentFn, withdrawCoupleConsentFn, coupleConsentViewFn, signCoupleConsentFn, companyCheckCardFn, runCompanyLookupFn, sendFullCompanyCheckFn, syncCompanyCheckFn, attachCompanyCheckFn, managerBoardFn, sendItemReminderFn, askHarmoniousAboutItemFn, saveAttentionSettingsFn, inviteUnfinishedPreviewFn, inviteUnfinishedBatchFn, addDistributionDestinationFn, capitalCallBoardFn, capitalCallDetailForStaffFn, fundDistributionsFn, distributionSheetFn, saveDistributionSaleDetailsFn, enterInvestorAmountFn, requestPaymentInstructionFn, payoutInstructionDocumentUrlFn, managerDistributionBoardFn, distributionsWorkspaceFn, sendDistributionManagerReviewFn, decideLineWithholdingFn, reviewDistributionWithholdingFn, finalApproveDistributionFn, distributionExecutionCheckFn, executeDistributionPaymentFn, distributionAuditTrailFn, payoutDetailsStatusFn, confirmPayoutDetailsFn, amountAmendmentsFn, requestAmountAmendmentFn, signAmountAmendmentFn, cancelAmountAmendmentFn, amountAmendmentCopyFn, recordAgreementAmountFn, amendmentEmailLogFn, sendAmendmentEmailsFn, fundServiceAccessFn, setFundServiceAccessFn, investorFundAssetsFn, fundSharingSettingsFn, saveFundSharingFn, readAssetAgreementFn, saveAssetWithAgreementFn, assetConnectionsFn, assetBankActivityFn, fundK1ReportsFn, distributionInfoStatusFn, resendDistributionInfoRequestFn, myDistributionInfoRequestsFn, infoConfirmationStatusFn, requestInfoConfirmationsFn, myInfoConfirmationsFn, confirmMyInformationFn, releaseConfirmationHoldFn, partyAmendmentsFn, partyAmendmentDetailFn, addAmendmentPartyFn, requestPartyAmendmentFn, signPartyAmendmentFn, excuseAmendmentSignerFn, finishPartyAmendmentFn, partyAmendmentCopyFn, transferHolderChoicesFn, dateAmendmentsFn, requestDateAmendmentFn, signDateAmendmentFn, cancelDateAmendmentFn, dateAmendmentCopyFn, fundBooksFn, categorizeTransactionFn, categorizeTransactionsFn, setTransactionVendorFn, tagTransactionFn, assignBankLineFn, bankAssignmentConflictsFn, bankSuggestionsFn, bankCompletionMatchesFn, approveBankSuggestionsFn, fundTeamFn, checkTeamInviteDeliveryFn, resendTeamInviteFn, reviewDetailFn, taggedDepositsFn, applyBankActivityFn, getWealthPortfolioView, listWealthPortfolioSubjects, saveWealthPortfolioRecord, previewWealthImport, commitWealthImport, listWealthReports, getWealthReportSnapshot, publishWealthReport, getWealthAuditTrail, getWealthFinancialRecords, saveWealthFinancialRecord, saveWealthHolding, listMyFamilies, createWealthFamily, addWealthFamilyMember, respondToFamilyInvitation, setMyFamilySharing, removeWealthFamilyMember, changeWealthFamilyLead, getWealthFamilyView, saveHoldingForFamilyMember, resendAccountConfirmation, issueAccountConfirmationCode, listStatementsFn, statementDetailFn, updateStatementLineFn, updateStatementLinesFn, applyStatementFn, readTransferPaperworkFn, cancelSignatureUpdateFn, decideTransferFn, fundInvestorChangesFn, investmentSignatureUpdatesFn, investorSavedDetailsFn, requestSignatureUpdateFn, requestTransferFn, signSignatureUpdateFn, assetDetailFn, readAssetDocumentFn, uploadAssetDocumentFn, addAssetDocumentLinkFn, openAssetDocumentLinkFn, withdrawAssetDocumentLinkFn, updateInvestorRecordFn })) {
     if (url.split("?")[0]?.endsWith(fn.url.split("?")[0] ?? fn.url)) return name;
   }
-  for (const [name, fn] of Object.entries({ setDistributionPayoutTimingFn, setInvestorPayoutDateFn, managerApproveDistributionFn })) {
+  for (const [name, fn] of Object.entries({ setDistributionPayoutTimingFn, setInvestorPayoutDateFn, managerApproveDistributionFn, fundRecordCheckFn, refreshFundTodoListsFn })) {
     if (url.split("?")[0]?.endsWith(fn.url.split("?")[0] ?? fn.url)) return name;
   }
   const match = (text: string) => KNOWN_FNS.find((name) => text.includes(name)) ?? null;
@@ -238,6 +242,7 @@ export function handleQaServerCall(fnName: string, data: any, state: QaState): u
   if ((QA_MANAGER_BOARD_FNS as readonly string[]).includes(fnName)) return qaManagerBoardCall(fnName, data, state);
   if ((QA_COMPANY_CHECK_FNS as readonly string[]).includes(fnName)) return qaCompanyCheckCall(fnName, data, state);
   if ((QA_INVESTING_PARTY_FNS as readonly string[]).includes(fnName)) return qaInvestingPartyCall(fnName, data, state);
+  if ((QA_RECORD_CHECK_FNS as readonly string[]).includes(fnName)) return qaRecordCheckCall(fnName, data, state);
   if ((QA_FAMILY_FNS as readonly string[]).includes(fnName)) return handleQaFamilyCall(fnName, data, (state.family ??= createQaFamily()), qaOwnerFamilyData((state.portfolio ??= createQaPortfolio())));
   if ((QA_PORTFOLIO_FNS as readonly string[]).includes(fnName)) return handleQaPortfolioCall(fnName, data, (state.portfolio ??= createQaPortfolio()));
   if ((QA_JOURNEY_FNS as readonly string[]).includes(fnName)) return handleQaJourneyCall(fnName, data, (state.journey ??= createQaJourney()));

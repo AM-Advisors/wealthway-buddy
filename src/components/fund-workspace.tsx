@@ -1,3 +1,4 @@
+import { FundRecordCheck } from "@/components/fund-record-check";
 import { FundSetupAiReader } from "@/components/fund-setup-ai-reader";
 import { FundOpenItems } from "@/components/fund-open-items";
 import { FundUpdatesPanel } from "@/components/investor-onboarding-extras";
@@ -241,7 +242,7 @@ export function FundWorkspace({ fundId, tab: rawTab, onTab, mode = "client", ext
         <TabsContent value="statements">{tab === "statements" && <BankStatementsSection fundId={fundId} staff={staff} />}</TabsContent>
         <TabsContent value="transactions">{tab === "transactions" && <BankTransactionsSection fundId={fundId} staff={staff} />}</TabsContent>
 
-        <TabsContent value="investors" className="space-y-4"><ManagerFundInvestors fundId={fundId} moreSections={<>{staff && migrationApplies(f.fund_origin) && <FundMigrationStatus fundId={fundId} />}{staff && migrationApplies(f.fund_origin) && <MigrationPaymentsCard fundId={fundId} />}<CapitalTieReport offeringId={fundId} /><FundUpdatesPanel fundId={fundId} /></>} /></TabsContent>
+        <TabsContent value="investors" className="space-y-4">{staff && tab === "investors" && <FundRecordCheck fundId={fundId} />}<ManagerFundInvestors fundId={fundId} moreSections={<>{staff && migrationApplies(f.fund_origin) && <FundMigrationStatus fundId={fundId} />}{staff && migrationApplies(f.fund_origin) && <MigrationPaymentsCard fundId={fundId} />}<CapitalTieReport offeringId={fundId} /><FundUpdatesPanel fundId={fundId} /></>} /></TabsContent>
 
 
         <TabsContent value="accounting"><AccountingWorkspace fundId={fundId} staff={staff} extra={(view, go) => <AccountTab fundId={fundId} fundName={String(f.name ?? "Fund")} taxDocs={td?.taxDocs ?? []} view={view} onOpenLedger={() => go("ledger")} />} /></TabsContent>

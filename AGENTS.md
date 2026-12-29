@@ -75,3 +75,4 @@
 - Routine reviewers need live exact-fund grants; pending-event emails choose one eligible owner. Protected actions stay unchanged. Why: manager-led work, no implicit powers.
 
 - Fund overview presentation rules live in src/components/AGENTS.md to keep hold views consolidated.
+- Fund Record check (fund-record-check-model.ts pure + .server/.functions, FundRecordCheck on the staff Investors tab) is a staff-only read-only comparison; its only write refreshes saved readiness summaries via readinessForMany + saveReadinessSummary, never reconcileInvestmentReadiness; receivedStageLabel is display-only — why: auditing must not move steps, prepare documents or send email.

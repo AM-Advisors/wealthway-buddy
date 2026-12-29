@@ -472,7 +472,7 @@ export function InvestorReviewPanel({ fundId, id, embedded = false, onOpenItem, 
             <dl className="divide-y">
               <Row k="Terms" v={d.classLabel} /><Row k="Investing as" v={d.assetLabel} /><Row k="Tax ID" v={d.taxIdLast4 ? `•••• ${d.taxIdLast4}` : null} />
               <Row k="Investment date" v={d.investmentDate ? fmtDate(d.investmentDate) : null} />
-              <Row k="Stage" v={STAGE_LABELS[d.stage as OnboardingStage] ?? d.stage.replace(/_/g, " ")} />
+              <Row k="Stage" v={d.stageLabel ?? STAGE_LABELS[d.stage as OnboardingStage] ?? d.stage.replace(/_/g, " ")} />
               <Row k="Latest activity" v={fmtDate(d.lastActivity)} />
             </dl>
             {d.classApplicable && d.canManageTermAssociations && <Button size="sm" variant="outline" className="mt-2" onClick={() => setTermAssociation("class")}>Associate class</Button>}

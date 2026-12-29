@@ -9,6 +9,7 @@
  * visible tab is never permission.
  */
 
+import { receivedStageLabel } from "@/lib/fund-record-check-model";
 import { can, type OpsAction, type OpsArea, type OpsCapability } from "@/lib/ops-capabilities";
 
 export const OPS_RECORD_TYPES = ["client", "fund", "investor", "company"] as const;
@@ -536,7 +537,7 @@ export type InvestorCheckRow = {
  * fund investor page shows. Legacy application status columns are never used.
  */
 export function investorCheckRows(
-  onboardings: { id: string; offering_id: string; investment_profile_id: string | null; stage: string | null }[],
+  onboardings: { id: string; offering_id: string; investment_profile_id: string | null; stage: string | null; funding_status?: string | null; funded_amount_cents?: number | string | null }[],
   results: { stages: StageStatus[]; nextAction: { label: string } | null }[],
   fundName: Map<string, string>,
   profileLabel: Map<string, string>,
@@ -549,7 +550,7 @@ export function investorCheckRows(
       offering_id: o.offering_id,
       fundName: fundName.get(o.offering_id) ?? null,
       profileLabel: o.investment_profile_id ? (profileLabel.get(o.investment_profile_id) ?? null) : null,
-      stage: o.stage ? (STAGE_LABEL[o.stage] ?? o.stage) : null,
+      stage: o.stage ? (receivedStageLabel(o.stage, o.funding_status, Number(o.funded_amount_cents ?? 0)) ?? STAGE_LABEL[o.stage] ?? o.stage) : null,
       identity: status("identity"),
       eligibility: status("eligibility"),
       tax: status("tax"),
