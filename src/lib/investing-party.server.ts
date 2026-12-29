@@ -103,9 +103,15 @@ export async function saveCoupleChoice(userId: string, input: { onboardingId: st
   if (profile.status === "locked") fail("This investing record is locked.");
   if (a.role === "investor" && await signingStarted(a.row)) fail("Signing has started, so this can no longer be changed here. Ask the fund or Harmonious.");
   const others = await jointOwners(d, profile.id);
+  const nextType = input.choice === "individual" ? "individual" : "joint";
   const patch: Record<string, unknown> = input.choice === "individual"
     ? { profile_type: "individual", couple_mode: null, responsible_person_id: null }
     : { profile_type: "joint", couple_mode: input.choice, responsible_person_id: input.choice === "one_acts" ? (a.row.person_id ?? profile.person_id ?? null) : null };
+  if (String(profile.profile_type) !== nextType) {
+    patch["type_confirmed_at"] = new Date().toISOString();
+    patch["type_confirmed_by"] = userId;
+    patch["needs_type_confirmation"] = false;
+  }
   if (input.choice === "individual" && others.length) {
     // The other person leaves the investment; the relationship row and its history are kept.
     await d.from("investment_profile_relationships").update({ status: "removed" }).in("id", others.map((o) => o.id));

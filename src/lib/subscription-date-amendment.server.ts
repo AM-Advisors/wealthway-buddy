@@ -49,7 +49,10 @@ export async function listDateAmendments(userId:string,onboardingId:string) {
  const a=await access(userId,onboardingId);
  const canManage=a.role==="staff"||a.role==="manager";
  const rows=result(await db().from("subscription_date_amendments").select("*",{count:"exact"}).eq("onboarding_id",onboardingId).order("requested_at",{ascending:false}).order("id").limit(100),"Amendments could not be loaded.");
- return {canManage,canSign:a.row.investor_user_id===userId,sources:canManage?await dateAmendmentSources(a.row):[],amendments:rows.map(view)};
+ const canSign=a.row.investor_user_id===userId;
+ const amendments=rows.map(view);
+ const signingBlockers=canSign&&amendments.some((r)=>r.status==="open")?await (await import("./investor-onboarding.server")).onboardingSigningBlockers(onboardingId):[];
+ return {canManage,canSign,signingBlockers,sources:canManage?await dateAmendmentSources(a.row):[],amendments};
 }
 export async function requestDateAmendment(userId:string,input:AmendmentInput) {
  const a=await access(userId,input.onboardingId,true);

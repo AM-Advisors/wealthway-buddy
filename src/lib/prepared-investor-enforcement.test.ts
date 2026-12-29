@@ -63,6 +63,22 @@ describe("corrected answers drive requirements", () => {
     expect(effectiveResolverFacts({ profileType: "llc", requestedAmountCents: 1, country: null }, { profile_type: "", commitment_cents: -3 }))
       .toEqual({ profileType: "llc", requestedAmountCents: 1, country: null });
   });
+  it("keeps a later confirmed profile type instead of reverting to an older prepared type", () => {
+    const f = effectiveResolverFacts(
+      { profileType: "joint", requestedAmountCents: 10_000_000, country: "US", typeConfirmedAt: "2026-12-28T12:00:00Z" },
+      { profile_type: "other_entity" },
+      { profileTypeReviewedAt: "2026-12-20T12:00:00Z" },
+    );
+    expect(f.profileType).toBe("joint");
+  });
+  it("keeps a newer investor correction when it happened after type confirmation", () => {
+    const f = effectiveResolverFacts(
+      { profileType: "individual", requestedAmountCents: 10_000_000, country: "US", typeConfirmedAt: "2026-12-20T12:00:00Z" },
+      { profile_type: "trust" },
+      { profileTypeReviewedAt: "2026-12-28T12:00:00Z" },
+    );
+    expect(f.profileType).toBe("trust");
+  });
 });
 
 describe("document applicability", () => {

@@ -557,10 +557,12 @@ async function gatherFacts(row: any, inputs?: ReadinessInputs) {
   // Investor-confirmed facts outrank prepared values; unreviewed prepared values never drive requirements.
   // A failed provenance read now throws in the loader instead of silently dropping confirmed facts.
   const { effectiveResolverFacts, docApplies, confirmedFacts } = await import("@/lib/prepared-investor-workflow");
-  const confirmed = confirmedFacts(I.provenance.get(String(row.id))?.prov ?? {});
+  const prov = I.provenance.get(String(row.id))?.prov ?? {};
+  const confirmed = confirmedFacts(prov);
   const eff = effectiveResolverFacts(
-    { profileType: profile?.profile_type ?? null, requestedAmountCents: investmentAmountCents(row), country: person?.residence_country ?? null },
+    { profileType: profile?.profile_type ?? null, requestedAmountCents: investmentAmountCents(row), country: person?.residence_country ?? null, typeConfirmedAt: (profile as any)?.type_confirmed_at ?? null },
     confirmed,
+    { profileTypeReviewedAt: prov["profile_type"]?.reviewedAt ?? null },
   );
   const { documentApplies, documentObligations, retainedDocumentCompletion, investorVisibleDocument } = await import("@/lib/offering-document-model");
   // Legacy profile rule plus Fund Setup applicability (profile type and class).

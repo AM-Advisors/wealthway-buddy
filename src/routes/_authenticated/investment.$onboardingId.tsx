@@ -88,6 +88,10 @@ function InvestmentPage() {
   const receivedCents = Number(ctx.data?.fundedAmountCents ?? 0);
   const stage = String(ctx.data?.stage ?? "");
   const statusLabel = stage === "closed" ? "Completed" : stage === "declined" || stage === "cancelled" ? "Not active" : "In progress";
+  const goToVerification = () => {
+    void navigate({ search: (prev) => ({ ...prev, step: "verify" }) });
+    document.getElementById("investment-journey")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
   return (
     <main className="mx-auto max-w-3xl space-y-6 px-4 py-10">
       <header className="space-y-4">
@@ -134,7 +138,7 @@ function InvestmentPage() {
 
       {tab === "overview" ? (
         <>
-          <UpdatedSignatureCard onboardingId={onboardingId} />
+          <UpdatedSignatureCard onboardingId={onboardingId} onGoToVerification={goToVerification} />
           {ctx.data?.actorRole === "investor" ? <ClassAgreementsCard onboardingId={onboardingId} audience="investor" /> : null}
           <InvestorOnboardingJourney onboardingId={onboardingId} requestedStep={search.step} />
           {ctx.data?.executedSnapshot ? <InvestorSignedDocuments onboardingId={onboardingId} /> : null}

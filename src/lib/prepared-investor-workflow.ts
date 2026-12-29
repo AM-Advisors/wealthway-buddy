@@ -365,13 +365,17 @@ export function confirmedFacts(prov: Record<string, FieldProvenance>): Record<st
 
 /** Overlay confirmed facts onto the stored facts used by the requirements engine. Provider/tax records stay authoritative. */
 export function effectiveResolverFacts(
-  stored: { profileType: string | null; requestedAmountCents: number | null; country: string | null },
+  stored: { profileType: string | null; requestedAmountCents: number | null; country: string | null; typeConfirmedAt?: string | null | undefined },
   confirmed: Record<string, unknown>,
+  confirmedMeta?: { profileTypeReviewedAt?: string | null | undefined },
 ) {
   const s = (k: string) => (typeof confirmed[k] === "string" && confirmed[k] ? String(confirmed[k]) : null);
   const n = Number(confirmed["commitment_cents"]);
+  const confirmedAt = stored.typeConfirmedAt ? Date.parse(stored.typeConfirmedAt) : NaN;
+  const reviewedAt = confirmedMeta?.profileTypeReviewedAt ? Date.parse(confirmedMeta.profileTypeReviewedAt) : NaN;
+  const storedTypeWins = Boolean(stored.profileType && Number.isFinite(confirmedAt) && (!Number.isFinite(reviewedAt) || confirmedAt >= reviewedAt));
   return {
-    profileType: s("profile_type") ?? stored.profileType,
+    profileType: storedTypeWins ? stored.profileType : (s("profile_type") ?? stored.profileType),
     requestedAmountCents: Number.isFinite(n) && n > 0 ? n : stored.requestedAmountCents,
     country: s("country") ?? stored.country,
   };

@@ -110,12 +110,19 @@ export function InvestorOnboardingJourney({
   const d: any = detail.data;
   const steps: JourneyStepView[] = d?.journey ?? [];
   const [active, setActive] = useState<JourneyStep | "review" | null>(null);
+  const [lastRequestedStep, setLastRequestedStep] = useState<string | undefined>(undefined);
   const recentSteps = useCompletionConfirmations(`journey:${onboardingId}`, steps.map((s) => ({ key: s.key, label: s.label, done: s.state === "complete" })));
   useEffect(() => {
     if (!d || active) return;
     const fresh = !requestedStep && d.stage !== undefined && !d.investmentProfileId;
     setActive(fresh ? "review" : openableStep(steps, requestedStep));
+    if (requestedStep) setLastRequestedStep(requestedStep);
   }, [d, active, steps, requestedStep]);
+  useEffect(() => {
+    if (!d || !requestedStep || requestedStep === lastRequestedStep) return;
+    setActive(openableStep(steps, requestedStep));
+    setLastRequestedStep(requestedStep);
+  }, [d, requestedStep, lastRequestedStep, steps]);
   useEffect(() => {
     if (active === "verify" && d?.stage === "signature" && steps.find(s => s.key === "verify")?.state === "complete" && steps.find(s => s.key === "sign")?.state !== "locked") setActive("sign");
   }, [active, d?.stage, steps]);
@@ -147,7 +154,7 @@ export function InvestorOnboardingJourney({
   const showTopContinue = !!h.nextStep && h.nextStep !== current && h.nextStep !== next;
 
   return (
-    <div className="space-y-6">
+    <div id="investment-journey" className="space-y-6">
       <header className="space-y-1">
         <h2 className="text-2xl font-semibold">Complete your investment</h2>
         <p className="text-sm text-muted-foreground">

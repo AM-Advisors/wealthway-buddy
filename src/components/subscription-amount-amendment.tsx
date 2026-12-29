@@ -67,7 +67,7 @@ function AgreementAmountDialog({ onboardingId, previousCents, onClose, onSaved }
   </DialogContent></Dialog>;
 }
 
-export function AmountAmendmentPanel({ onboardingId, audience }: { onboardingId: string; audience: "team" | "investor" }) {
+export function AmountAmendmentPanel({ onboardingId, audience, onGoToVerification }: { onboardingId: string; audience: "team" | "investor"; onGoToVerification?: (() => void) | undefined }) {
   const load = useServerFn(amountAmendmentsFn); const qc = useQueryClient(); const [open, setOpen] = useState(false);
   const q = useQuery({ queryKey: key(onboardingId), queryFn: () => load({ data: { onboardingId } }), retry: false });
   if (q.isError) return <p role="alert">Amount amendments could not be loaded. Reload to try again.</p>;
@@ -78,13 +78,14 @@ export function AmountAmendmentPanel({ onboardingId, audience }: { onboardingId:
   const can = audience === "team" && d.canManage;
   const needed = Boolean(d.amounts?.differs);
   const refresh = () => qc.invalidateQueries({ queryKey: key(onboardingId) });
+  const blockers = d.signingBlockers ?? [];
   return <Card><CardHeader><CardTitle className="text-lg">Subscription amount amendments</CardTitle></CardHeader><CardContent className="space-y-4">
     <p className="text-sm text-muted-foreground">When the commitment differs from the amount the investor signed for, for example after capital calls, a separate amendment records the new amount. The investor signs it. Original agreements, calls and money received stay unchanged.</p>
     {can ? <>
       <Button onClick={() => setOpen(true)} disabled={!needed || hasOpen || !d.sources.length}>Prepare amount amendment</Button>
       {!needed ? <p className="text-sm text-muted-foreground">{d.amounts?.signedMissing ? "Record the agreement amount under Amounts first, so there is a signed amount to compare." : d.amounts?.signedCents == null ? "This investor has not signed a subscription agreement yet." : "The commitment equals the signed amount, so no amendment is needed."}</p> : hasOpen ? <p className="text-sm text-muted-foreground">One amendment is already waiting for signature.</p> : !d.sources.length ? <p className="text-sm text-muted-foreground">No signed subscription agreement is on file to amend. Add the signed copy first.</p> : null}
     </> : null}
-    {d.amendments.map((r) => <AmountCard key={r.id} row={r} onboardingId={onboardingId} canSign={audience === "investor" && d.canSign} canManage={can} onChanged={refresh} />)}
+    {d.amendments.map((r) => <AmountCard key={r.id} row={r} onboardingId={onboardingId} canSign={audience === "investor" && d.canSign} signingBlockers={blockers} onGoToVerification={onGoToVerification} canManage={can} onChanged={refresh} />)}
     {can && d.amounts?.signedCents != null && d.amounts.committedCents != null && d.names ? <AmountDialog open={open} onOpenChange={setOpen} onboardingId={onboardingId} sources={d.sources} signedCents={d.amounts.signedCents} committedCents={d.amounts.committedCents} calledCents={d.calledCents} names={d.names} onSaved={refresh} /> : null}
   </CardContent></Card>;
 }
@@ -112,7 +113,7 @@ function AmountDialog({ open, onOpenChange, onboardingId, sources, signedCents, 
   </DialogContent></Dialog>;
 }
 
-function AmountCard({ row, onboardingId, canSign, canManage, onChanged }: { row: AmountAmendment; onboardingId: string; canSign: boolean; canManage: boolean; onChanged: () => Promise<unknown> }) {
+function AmountCard({ row, onboardingId, canSign, signingBlockers, onGoToVerification, canManage, onChanged }: { row: AmountAmendment; onboardingId: string; canSign: boolean; signingBlockers: string[]; onGoToVerification?: (() => void) | undefined; canManage: boolean; onChanged: () => Promise<unknown> }) {
   const sign = useServerFn(signAmountAmendmentFn); const cancel = useServerFn(cancelAmountAmendmentFn); const copy = useServerFn(amountAmendmentCopyFn);
   const [name, setName] = useState(""); const [agreed, setAgreed] = useState(false); const [busy, setBusy] = useState(false); const [confirm, setConfirm] = useState(false);
   async function run(fn: () => Promise<unknown>) { setBusy(true); try { await fn(); await onChanged(); } catch (e) { toast.error((e as Error).message); } finally { setBusy(false); } }
@@ -122,12 +123,17 @@ function AmountCard({ row, onboardingId, canSign, canManage, onChanged }: { row:
     {row.signedAt ? <p>Signed by {row.signerName} on {row.signedAt}</p> : null}
     {row.status === "open" && canManage ? <AmendmentEmailStatus kind="amount" id={row.id} onboardingId={onboardingId} /> : null}
     <Button variant="outline" disabled={busy} onClick={() => void run(async () => { const r = await copy({ data: { id: row.id } }); const a = document.createElement("a"); a.href = r.url; a.rel = "noreferrer"; a.download = "subscription-amount-amendment.pdf"; document.body.appendChild(a); a.click(); a.remove(); })}>Download amendment</Button>
-    {row.status === "open" && canSign ? <div className="space-y-3">
+    {row.status === "open" && canSign ? (signingBlockers.length ? <div className="space-y-2 rounded-lg border bg-muted/40 p-3 text-sm">
+      <p className="font-medium">Finish verification before you sign</p>
+      <ul className="list-disc space-y-1 pl-5 text-muted-foreground">{signingBlockers.map((b) => <li key={b}>{b}</li>)}</ul>
+      <p className="text-muted-foreground">You can sign this amendment once verification is finished.</p>
+      {onGoToVerification ? <Button size="sm" onClick={onGoToVerification}>Go to verification</Button> : null}
+    </div> : <div className="space-y-3">
       <label className="flex items-start gap-2"><Checkbox checked={agreed} onCheckedChange={(v) => setAgreed(v === true)} /><span>I have read this amendment, agree to the new subscription amount and consent to signing it electronically. I understand my earlier signed agreements remain on file unchanged.</span></label>
       <Label htmlFor={`amount-amendment-name-${row.id}`}>Type your full legal name to sign the amendment</Label><Input id={`amount-amendment-name-${row.id}`} value={name} autoComplete="name" onChange={(e) => setName(e.target.value)} />
       <Button disabled={!agreed || name.trim().length < 2 || busy} onClick={() => setConfirm(true)}>Sign amendment</Button>
       <Dialog open={confirm} onOpenChange={setConfirm}><DialogContent><DialogHeader><DialogTitle>Sign this amendment?</DialogTitle></DialogHeader><p>This signs only the amount amendment: {usdCentsText(row.signedCents)} to {usdCentsText(row.newCents)}. It does not move money.</p><Button variant="outline" onClick={() => setConfirm(false)}>Go back</Button><Button disabled={busy} onClick={() => void run(async () => { await sign({ data: { id: row.id, signerName: name, agreed, text: row.text } }); setConfirm(false); toast.success("Amendment signed."); })}>Confirm and sign amendment</Button></DialogContent></Dialog>
-    </div> : null}
+    </div>) : null}
     {row.status === "open" && canManage ? <Button variant="ghost" disabled={busy} onClick={() => { const reason = window.prompt("Why are you cancelling this amendment?"); if (reason?.trim()) void run(() => cancel({ data: { id: row.id, reason } })); }}>Cancel amendment</Button> : null}
   </div>;
 }

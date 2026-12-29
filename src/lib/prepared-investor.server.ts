@@ -65,7 +65,7 @@ export async function docContext(userId: string, onboardingId: string) {
   const { data: investment, error: investmentError } = await db.from("investor_onboardings").select("investment_profile_id, offering_class_key, person_id").eq("id", ob.id).single();
   if (investmentError || !investment) throw new Error("Investment document context isn't available.");
   const { data: storedProfile, error: profileError } = investment.investment_profile_id
-    ? await db.from("investment_profiles").select("profile_type, legal_name, person_id, address_line1, address_line2, city, region, postal_code, country").eq("id", investment.investment_profile_id).maybeSingle()
+    ? await db.from("investment_profiles").select("profile_type, type_confirmed_at, legal_name, person_id, address_line1, address_line2, city, region, postal_code, country").eq("id", investment.investment_profile_id).maybeSingle()
     : { data: null, error: null };
   if (profileError) throw new Error("Investment profile isn't available.");
   const { data: docs, error: docsError } = await db.from("offering_documents")
@@ -74,7 +74,11 @@ export async function docContext(userId: string, onboardingId: string) {
   if (docsError) throw new Error("Investment documents aren't available.");
   const { documentApplies } = await import("@/lib/offering-document-model");
   const confirmed = confirmedFacts(prov);
-  const pt = String(effectiveResolverFacts({ profileType: storedProfile?.profile_type ?? null, requestedAmountCents: null, country: null }, confirmed).profileType ?? "unknown");
+  const pt = String(effectiveResolverFacts(
+    { profileType: storedProfile?.profile_type ?? null, requestedAmountCents: null, country: null, typeConfirmedAt: (storedProfile as any)?.type_confirmed_at ?? null },
+    confirmed,
+    { profileTypeReviewedAt: prov["profile_type"]?.reviewedAt ?? null },
+  ).profileType ?? "unknown");
   const chosen = ((docs ?? []) as any[]).filter((d) =>
     docApplies(d.applies_to, pt) && documentApplies(d.applicability, { profileType: pt, classKey: investment?.offering_class_key ?? null }),
   );

@@ -33,7 +33,10 @@ export async function listAmountAmendments(userId: string, onboardingId: string)
   if (error) throw new Error("Amount amendments could not be loaded.");
   const f = await facts(a.row);
   const names = team ? await (await import("./subscription-commitment.server")).investmentNames(db(), a.row) : null;
-  return { canManage: team, canSign: a.row.investor_user_id === userId, agreement: team ? await latestAgreementAmount(onboardingId) : null, amounts: f.amounts, calledCents: team ? f.calledCents : null, names, sources: team ? await dateAmendmentSources(a.row) : [], amendments: ((data ?? []) as any[]).map(view) };
+  const canSign = a.row.investor_user_id === userId;
+  const amendments = ((data ?? []) as any[]).map(view);
+  const signingBlockers = canSign && amendments.some((r) => r.status === "open") ? await (await import("./investor-onboarding.server")).onboardingSigningBlockers(onboardingId) : [];
+  return { canManage: team, canSign, signingBlockers, agreement: team ? await latestAgreementAmount(onboardingId) : null, amounts: f.amounts, calledCents: team ? f.calledCents : null, names, sources: team ? await dateAmendmentSources(a.row) : [], amendments };
 }
 
 async function latestAgreementAmount(onboardingId: string) {
