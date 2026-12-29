@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { invitationNeedsCurrentEmail, personalAccountLabel, personalInvestorAccount, personalLinkBadge, personalLinkPermissions, personalLinkStatus } from "./personal-investment-link-model";
+import { invitationNeedsCurrentEmail, personalAccountLabel, personalInvestorAccount, personalLinkBadge, personalLinkPermissions, personalLinkRenewal, personalLinkStatus } from "./personal-investment-link-model";
 
 describe("connected investor entry", () => {
   it("recognizes a self-started investment without an individual invitation", () => {
@@ -85,5 +85,24 @@ describe("invitation follows the investor's current email", () => {
     expect(invitationNeedsCurrentEmail({ invitationEmail: "old@example.com", personEmail: "new@example.com", accepted: true, connected: false })).toBe(false);
     expect(invitationNeedsCurrentEmail({ invitationEmail: "old@example.com", personEmail: "new@example.com", accepted: false, connected: true })).toBe(false);
     expect(invitationNeedsCurrentEmail({ invitationEmail: "old@example.com", personEmail: null, accepted: false, connected: false })).toBe(false);
+  });
+});
+
+describe("renewing an expired link on resend", () => {
+  const now = "2026-12-29T00:00:00.000Z";
+  it("renews an expired, never-accepted invitation as pending", () => {
+    expect(personalLinkRenewal({ status: "pending", expiresAt: "2026-12-01T00:00:00+00:00", acceptedAt: null }, now)).toEqual({ accepted: false, status: "pending" });
+  });
+  it("renews an expired invitation the investor already accepted, keeping it accepted", () => {
+    expect(personalLinkRenewal({ status: "accepted", expiresAt: "2026-12-01T00:00:00+00:00", acceptedAt: "2026-11-05T00:00:00+00:00" }, now)).toEqual({ accepted: true, status: "accepted" });
+    expect(personalLinkRenewal({ status: "funded", expiresAt: "2026-12-01T00:00:00+00:00", acceptedAt: "2026-11-05T00:00:00+00:00" }, now)).toEqual({ accepted: true, status: "funded" });
+    expect(personalLinkRenewal({ status: "expired", expiresAt: "2026-12-01T00:00:00+00:00", acceptedAt: "2026-11-05T00:00:00+00:00" }, now)?.status).toBe("accepted");
+  });
+  it("leaves a link that has not expired alone", () => {
+    expect(personalLinkRenewal({ status: "accepted", expiresAt: "2027-01-15T00:00:00+00:00", acceptedAt: "2026-11-05T00:00:00+00:00" }, now)).toBeNull();
+    expect(personalLinkRenewal({ status: "pending", expiresAt: null, acceptedAt: null }, now)).toBeNull();
+  });
+  it("never renews a turned-off invitation", () => {
+    for (const status of ["revoked", "disabled", "declined", "cancelled"]) expect(personalLinkRenewal({ status, expiresAt: "2026-12-01T00:00:00+00:00", acceptedAt: null }, now)).toBeNull();
   });
 });

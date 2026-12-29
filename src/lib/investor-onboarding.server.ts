@@ -3995,17 +3995,20 @@ export async function sendPersonalLink(userId: string, onboardingId: string) {
   if (!inv) fail("This invitation was not found.");
   let current: any = inv;
   if (inv.status === "revoked" || inv.status === "disabled") fail("This invitation is turned off. Harmonious needs to replace it.");
-  if (inv.expires_at && inv.expires_at < nowIso() && !inv.accepted_at) {
-    // Expired, never accepted: the authorized manager/team or Harmonious renews it with a fresh token before emailing.
-    const { data: renewed, error: renewErr } = await db().from("fund_invitations").update({ token: crypto.randomUUID().replace(/-/g, ""), expires_at: new Date(Date.now() + 30 * 86_400_000).toISOString(), status: "pending" })
-      .eq("id", inv.id).lt("expires_at", nowIso()).is("accepted_at", null).select("*").maybeSingle();
+  const { personalLinkRenewal, invitationNeedsCurrentEmail } = await import("@/lib/personal-investment-link-model");
+  const renewal = personalLinkRenewal({ status: inv.status ?? null, expiresAt: inv.expires_at ?? null, acceptedAt: inv.accepted_at ?? null }, nowIso());
+  if (renewal) {
+    // Expired: the authorized manager/team or Harmonious renews it with a fresh token before emailing. An accepted
+    // invitation keeps its recipient, acceptance and connected account; opening it still requires that exact verified email.
+    const guarded = db().from("fund_invitations").update({ token: crypto.randomUUID().replace(/-/g, ""), expires_at: new Date(Date.now() + 30 * 86_400_000).toISOString(), status: renewal.status })
+      .eq("id", inv.id).lt("expires_at", nowIso());
+    const { data: renewed, error: renewErr } = await (renewal.accepted ? guarded.not("accepted_at", "is", null) : guarded.is("accepted_at", null)).select("*").maybeSingle();
     if (renewErr) fail(renewErr.message);
     if (!renewed) fail("This invite changed. Check status and try again.");
     current = renewed;
-    await recordEvent({ onboardingId, offeringId: row.offering_id, event: "personal_link_renewed", subjectTable: "fund_invitations", subjectId: inv.id, detail: { previousExpiry: inv.expires_at }, actorUserId: actor.userId, actorRole: actor.isStaff ? "harmonious" : "manager" });
+    await recordEvent({ onboardingId, offeringId: row.offering_id, event: "personal_link_renewed", subjectTable: "fund_invitations", subjectId: inv.id, detail: { previousExpiry: inv.expires_at, alreadyAccepted: renewal.accepted }, actorUserId: actor.userId, actorRole: actor.isStaff ? "harmonious" : "manager" });
   }
   // An open invitation follows the investor's current email, with a fresh link, so a corrected address is the one emailed.
-  const { invitationNeedsCurrentEmail } = await import("@/lib/personal-investment-link-model");
   if (invitationNeedsCurrentEmail({ invitationEmail: current.email ?? null, personEmail: row.persons?.email ?? null, accepted: Boolean(current.accepted_at), connected: Boolean(row.investor_user_id) })) {
     const personEmail = String(row.persons.email).trim().toLowerCase();
     const { data: moved, error: moveErr } = await db().from("fund_invitations").update({ email: personEmail, token: crypto.randomUUID().replace(/-/g, "") })

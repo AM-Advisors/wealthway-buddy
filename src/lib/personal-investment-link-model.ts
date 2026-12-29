@@ -43,3 +43,16 @@ export function invitationNeedsCurrentEmail(input: { invitationEmail: string | n
   if (!current || input.accepted || input.connected) return false;
   return current !== String(input.invitationEmail ?? "").trim().toLowerCase();
 }
+
+/**
+ * Whether a resend must renew the link first. An expired link is renewed whether or not it was already
+ * accepted, so an emailed link always opens; a turned-off invitation is never renewed here. Renewal changes
+ * only the link and its expiry: the recipient, acceptance and connected account stay as recorded.
+ */
+export function personalLinkRenewal(inv: { status: string | null; expiresAt: string | null; acceptedAt: string | null }, nowIso: string): { accepted: boolean; status: string } | null {
+  const status = String(inv.status ?? "");
+  if (["revoked", "disabled", "declined", "cancelled"].includes(status)) return null;
+  if (!inv.expiresAt || new Date(inv.expiresAt).getTime() > new Date(nowIso).getTime()) return null;
+  const accepted = Boolean(inv.acceptedAt);
+  return { accepted, status: accepted ? (status === "expired" || status === "pending" || !status ? "accepted" : status) : "pending" };
+}
