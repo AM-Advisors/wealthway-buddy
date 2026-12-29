@@ -1,0 +1,10 @@
+# Technical details
+
+- `src/lib/subscription-date-amendment.server.ts` and `src/lib/subscription-amount-amendment.server.ts`: the investor read currently returns `canSign: row.investor_user_id === userId`. Add `signingBlockers: string[]` for the investor audience, computed from the same `gatherFacts(row).requirements` the sign path uses, worded with the shared investor-safe `whatsLeftBeforeSigning` (stalled-investors-model.ts), plus the blocking-exception case as "Your investment is under review". Do not reuse `onboardingSigningBlockers` (staff/manager wording with reasons). Expose it through a small exported helper in `investor-onboarding.server.ts` beside `assertOnboardingSigningVerification` so read and sign share one rule.
+- `src/components/subscription-date-amendment.tsx`, `subscription-amount-amendment.tsx`: when `signingBlockers.length`, render the notice and a link to `/investment/$onboardingId` with `search={{ step: <verification step id> }}` instead of the sign controls; on a sign error matching the gate, invalidate the amendment query and navigate to that step.
+- `src/components/updated-signature-card.tsx` / `investment.$onboardingId.tsx`: one top notice when any panel reports blockers (no page-local missing list: reuse the journey's open-item list per src/components/AGENTS.md).
+- `src/components/investor-dashboard.tsx` and its reader: when an open amendment exists and verification blocks, Continue carries `step` for verification. Confirm first how the next-step card currently describes an open amendment.
+- Check `ClassAgreementsCard` (class-agreements.server.ts line 414 runs the same assert) for the same early-sign pattern and apply the same notice if it shows sign controls before verification.
+- Party amendments and updated-signature requests do not call the verification assert today; leave unchanged.
+- QA sandbox: extend `date-amendment-fixture.ts` / `amount-amendment-fixture.ts` with a blocked-verification state. Tests beside the existing amendment tests.
+- No schema change.
