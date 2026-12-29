@@ -86,11 +86,11 @@ export async function syncRelatedPartyVerification(
   const { applyPersonKycLinkSession } = await import("@/lib/person-kyc-link.server");
   const { fetchDiditSessionDecision } = await import("@/lib/didit.server");
 
-  const applyVerifiedSession = async (sessionId: string, opts: { requireMatch?: boolean; loginUserId?: string | null; fallbackDateOfBirth?: string | null } = {}) => {
+  const applyVerifiedSession = async (sessionId: string, opts: { loginUserId?: string | null; fallbackDateOfBirth?: string | null } = {}) => {
     const decision: any = await fetchDiditSessionDecision(sessionId);
     if (!decision) fail("That verification session could not be loaded right now. Try again in a moment.");
-    if (opts.requireMatch && !sessionMatchesRelatedPerson(decision, person)) {
-      fail("That verification session does not match this person's email or date of birth, so nothing was synced.");
+    if (!sessionMatchesRelatedPerson(decision, person)) {
+      fail("That verification session does not match this person's saved details, so nothing was synced.");
     }
     await applyPersonKycLinkSession(sessionId);
     if (String(decision.status ?? "").toLowerCase() !== "approved") {
@@ -109,7 +109,7 @@ export async function syncRelatedPartyVerification(
 
   // Explicit session reference provided
   if (input.sessionId?.trim()) {
-    return applyVerifiedSession(input.sessionId.trim(), { requireMatch: true });
+    return applyVerifiedSession(input.sessionId.trim());
   }
 
   // Already fully verified on the person record: ensure relationship status and readiness are in step
@@ -123,7 +123,6 @@ export async function syncRelatedPartyVerification(
   const direct = await findSessionForPerson(person.id, person.user_id ?? null);
   if (direct.sessionId) {
     return applyVerifiedSession(direct.sessionId, {
-      requireMatch: false,
       loginUserId: direct.loginUserId,
       fallbackDateOfBirth: direct.fallbackDob,
     });
@@ -173,7 +172,6 @@ export async function syncRelatedPartyVerification(
         const matchedSession = await findSessionForPerson(match.id, match.user_id ?? null);
         if (matchedSession.sessionId) {
           return applyVerifiedSession(matchedSession.sessionId, {
-            requireMatch: true,
             loginUserId: null,
             fallbackDateOfBirth: matchedSession.fallbackDob,
           });

@@ -58,19 +58,45 @@ export function pickUniqueVerifiedMatch<T extends RelatedPersonIdentity>(
   return { match: null, conflict: true };
 }
 
-/** Same guard as main-investor sync: a provider session must match the person's DOB or email. */
+/**
+ * Verifies a provider session belongs to this exact person:
+ * - Rejects any contradiction between the verified ID document and the person's
+ *   saved date of birth or legal name.
+ * - Requires positive structured ownership: exact email match on the session's
+ *   contact fields, matching vendor_data ("person:<id>"), or matching DOB +
+ *   full legal name.
+ */
 export function sessionMatchesRelatedPerson(
   decision: Record<string, any> | null | undefined,
-  person: { email?: string | null; date_of_birth?: string | null },
+  person: { id?: string | null; email?: string | null; date_of_birth?: string | null; legal_first_name?: string | null; legal_last_name?: string | null },
 ): boolean {
   if (!decision) return false;
   const id = (Array.isArray(decision["id_verifications"]) ? decision["id_verifications"][0] : decision["id_verification"]) ?? {};
-  const dob = isoDate(String(id?.date_of_birth ?? ""));
+  const decDob = isoDate(String(id?.date_of_birth ?? ""));
+  const decFirst = norm(id?.first_name);
+  const decLast = norm(id?.last_name);
+
   const pDob = isoDate(person.date_of_birth);
-  const dobOk = Boolean(dob && pDob && dob === pDob);
+  const pFirst = norm(person.legal_first_name);
+  const pLast = norm(person.legal_last_name);
   const pEmail = norm(person.email);
-  const emailOk = Boolean(pEmail && JSON.stringify(decision).toLowerCase().includes(pEmail));
-  return dobOk || emailOk;
+
+  // Reject contradictory saved identity facts even if another field matches.
+  if (pDob && decDob && pDob !== decDob) return false;
+  if (pFirst && decFirst && pFirst !== decFirst) return false;
+  if (pLast && decLast && pLast !== decLast) return false;
+
+  const decEmails = [
+    decision["contact_details"]?.email,
+    decision["email"],
+    id?.email,
+  ].map((e) => norm(typeof e === "string" ? e : null)).filter(Boolean);
+
+  const emailOk = Boolean(pEmail && decEmails.includes(pEmail));
+  const vendorOk = Boolean(person.id && String(decision["vendor_data"] ?? "").trim() === `person:${person.id}`);
+  const dobAndNameOk = Boolean(pDob && decDob && pDob === decDob && pFirst && pLast && decFirst === pFirst && decLast === pLast);
+
+  return emailOk || vendorOk || dobAndNameOk;
 }
 
 /** Whether a related-party row can still pull a completed verification result. */

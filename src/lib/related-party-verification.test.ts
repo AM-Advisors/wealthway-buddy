@@ -30,15 +30,29 @@ describe("related-party verification rules", () => {
     expect(pickUniqueVerifiedMatch(target, [{ ...pending, id: "p-acct", hasApprovedAccountCheck: true }]).match?.id).toBe("p-acct");
   });
 
-  it("verifies a provider session belongs to the related person by DOB or email", () => {
+  it("verifies a provider session belongs to the related person and rejects conflicting identities", () => {
     const decision = {
       status: "Approved",
-      id_verification: { date_of_birth: "1988-04-12" },
+      vendor_data: "person:p-sydney",
+      id_verification: { first_name: "Sydney", last_name: "Ross", date_of_birth: "1988-04-12" },
       contact_details: { email: "sydneyjross@gmail.com" },
     };
-    expect(sessionMatchesRelatedPerson(decision, { email: "SydneyJRoss@gmail.com" })).toBe(true);
-    expect(sessionMatchesRelatedPerson(decision, { date_of_birth: "1988-04-12" })).toBe(true);
-    expect(sessionMatchesRelatedPerson(decision, { email: "someoneelse@example.com", date_of_birth: "1975-02-02" })).toBe(false);
+    // Exact email match with blank DOB and matching name
+    expect(sessionMatchesRelatedPerson(decision, { email: "SydneyJRoss@gmail.com", legal_first_name: "Sydney", legal_last_name: "Ross" })).toBe(true);
+    // Matching DOB + full legal name
+    expect(sessionMatchesRelatedPerson(decision, { legal_first_name: "Sydney", legal_last_name: "Ross", date_of_birth: "1988-04-12" })).toBe(true);
+    // Exact vendor_data ownership when saved fields agree
+    expect(sessionMatchesRelatedPerson(decision, { id: "p-sydney", legal_first_name: "Sydney", legal_last_name: "Ross" })).toBe(true);
+    // Rejects matching email when saved DOB conflicts
+    expect(sessionMatchesRelatedPerson(decision, { email: "sydneyjross@gmail.com", date_of_birth: "1990-01-01" })).toBe(false);
+    // Rejects matching email when saved legal name conflicts
+    expect(sessionMatchesRelatedPerson(decision, { email: "sydneyjross@gmail.com", legal_first_name: "Jordan", legal_last_name: "Ross" })).toBe(false);
+    // Rejects DOB-only match without matching legal name
+    expect(sessionMatchesRelatedPerson(decision, { date_of_birth: "1988-04-12" })).toBe(false);
+    // Rejects substring email match
+    expect(sessionMatchesRelatedPerson(decision, { email: "ross@gmail.com" })).toBe(false);
+    // Rejects vendor_data match if saved DOB conflicts
+    expect(sessionMatchesRelatedPerson(decision, { id: "p-sydney", date_of_birth: "1975-02-02" })).toBe(false);
   });
 
   it("shows Sync verification result and Re-invite only when applicable", () => {
