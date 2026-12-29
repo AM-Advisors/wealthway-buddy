@@ -6,6 +6,7 @@ import {
 
 export const QA_COMPANY_CHECK_FNS = ["companyCheckCardFn", "runCompanyLookupFn", "sendFullCompanyCheckFn", "syncCompanyCheckFn", "attachCompanyCheckFn", "runCompanyCheckFn"] as const;
 export const QA_COMPANY_ONBOARDING_ID = "0c000000-0000-4000-8000-0000000000c1";
+export const QA_RETIREMENT_ONBOARDING_ID = "0c000000-0000-4000-8000-0000000000c2";
 
 const told: ToldDetails = { legalName: "Blake Example LLC", entityType: "llc", jurisdiction: "Delaware", formed: "2019-03-04", address: "9 Sample Street, Austin, TX, 78701", taxLast4: "6789" };
 const registryCompany = { company_name: "BLAKE EXAMPLE, LLC", registration_number: "7654321", company_type: "Limited Liability Company", registry_status: "active", incorporation_date: "2019-04-03", registered_address: "1 Example Way, Dover, DE, 19901", region: "DE", country_code: "US", tax_number: "12-3456789", data_resolved: true, fetch_status: "resolved", registry_ownership_status: "not_requested", officers: [{ name: "AVERY EXAMPLE", designation: "Manager", is_active: true }] };
@@ -37,6 +38,10 @@ const add = (st: State, method: CheckMethod, status: CheckStatus, over: Partial<
 };
 
 export function qaCompanyCheckCall(name: string, data: any, state: { companyCheck?: State; role?: string }) {
+  if (data?.onboardingId === QA_RETIREMENT_ONBOARDING_ID) {
+    if (name === "companyCheckCardFn") return { isCompany: false };
+    throw new Error("Retirement accounts do not need a business check.");
+  }
   if (data?.onboardingId !== QA_COMPANY_ONBOARDING_ID) throw new Error("Only the fictional company investor is available.");
   const st = (state.companyCheck ??= createQaCompanyCheck());
   const staff = state.role === "staff";

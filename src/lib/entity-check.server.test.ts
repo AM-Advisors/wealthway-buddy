@@ -50,8 +50,10 @@ vi.mock("@/lib/investor-onboarding.server", () => ({
 vi.mock("@/lib/didit.server", () => ({ fetchDiditSessionDecision: state.fetchDecision }));
 vi.mock("@/lib/ops-slack-notify.server", () => ({ notifyVerificationConfirmation: state.notify }));
 vi.mock("@/lib/email-templates/send-email", () => ({ sendTemplateEmail: state.sendEmail }));
+vi.mock("@/lib/person-identity.server", () => ({ personIdentityCheck: async () => ({ status: "approved" }) }));
 
 import { applyCompanyCheckNotice, attachCompanyCheck, companyCheckCard, sendFullCompanyCheck } from "./entity-check.server";
+import { missingInfo, runAutomaticEntityVerification } from "./prior-verification.server";
 
 const registry = { company_name: "BLAKE EXAMPLE LLC", registration_number: "7654321", data_resolved: true, fetch_status: "resolved" };
 const decision = (status: string) => ({ status, session_kind: "business", registry_checks: [{ company: registry, warnings: [] }], aml_screenings: [{ status: "Approved", total_hits: 0, hits: [] }] });
@@ -68,6 +70,16 @@ beforeEach(() => {
 });
 
 describe("who may open the company check", () => {
+  it.each(["ira", "retirement_plan"])("does not ask a %s investor for a business check, even with a legacy pending check", async (profileType) => {
+    state.tables["investment_profiles"]![0].profile_type = profileType;
+    state.tables["entity_verifications"] = [{ id: "ev", profile_id: PROFILE, kyb_status: "review", entity_aml_status: "approved" }];
+    expect(await companyCheckCard("u", ONBOARDING)).toEqual({ isCompany: false });
+    expect(await missingInfo("u", ONBOARDING)).toMatchObject({ entity: null, kyb: null, entityAml: null, canDecideEntity: false, kyc: "approved" });
+    await expect(runAutomaticEntityVerification("u", ONBOARDING)).rejects.toThrow();
+    expect(state.tables["entity_verifications"]![0].kyb_status).toBe("review");
+    expect(state.tables["entity_check_results"]).toHaveLength(0);
+    expect(state.sendEmail).not.toHaveBeenCalled();
+  });
   it("refuses the investor", async () => {
     state.role = "investor";
     await expect(companyCheckCard("u", ONBOARDING)).rejects.toThrow("Only Harmonious or this fund's managers");

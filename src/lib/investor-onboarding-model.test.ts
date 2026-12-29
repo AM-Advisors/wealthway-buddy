@@ -88,6 +88,15 @@ describe("invitations", () => {
 });
 
 describe("returning-investor reuse", () => {
+  it.each(["ira", "retirement_plan"])("requires personal identity and screening, not business verification, for %s", (profileType) => {
+    const rows = req({
+      person: { personId: "p1", kycStatus: null, amlStatus: "review" },
+      profile: { profileId: "pr1", profileType, kybStatus: "review", entityAmlStatus: "approved" },
+    });
+    expect(state(rows, "entity_verification")).toBe("not_applicable");
+    expect(state(rows, "identity_verification")).toBe("missing");
+    expect(state(rows, "aml")).toBe("review_required");
+  });
   it("reuses only what is currently valid", () => {
     expect(reuseState("verified", null, NOW)).toBe("valid");
     expect(reuseState("verified", "2026-01-01T00:00:00Z", NOW)).toBe("refresh_required");

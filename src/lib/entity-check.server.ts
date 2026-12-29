@@ -14,10 +14,10 @@ import {
 } from "@/lib/entity-check-model";
 import { lookupEligibility, trustPath, TRUST_PATH_LABEL } from "@/lib/investing-party-model";
 import { ownersApply } from "@/lib/entity-owners";
+import { PERSONAL_PROFILE_TYPES } from "@/lib/profile-kind";
 
 const API = "https://verification.didit.me";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const NOT_COMPANY = ["individual", "joint"];
 
 async function db() {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -41,7 +41,7 @@ async function company(d: any, profileId: string | null) {
   const { data: profile, error } = await d.from("investment_profiles")
     .select("id, profile_type, legal_name, display_label, details, address_line1, address_line2, city, region, postal_code, country, tax_id_type, tax_id_last4, person_id, trust_registered").eq("id", profileId).maybeSingle();
   if (error) throw new Error("The investor's company details could not be loaded.");
-  if (!profile || NOT_COMPANY.includes(String(profile.profile_type))) return null;
+  if (!profile || PERSONAL_PROFILE_TYPES.has(String(profile.profile_type))) return null;
   const { data: ev } = await d.from("entity_verifications").select("*").eq("profile_id", profile.id).maybeSingle();
   return { profile, ev: ev ?? null };
 }

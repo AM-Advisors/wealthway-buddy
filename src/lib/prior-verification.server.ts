@@ -8,6 +8,7 @@
  *  - business (KYB) details go to Harmonious review, with entity screening rerun.
  */
 import { assertOnboardingAccess } from "@/lib/investor-onboarding.server";
+import { PERSONAL_PROFILE_TYPES } from "@/lib/profile-kind";
 
 const DIDIT = "https://verification.didit.me/v2";
 async function db() {
@@ -49,7 +50,7 @@ async function access(userId: string, onboardingId: string) {
 async function entityProfile(d: any, profileId: string | null) {
   if (!profileId) return null;
   const { data: p } = await d.from("investment_profiles").select("id, profile_type, legal_name, details, address_line1, address_line2, city, region, postal_code, country").eq("id", profileId).maybeSingle();
-  if (!p || ["individual", "joint"].includes(String(p.profile_type))) return null;
+  if (!p || PERSONAL_PROFILE_TYPES.has(String(p.profile_type))) return null;
   const { data: ev } = await d.from("entity_verifications").select("*").eq("profile_id", p.id).maybeSingle();
   return { profile: p, ev };
 }

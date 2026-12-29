@@ -1,9 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { QA_COMPANY_ONBOARDING_ID, qaCompanyCheckCall } from "./entity-check-fixture";
+import { QA_COMPANY_ONBOARDING_ID, QA_RETIREMENT_ONBOARDING_ID, qaCompanyCheckCall } from "./entity-check-fixture";
 
 const data = { onboardingId: QA_COMPANY_ONBOARDING_ID };
 
 describe("fictional company check", () => {
+  it("never offers or runs a business check for the fictional retirement account", () => {
+    const state: any = { role: "staff" };
+    const retirement = { onboardingId: QA_RETIREMENT_ONBOARDING_ID };
+    expect(qaCompanyCheckCall("companyCheckCardFn", retirement, state)).toEqual({ isCompany: false });
+    expect(() => qaCompanyCheckCall("runCompanyCheckFn", retirement, state)).toThrow("Retirement accounts do not need a business check.");
+    expect(state.companyCheck).toBeUndefined();
+  });
   it("asks a person to pick when two companies share the name, then keeps every check", () => {
     const state: any = { role: "manager" };
     expect(qaCompanyCheckCall("runCompanyLookupFn", data, state)).toMatchObject({ status: "candidates" });
