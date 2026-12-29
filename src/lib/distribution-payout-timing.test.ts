@@ -9,6 +9,8 @@ import {
   payoutTimingLockedReason,
   payoutTimingSummary,
   payoutTimingValues,
+  addPayoutDate,
+  teamDateOptions,
 } from "./distribution-payout-timing";
 
 const lines = [
@@ -271,5 +273,18 @@ describe("investor date choice", () => {
         choice: "2027-01-15",
       }),
     ).toMatch(/Choose a new payment date/);
+  });
+});
+
+describe("teamDateOptions and addPayoutDate", () => {
+  it("gives fund managers and Harmonious today and future set dates for unpaid lines only", () => {
+    expect(teamDateOptions({ timing: "set_dates", dates: ["2026-12-28", "2026-12-29", "2027-01-05"], today: "2026-12-29", paid: false })).toEqual(["2026-12-29", "2027-01-05"]);
+    expect(teamDateOptions({ timing: "set_dates", dates: ["2026-12-29", "2027-01-05"], today: "2026-12-29", paid: true })).toEqual([]);
+    expect(teamDateOptions({ timing: "as_ready", dates: ["2027-01-05"], today: "2026-12-29", paid: false })).toEqual([]);
+  });
+  it("adds a valid new date in sorted order and rejects duplicates or invalid dates", () => {
+    expect(addPayoutDate(["2027-01-15", "2026-12-30"], "2027-01-05")).toEqual({ dates: ["2026-12-30", "2027-01-05", "2027-01-15"], error: null });
+    expect(addPayoutDate(["2026-12-30"], "2026-12-30").error).toMatch(/already/);
+    expect(addPayoutDate(["2026-12-30"], "not-a-date").error).toMatch(/valid date/);
   });
 });

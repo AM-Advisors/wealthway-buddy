@@ -23,14 +23,17 @@ import {
   PAYOUT_TIMINGS,
   PAYOUT_TIMING_HELP,
   PAYOUT_TIMING_LABELS,
+  addPayoutDate,
   isPayoutTiming,
   normalizePayoutDates,
   payoutGroups,
   payoutTimingError,
   payoutTimingSummary,
+  teamDateOptions,
   type PayoutLine,
   type PayoutTiming,
 } from "@/lib/distribution-payout-timing";
+import { Input } from "@/components/ui/input";
 
 export type PayoutTimingValue = {
   timing: PayoutTiming | null;
@@ -202,6 +205,8 @@ export function PayoutTimingCard({
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState<PayoutTimingValue>(start);
   const [busy, setBusy] = useState(false);
+  const [newDate, setNewDate] = useState("");
+  const [addingDate, setAddingDate] = useState(false);
   const groups = payoutGroups({
     timing: batch.payoutTiming,
     dates: batch.payoutDates,
@@ -211,6 +216,33 @@ export function PayoutTimingCard({
   });
   const problem = timingValueError(value);
   const setDates = batch.payoutTiming === "set_dates";
+
+  async function quickAddDate() {
+    const merged = addPayoutDate(batch.payoutDates, newDate);
+    if (merged.error) {
+      toast.error(merged.error);
+      return;
+    }
+    setAddingDate(true);
+    try {
+      await save({
+        data: {
+          batchId: batch.id,
+          timing: "set_dates",
+          dates: merged.dates,
+          note: null,
+          investorsChoose: batch.investorsChooseDate,
+        },
+      });
+      toast.success(`Added ${nice(newDate)} to this distribution's payment dates.`);
+      setNewDate("");
+      onSaved();
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setAddingDate(false);
+    }
+  }
 
   async function submit() {
     if (problem || !value.timing) return;
@@ -264,8 +296,8 @@ export function PayoutTimingCard({
           {setDates && (
             <p className="text-sm text-muted-foreground">
               {batch.investorsChooseDate
-                ? "Investors can choose their date once the distribution is approved."
-                : "The fund sets each investor's date."}
+                ? "Investors can choose their date once approved. You can also set any investor's date directly in the list below."
+                : "Set each investor's date directly in the list below."}
             </p>
           )}
         </div>
@@ -330,40 +362,63 @@ export function PayoutTimingCard({
           ))}
         </ul>
       )}
-      {setDates && canEdit && (
-        <SetInvestorDate batch={batch} lines={lines} names={names} onSaved={onSaved} />
+      {setDates && canEdit && !editing && (
+        <div className="flex flex-wrap items-end gap-2 border-t pt-3">
+          <div>
+            <Label htmlFor={`quick-add-date-${batch.id}`} className="text-xs">
+              Need another date?
+            </Label>
+            <Input
+              id={`quick-add-date-${batch.id}`}
+              type="date"
+              className="h-9 w-44"
+              value={newDate}
+              onChange={(e) => setNewDate(e.target.value)}
+            />
+          </div>
+          <Button size="sm" variant="outline" disabled={addingDate || !newDate} onClick={quickAddDate}>
+            {addingDate ? "Adding…" : "Add date"}
+          </Button>
+        </div>
       )}
     </section>
   );
 }
 
-/** The fund team sets one investor's date, for example after the investor replies by email. */
-function SetInvestorDate({
-  batch,
-  lines,
-  names,
+/** Inline picker for one investor's requested payment date on a set-dates distribution. */
+export function InlinePayoutDatePicker({
+  lineId,
+  investorName,
+  dates,
+  choice,
+  paid,
+  canEdit,
   onSaved,
 }: {
-  batch: Batch;
-  lines: PayoutLine[];
-  names: Record<string, string>;
+  lineId: string;
+  investorName: string;
+  dates: string[];
+  choice: string | null;
+  paid: boolean;
+  canEdit: boolean;
   onSaved: () => void;
 }) {
   const save = useServerFn(setInvestorPayoutDateFn);
-  const unpaid = lines.filter((l) => l.netCents > 0 && !l.paid);
-  const dates = batch.payoutDates.filter((d) => d >= todayIso());
-  const [lineId, setLineId] = useState("");
-  const [date, setDate] = useState("");
   const [busy, setBusy] = useState(false);
-  if (unpaid.length === 0 || dates.length === 0) return null;
-  const current = unpaid.find((l) => l.id === lineId)?.choice ?? null;
+  const options = teamDateOptions({ timing: "set_dates", dates, today: todayIso(), paid });
+  const NONE = "__none__";
 
-  async function submit(next: string | null) {
+  if (!canEdit || paid || options.length === 0) {
+    return <span className="text-sm text-muted-foreground">{choice ? nice(choice) : "Not chosen"}</span>;
+  }
+
+  async function handleChange(val: string) {
+    const next = val === NONE ? null : val;
+    if (next === choice) return;
     setBusy(true);
     try {
       await save({ data: { lineId, date: next } });
-      toast.success(next ? `Payment date set to ${nice(next)}.` : "Payment date choice cleared.");
-      setDate("");
+      toast.success(next ? `${investorName}: payment date set to ${nice(next)}.` : `${investorName}: payment date cleared.`);
       onSaved();
     } catch (e) {
       toast.error((e as Error).message);
@@ -373,47 +428,18 @@ function SetInvestorDate({
   }
 
   return (
-    <div className="space-y-2 border-t pt-3">
-      <p className="text-sm font-medium">Set a date for an investor</p>
-      <p className="text-sm text-muted-foreground">
-        Use this when an investor tells you their date another way. The choice is kept with your
-        name and the time.
-      </p>
-      <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
-        <Select value={lineId} onValueChange={setLineId}>
-          <SelectTrigger aria-label="Investor">
-            <SelectValue placeholder="Choose investor" />
-          </SelectTrigger>
-          <SelectContent>
-            {unpaid.map((l) => (
-              <SelectItem key={l.id} value={l.id}>
-                {names[l.id] ?? "Investor"}
-                {l.choice ? ` · ${nice(l.choice)}` : ""}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <Select value={date} onValueChange={setDate}>
-          <SelectTrigger aria-label="Payment date">
-            <SelectValue placeholder="Choose date" />
-          </SelectTrigger>
-          <SelectContent>
-            {dates.map((d) => (
-              <SelectItem key={d} value={d}>
-                {nice(d)}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <Button size="sm" disabled={busy || !lineId || !date} onClick={() => submit(date)}>
-          Set date
-        </Button>
-      </div>
-      {lineId && current ? (
-        <Button size="sm" variant="ghost" disabled={busy} onClick={() => submit(null)}>
-          Clear this investor's choice
-        </Button>
-      ) : null}
-    </div>
+    <Select value={choice && options.includes(choice) ? choice : NONE} disabled={busy} onValueChange={handleChange}>
+      <SelectTrigger aria-label={`Payment date for ${investorName}`} className="h-8 w-40">
+        <SelectValue placeholder="Choose date" />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectItem value={NONE}>{choice ? "Clear choice" : "Not chosen"}</SelectItem>
+        {options.map((d) => (
+          <SelectItem key={d} value={d}>
+            {nice(d)}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   );
 }

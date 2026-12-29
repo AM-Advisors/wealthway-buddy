@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { DistributionsWorkspace } from "@/components/distributions-workspace";
-import { ManagerDistributions } from "@/components/manager-distributions";
+import { DistributionInfoRequests } from "@/components/distribution-info-requests";
+import { useDistributionWorkflow } from "@/components/distribution-batch-actions";
 import { InvestorInfoConfirmations } from "@/components/investor-info-confirmations";
 import { EnterForInvestor } from "@/components/distribution-investor-entry";
 import { toast } from "sonner";
@@ -23,8 +23,8 @@ import { DISTRIBUTION_KIND_LABELS, CASH_DISTRIBUTION_FEE_CENTS, K1_FEE_CENTS, sa
 import { buildDistributionSheetPdf, buildInvestorStatementsZip, type SheetExtra } from "@/components/distribution-sheet-pdf";
 import { completeSaleFigures, enrichDistributionRows, investedTotalCents } from "@/lib/distributions-inkind-model";
 import { deliverFile } from "@/lib/deliver-file";
-import { DISTRIBUTION_TYPES, DISTRIBUTION_TYPE_LABELS, type DistributionType } from "@/lib/distributions-model";
-import { PayoutTimingCard, PayoutTimingFields, timingValueError, type PayoutTimingValue } from "@/components/payout-timing";
+import { DISTRIBUTION_TYPES, DISTRIBUTION_TYPE_LABELS, OPERATIONS_STAGE_LABELS, type DistributionType } from "@/lib/distributions-model";
+import { InlinePayoutDatePicker, PayoutTimingCard, PayoutTimingFields, timingValueError, type PayoutTimingValue } from "@/components/payout-timing";
 import { isPayoutTiming, payoutTimingSummary } from "@/lib/distribution-payout-timing";
 
 const usd = (c: number | null | undefined) => c == null ? "-" : (c / 100).toLocaleString("en-US", { style: "currency", currency: "USD" });
@@ -169,6 +169,15 @@ function DistributionDetail({ batchId, fundId, mode, isStaff, onClose }: { batch
   const recordTransfer = useServerFn(recordShareTransferFn);
   const q = useQuery({ queryKey: ["distribution-sheet", batchId], queryFn: () => load({ data: { batchId } }) });
   const refresh = () => { q.refetch(); qc.invalidateQueries({ queryKey: ["fund-distributions", fundId] }); };
+  const [search, setSearch] = useState("");
+  const [stageFilter, setStageFilter] = useState("all");
+  const [dateFilter, setDateFilter] = useState("all");
+  const workflow = useDistributionWorkflow({
+    batchId, offeringId: fundId, mode,
+    enabled: Boolean(q.data?.canRunDistribution),
+    managerApproved: Boolean(q.data?.batch?.managerApproved),
+    onChanged: refresh,
+  });
   if (q.isPending) return <p className="text-sm text-muted-foreground">Loading sheet…</p>;
   if (q.isError) return <p className="text-sm" role="alert">{(q.error as Error).message}</p>;
   const { batch: b, rows, deductions } = q.data;
@@ -176,6 +185,16 @@ function DistributionDetail({ batchId, fundId, mode, isStaff, onClose }: { batch
   const hasCash = b.kind !== "shares";
   const approved = ["approved", "executing", "completed"].includes(b.status);
   const investedCents = investedTotalCents(rows);
+  const setDates = b.payoutTiming === "set_dates";
+  const filteredRows = rows.filter((r) => {
+    if (search.trim() && !r.investor.toLowerCase().includes(search.trim().toLowerCase())) return false;
+    if (stageFilter !== "all" && workflow.lineById.get(r.lineId)?.stage !== stageFilter) return false;
+    if (setDates && dateFilter !== "all") {
+      if (dateFilter === "__none__" && r.payoutDateChoice) return false;
+      if (dateFilter !== "__none__" && r.payoutDateChoice !== dateFilter) return false;
+    }
+    return true;
+  });
 
   async function exportSheet() {
     const XLSX = await import("xlsx");
@@ -219,6 +238,7 @@ function DistributionDetail({ batchId, fundId, mode, isStaff, onClose }: { batch
     { l: "Calculated", done: true },
     { l: "Wire / share accounts verified", done: rows.every((r) => (!hasCash || r.cashCents <= 0 || r.destinationVerified) && (!hasShares || !(r.shares ?? 0) || !!r.shareDestination)) },
     { l: "Manager approved", done: b.managerApproved },
+    { l: "Withholding reviewed", done: Boolean(workflow.wsBatch?.withholdingReviewed) },
     { l: "Final approval", done: b.finalApproved },
     { l: "Sent & confirmed", done: b.status === "completed" },
   ];
@@ -245,6 +265,15 @@ function DistributionDetail({ batchId, fundId, mode, isStaff, onClose }: { batch
           <div><dt className="text-muted-foreground">Actual distribution date(s)</dt><dd>{b.actualSentDates.length ? b.actualSentDates.join(", ") : "Not recorded"}</dd></div>
         </dl>
         <p className="text-sm text-muted-foreground">The prepared date is when the calculation was created. Actual dates come from recorded investor bank transfers, not approval, sale or fee-payment dates. Different investors may be paid on different dates.</p>
+        <ol className="flex flex-wrap gap-2 text-xs">{steps.map((s, i) => <li key={s.l}><Badge variant={s.done ? "default" : "outline"}>{i + 1}. {s.l}{s.done ? " ✓" : ""}</Badge></li>)}</ol>
+        {(mode === "client" || q.data.canRunDistribution) && workflow.approvalBar}
+        <div className="flex flex-wrap gap-2">
+          <SheetPdfButton b={b} rows={rows} hasCash={hasCash} hasShares={hasShares} deductions={deductions} extra={{ fundName: q.data.fundName, carry: q.data.carry, approvals: q.data.approvals }} />
+          {hasCash && <StatementsButton b={b} rows={rows} deductions={deductions} extra={{ fundName: q.data.fundName, carry: q.data.carry, approvals: q.data.approvals }} />}
+          <Button size="sm" variant="outline" onClick={exportSheet}>Excel</Button>
+          {isStaff && approved && hasCash && <Button size="sm" onClick={downloadBank}>Download bank file</Button>}
+          {isStaff && approved && hasShares && <Button size="sm" onClick={transferLetter}>Share transfer letter</Button>}
+        </div>
         <PayoutTimingCard
           batch={b} approved={approved} canEdit={q.data.canSetTiming} onSaved={refresh}
           names={Object.fromEntries(rows.map((r) => [r.lineId, r.investor]))}
@@ -255,50 +284,117 @@ function DistributionDetail({ batchId, fundId, mode, isStaff, onClose }: { batch
           : <FeeEditor batchId={batchId} feeCents={b.harmoniousFeeCents} paidOn={b.feePaidOn} saleShareCount={b.saleShareCount} salePricePerShare={b.salePricePerShare} showSale={hasCash} onSaved={refresh} />)}
         {hasCash && <SaleDetailsBox b={b} editable={(isStaff || q.data.canEnterDetails) && !approved} batchId={batchId} onSaved={refresh} />}
         {(approved || !isStaff) && deductions.length > 0 && <DeductionsSummary deductions={deductions} />}
-        <ol className="flex flex-wrap gap-2 text-xs">{steps.map((s, i) => <li key={s.l}><Badge variant={s.done ? "default" : "outline"}>{i + 1}. {s.l}</Badge></li>)}</ol>
-        <div className="flex flex-wrap gap-2">
-          <SheetPdfButton b={b} rows={rows} hasCash={hasCash} hasShares={hasShares} deductions={deductions} extra={{ fundName: q.data.fundName, carry: q.data.carry, approvals: q.data.approvals }} />
-          {hasCash && <StatementsButton b={b} rows={rows} deductions={deductions} extra={{ fundName: q.data.fundName, carry: q.data.carry, approvals: q.data.approvals }} />}
-          <Button size="sm" variant="outline" onClick={exportSheet}>Excel</Button>
-          {isStaff && approved && hasCash && <Button size="sm" onClick={downloadBank}>Download bank file</Button>}
-          {isStaff && approved && hasShares && <Button size="sm" onClick={transferLetter}>Share transfer letter</Button>}
+        {b.managerApproved && <DistributionInfoRequests batchId={batchId} />}
+        <div className="space-y-3 border-t pt-4">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h3 className="text-sm font-semibold">Investors and payments ({filteredRows.length} of {rows.length})</h3>
+              <p className="text-xs text-muted-foreground">Amounts, requested payment dates, bank verification and payment recording in one place. No money is sent from here.</p>
+            </div>
+            <div className="flex flex-wrap items-end gap-2">
+              <Input aria-label="Search investor" className="h-9 w-48" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search investor" />
+              {q.data.canRunDistribution && (
+                <Select value={stageFilter} onValueChange={setStageFilter}>
+                  <SelectTrigger aria-label="Filter by status" className="h-9 w-44"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All statuses</SelectItem>
+                    {Object.entries(OPERATIONS_STAGE_LABELS).map(([k, label]) => <SelectItem key={k} value={k}>{label}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              )}
+              {setDates && (
+                <Select value={dateFilter} onValueChange={setDateFilter}>
+                  <SelectTrigger aria-label="Filter by payment date" className="h-9 w-40"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All dates</SelectItem>
+                    <SelectItem value="__none__">Not chosen</SelectItem>
+                    {b.payoutDates.map((d) => <SelectItem key={d} value={d}>{d}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              )}
+            </div>
+          </div>
+          <ul className="divide-y rounded-md border" aria-label="Investors and payments">
+            {filteredRows.map((r) => {
+              const wsLine = workflow.lineById.get(r.lineId);
+              const paid = r.actualSentDates.length > 0 || ["submitted", "confirmed"].includes(r.paymentState);
+              return (
+                <li key={r.lineId} className="space-y-2.5 p-3">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-medium">{r.investor}</span>
+                        <Badge variant={wsLine?.stage === "exception" ? "destructive" : "outline"} className="capitalize">
+                          {wsLine?.stageLabel ?? r.paymentState.replaceAll("_", " ")}
+                        </Badge>
+                        {hasCash && r.cashCents > 0 && (
+                          r.destinationVerified
+                            ? <Badge variant="secondary">Wire: {r.destination}</Badge>
+                            : r.bankDetailsInReview
+                              ? <Badge variant="outline">Wire waiting for verification</Badge>
+                              : <Badge variant="destructive">Wire not verified</Badge>
+                        )}
+                        {wsLine && !wsLine.identityVerified && <Badge variant="outline">Identity needed</Badge>}
+                        {r.shareTransfer && <Badge variant="outline">Shares {r.shareTransfer}</Badge>}
+                      </div>
+                      <p className="text-sm text-muted-foreground">
+                        <span className="font-medium text-foreground">{usd(r.netCents)} net</span>
+                        {hasCash && <> · {usd(r.cashCents)} cash · {usd(r.withholdingCents)} withheld</>}
+                        {hasShares && <> · {r.shares?.toLocaleString() ?? 0} shares ({usd(r.shareValueCents)})</>}
+                        {" · "}{usd(r.paidInCents ?? 0)} invested ({r.ownershipPct}%)
+                      </p>
+                      {r.enteredAmount && (
+                        <p className="text-xs text-muted-foreground">
+                          Amount entered by {r.enteredAmount.byRole === "manager" ? "fund manager" : "Harmonious"} · calculated {usd(r.enteredAmount.originalCents)}
+                        </p>
+                      )}
+                      {hasShares && (r.shares ?? 0) > 0 && (
+                        <div className="text-xs text-muted-foreground">
+                          Share account: {r.shareDestination ?? (isStaff && !approved ? <ShareDest onSave={async (d) => { try { await setDest({ data: { lineId: r.lineId, destination: d } }); refresh(); } catch (e) { err(e); } }} /> : <Badge variant="destructive">Needed</Badge>)}
+                        </div>
+                      )}
+                    </div>
+                    {setDates && (
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs text-muted-foreground">Payment date</span>
+                        <InlinePayoutDatePicker
+                          lineId={r.lineId}
+                          investorName={r.investor}
+                          dates={b.payoutDates}
+                          choice={r.payoutDateChoice}
+                          paid={paid}
+                          canEdit={q.data.canSetTiming}
+                          onSaved={refresh}
+                        />
+                      </div>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {q.data.canEnterDetails && (
+                      <EnterForInvestor
+                        row={r}
+                        fundId={q.data.offeringId}
+                        cashOnly={b.kind === "cash"}
+                        showRecordLink={mode === "client"}
+                        dateConfig={{ setDates, dates: b.payoutDates, choice: r.payoutDateChoice, paid, canEdit: q.data.canSetTiming }}
+                        onSaved={refresh}
+                      />
+                    )}
+                    {workflow.renderRowActions(r.lineId)}
+                    {isStaff && approved && (r.shares ?? 0) > 0 && r.shareTransfer !== "confirmed" && <>
+                      <Button size="sm" variant="outline" onClick={async () => { try { await recordTransfer({ data: { lineId: r.lineId, event: "instructed" } }); refresh(); } catch (e) { err(e); } }}>Instructed</Button>
+                      <Button size="sm" variant="outline" onClick={async () => { const ref = window.prompt("Custodian confirmation reference"); if (!ref) return; try { await recordTransfer({ data: { lineId: r.lineId, event: "confirmed", confirmationRef: ref } }); refresh(); } catch (e) { err(e); } }}>Confirmed</Button>
+                    </>}
+                  </div>
+                </li>
+              );
+            })}
+            {filteredRows.length === 0 && <li className="p-4 text-center text-sm text-muted-foreground">No matching investors.</li>}
+          </ul>
+          <p className="text-xs text-muted-foreground">Bank details can be entered by the investor or, for them, by the fund manager or Harmonious, and are confirmed before use. Cash payments count as paid only after the bank transfer is recorded, matched and posted.</p>
         </div>
-        <Table>
-          <TableHeader><TableRow>
-            <TableHead>Investor</TableHead><TableHead>Investment amount</TableHead><TableHead>Own %</TableHead>{hasCash && <TableHead>Cash</TableHead>}{hasShares && <TableHead>Shares</TableHead>}
-            <TableHead>Withholding</TableHead><TableHead>Net</TableHead>{hasCash && <TableHead>Wire</TableHead>}{hasShares && <TableHead>Share account</TableHead>}<TableHead>Status</TableHead>{q.data.canEnterDetails && <TableHead>Enter for investor</TableHead>}
-          </TableRow></TableHeader>
-          <TableBody>{rows.map((r) => (
-            <TableRow key={r.lineId}>
-              <TableCell>{r.investor}</TableCell><TableCell className="whitespace-nowrap">{usd(r.paidInCents ?? 0)}</TableCell><TableCell>{r.ownershipPct}%</TableCell>
-              {hasCash && <TableCell>{usd(r.cashCents)}{r.enteredAmount && <div className="text-xs text-muted-foreground">Entered by {r.enteredAmount.byRole === "manager" ? "fund manager" : "Harmonious"} · calculated {usd(r.enteredAmount.originalCents)}</div>}</TableCell>}
-              {hasShares && <TableCell>{r.shares?.toLocaleString() ?? 0}<div className="text-xs text-muted-foreground">{usd(r.shareValueCents)}</div></TableCell>}
-              <TableCell>{usd(r.withholdingCents)}</TableCell><TableCell>{usd(r.netCents)}</TableCell>
-              {hasCash && <TableCell>{r.cashCents > 0 ? (r.destinationVerified ? <span className="text-sm">{r.destination}</span> : (r.bankDetailsInReview ? <Badge variant="outline">Waiting for verification</Badge> : <Badge variant="destructive">Not verified</Badge>)) : "-"}</TableCell>}
-              {hasShares && <TableCell>{(r.shares ?? 0) > 0 ? (r.shareDestination ?? (isStaff && !approved ? <ShareDest onSave={async (d) => { try { await setDest({ data: { lineId: r.lineId, destination: d } }); refresh(); } catch (e) { err(e); } }} /> : <Badge variant="destructive">Needed</Badge>)) : "-"}</TableCell>}
-              <TableCell className="space-y-1">
-                <span className="text-xs capitalize">{r.paymentState.replaceAll("_", " ")}{r.shareTransfer ? ` · shares ${r.shareTransfer}` : ""}</span>
-                {isStaff && approved && (r.shares ?? 0) > 0 && r.shareTransfer !== "confirmed" && <div className="flex gap-1">
-                  <Button size="sm" variant="outline" onClick={async () => { try { await recordTransfer({ data: { lineId: r.lineId, event: "instructed" } }); refresh(); } catch (e) { err(e); } }}>Instructed</Button>
-                  <Button size="sm" variant="outline" onClick={async () => { const ref = window.prompt("Custodian confirmation reference"); if (!ref) return; try { await recordTransfer({ data: { lineId: r.lineId, event: "confirmed", confirmationRef: ref } }); refresh(); } catch (e) { err(e); } }}>Confirmed</Button>
-                </div>}
-              </TableCell>
-              {q.data.canEnterDetails && <TableCell><EnterForInvestor row={r} fundId={q.data.offeringId} cashOnly={b.kind === "cash"} showRecordLink={mode === "client"} onSaved={refresh} /></TableCell>}
-            </TableRow>))}
-          </TableBody>
-        </Table>
-        <p className="text-xs text-muted-foreground">Bank details can be entered by the investor or, for them, by the fund manager; Harmonious verifies them before use. Cash payments are marked paid only after the bank reference is recorded and reconciled below.</p>
-        <section aria-labelledby={`dist-approvals-${batchId}`} className="space-y-3 border-t pt-4">
-          <h3 id={`dist-approvals-${batchId}`} className="text-sm font-semibold">{mode === "harmonious" ? "Approvals and payment recording" : "Review and approve"}</h3>
-          {mode === "harmonious" ? <DistributionsWorkspace batchId={batchId} offeringId={fundId} /> : <>
-            <ManagerDistributions offeringId={fundId} batchId={batchId} />
-            {q.data.canRunDistribution ? <div className="space-y-2 pt-2">
-              <h3 className="text-sm font-semibold">Reviews, bank details and payment recording</h3>
-              <p className="text-sm text-muted-foreground">Everything else this distribution needs, in order. No money is sent from here.</p>
-              <DistributionsWorkspace batchId={batchId} offeringId={fundId} />
-            </div> : null}
-          </>}
-        </section>
+        {workflow.exceptionsSection}
+        {workflow.historyDialog}
       </CardContent>
     </Card>
   );

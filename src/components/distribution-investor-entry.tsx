@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useQueryClient } from "@tanstack/react-query";
 import { ConfirmPayoutDetails, payoutDetailsKey } from "@/components/confirm-payout-details";
+import { InlinePayoutDatePicker } from "@/components/payout-timing";
 import { fileToBase64 } from "@/components/fund-tabs/shared";
 import { enterInvestorAmountFn, requestPaymentInstructionFn } from "@/lib/distributions.functions";
 
@@ -24,10 +25,18 @@ export type EntryRow = {
   enteredAmount: { originalCents: number; byRole: string; reason: string | null } | null;
 };
 
+export type EntryDateConfig = {
+  setDates: boolean;
+  dates: string[];
+  choice: string | null;
+  paid: boolean;
+  canEdit: boolean;
+};
+
 const usd = (c: number) => (c / 100).toLocaleString("en-US", { style: "currency", currency: "USD" });
 
 /** Fund manager or Harmonious enters one investor's amount and bank details. Nothing is sent or paid. */
-export function EnterForInvestor({ row, fundId, cashOnly, showRecordLink, onSaved }: { row: EntryRow; fundId: string; cashOnly: boolean; showRecordLink: boolean; onSaved: () => void }) {
+export function EnterForInvestor({ row, fundId, cashOnly, showRecordLink, dateConfig, onSaved }: { row: EntryRow; fundId: string; cashOnly: boolean; showRecordLink: boolean; dateConfig?: EntryDateConfig; onSaved: () => void }) {
   const [open, setOpen] = useState(false);
   const saveAmount = useServerFn(enterInvestorAmountFn);
   const saveBank = useServerFn(requestPaymentInstructionFn);
@@ -83,6 +92,22 @@ export function EnterForInvestor({ row, fundId, cashOnly, showRecordLink, onSave
             <DialogDescription>Saving here does not send anything to the investor and does not pay anything.</DialogDescription>
           </DialogHeader>
 
+          {dateConfig?.setDates && (
+            <section className="space-y-2 rounded-md border p-3">
+              <h3 className="text-sm font-semibold">Requested payment date</h3>
+              <p className="text-sm text-muted-foreground">Pick which of this distribution's dates the investor wants. Saved with your name and time; never sends money.</p>
+              <InlinePayoutDatePicker
+                lineId={row.lineId}
+                investorName={row.investor}
+                dates={dateConfig.dates}
+                choice={dateConfig.choice}
+                paid={dateConfig.paid}
+                canEdit={dateConfig.canEdit}
+                onSaved={onSaved}
+              />
+            </section>
+          )}
+
           {cashOnly && (
             <section className="space-y-3 rounded-md border p-3">
               <h3 className="text-sm font-semibold">Amount for this investor</h3>
@@ -137,7 +162,7 @@ export function EnterForInvestor({ row, fundId, cashOnly, showRecordLink, onSave
           {showRecordLink && row.onboardingId && (
             <section className="space-y-2 rounded-md border p-3">
               <h3 className="text-sm font-semibold">Contact details and tax form</h3>
-              <p className="text-sm text-muted-foreground">Correct the mailing address, phone or email and add a signed tax form on the investor's record. Payment dates are set in the payment timing section above.</p>
+              <p className="text-sm text-muted-foreground">Correct the mailing address, phone or email and add a signed tax form on the investor's record.</p>
               <Button asChild size="sm" variant="outline"><Link to="/manager/fund/$fundId/investor/$onboardingId" params={{ fundId, onboardingId: row.onboardingId }}>Open investor record</Link></Button>
             </section>
           )}

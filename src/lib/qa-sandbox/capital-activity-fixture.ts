@@ -1,11 +1,11 @@
 import { QA_FUND_ID, QA_FUND_NAME } from "./fictional-data";
 
-export const QA_CAPITAL_ACTIVITY_FNS = ["capitalCallBoardFn", "capitalCallDetailForStaffFn", "fundDistributionsFn", "distributionSheetFn", "managerDistributionBoardFn", "distributionsWorkspaceFn", "sendDistributionManagerReviewFn", "saveDistributionSaleDetailsFn", "enterInvestorAmountFn", "requestPaymentInstructionFn", "decideLineWithholdingFn", "reviewDistributionWithholdingFn", "finalApproveDistributionFn", "distributionExecutionCheckFn", "executeDistributionPaymentFn", "distributionAuditTrailFn", "payoutDetailsStatusFn", "confirmPayoutDetailsFn", "payoutInstructionDocumentUrlFn"] as const;
+export const QA_CAPITAL_ACTIVITY_FNS = ["capitalCallBoardFn", "capitalCallDetailForStaffFn", "fundDistributionsFn", "distributionSheetFn", "managerDistributionBoardFn", "distributionsWorkspaceFn", "managerApproveDistributionFn", "sendDistributionManagerReviewFn", "saveDistributionSaleDetailsFn", "setDistributionPayoutTimingFn", "setInvestorPayoutDateFn", "enterInvestorAmountFn", "requestPaymentInstructionFn", "decideLineWithholdingFn", "reviewDistributionWithholdingFn", "finalApproveDistributionFn", "distributionExecutionCheckFn", "executeDistributionPaymentFn", "distributionAuditTrailFn", "payoutDetailsStatusFn", "confirmPayoutDetailsFn", "payoutInstructionDocumentUrlFn"] as const;
 const call = { id: "qa-capital-call", title: "Fictional follow-on capital call", status: "requested", callNumber: 1, version: 1, investors: 1, calledCents: 1000000, receivedCents: 0, feeCents: 0, dueDate: "2026-12-31", noticeDate: "2026-12-24", canApprove: true, purpose: "Fictional follow-on investment" };
 const batch = { id: "qa-distribution", title: "Fictional return of capital", status: "completed", kind: "cash", declaredCents: 500000, cashCents: 500000, harmoniousFeeCents: 0, feeCents: 0, preparedAt: "2026-12-24", payoutTiming: "as_received", payoutDates: [], payoutTimingNote: null, paymentDate: null, actualSentDates: [], investorsChooseDate: false, shareCount: null, saleShareCount: null, salePricePerShare: null };
 
 /** A fictional draft the fund manager can fill in: sale details, one investor's amount and bank details. In memory only. */
-const draft: Record<string, any> = { ...batch, id: "qa-distribution-draft", title: "Fictional draft distribution", status: "proposed", declaredCents: 300000, cashCents: 300000, managerApproved: false, finalApproved: false, feeApproved: false, custodianCostCents: 0, feePaidOn: null, feeNote: null, saleCompany: null, saleShareClass: null, saleDate: null, saleBuyer: null, saleProceedsCents: null, openingBalanceCents: null, bankBalanceCents: null, bankBalanceOn: null, payoutTiming: null };
+const draft: Record<string, any> = { ...batch, id: "qa-distribution-draft", title: "Fictional draft distribution", status: "proposed", declaredCents: 300000, cashCents: 300000, managerApproved: false, finalApproved: false, feeApproved: false, custodianCostCents: 0, feePaidOn: null, feeNote: null, saleCompany: null, saleShareClass: null, saleDate: null, saleBuyer: null, saleProceedsCents: null, openingBalanceCents: null, bankBalanceCents: null, bankBalanceOn: null, payoutTiming: "set_dates", payoutDates: ["2026-12-30", "2027-01-15"], investorsChooseDate: true };
 const row = (lineId: string, investor: string, cents: number) => ({
   lineId, investor, onboardingId: `qa-ob-${lineId}`, ownershipPct: Math.round((cents / 300000) * 10000) / 100, cashCents: cents, shares: null, shareValueCents: null,
   withholdingCents: 0, netCents: cents, paidInCents: cents * 10, priorDistributionsCents: 0, destination: null as string | null, destinationVerified: false, shareDestination: null,
@@ -60,9 +60,33 @@ export function handleQaCapitalActivity(fn: string, data: any, role: string): un
       return { instruction: { maskedAccount: `••••${String(data?.destination?.accountNumber ?? "").slice(-4)}` }, changeId: "qa-change", highRisk: false, changedFields: [], enteredForInvestor: true };
     }
     case "distributionSheetFn":
-      if (data?.batchId === draft["id"]) return { batch: { ...draft }, rows: draftRows.map((r) => ({ ...r })), deductions: [], fundName: QA_FUND_NAME, carry: null, approvals: [], canSetTiming: false, canApproveFee: role === "staff", canEnterDetails: role !== "investor" && !work.finalApproved, canRunDistribution: role !== "investor", offeringId: QA_FUND_ID, isStaff: role === "staff" };
+      if (data?.batchId === draft["id"]) return { batch: { ...draft, payoutDates: [...draft["payoutDates"]] }, rows: draftRows.map((r) => ({ ...r })), deductions: [], fundName: QA_FUND_NAME, carry: null, approvals: [], canSetTiming: role !== "investor", canApproveFee: role === "staff", canEnterDetails: role !== "investor" && !work.finalApproved, canRunDistribution: role !== "investor", offeringId: QA_FUND_ID, isStaff: role === "staff" };
       if (data?.batchId !== batch.id) throw new Error("Only the fictional distribution is available.");
       return { batch: { ...batch }, rows: [], deductions: [], fundName: QA_FUND_NAME, carry: 0, approvals: [], canSetTiming: false };
+    case "setDistributionPayoutTimingFn": {
+      notInvestor(role);
+      if (data?.batchId !== draft["id"]) throw new Error("Only the fictional draft can be changed.");
+      draft["payoutTiming"] = data?.timing ?? "set_dates";
+      draft["payoutDates"] = Array.isArray(data?.dates) ? [...data.dates].sort() : [];
+      draft["payoutTimingNote"] = data?.note ?? null;
+      if (data?.investorsChoose != null) draft["investorsChooseDate"] = Boolean(data.investorsChoose);
+      log("distribution_payout_timing_changed", role);
+      return { ok: true, unchanged: false };
+    }
+    case "setInvestorPayoutDateFn": {
+      notInvestor(role);
+      const r = lineOf(data?.lineId);
+      r.payoutDateChoice = data?.date ?? null;
+      log("distribution_payout_date_chosen", role);
+      return { ok: true, unchanged: false };
+    }
+    case "managerApproveDistributionFn": {
+      notInvestor(role);
+      if (data?.batchId !== draft["id"]) throw new Error("Only the fictional draft can be approved.");
+      draft["managerApproved"] = true;
+      log("distribution_manager_approved", role);
+      return { ok: true, informationNeeded: 0, informationRequested: 0 };
+    }
     case "managerDistributionBoardFn": return {
       batches: [{
         id: draft["id"], offeringId: QA_FUND_ID, title: draft["title"], status: draft["status"], distributionType: "return_of_capital",

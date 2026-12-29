@@ -261,6 +261,33 @@ export function investorDateOptions(input: {
   return normalizePayoutDates(input.dates).filter((d) => d > today);
 }
 
+/** Dates a fund manager or Harmonious may assign to an unpaid investor: today or later. */
+export function teamDateOptions(input: {
+  timing: string | null | undefined;
+  dates?: readonly string[] | null | undefined;
+  today: string;
+  paid: boolean;
+}): string[] {
+  if (input.timing !== "set_dates" || input.paid) return [];
+  const today = input.today.slice(0, 10);
+  return normalizePayoutDates(input.dates).filter((d) => d >= today);
+}
+
+/** Merge one new date into a distribution's set dates without duplicates. */
+export function addPayoutDate(
+  existing: readonly string[] | null | undefined,
+  nextDate: string,
+): { dates: string[]; error: string | null } {
+  const trimmed = nextDate.trim();
+  if (!validDate(trimmed)) return { dates: normalizePayoutDates(existing), error: "Pick a valid date." };
+  const current = normalizePayoutDates(existing);
+  if (current.includes(trimmed)) return { dates: current, error: "That date is already on this distribution." };
+  if (current.length >= MAX_PAYOUT_DATES) {
+    return { dates: current, error: `Pick no more than ${MAX_PAYOUT_DATES} payment dates.` };
+  }
+  return { dates: normalizePayoutDates([...current, trimmed]), error: null };
+}
+
 /**
  * Whether a payment date may be chosen for one investor. Choosing a date is a plan
  * only: it never approves or makes a payment.
