@@ -31,7 +31,7 @@ export type SubmissionNotice = {
   once?: boolean;
   /** Recorded by the platform (sync, webhook, reconciliation), not a person's action. */
   automatic?: boolean;
-  /** Header word in place of "New submission", e.g. "Action required" for platform-raised review work. */
+  /** Header word in place of "Action required" when the immediate event needs a more specific label. */
   heading?: string;
 };
 
@@ -51,9 +51,9 @@ export function investorEventTitle(event: string, partyName: string | null | und
   return f(who, automatic);
 }
 
-/** Who-did-it line: never "someone"; platform-recorded items say so. Pure, for tests. */
+/** Who-did-it line: never "someone"; platform-recorded items show only the event time. Pure, for tests. */
 export function actorLine(n: { completed?: boolean; submitter: string | null; automatic?: boolean; when: string }): string {
-  if (n.automatic || !n.submitter) return `Recorded automatically by Harmonious · ${n.when}`;
+  if (n.automatic || !n.submitter) return n.when;
   return `${n.completed ? "Completed" : "Submitted"} by ${n.submitter} · ${n.when}`;
 }
 
@@ -84,12 +84,12 @@ export function dedupeKey(n: Pick<SubmissionNotice, "kind" | "ref" | "offeringId
 /** Only the allow-listed fields ever reach Slack. Pure, for tests. */
 export function buildMessage(n: { title: string; place: string; submitter: string | null; mention: string | null; url: string; when: string; completed?: boolean; automatic?: boolean; heading?: string }) {
   const tag = n.mention ?? "_No Operations owner assigned._";
-  const head = n.completed ? "Completed" : (n.heading ?? "New submission");
+  const head = n.completed ? "Completed" : (n.heading ?? "Action required");
   const text = `${tag} ${head} · ${n.place}`;
   return {
     text,
     blocks: [
-      { type: "section", text: { type: "mrkdwn", text: `${tag} *${head} - ${n.place}*\n${n.title}` } },
+      { type: "section", text: { type: "mrkdwn", text: `${tag} *${head} · ${n.place}*\n${n.title}` } },
       { type: "context", elements: [{ type: "mrkdwn", text: actorLine(n) }] },
       { type: "actions", elements: [{ type: "button", text: { type: "plain_text", text: "Open in Harmonious" }, url: n.url }] },
     ],
@@ -338,7 +338,7 @@ export async function notifyComplianceClear(n: { personId: string; personName: s
       unfurl_links: false,
       text,
       blocks: [
-        { type: "section", text: { type: "mrkdwn", text: `*KYC/AML fully clear - ${n.personName}*\n${place}` } },
+        { type: "section", text: { type: "mrkdwn", text: `*KYC/AML fully clear · ${n.personName}*\n${place}` } },
         { type: "context", elements: [{ type: "mrkdwn", text: `Identity check and screening both approved · ${when}` }] },
         { type: "actions", elements: [{ type: "button", text: { type: "plain_text", text: "Open in Harmonious" }, url }] },
       ],
