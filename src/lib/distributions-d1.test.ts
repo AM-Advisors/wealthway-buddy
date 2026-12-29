@@ -122,8 +122,8 @@ describe("D1 capability authorization", () => {
     expect(staffCapabilityError(capabilitiesFor(["super_admin"]), "manager_approve")).not.toBeNull();
     expect(staffCapabilityError(capabilitiesFor(["super_admin"]), "investor_confirm")).not.toBeNull();
   });
-  it("managers cannot execute, reconcile, post, reverse or override", () => {
-    for (const a of ["execute", "reconcile", "post", "request_reversal", "approve_reversal", "resolve_exception"] as const) {
+  it("managers cannot reconcile, post or reverse (accounting stays with Harmonious)", () => {
+    for (const a of ["reconcile", "approve_reconciliation", "post", "request_reversal", "approve_reversal"] as const) {
       expect(canActOnDistribution("manager", a).allowed).toBe(false);
     }
   });

@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 
-/** Staff resolve an investment's open issues right on the investor page, using the existing resolve action (note required). */
+/** Staff and the fund's own manager resolve an investment's open issues right on the investor page, using the existing resolve action (note required). */
 export function ResolveExceptionsDialog({ onboardingId, open, onOpenChange, onResolved }: { onboardingId: string; open: boolean; onOpenChange: (open: boolean) => void; onResolved: () => void }) {
   const list = useServerFn(openExceptionsFn);
   const resolve = useServerFn(resolveExceptionFn);
@@ -20,7 +20,7 @@ export function ResolveExceptionsDialog({ onboardingId, open, onOpenChange, onRe
 
   const submit = async (id: string) => {
     const resolution = (notes[id] ?? "").trim();
-    if (resolution.length < 2) { toast.error("Add a short note saying how it was resolved."); return; }
+    if (resolution.length < 10) { toast.error("Say how it was resolved (at least 10 characters)."); return; }
     setBusy(id);
     try {
       await resolve({ data: { exceptionId: id, resolution } });
@@ -40,7 +40,7 @@ export function ResolveExceptionsDialog({ onboardingId, open, onOpenChange, onRe
       <DialogContent className="max-w-lg">
         <DialogHeader>
           <DialogTitle>Resolve open issues</DialogTitle>
-          <DialogDescription>Say how each issue was resolved. The note is saved to this investment's history.</DialogDescription>
+          <DialogDescription>Say how each issue was resolved. The note is saved to this investment's history. If more was received than the commitment on file, first correct the commitment in Details, or note which investment the extra belongs to.</DialogDescription>
         </DialogHeader>
         {q.isLoading ? <p className="text-sm text-muted-foreground">Loading issues…</p>
           : q.isError ? <p className="text-sm text-destructive">{String((q.error as Error)?.message ?? "Couldn't load the open issues.")}</p>

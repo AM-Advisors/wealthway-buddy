@@ -563,7 +563,21 @@ export function staffCapabilityError(
   return null;
 }
 
-/** Who may do what. Managers never bypass Harmonious final approval. */
+/** What the fund's own manager may do on a distribution in a fund they manage. */
+export const MANAGER_DISTRIBUTION_ACTIONS: ReadonlySet<DistributionAction> = new Set<DistributionAction>([
+  "prepare", "request", "review", "manager_approve", "final_approve", "review_withholding", "correct", "cancel", "resolve_exception", "execute",
+]);
+
+/**
+ * Nobody acts on their own investment's payment: a manager who is also an investor in the
+ * fund cannot decide withholding, confirm bank details, release a hold or record a payment
+ * on their own line.
+ */
+export function ownInvestmentError(actorUserId: string, investorUserId: string | null | undefined): string | null {
+  return investorUserId && String(investorUserId) === actorUserId ? "You cannot do this on your own investment. Another manager of this fund or Harmonious needs to." : null;
+}
+
+/** Who may do what. */
 export function canActOnDistribution(
   role: DistributionActorRole,
   action: DistributionAction,
@@ -576,12 +590,13 @@ export function canActOnDistribution(
   }
   if (role === "manager") {
     // One approval: the fund's manager may give the approval Harmonious would otherwise give.
-    if (action === "prepare" || action === "request" || action === "manager_approve" || action === "final_approve") {
-      return { allowed: true };
-    }
+    // The fund's own manager runs the distribution end to end: review, withholding, corrections,
+    // exceptions and recording a payment already sent by the fund's bank. Accounting steps
+    // (reconciling, posting, reversing) stay with Harmonious.
+    if (MANAGER_DISTRIBUTION_ACTIONS.has(action)) return { allowed: true };
     return {
       allowed: false,
-      reason: "A fund manager cannot review, send, or correct a distribution.",
+      reason: "Reconciling, posting and reversing a payment are done by Harmonious accounting.",
     };
   }
   if (role === "investor" && action === "investor_confirm") return { allowed: true };

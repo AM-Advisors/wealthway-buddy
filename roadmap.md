@@ -2042,3 +2042,12 @@
 ## Distribution manager-review action
 - [x] Show a notification-only action after recorded review; 54 focused tests and fictional desktop/phone click-through pass.
 - Live email delivery and publishing remain unrequested.
+
+## Fund managers run their fund without Harmonious (approved Dec 29)
+- [x] Distribution: managers review, decide and review withholding, correct, cancel, resolve exceptions, record a payment as sent and open the history for their own fund; accounting (matching, posting, reversals, formal notice) stays with Harmonious.
+- [x] Investor bank details: separate Confirm step on the investor record and the distribution entry window; managers release an unconfirmed-investor hold with a reason.
+- [x] Investor checks: managers decide company or trust checks (single-fund investors only) and resolve blocking issues such as received-more-than-expected; screening and uploaded tax forms were already manager-capable and are now labeled that way.
+- [x] What's left list on the fund's Investors screen, with bulk identity check links.
+- [x] Tests for the new rules and a fictional desktop/phone manager walkthrough pass.
+- [ ] Two recorded screen errors (invitation link Dec 28, investor capital page Dec 29): the record keeps no detail, so the cause is not identified; needs a reproduction or the person's description.
+- [ ] Not published; no signed-in check as a real manager; no live 1836 record changed by this work.

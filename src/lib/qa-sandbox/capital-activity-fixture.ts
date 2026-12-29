@@ -1,6 +1,6 @@
 import { QA_FUND_ID, QA_FUND_NAME } from "./fictional-data";
 
-export const QA_CAPITAL_ACTIVITY_FNS = ["capitalCallBoardFn", "capitalCallDetailForStaffFn", "fundDistributionsFn", "distributionSheetFn", "managerDistributionBoardFn", "distributionsWorkspaceFn", "sendDistributionManagerReviewFn", "saveDistributionSaleDetailsFn", "enterInvestorAmountFn", "requestPaymentInstructionFn"] as const;
+export const QA_CAPITAL_ACTIVITY_FNS = ["capitalCallBoardFn", "capitalCallDetailForStaffFn", "fundDistributionsFn", "distributionSheetFn", "managerDistributionBoardFn", "distributionsWorkspaceFn", "sendDistributionManagerReviewFn", "saveDistributionSaleDetailsFn", "enterInvestorAmountFn", "requestPaymentInstructionFn", "decideLineWithholdingFn", "reviewDistributionWithholdingFn", "finalApproveDistributionFn", "distributionExecutionCheckFn", "executeDistributionPaymentFn", "distributionAuditTrailFn", "payoutDetailsStatusFn", "confirmPayoutDetailsFn"] as const;
 const call = { id: "qa-capital-call", title: "Fictional follow-on capital call", status: "requested", callNumber: 1, version: 1, investors: 1, calledCents: 1000000, receivedCents: 0, feeCents: 0, dueDate: "2026-12-31", noticeDate: "2026-12-24", canApprove: true, purpose: "Fictional follow-on investment" };
 const batch = { id: "qa-distribution", title: "Fictional return of capital", status: "completed", kind: "cash", declaredCents: 500000, cashCents: 500000, harmoniousFeeCents: 0, feeCents: 0, preparedAt: "2026-12-24", payoutTiming: "as_received", payoutDates: [], payoutTimingNote: null, paymentDate: null, actualSentDates: [], investorsChooseDate: false, shareCount: null, saleShareCount: null, salePricePerShare: null };
 
@@ -13,6 +13,18 @@ const row = (lineId: string, investor: string, cents: number) => ({
   enteredAmount: null as null | { originalCents: number; byRole: string; reason: string | null },
 });
 const draftRows = [row("qa-line-1", "Jordan Example", 200000), row("qa-line-2", "Example Family Trust", 100000)];
+/** Fictional progress of the draft through reviews, bank-detail confirmation and payment recording. In memory only. */
+const work = {
+  withholding: new Map<string, "review_required" | "reviewer_set">(draftRows.map((r) => [r.lineId, "review_required"])),
+  withholdingReviewed: false, finalApproved: false,
+  bank: new Map<string, { masked: string; bankName: string; status: "pending_verification" | "approved"; enteredBy: string }>(),
+  paid: new Set<string>(),
+  events: [] as { id: string; event: string; actor_role: string; reason: string | null; created_at: string }[],
+};
+const log = (event: string, role: string, reason: string | null = null) => { work.events.push({ id: `qa-event-${work.events.length + 1}`, event, actor_role: role === "staff" ? "harmonious" : "manager", reason, created_at: new Date().toISOString() }); };
+const lineOf = (lineId: unknown) => { const r = draftRows.find((x) => x.lineId === lineId); if (!r) throw new Error("That distribution line was not found."); return r; };
+const notInvestor = (role: string) => { if (role === "investor") throw new Error("Forbidden: you do not have authority over this fund's distributions."); };
+const masked = (b: { masked: string; bankName: string; status: string } | undefined, want: string) => b && b.status === want ? { id: "qa-instruction", version: 1, method: "wire", label: null, beneficiaryName: "Fictional holder", bankName: b.bankName, country: "US", currency: "USD", maskedAccount: b.masked, maskedRouting: null, status: b.status, verificationStatus: b.status === "approved" ? "verified" : "unverified", effectiveDate: null, coolingOffUntil: null } : null;
 
 /** Fictional examples. Only the modeled draft entries change, in memory; everything else stays blocked. */
 export function handleQaCapitalActivity(fn: string, data: any, role: string): unknown {
@@ -43,10 +55,12 @@ export function handleQaCapitalActivity(fn: string, data: any, role: string): un
       if (!r || data?.offeringId !== QA_FUND_ID) throw new Error("Only the fictional investors are available.");
       if (role === "investor") throw new Error("Only Harmonious or this fund's manager can enter details for this investor.");
       r.bankDetailsInReview = true;
+      work.bank.set(r.lineId, { masked: `••••${String(data?.destination?.accountNumber ?? "").slice(-4)}`, bankName: String(data?.destination?.bankName ?? "Fictional Bank"), status: "pending_verification", enteredBy: role });
+      log("payment_instruction_requested", role);
       return { instruction: { maskedAccount: `••••${String(data?.destination?.accountNumber ?? "").slice(-4)}` }, changeId: "qa-change", highRisk: false, changedFields: [], enteredForInvestor: true };
     }
     case "distributionSheetFn":
-      if (data?.batchId === draft["id"]) return { batch: { ...draft }, rows: draftRows.map((r) => ({ ...r })), deductions: [], fundName: QA_FUND_NAME, carry: null, approvals: [], canSetTiming: false, canApproveFee: role === "staff", canEnterDetails: role !== "investor", offeringId: QA_FUND_ID, isStaff: role === "staff" };
+      if (data?.batchId === draft["id"]) return { batch: { ...draft }, rows: draftRows.map((r) => ({ ...r })), deductions: [], fundName: QA_FUND_NAME, carry: null, approvals: [], canSetTiming: false, canApproveFee: role === "staff", canEnterDetails: role !== "investor" && !work.finalApproved, canRunDistribution: role !== "investor", offeringId: QA_FUND_ID, isStaff: role === "staff" };
       if (data?.batchId !== batch.id) throw new Error("Only the fictional distribution is available.");
       return { batch: { ...batch }, rows: [], deductions: [], fundName: QA_FUND_NAME, carry: 0, approvals: [], canSetTiming: false };
     case "managerDistributionBoardFn": return {
@@ -60,10 +74,90 @@ export function handleQaCapitalActivity(fn: string, data: any, role: string): un
         withholdingCents: r.withholdingCents, netCents: r.netCents, paymentState: r.paymentState,
       })),
     };
-    case "distributionsWorkspaceFn": return {
-      batches: [{ id: draft["id"], title: draft["title"], status: "harmonious_review", distributionType: "return_of_capital", declaredAmountCents: 300000, totalGrossCents: 300000, totalWithholdingCents: 0, totalNetCents: 300000, recipientCount: 2, balances: true, managerApproved: false, finalApproved: false, withholdingReviewed: false }],
-      lines: [], exceptions: [], bankTransactions: [], funds: [],
-    };
+    case "distributionsWorkspaceFn":
+      notInvestor(role);
+      return {
+        batches: [{ id: draft["id"], title: draft["title"], status: work.finalApproved ? "approved" : "harmonious_review", distributionType: "return_of_capital", declaredAmountCents: 300000, totalGrossCents: 300000, totalWithholdingCents: draftRows.reduce((t, r) => t + r.withholdingCents, 0), totalNetCents: draftRows.reduce((t, r) => t + r.netCents, 0), recipientCount: 2, balances: true, managerApproved: Boolean(draft["managerApproved"]), finalApproved: work.finalApproved, withholdingReviewed: work.withholdingReviewed }],
+        lines: draftRows.map((r) => {
+          const b = work.bank.get(r.lineId);
+          const paid = work.paid.has(r.lineId);
+          const stage = paid ? "bank_transfer_recorded" : work.finalApproved ? "approved_for_payment" : "awaiting_approval";
+          return {
+            id: r.lineId, batchId: draft["id"], batchNumber: 1, offeringId: QA_FUND_ID, displayName: r.investor, grossCents: r.cashCents, withholdingCents: r.withholdingCents, netCents: r.netCents,
+            withholdingStatus: work.withholding.get(r.lineId) ?? "", withholdingSuggestedCents: 0,
+            destinationEnding: b?.masked ?? null, destinationStatus: b?.status ?? null, coolingOffActive: false, identityVerified: true, hasInvestorAccount: false,
+            approvalState: work.finalApproved ? "approved" : "draft", paymentState: paid ? "submitted" : "pending", reconciliationState: "none", accountingState: "none",
+            paymentId: paid ? `qa-payment-${r.lineId}` : null, bucket: "in_progress", stage, stageLabel: paid ? "Payment recorded" : work.finalApproved ? "Approved for payment" : "Waiting for approval",
+            matchOutcome: null, reconciliationPrepared: false, reconciliationApproved: false, reversalRequested: false,
+          };
+        }),
+        viewerRole: role === "staff" ? "harmonious" : "manager",
+        exceptions: [], bankTransactions: [], funds: [],
+      };
+    case "decideLineWithholdingFn": {
+      notInvestor(role);
+      const r = lineOf(data?.lineId);
+      if (work.finalApproved) throw new Error("Withholding on an approved distribution is frozen.");
+      if (String(data?.reason ?? "").trim().length < 10) throw new Error("Give a reason of at least 10 characters for this withholding decision.");
+      r.withholdingCents = Number(data?.amountCents ?? 0); r.netCents = r.cashCents - r.withholdingCents;
+      work.withholding.set(r.lineId, "reviewer_set"); work.withholdingReviewed = false;
+      log("distribution_withholding_decided", role, String(data.reason).trim());
+      return { ok: true, netCents: r.netCents };
+    }
+    case "reviewDistributionWithholdingFn": {
+      notInvestor(role);
+      const pending = [...work.withholding.values()].filter((v) => v === "review_required").length;
+      if (pending) throw new Error(`Withholding review required for ${pending} investor line(s): record a reviewer decision first.`);
+      work.withholdingReviewed = true; log("distribution_withholding_reviewed", role);
+      return { ok: true };
+    }
+    case "payoutDetailsStatusFn": {
+      notInvestor(role);
+      const r = draftRows.find((x) => x.onboardingId === data?.onboardingId);
+      if (!r) throw new Error("That investor record was not found.");
+      const b = work.bank.get(r.lineId);
+      return { pending: masked(b, "pending_verification"), approved: masked(b, "approved"), canConfirm: b?.status === "pending_verification", enteredByYou: b?.enteredBy === role, ownInvestment: false };
+    }
+    case "confirmPayoutDetailsFn": {
+      notInvestor(role);
+      const r = draftRows.find((x) => x.onboardingId === data?.onboardingId);
+      const b = r ? work.bank.get(r.lineId) : undefined;
+      if (!r || !b || b.status !== "pending_verification") throw new Error("There are no bank details waiting to be confirmed for this investor.");
+      if (!data?.method) throw new Error("Choose how you checked these bank details.");
+      if (String(data?.note ?? "").trim().length < 8) throw new Error("Add a short note on what you checked (at least 8 characters).");
+      b.status = "approved"; r.destination = b.masked; r.destinationVerified = true; r.bankDetailsInReview = false;
+      log("payment_instruction_approved", role, String(data.note).trim());
+      return { ok: true, selfApproved: b.enteredBy === role, linesUpdated: 1, waitingUntil: null };
+    }
+    case "finalApproveDistributionFn": {
+      notInvestor(role);
+      const blockers: string[] = [];
+      if (!work.withholdingReviewed) blockers.push("Withholding has not been reviewed.");
+      if (draftRows.some((r) => work.bank.get(r.lineId)?.status !== "approved")) blockers.push("Every investor needs confirmed bank details first.");
+      if (blockers.length) throw new Error(blockers.join(" "));
+      work.finalApproved = true; log("distribution_final_approved", role);
+      return { status: "approved" };
+    }
+    case "distributionExecutionCheckFn": {
+      notInvestor(role);
+      const r = lineOf(data?.lineId);
+      const blockers: string[] = [];
+      if (!work.finalApproved) blockers.push("The distribution has not reached final approval.");
+      if (work.bank.get(r.lineId)?.status !== "approved") blockers.push("The payment destination has not been verified.");
+      return { blockers, destination: masked(work.bank.get(r.lineId), "approved"), netCents: r.netCents };
+    }
+    case "executeDistributionPaymentFn": {
+      notInvestor(role);
+      const r = lineOf(data?.lineId);
+      if (!work.finalApproved) throw new Error("The distribution has not reached final approval.");
+      if (work.paid.has(r.lineId)) throw new Error("This distribution already has a live payment; it cannot be sent twice.");
+      if (String(data?.externalReference ?? "").trim().length < 3) throw new Error("Enter the bank's reference for the transfer you initiated outside Harmonious.");
+      work.paid.add(r.lineId); r.paymentState = "submitted"; log("distribution_external_transfer_recorded", role);
+      return { paymentId: `qa-payment-${r.lineId}`, attempt: 1, amountCents: r.netCents };
+    }
+    case "distributionAuditTrailFn":
+      notInvestor(role);
+      return { batch: { id: draft["id"] }, lines: [], payments: [], providerEvents: [], exceptions: [], notices: [], events: work.events.map((e) => ({ ...e })) };
     case "sendDistributionManagerReviewFn":
       if (data?.batchId !== draft["id"] || role !== "staff") throw new Error("Only the fictional staff review is available.");
       return { notification: { recipients: 2, eligible: 2, failed: 0, suppressed: 0, skipped: 0 } };

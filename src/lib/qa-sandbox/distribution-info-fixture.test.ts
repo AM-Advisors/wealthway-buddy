@@ -57,14 +57,14 @@ describe("fictional requests to confirm information before a distribution", () =
 });
 
 describe("fictional payment hold release", () => {
-  it("holds asked investors, and only Harmonious releases the hold with a reason", () => {
+  it("holds asked investors, and Harmonious or the fund manager releases the hold with a reason", () => {
     const s = createQaDistributionInfo();
     handleQaDistributionInfoCall("requestInfoConfirmationsFn", { onboardingIds: null }, s);
     const id = s.rows[1]!.lineId;
     const row = () => (handleQaDistributionInfoCall("infoConfirmationStatusFn", {}, s) as any).rows.find((r: any) => r.onboardingId === id);
     expect(row().held).toBe(true);
-    expect((handleQaDistributionInfoCall("infoConfirmationStatusFn", {}, s, "manager") as any).canReleaseHold).toBe(false);
-    expect(() => handleQaDistributionInfoCall("releaseConfirmationHoldFn", { onboardingId: id, reason: "Confirmed by phone today" }, s, "manager")).toThrow(/only Harmonious/);
+    expect((handleQaDistributionInfoCall("infoConfirmationStatusFn", {}, s, "manager") as any).canReleaseHold).toBe(true);
+    expect(() => handleQaDistributionInfoCall("releaseConfirmationHoldFn", { onboardingId: id, reason: "ok" }, s, "manager")).toThrow(/at least 10 characters/);
     expect(() => handleQaDistributionInfoCall("releaseConfirmationHoldFn", { onboardingId: id, reason: "ok" }, s)).toThrow(/at least 10 characters/);
     expect(handleQaDistributionInfoCall("releaseConfirmationHoldFn", { onboardingId: id, reason: "Confirmed by phone today" }, s)).toEqual({ released: true });
     expect(row()).toMatchObject({ held: false, holdReleased: true, holdReleaseReason: "Confirmed by phone today" });

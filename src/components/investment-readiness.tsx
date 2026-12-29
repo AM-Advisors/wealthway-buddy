@@ -14,7 +14,7 @@ import { fundSetupSummary } from "@/lib/fund-launch-summary";
 import { RecentlyCompleted, useCompletionConfirmations } from "@/components/completion-confirmations";
 import { ViewAsPicker } from "@/components/view-as";
 import { InvestorPerspectiveButton } from "@/components/investor-perspective";
-import { OWNER_LABELS, type ReadinessStatus } from "@/lib/investment-readiness";
+import { ownerLabel, type ReadinessStatus } from "@/lib/investment-readiness";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -23,7 +23,7 @@ import { cn } from "@/lib/utils";
 import { ACTIVE, blockersOf, bucketOf, closeHeadline, isAging, plainStatus, actionText, waitingDetail, toggleStage, waitingLabel, showFundingApproval, type Bucket, type Viewer } from "@/lib/readiness-presentation";
 
 const money = (c: number | null | undefined) => (c ? `$${(c / 100).toLocaleString("en-US")}` : "-");
-const ownerText = (o: string | null | undefined) => (o ? OWNER_LABELS[o as keyof typeof OWNER_LABELS] : "-");
+const ownerText = (o: string | null | undefined, key?: string | null) => ownerLabel(o, key);
 
 function tone(s: ReadinessStatus) {
   if (s === "complete") return "text-muted-foreground";
@@ -77,7 +77,7 @@ function ReadinessHeader({ r, title, subtitle, action }: { r: any; title: string
       </div>
       <div className="grid grid-cols-2 gap-4 border-t pt-4 sm:grid-cols-4">
         <Kv label="Next Action" value={r.terminal ? "Nothing outstanding" : r.nextAction?.label ?? (r.closeReady ? "Ready to close" : "Nothing outstanding")} strong />
-        <Kv label="Owner" value={ownerText(r.terminal ? null : r.nextAction?.owner)} strong />
+        <Kv label="Owner" value={ownerText(r.terminal ? null : r.nextAction?.owner, r.nextAction?.key)} strong />
         <Kv label="Progress" value={`${r.percentComplete}% · ${r.completeCount} of ${r.requiredCount}`} />
         <Kv label="Target Close" value={fmtDate(r.requestedCloseDate)} />
       </div>
@@ -96,7 +96,7 @@ export function AttentionNeeded({ r, viewer, onOpenItem, onOpenAccreditation, fu
         {list.map((i: any) => (
           <li key={i.key} className="grid grid-cols-1 items-center gap-2 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_11rem_12rem] sm:gap-4">
             <div className="min-w-0">
-              <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{i.owner ? `${ownerText(i.owner)} action` : "Action"}</p>
+              <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{i.owner ? `${ownerText(i.owner, i.key)} action` : "Action"}</p>
               <p className="truncate text-sm font-medium">{actionText(i, r.items)}</p>
             </div>
             <div className="min-w-0 space-y-1 sm:text-left">
@@ -152,7 +152,7 @@ export function StageJourney({ r, viewer, defaultOpen = null, onOpenItem }: { r:
                     <li key={i.key} className="flex flex-wrap items-center justify-between gap-2 text-sm">
                       <span className="min-w-0">{onOpenItem ? <Button variant="link" size="sm" className="h-auto whitespace-normal p-0 text-left" onClick={() => onOpenItem(i.key, i.owner)}>{i.label}</Button> : i.label}{viewer !== "manager" && i.reason ? <span className="block text-xs text-muted-foreground">{i.reason}</span> : null}{viewer !== "investor" && !i.reason && waitingDetail(i, r.items) ? <span className="block text-xs text-muted-foreground">{waitingDetail(i, r.items)}</span> : null}</span>
                       <span className="flex items-center gap-2 text-xs">
-                        {i.owner && i.status !== "complete" ? <span className="text-muted-foreground">{ownerText(i.owner)}</span> : null}
+                        {i.owner && i.status !== "complete" ? <span className="text-muted-foreground">{ownerText(i.owner, i.key)}</span> : null}
                         <span className={tone(i.status)}>{plainStatus(i.status, viewer)}</span>
                       </span>
                     </li>

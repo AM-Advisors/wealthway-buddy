@@ -18,7 +18,7 @@
  */
 import { investorDateOptions, investorTimingLabel, payoutDateChoiceError } from "@/lib/distribution-payout-timing";
 import { identityEvidenceWithRecentClear, missingInfoItems } from "@/lib/distribution-info-request";
-import { managerReapprovalStage, basisStaleness, staleBasisOverrideError, payoutSentDateError, periodRefusesDate, payoutDestinationBlockers } from "@/lib/distributions-model";
+import { ownInvestmentError, managerReapprovalStage, basisStaleness, staleBasisOverrideError, payoutSentDateError, periodRefusesDate, payoutDestinationBlockers } from "@/lib/distributions-model";
 import { evaluateWithholding, withholdingDecisionError, type PolicyRule } from "@/lib/withholding-policy";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { onboardingActor, type OnboardingActor } from "@/lib/investor-onboarding.server";
@@ -162,6 +162,19 @@ async function assertCan(userId: string, offeringId: string, action: Distributio
     if (error) forbid(error);
   }
   return { actor, role };
+}
+
+/** Read access to one fund's distribution records: Harmonious, or that fund's own manager. */
+async function assertSee(userId: string, offeringId: string) {
+  const { actor, role } = await roleForOffering(userId, offeringId);
+  if (role !== "harmonious" && role !== "manager") forbid("you do not have authority over this fund's distributions.");
+  return { actor, role };
+}
+
+/** The "preparer cannot check their own work" rule becomes a separate, logged self-approval. */
+async function selfStep(userId: string, action: string, ids: Array<string | null | undefined>, reason?: string) {
+  const { selfApprove } = await import("@/lib/self-approval.server");
+  return selfApprove(userId, action, ids, reason);
 }
 
 async function recordEvent(entry: {
@@ -810,18 +823,23 @@ async function loadWithholdingRules(offeringId: string): Promise<PolicyRule[]> {
  * withholding for a review-required line, with a reason. Totals are re-derived.
  */
 export async function decideLineWithholding(userId: string, input: { lineId: string; amountCents: number; reason: string }) {
-  const actor = await assertStaff(userId, "review_withholding");
   const { data: line } = await db().from("distribution_lines").select("*").eq("id", input.lineId).maybeSingle();
   if (!line) fail("That distribution line was not found.");
   const batch = await batchRow(String(line.batch_id));
+  const { actor, role } = await assertCan(userId, String(batch.offering_id), "review_withholding");
+  const own = ownInvestmentError(actor.userId, line.investor_user_id);
+  if (own) forbid(own);
   if (["approved", "executing", "completed", "superseded", "cancelled"].includes(String(batch.status))) {
     fail("Withholding on an approved distribution is frozen.");
   }
+  const preparedBy = batch.prepared_by ? String(batch.prepared_by) : null;
+  const selfPrepared = preparedBy === actor.userId;
   const err = withholdingDecisionError({
     amountCents: input.amountCents, grossCents: Number(line.gross_cents), reason: input.reason,
-    deciderUserId: actor.userId, preparedBy: batch.prepared_by ? String(batch.prepared_by) : null,
+    deciderUserId: actor.userId, preparedBy: selfPrepared ? null : preparedBy,
   });
   if (err) fail(err);
+  if (selfPrepared) await selfStep(actor.userId, "distribution_withholding_decision", [batch.id, line.id], input.reason);
   const net = Number(line.gross_cents) - input.amountCents - Number(line.fee_cents ?? 0);
   await db().from("distribution_lines").update({
     withholding_cents: input.amountCents, net_cents: net, withholding_status: "reviewer_set",
@@ -840,8 +858,8 @@ export async function decideLineWithholding(userId: string, input: { lineId: str
   await recordEvent({
     offeringId: batch.offering_id, batchId: String(batch.id), distributionLineId: String(line.id),
     event: "distribution_withholding_decided",
-    detail: { policy: line.withholding_policy, suggestedCents: line.withholding_suggested_cents, finalCents: input.amountCents, reason: input.reason.trim() },
-    actorUserId: actor.userId, actorRole: "harmonious",
+    detail: { policy: line.withholding_policy, suggestedCents: line.withholding_suggested_cents, finalCents: input.amountCents, reason: input.reason.trim(), selfApproved: selfPrepared },
+    actorUserId: actor.userId, actorRole: role,
   });
   return { ok: true, netCents: net };
 }
@@ -1398,7 +1416,8 @@ function economicSnapshotFor(batch: any, lines: any[]): EconomicSnapshot {
 /** Harmonious tax reviews the withholding used. Hard-coded rules are an aid, not authority. */
 export async function reviewDistributionWithholding(userId: string, batchId: string) {
   const batch = await batchRow(batchId);
-  const actor = await assertStaff(userId, "review_withholding");
+  const { actor, role: withholdingRole } = await assertCan(userId, String(batch.offering_id), "review_withholding");
+  const withholdingSelfPrepared = Boolean(batch.prepared_by) && String(batch.prepared_by) === actor.userId;
   if (["approved", "executing", "completed", "superseded", "cancelled"].includes(String(batch.status))) {
     fail("Withholding on an approved distribution is frozen.");
   }
@@ -1410,7 +1429,7 @@ export async function reviewDistributionWithholding(userId: string, batchId: str
   const evidence = await Promise.all(((lines ?? []) as any[]).map((l) => identityEvidenceForLine(l, batch)));
   const blockers = withholdingReviewBlockers({
     reviewedBy: actor.userId,
-    preparedBy: batch.prepared_by ? String(batch.prepared_by) : null,
+    preparedBy: withholdingSelfPrepared ? null : batch.prepared_by ? String(batch.prepared_by) : null,
     lines: evidence.map((e) => ({ taxDocument: e.taxDocument, taxDocumentRequired: true })),
   });
   const pending = ((lines ?? []) as any[]).filter((l) => l.withholding_status === "review_required");
@@ -1428,6 +1447,7 @@ export async function reviewDistributionWithholding(userId: string, batchId: str
         .map((w) => ({ type: w.withholding_type, rateBps: w.rate_bps, amountCents: w.amount_cents, basisCents: w.basis_cents, form: w.documentation_form, reason: w.determination_reason })),
     })),
   };
+  if (withholdingSelfPrepared) await selfStep(actor.userId, "distribution_withholding_review", [batchId]);
   await db()
     .from("distribution_batches")
     .update({ withholding_basis: basis, withholding_reviewed_by: actor.userId, withholding_reviewed_at: nowIso() })
@@ -1436,9 +1456,9 @@ export async function reviewDistributionWithholding(userId: string, batchId: str
     offeringId: batch.offering_id,
     batchId,
     event: "distribution_withholding_reviewed",
-    detail: basis,
+    detail: { ...basis, selfApproved: withholdingSelfPrepared },
     actorUserId: actor.userId,
-    actorRole: "harmonious",
+    actorRole: withholdingRole,
   });
   return { ok: true };
 }
@@ -1523,7 +1543,7 @@ export async function requestDistribution(userId: string, batchId: string) {
 
 export async function reviewDistribution(userId: string, batchId: string) {
   const batch = await batchRow(batchId);
-  const { actor } = await assertCan(userId, String(batch.offering_id), "review");
+  const { actor, role: reviewRole } = await assertCan(userId, String(batch.offering_id), "review");
   if (!batch.balances) fail("This distribution does not balance to the cent and cannot be reviewed.");
   // A review is recorded once and never by the person who prepared or requested it.
   if (String(batch.status) !== "proposed" || batch.reviewed_by) {
@@ -1536,11 +1556,11 @@ export async function reviewDistribution(userId: string, batchId: string) {
     "harmonious_review",
     { reviewed_by: actor.userId, reviewed_at: nowIso() },
     actor.userId,
-    "harmonious",
+    reviewRole,
     "distribution_reviewed",
   );
   // The review is already saved. Email delivery is best-effort and never changes approval authority.
-  const notification = await emailManagersApprovalNeeded(batch, actor.userId, "harmonious");
+  const notification = await emailManagersApprovalNeeded(batch, actor.userId, reviewRole);
   return { ...moved, notification };
 }
 
@@ -1721,7 +1741,6 @@ export async function adjustDistributionLine(
     requestedByUserId: string;
   },
 ) {
-  const actor = await assertStaff(userId, "correct");
   const { data: line } = await db()
     .from("distribution_lines")
     .select("*")
@@ -1729,6 +1748,9 @@ export async function adjustDistributionLine(
     .maybeSingle();
   if (!line) fail("That distribution line was not found.");
   const batch = await batchRow(String(line.batch_id));
+  const { actor, role: adjustRole } = await assertCan(userId, String(batch.offering_id), "correct");
+  const ownAdjust = ownInvestmentError(actor.userId, line.investor_user_id);
+  if (ownAdjust) forbid(ownAdjust);
   if (["approved", "executing", "completed", "superseded"].includes(String(batch.status))) {
     fail("An approved distribution is immutable; issue a superseding version instead.");
   }
@@ -1765,7 +1787,7 @@ export async function adjustDistributionLine(
     reason: input.reason,
     detail: { deltaCents: delta, evidence: input.evidencePath },
     actorUserId: actor.userId,
-    actorRole: "harmonious",
+    actorRole: adjustRole,
   });
   return { ok: true, deltaCents: delta };
 }
@@ -1867,14 +1889,16 @@ export async function refreshBatchTotals(batchId: string) {
 /** Second authorized Harmonious human. This is the gate before any money moves. */
 /** Pilot M11: an independent reviewer approves using an older basis, with a reason. */
 export async function approveStaleBasis(userId: string, batchId: string, reason: string) {
-  const actor = await assertStaff(userId, "review");
   const batch = await batchRow(batchId);
+  const { actor, role: staleRole } = await assertCan(userId, String(batch.offering_id), "review");
   if (!batch.basis_stale) fail("This distribution's basis is current; no override is needed.");
   if (["approved", "executing", "completed", "superseded", "cancelled"].includes(String(batch.status))) fail("This distribution is no longer open for changes.");
-  const err = staleBasisOverrideError({ reason, userId: actor.userId, preparedBy: batch.prepared_by ? String(batch.prepared_by) : null });
+  const staleSelf = Boolean(batch.prepared_by) && String(batch.prepared_by) === actor.userId;
+  const err = staleBasisOverrideError({ reason, userId: actor.userId, preparedBy: staleSelf ? null : batch.prepared_by ? String(batch.prepared_by) : null });
   if (err) fail(err);
+  if (staleSelf) await selfStep(actor.userId, "distribution_stale_basis", [batchId], reason);
   await db().from("distribution_batches").update({ basis_override_by: actor.userId, basis_override_at: nowIso(), basis_override_reason: reason.trim() }).eq("id", batchId);
-  await recordEvent({ offeringId: batch.offering_id, batchId, event: "distribution_stale_basis_approved", reason: reason.trim(), detail: batch.basis_stale_detail, actorUserId: actor.userId, actorRole: "harmonious" });
+  await recordEvent({ offeringId: batch.offering_id, batchId, event: "distribution_stale_basis_approved", reason: reason.trim(), detail: batch.basis_stale_detail, actorUserId: actor.userId, actorRole: staleRole });
   return { ok: true };
 }
 
@@ -1971,8 +1995,7 @@ export async function finalApproveDistribution(userId: string, batchId: string) 
 
 export async function supersedeDistribution(userId: string, batchId: string, reason: string) {
   const batch = await batchRow(batchId);
-  await assertCan(userId, String(batch.offering_id), "correct");
-  const actor = await assertStaff(userId, "correct");
+  const { actor, role: supersedeRole } = await assertCan(userId, String(batch.offering_id), "correct");
   if (!reason || reason.trim().length < 8) fail("A correction needs a written reason.");
 
   const { data: created, error } = await db()
@@ -2013,21 +2036,21 @@ export async function supersedeDistribution(userId: string, batchId: string, rea
     reason,
     detail: { replacementBatchId: String(created.id) },
     actorUserId: actor.userId,
-    actorRole: "harmonious",
+    actorRole: supersedeRole,
   });
   return { supersededBy: String(created.id) };
 }
 
 export async function cancelDistribution(userId: string, batchId: string, reason: string) {
   const batch = await batchRow(batchId);
-  const { actor } = await assertCan(userId, String(batch.offering_id), "cancel");
+  const { actor, role: cancelRole } = await assertCan(userId, String(batch.offering_id), "cancel");
   if (!reason || reason.trim().length < 4) fail("Canceling a distribution needs a reason.");
   return moveBatch(
     batch,
     "cancelled",
     { cancelled_at: nowIso(), cancel_reason: reason },
     actor.userId,
-    "harmonious",
+    cancelRole,
     "distribution_cancelled",
     reason,
   );
@@ -2086,10 +2109,10 @@ async function executionFactsForLine(line: any, batch: any) {
 
 /** Read-only: exactly why a payment can or cannot be sent. */
 export async function distributionExecutionCheck(userId: string, lineId: string) {
-  await assertStaff(userId);
   const { data: line } = await db().from("distribution_lines").select("*").eq("id", lineId).maybeSingle();
   if (!line) fail("That distribution line was not found.");
   const batch = await batchRow(String(line.batch_id));
+  await assertSee(userId, String(batch.offering_id));
   const { facts, instruction } = await executionFactsForLine(line, batch);
   return {
     blockers: executionBlockers(facts),
@@ -2122,7 +2145,9 @@ export async function executeDistributionPayment(
     .maybeSingle();
   if (!line) fail("That distribution line was not found.");
   const batch = await batchRow(String(line.batch_id));
-  const { actor } = await assertCan(userId, String(batch.offering_id), "execute");
+  const { actor, role: executeRole } = await assertCan(userId, String(batch.offering_id), "execute");
+  const ownPayment = ownInvestmentError(actor.userId, line.investor_user_id);
+  if (ownPayment) forbid(ownPayment);
   await assertNotParallelPilot(String(batch.offering_id));
   // Economic sent date: defaults to today for a real-time entry; staff may choose the actual date.
   const sentOn = input.sentOn ?? today();
@@ -2251,7 +2276,7 @@ export async function executeDistributionPayment(
       attempt,
     },
     actorUserId: actor.userId,
-    actorRole: "harmonious",
+    actorRole: executeRole,
   });
 
   return { paymentId: String(payment.id), attempt, amountCents: Number(line.net_cents) };
@@ -2843,13 +2868,13 @@ export async function approveDistributionReversal(userId: string, paymentId: str
 
 /** A failed or returned payment is reissued as a new attempt, never rewritten. */
 export async function reissueDistributionPayment(userId: string, paymentId: string, reason: string) {
-  const actor = await assertStaff(userId, "correct");
   const { data: original } = await db()
     .from("distribution_payments")
     .select("*")
     .eq("id", paymentId)
     .maybeSingle();
   if (!original) fail("That payment was not found.");
+  const { actor, role: reissueRole } = await assertCan(userId, String(original.offering_id), "correct");
   if (!["failed", "returned", "reversed"].includes(String(original.status))) {
     fail("Only a failed, returned or reversed payment can be reissued.");
   }
@@ -2865,7 +2890,7 @@ export async function reissueDistributionPayment(userId: string, paymentId: stri
     event: "distribution_payment_reissue_authorised",
     reason,
     actorUserId: actor.userId,
-    actorRole: "harmonious",
+    actorRole: reissueRole,
   });
   return { ok: true, note: "The original payment record is preserved; the next attempt is a new record." };
 }
@@ -2874,7 +2899,6 @@ export async function resolveDistributionException(
   userId: string,
   input: { exceptionId: string; resolution: string },
 ) {
-  const actor = await assertStaff(userId, "resolve_exception");
   if (!input.resolution || input.resolution.trim().length < 4) {
     fail("Closing an exception needs an explanation.");
   }
@@ -2884,6 +2908,10 @@ export async function resolveDistributionException(
     .eq("id", input.exceptionId)
     .maybeSingle();
   if (!exception) fail("That exception was not found.");
+  // An item with no fund on it stays with Harmonious.
+  const { actor, role: resolveRole } = exception.offering_id
+    ? await assertCan(userId, String(exception.offering_id), "resolve_exception")
+    : { actor: await assertStaff(userId, "resolve_exception"), role: "harmonious" as const };
   await db()
     .from("distribution_exceptions")
     .update({
@@ -2901,7 +2929,7 @@ export async function resolveDistributionException(
     toStatus: "resolved",
     reason: input.resolution,
     actorUserId: actor.userId,
-    actorRole: "harmonious",
+    actorRole: resolveRole,
   });
   return { ok: true };
 }
@@ -3150,7 +3178,8 @@ export async function distributionForInvestor(userId: string, lineId: string) {
 // ------------------------------------------------------ operations views
 
 export async function distributionsWorkspace(userId: string, offeringId?: string | null) {
-  await assertStaff(userId);
+  // A fund's own manager opens the same working screen for that one fund; every fund at once stays with Harmonious.
+  const viewerRole = offeringId ? (await assertSee(userId, offeringId)).role : (await assertStaff(userId), "harmonious" as const);
   let batchQuery = db()
     .from("distribution_batches")
     .select("*")
@@ -3239,6 +3268,8 @@ export async function distributionsWorkspace(userId: string, offeringId?: string
       grossCents: Number(l.gross_cents),
       withholdingCents: Number(l.withholding_cents),
       netCents: Number(l.net_cents),
+      withholdingStatus: String(l.withholding_status ?? ""),
+      withholdingSuggestedCents: Number(l.withholding_suggested_cents ?? 0),
       destinationEnding: instruction?.masked_account ?? null,
       destinationStatus: instruction?.status ?? null,
       coolingOffActive,
@@ -3298,6 +3329,8 @@ export async function distributionsWorkspace(userId: string, offeringId?: string
       economicSnapshotHash: b.economic_snapshot_hash ?? null,
     })),
     lines: rows,
+    /** "manager" when the fund's own manager opened it; accounting-only steps are hidden for them. */
+    viewerRole,
     exceptions: ((exceptions ?? []) as any[]).map((e) => ({
       id: String(e.id),
       kind: String(e.kind),
@@ -3350,8 +3383,8 @@ export async function managerDistributionBoard(userId: string, offeringId?: stri
 
 /** The complete reconstruction an auditor needs, in order. */
 export async function distributionAuditTrail(userId: string, batchId: string) {
-  await assertStaff(userId);
   const batch = await batchRow(batchId);
+  await assertSee(userId, String(batch.offering_id));
   const [{ data: lines }, { data: payments }, { data: events }, { data: exceptions }, { data: notices }] =
     await Promise.all([
       db().from("distribution_lines").select("*").eq("batch_id", batchId),
@@ -3458,9 +3491,9 @@ export async function setDistributionPaymentSentDate(userId: string, input: { pa
  * destination, and never moves money. One email per line per day.
  */
 export async function requestDistributionBankDetails(userId: string, lineId: string) {
-  await assertStaff(userId);
   const { data: line } = await db().from("distribution_lines").select("id, offering_id, investor_user_id, display_name, net_cents").eq("id", lineId).maybeSingle();
   if (!line) throw new Error("That investor payment wasn't found.");
+  await assertSee(userId, String(line.offering_id));
   if (!line.investor_user_id) throw new Error("This investor hasn't created an account yet, so they can't add bank details. Send their invitation first.");
   const { data: u } = await db().auth.admin.getUserById(String(line.investor_user_id));
   const email = u?.user?.email;

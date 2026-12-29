@@ -3,6 +3,8 @@ import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 
 import { addDistributionDestinationFn, editRelatedPartyFn, reinviteRelatedPartyFn, syncRelatedPartyVerificationFn, updateInvestorRecordFn } from "@/lib/investor-record.functions";
+import { ConfirmPayoutDetails, payoutDetailsKey } from "@/components/confirm-payout-details";
+import { useQueryClient } from "@tanstack/react-query";
 import { isPaperworkContactRole, relatedRoleLabel } from "@/lib/investor-record-model";
 import { RELATED_REVIEW_MESSAGE } from "@/lib/related-person-model";
 import { canReinviteRelatedParty, canSyncRelatedParty } from "@/lib/related-party-verification";
@@ -274,9 +276,10 @@ export function InvestorTaxIdCard({ onboardingId, last4, editable, onChanged, en
   );
 }
 
-/** First distribution bank details. Harmonious verifies them; nothing is ever sent from this form. */
+/** Distribution bank details: entered here, then confirmed as a separate step. Nothing is ever sent from this form. */
 export function DistributionBankCard({ onboardingId }: { onboardingId: string }) {
   const add = useServerFn(addDistributionDestinationFn);
+  const qc = useQueryClient();
   const [f, setF] = useState({ method: "wire", beneficiaryName: "", bankName: "", accountNumber: "", routingNumber: "" });
   const [busy, setBusy] = useState(false);
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
@@ -284,9 +287,10 @@ export function DistributionBankCard({ onboardingId }: { onboardingId: string })
     <Card>
       <CardHeader>
         <CardTitle className="text-base">Distribution bank details</CardTitle>
-        <CardDescription>Enter bank details for future distributions, even before the investor creates an account or logs in. Harmonious verifies them before use. Replacing approved details requires verification and a waiting period. Saving does not confirm investor information, send notices or release payments.</CardDescription>
+        <CardDescription>Enter bank details for future distributions, even before the investor creates an account or logs in. They are confirmed as a separate step before any payment uses them. Replacing confirmed details starts a waiting period.</CardDescription>
       </CardHeader>
-      <CardContent>
+      <CardContent className="space-y-4">
+          <ConfirmPayoutDetails onboardingId={onboardingId} />
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1"><Label htmlFor="db-method">Method</Label>
               <select id="db-method" value={f.method} onChange={set("method")} className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"><option value="wire">Wire</option><option value="ach">ACH</option></select></div>
@@ -298,7 +302,8 @@ export function DistributionBankCard({ onboardingId }: { onboardingId: string })
               setBusy(true);
               try {
                 await add({ data: { onboardingId, destination: { ...f, method: f.method as "wire" | "ach", currency: "USD", country: "US" } } });
-                toast.success("Bank details saved. Waiting for Harmonious verification.");
+                toast.success("Bank details saved. Confirm them above once you have checked them with the investor.");
+                await qc.invalidateQueries({ queryKey: payoutDetailsKey(onboardingId) });
                 setF({ method: "wire", beneficiaryName: "", bankName: "", accountNumber: "", routingNumber: "" });
               } catch (e) { toast.error((e as Error).message); } finally { setBusy(false); }
             }}>{busy ? "Saving…" : "Save bank details"}</Button>

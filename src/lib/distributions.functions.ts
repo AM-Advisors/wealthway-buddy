@@ -251,6 +251,21 @@ export const reviewDistributionWithholdingFn = createServerFn({ method: "POST" }
     return reviewDistributionWithholding(context.userId, data.batchId);
   });
 
+export const decideLineWithholdingFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
+  .validator(z.object({ lineId: z.string().uuid(), amountCents: z.number().int().min(0).max(100_000_000_000), reason: z.string().trim().min(1).max(1000) }).parse)
+  .handler(async ({ data, context }) => {
+    const { decideLineWithholding } = await import("@/lib/distributions.server");
+    return decideLineWithholding(context.userId, data);
+  });
+
+export const payoutDetailsStatusFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
+  .validator(z.object({ onboardingId: z.string().uuid() }).parse)
+  .handler(async ({ data, context }) => (await import("@/lib/payout-details-confirm.server")).payoutDetailsStatus(context.userId, data.onboardingId));
+
+export const confirmPayoutDetailsFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
+  .validator(z.object({ onboardingId: z.string().uuid(), method: z.string().max(40), note: z.string().trim().max(1000) }).parse)
+  .handler(async ({ data, context }) => (await import("@/lib/payout-details-confirm.server")).confirmPayoutDetails(context.userId, data));
+
 export const reissueDistributionPaymentFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
   .validator((input: { paymentId: string; reason: string }) => input)
   .handler(async ({ data, context }) => {

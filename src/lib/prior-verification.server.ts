@@ -64,7 +64,8 @@ export function automaticEntityPatch(current: { kyb_status?: string | null } | n
 }
 
 export async function missingInfo(userId: string, onboardingId: string) {
-  const { row } = await access(userId, onboardingId);
+  const a = await access(userId, onboardingId);
+  const { row } = a;
   const d = await db();
   const { data: p } = row.person_id ? await d.from("persons").select("*").eq("id", row.person_id).maybeSingle() : { data: null };
   const ent = await entityProfile(d, row.investment_profile_id);
@@ -79,7 +80,7 @@ export async function missingInfo(userId: string, onboardingId: string) {
     kyc: personKycFromLoginCheck(p?.kyc_status ?? null, login?.status ?? null), aml: p?.aml_status ?? "not_started",
     kyb: ent ? (ent.ev?.kyb_status ?? "not_started") : null, entityAml: ent ? (ent.ev?.entity_aml_status ?? "not_started") : null,
     hasEmail: !blank(p?.email),
-    canDecideEntity: !!ent && ent.ev?.kyb_status === "review" && await isVerificationDecider(d, userId),
+    canDecideEntity: !!ent && ent.ev?.kyb_status === "review" && (await entityDecider(d, userId, a.role, row, ent.profile.id)).allowed,
   };
 }
 
@@ -87,6 +88,18 @@ async function isVerificationDecider(d: any, userId: string) {
   const { data } = await d.from("user_roles").select("role").eq("user_id", userId);
   const { ACCOUNT_KYC_DECIDERS } = await import("@/lib/account-kyc-model");
   return ((data ?? []) as any[]).some((r) => ACCOUNT_KYC_DECIDERS.includes(String(r.role)));
+}
+
+/**
+ * Who decides a business or trust check: a Harmonious reviewer, or the fund's own manager when this
+ * investing party's only open investments are in that fund. access() already excludes the investor.
+ */
+async function entityDecider(d: any, userId: string, role: string, row: any, profileId: string): Promise<{ allowed: boolean; asManager: boolean; reason?: string }> {
+  if (await isVerificationDecider(d, userId)) return { allowed: true, asManager: false };
+  if (role !== "manager") return { allowed: false, asManager: false, reason: "Only Harmonious Operations and compliance, or this fund's manager, can decide business checks." };
+  const { data: others } = await d.from("investor_onboardings").select("id").eq("investment_profile_id", profileId).neq("offering_id", row.offering_id).is("removed_at", null).not("stage", "in", "(declined,cancelled)").limit(1);
+  if ((others ?? []).length) return { allowed: false, asManager: true, reason: "This investor also invests in another fund, so Harmonious decides this check." };
+  return { allowed: true, asManager: true };
 }
 
 /** Why a sync cannot run without a person, and what to do next. */
@@ -220,11 +233,15 @@ export async function runAutomaticEntityVerification(userId: string, onboardingI
 
 /** Harmonious decides a business check waiting for review; approval refreshes every investment on the profile. */
 export async function decideEntityVerification(userId: string, input: { onboardingId: string; action: "approve" | "decline"; screeningCleared: boolean; note: string | null }) {
-  const { row } = await access(userId, input.onboardingId);
+  const { row, role } = await access(userId, input.onboardingId);
   const d = await db();
-  if (!(await isVerificationDecider(d, userId))) throw new Error("Only Harmonious Operations and compliance can decide business checks.");
   const ent = await entityProfile(d, row.investment_profile_id);
   if (!ent?.ev) throw new Error("This investment has no business check to decide.");
+  const decider = await entityDecider(d, userId, role, row, ent.profile.id);
+  if (!decider.allowed) throw new Error(decider.reason ?? "You cannot decide this check.");
+  const { managerDecisionNoteError } = await import("@/lib/manager-verification-model");
+  const noteProblem = decider.asManager ? managerDecisionNoteError(input.note) : null;
+  if (noteProblem) throw new Error(noteProblem);
   // Everyone who ran the automatic check or submitted the application for this profile.
   const { data: runs, error: runError } = await d.from("investor_onboarding_events").select("actor_user_id, onboarding_id, investor_onboardings!inner(investment_profile_id)")
     .eq("event", "automatic_entity_verification_run").eq("investor_onboardings.investment_profile_id", ent.profile.id);
@@ -232,12 +249,16 @@ export async function decideEntityVerification(userId: string, input: { onboardi
   if (runError || submissionError || !runs || !subs) throw new Error("Preparation history could not be verified. Retry before deciding this check.");
   const preparerIds = [...((runs ?? []) as any[]).map((r) => r.actor_user_id), ...((subs ?? []) as any[]).map((r) => r.actor_id)].filter(Boolean).map(String);
   const { entityDecisionError } = await import("@/lib/entity-decision-model");
-  const facts = { action: input.action, kybStatus: ent.ev.kyb_status, amlStatus: ent.ev.entity_aml_status, screeningCleared: input.screeningCleared, deciderId: userId, preparerIds, note: input.note };
+  // A manager who also ran the check decides it as a separate, logged self-approval.
+  const selfPrepared = decider.asManager && preparerIds.includes(userId);
+  if (selfPrepared) await (await import("@/lib/self-approval.server")).selfApprove(userId, "entity_verification_decision", [ent.ev.id], input.note ?? undefined);
+  const facts = { action: input.action, kybStatus: ent.ev.kyb_status, amlStatus: ent.ev.entity_aml_status, screeningCleared: input.screeningCleared, deciderId: userId, preparerIds: selfPrepared ? preparerIds.filter((id) => id !== userId) : preparerIds, note: input.note };
   const err = entityDecisionError(facts);
   if (err) throw new Error(err);
   const { data: ids, error } = await d.rpc("commit_entity_review", {
     p_id: ent.ev.id, p_expected: ent.ev.updated_at, p_actor: userId,
     p_action: input.action, p_clear: input.screeningCleared, p_note: input.note,
+    p_manager_offering: decider.asManager ? row.offering_id : null,
   });
   if (error) throw new Error(error.message);
   const { reconcileAfter } = await import("@/lib/investor-onboarding.server");

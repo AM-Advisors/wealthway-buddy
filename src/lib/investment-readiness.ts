@@ -61,6 +61,14 @@ export const STATUS_LABELS: Record<ReadinessStatus, string> = {
 
 export type Owner = "investor" | "fund_manager" | "harmonious" | null;
 export const OWNER_LABELS: Record<Exclude<Owner, null>, string> = { investor: "Investor", fund_manager: "Fund Manager", harmonious: "Harmonious" };
+/** Review items the fund's own manager can also complete for investors in their fund. */
+export const MANAGER_CAN_COMPLETE: ReadonlySet<string> = new Set(["exceptions", "entity_verification", "aml", "identity_verification", "tax_documentation", "tax_classification"]);
+/** Who an open item waits on, in plain words. Items a manager can also complete never read as Harmonious-only. */
+export function ownerLabel(owner: string | null | undefined, key?: string | null): string {
+  if (!owner) return "-";
+  if (owner === "harmonious" && key && MANAGER_CAN_COMPLETE.has(key)) return "Fund manager or Harmonious";
+  return OWNER_LABELS[owner as keyof typeof OWNER_LABELS] ?? "-";
+}
 
 /** Which canonical requirement feeds which stage (display order within stage). */
 export const REQUIREMENT_STAGE: Record<RequirementKey, ReadinessStage> = {

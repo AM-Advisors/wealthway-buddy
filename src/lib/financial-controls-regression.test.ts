@@ -330,8 +330,20 @@ describe("REGRESSION D - distribution review separation", () => {
 
   it("refuses review by someone without review authority", async () => {
     await expect(reviewDistribution(OPS_ONLY, "batch-proposed")).rejects.toThrow(/capability|Forbidden/i);
-    await expect(reviewDistribution(MANAGER, "batch-proposed")).rejects.toThrow(/Forbidden|cannot/i);
     expect(writes).toHaveLength(0);
+  });
+
+  it("refuses a manager of a different fund and an investor", async () => {
+    tables["user_roles"]!.push({ user_id: "other-fund-manager", role: "fund_manager" });
+    tables["fund_managers"]!.push({ user_id: "other-fund-manager", offering_id: "99999999-9999-4999-8999-999999999999" });
+    await expect(reviewDistribution("other-fund-manager", "batch-proposed")).rejects.toThrow(/Forbidden|authority/i);
+    await expect(reviewDistribution(INVESTOR, "batch-proposed")).rejects.toThrow(/Forbidden|authority/i);
+    expect(writes).toHaveLength(0);
+  });
+
+  it("lets the fund's own manager record the review", async () => {
+    await expect(reviewDistribution(MANAGER, "batch-proposed")).resolves.toMatchObject({ status: "harmonious_review" });
+    expect(writes.length).toBeGreaterThan(0);
   });
 
   it("refuses a later reviewer overwriting the recorded reviewer", async () => {

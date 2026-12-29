@@ -8,6 +8,8 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useQueryClient } from "@tanstack/react-query";
+import { ConfirmPayoutDetails, payoutDetailsKey } from "@/components/confirm-payout-details";
 import { enterInvestorAmountFn, requestPaymentInstructionFn } from "@/lib/distributions.functions";
 
 export type EntryRow = {
@@ -28,6 +30,7 @@ export function EnterForInvestor({ row, fundId, cashOnly, showRecordLink, onSave
   const [open, setOpen] = useState(false);
   const saveAmount = useServerFn(enterInvestorAmountFn);
   const saveBank = useServerFn(requestPaymentInstructionFn);
+  const qc = useQueryClient();
   const [amount, setAmount] = useState((row.cashCents / 100).toFixed(2));
   const [reason, setReason] = useState("");
   const [method, setMethod] = useState("wire");
@@ -58,7 +61,8 @@ export function EnterForInvestor({ row, fundId, cashOnly, showRecordLink, onSave
     setBusy("bank");
     try {
       await saveBank({ data: { onboardingId: row.onboardingId, offeringId: fundId, destination: { method, beneficiaryName: beneficiaryName.trim(), bankName: bankName.trim(), accountNumber: accountNumber.trim(), routingNumber: routingNumber.trim(), country: "US", currency: "USD" } } });
-      toast.success("Bank details saved. Harmonious will verify them with the investor before any payment uses them.");
+      toast.success("Bank details saved. Confirm them once you have checked them with the investor.");
+      await qc.invalidateQueries({ queryKey: payoutDetailsKey(row.onboardingId) });
       setAccountNumber(""); setRoutingNumber(""); onSaved();
     } catch (e) { toast.error((e as Error).message); } finally { setBusy(null); }
   }
@@ -90,10 +94,11 @@ export function EnterForInvestor({ row, fundId, cashOnly, showRecordLink, onSave
             <h3 className="text-sm font-semibold">Bank details for payment</h3>
             <p className="text-sm text-muted-foreground">The investor does not need to create an account or log in before you enter their bank details. Saving does not confirm their information or release a payment.</p>
             <p className="text-sm text-muted-foreground">
-              {row.destinationVerified ? `On file and verified: ${row.destination ?? "bank account"}. Entering new details replaces it after verification and a waiting period.`
-                : row.bankDetailsInReview ? "Details are already waiting for Harmonious to verify. Saving again replaces them."
-                : "Nothing verified is on file yet."}
+              {row.destinationVerified ? `On file and confirmed: ${row.destination ?? "bank account"}. Entering new details replaces it once confirmed and after a waiting period.`
+                : row.bankDetailsInReview ? "Details are waiting to be confirmed. Saving again replaces them."
+                : "Nothing confirmed is on file yet."}
             </p>
+            {row.onboardingId && open ? <ConfirmPayoutDetails onboardingId={row.onboardingId} onConfirmed={onSaved} /> : null}
             {row.onboardingId ? (
               <>
                 <div className="grid gap-3 sm:grid-cols-2">
@@ -112,7 +117,7 @@ export function EnterForInvestor({ row, fundId, cashOnly, showRecordLink, onSave
                   <div><Label htmlFor={`rt-${row.lineId}`}>Routing number or SWIFT</Label><Input id={`rt-${row.lineId}`} value={routingNumber} onChange={(e) => setRoutingNumber(e.target.value)} autoComplete="off" data-private /></div>
                   <div className="sm:col-span-2"><Label htmlFor={`acct-${row.lineId}`}>Account number</Label><Input id={`acct-${row.lineId}`} value={accountNumber} onChange={(e) => setAccountNumber(e.target.value)} autoComplete="off" data-private /></div>
                 </div>
-                <p className="text-xs text-muted-foreground">Only the last digits are shown after saving. Harmonious verifies the details with the investor before they can be used.</p>
+                <p className="text-xs text-muted-foreground">Only the last digits are shown after saving. The details are confirmed with the investor, as a separate step, before they can be used.</p>
                 <Button size="sm" onClick={submitBank} disabled={busy !== null}>{busy === "bank" ? "Saving…" : "Save bank details"}</Button>
               </>
             ) : <p className="text-sm text-muted-foreground">This line is not linked to an investor record, so bank details can't be entered here.</p>}

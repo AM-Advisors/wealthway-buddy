@@ -26,6 +26,8 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { ChevronDown } from "lucide-react";
 import { AddExistingInvestor } from "@/components/add-existing-investor";
 import { BulkAddInvestors } from "@/components/bulk-add-investors";
+import { bulkSendKycLinksFn } from "@/lib/investor-bulk.functions";
+import { whatsLeft } from "@/lib/whats-left-model";
 import { BulkInvestorRecords } from "@/components/bulk-investor-records";
 import { CreateInvestor } from "@/components/create-investor";
 import { FundOnboardingSettings } from "@/components/fund-onboarding-settings";
@@ -71,6 +73,9 @@ export function ManagerFundInvestors({ fundId, moreSections }: { fundId: string;
   const applicationTo = useApplicationRoute();
   const [chooser, setChooser] = useState(false);
   const [filter, setFilter] = useState<RosterFilter>("all");
+  const [leftKey, setLeftKey] = useState<string | null>(null);
+  const [remindBusy, setRemindBusy] = useState(false);
+  const bulkKyc = useServerFn(bulkSendKycLinksFn);
   const [showTests, setShowTests] = useState(false);
   const [amountFilter, setAmountFilter] = useState<AmountFilter>("all");
   const [moreOpen, setMoreOpen] = useState(false);
@@ -120,6 +125,18 @@ export function ManagerFundInvestors({ fundId, moreSections }: { fundId: string;
 
   const readinessRows = ((readiness.data as any)?.rows ?? []) as any[];
   const readinessById = useMemo(() => new Map(readinessRows.map((r) => [r.onboardingId, r])), [readinessRows]);
+  const left = useMemo(() => whatsLeft(readinessRows), [readinessRows]);
+  const leftGroup = left.find((g) => g.key === leftKey) ?? null;
+  const sendIdentityLinks = async (ids: string[]) => {
+    if (!window.confirm(`Email an identity check link to ${ids.length} investor${ids.length === 1 ? "" : "s"} who still need one?`)) return;
+    setRemindBusy(true);
+    try {
+      const results = await bulkKyc({ data: { fundId, onboardingIds: ids } });
+      const sent = results.filter((r) => r.outcome === "sent").length;
+      const skipped = results.length - sent;
+      toast.success(`${sent} identity check link${sent === 1 ? "" : "s"} sent.${skipped ? ` ${skipped} skipped (no email on file, or already verified).` : ""}`);
+    } catch (e) { toast.error((e as Error).message); } finally { setRemindBusy(false); }
+  };
   const items = records.data?.items ?? [];
   const activeItems = items.filter((r) => !r.isTestInvestor);
   const testItems = items.filter((r) => r.isTestInvestor);
@@ -150,7 +167,7 @@ export function ManagerFundInvestors({ fundId, moreSections }: { fundId: string;
     const fact = { onboardingId, offeringId: fundId, fundingStatus: null, intendedCents: null, readiness: rr.readiness };
     return (!drill.stage || funnelStageOf(fact) === drill.stage) && (!drill.bucket || managerBucketOf(fact) === drill.bucket);
   };
-  const shown = sortInvestorRows((showTests ? testItems : activeItems).filter((r) => drillMatch(r.onboardingId)).filter((r) => showTests || rosterFilterMatches(filter, readinessById.get(r.onboardingId))).filter((r) => amountFilter === "all" || (r.amounts ? matchesAmountFilter(r.amounts, amountFilter) : false)).filter((r) => !term || r.name.toLowerCase().includes(term) || (r.profileLabel ?? "").toLowerCase().includes(term) || (r.entityName ?? "").toLowerCase().includes(term) || (r.contacts ?? []).some((c) => c.name.toLowerCase().includes(term))), sort, direction, (r) => ({ id: r.onboardingId, name: r.entityName ?? r.name, date: r.investmentDate, amount: r.amountCents, signed: r.amounts?.signedCents ?? null, received: r.amounts?.receivedCents ?? null, remaining: r.amounts?.remainingCents ?? null, progress: rosterProgress(readinessById.get(r.onboardingId)) }));
+  const shown = sortInvestorRows((showTests ? testItems : activeItems).filter((r) => drillMatch(r.onboardingId)).filter((r) => showTests || !leftGroup || leftGroup.onboardingIds.includes(r.onboardingId)).filter((r) => showTests || rosterFilterMatches(filter, readinessById.get(r.onboardingId))).filter((r) => amountFilter === "all" || (r.amounts ? matchesAmountFilter(r.amounts, amountFilter) : false)).filter((r) => !term || r.name.toLowerCase().includes(term) || (r.profileLabel ?? "").toLowerCase().includes(term) || (r.entityName ?? "").toLowerCase().includes(term) || (r.contacts ?? []).some((c) => c.name.toLowerCase().includes(term))), sort, direction, (r) => ({ id: r.onboardingId, name: r.entityName ?? r.name, date: r.investmentDate, amount: r.amountCents, signed: r.amounts?.signedCents ?? null, received: r.amounts?.receivedCents ?? null, remaining: r.amounts?.remainingCents ?? null, progress: rosterProgress(readinessById.get(r.onboardingId)) }));
   const shownLegacy = sortInvestorRows(showTests ? [] : legacy.filter(() => !drill.stage && !drill.bucket && filter === "all" && amountFilter === "all").filter((a) => !term || String(a.name ?? "").toLowerCase().includes(term)), sort, direction, (r: any) => ({ id: String(r.applicationId), name: managerRowFromApplication(r).investor, date: r.investmentDate ?? null, amount: r.commitmentCents ?? null }));
 
   if (records.isLoading) return <p className="text-sm text-muted-foreground">Loading investors…</p>;
@@ -263,8 +280,27 @@ export function ManagerFundInvestors({ fundId, moreSections }: { fundId: string;
       {change?.kind === "transfer" && <MembershipTransferDialog fundId={fundId} onboardingId={change.onboardingId} investorName={change.name} open onOpenChange={(o) => { if (!o) setChange(null); }} onSaved={refresh} />}
       {change?.kind === "signature" && <SignatureUpdateDialog fundId={fundId} onboardingId={change.onboardingId} investorName={change.name} open onOpenChange={(o) => { if (!o) setChange(null); }} />}
 
+      {!showTests && manageable && left.length > 0 ? <section aria-label="What's left" className="space-y-2 rounded-xl border bg-card p-4">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h3 className="font-heading text-base font-semibold">What's left</h3>
+          {leftGroup ? <button type="button" className="text-sm underline" onClick={() => setLeftKey(null)}>Show all investors</button> : <p className="text-sm text-muted-foreground">Choose a step to see the investors it is open for.</p>}
+        </div>
+        <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+          {left.map((g) => (
+            <li key={g.key}>
+              <button type="button" aria-pressed={leftKey === g.key} onClick={() => setLeftKey(leftKey === g.key ? null : g.key)} className={`grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-lg border p-3 text-left transition-colors ${leftKey === g.key ? "border-primary bg-primary/5" : "hover:bg-muted"}`}>
+                <span className="min-w-0"><span className="block truncate text-sm font-medium">{g.label}</span><span className="block text-xs text-muted-foreground">Waiting on: {g.waitingOn}</span></span>
+                <span className="font-heading text-lg font-semibold">{g.count}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+        {leftGroup?.key === "identity_verification" ? <Button size="sm" variant="outline" disabled={remindBusy} onClick={() => void sendIdentityLinks(leftGroup.onboardingIds)}>{remindBusy ? "Sending…" : `Email identity check links (${leftGroup.count})`}</Button> : null}
+        {leftGroup && leftGroup.key !== "identity_verification" ? <p className="text-sm text-muted-foreground">{leftGroup.investorStep ? "Open an investor below to send their reminder or enter the information for them." : "Open an investor below to complete this step."}</p> : null}
+      </section> : null}
+
       {!showTests && <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border bg-border sm:grid-cols-4" role="group" aria-label="Filter investors">
-        {([["all", "Investors", summary.total + legacy.length + pendingCount], ["investor", "Waiting on investor", summary.needsInvestor + summary.invited], ["harmonious", "Waiting on Harmonious", summary.needsHarmonious], ["done", "Ready or funded", summary.ready + summary.funded]] as const).map(([k, l, v]) => (
+        {([["all", "Investors", summary.total + legacy.length + pendingCount], ["investor", "Waiting on investor", summary.needsInvestor + summary.invited], ["harmonious", isStaff ? "Waiting on Harmonious" : "Waiting on review", summary.needsHarmonious], ["done", "Ready or funded", summary.ready + summary.funded]] as const).map(([k, l, v]) => (
           <button key={k} type="button" aria-pressed={filter === k} onClick={() => setFilter(filter === k && k !== "all" ? "all" : k)} className={`p-3 text-left transition-colors ${filter === k ? "bg-primary text-primary-foreground" : "bg-card hover:bg-muted"}`}>
             <p className={`text-xs ${filter === k ? "" : "text-muted-foreground"}`}>{l}</p><p className="font-heading text-xl font-semibold">{countsLoading ? "…" : v}</p>
           </button>

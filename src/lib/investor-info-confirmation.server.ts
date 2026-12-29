@@ -104,15 +104,21 @@ export async function infoConfirmationStatus(userId: string, offeringId: string)
     };
   }).sort((a, b) => a.name.localeCompare(b.name));
   const counts = { total: rows.length, confirmed: rows.filter((r) => r.state === "confirmed").length, asked: rows.filter((r) => r.state === "asked").length };
-  return { rows, counts, summary: confirmationSummary(counts), askAllCount: rows.filter((r) => r.inAskAll).length, canReleaseHold: role === "harmonious", copyChoices: copies };
+  return { rows, counts, summary: confirmationSummary(counts), askAllCount: rows.filter((r) => r.inAskAll).length, canReleaseHold: role === "harmonious" || role === "manager", copyChoices: copies };
 }
 
-/** Harmonious only: let one investor's payment go ahead without their confirmation, with a reason. */
+/** Harmonious or the fund's own manager: let one investor's payment go ahead without their confirmation, with a reason. Never on your own investment. */
 export async function releaseConfirmationHold(userId: string, offeringId: string, onboardingId: string, reason: string) {
   const { actor, role } = await teamRole(userId, offeringId);
-  if (role !== "harmonious") throw new Error("Forbidden: only Harmonious can release this payment hold.");
   const problem = overrideReasonProblem(reason);
   if (problem) throw new Error(problem);
+  const { data: held } = await db().from("investor_onboardings").select("investor_user_id").eq("id", onboardingId).eq("offering_id", offeringId).maybeSingle();
+  const { ownInvestmentError } = await import("@/lib/distributions-model");
+  const own = ownInvestmentError(actor.userId, held?.investor_user_id ?? null);
+  if (own) throw new Error(`Forbidden: ${own}`);
+  await (await import("@/lib/distributions.server")).recordDistributionEvent({
+    offeringId, event: "information_confirmation_hold_released", reason: reason.trim(), detail: { onboardingId }, actorUserId: actor.userId, actorRole: role,
+  }).catch(() => null);
   const { data, error } = await db().from(TABLE)
     .update({ hold_overridden_at: new Date().toISOString(), hold_overridden_by: actor.userId, hold_override_reason: reason.trim() })
     .eq("offering_id", offeringId).eq("onboarding_id", onboardingId).is("confirmed_at", null).is("hold_overridden_at", null).select("id").maybeSingle();

@@ -2416,13 +2416,24 @@ export async function resolveException(
   userId: string,
   input: { exceptionId: string; resolution: string },
 ) {
-  const actor = await assertStaff(userId);
   const { data: existing } = await db()
     .from("investor_onboarding_exceptions")
     .select("*")
     .eq("id", input.exceptionId)
     .maybeSingle();
   if (!existing) fail("That issue was not found.");
+  // Harmonious, or the fund's own manager on an investment in their fund (never their own investment).
+  const base = await onboardingActor(userId);
+  let actor = base;
+  let resolverRole: "harmonious" | "manager" = "harmonious";
+  if (!base.isStaff) {
+    if (!existing.onboarding_id) forbid("only Harmonious can resolve this issue.");
+    const access = await assertOnboardingAccess(userId, String(existing.onboarding_id));
+    if (access.role !== "manager") forbid("only this fund's manager or Harmonious can resolve this issue.");
+    if (String(input.resolution ?? "").trim().length < 10) fail("Say how this was resolved (at least 10 characters).");
+    actor = access.actor;
+    resolverRole = "manager";
+  }
   await db()
     .from("investor_onboarding_exceptions")
     .update({
@@ -2439,7 +2450,7 @@ export async function resolveException(
     subjectId: input.exceptionId,
     detail: { resolution: input.resolution },
     actorUserId: actor.userId,
-    actorRole: "harmonious",
+    actorRole: resolverRole,
   });
   return { resolved: true };
 }
@@ -2476,7 +2487,8 @@ async function settleFundingExceptions(userId: string, actorUserId: string, onbo
 
 /** Staff only: open issues on one investment, worded for the person resolving them. */
 export async function listOpenExceptions(userId: string, onboardingId: string) {
-  await assertStaff(userId);
+  const access = await assertOnboardingAccess(userId, onboardingId);
+  if (access.role === "investor") forbid("only this fund's manager or Harmonious can open these issues.");
   const { exceptionLabel, exceptionReason } = await import("@/lib/onboarding-exception-reason");
   return (await openExceptions(onboardingId))
     .sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)))

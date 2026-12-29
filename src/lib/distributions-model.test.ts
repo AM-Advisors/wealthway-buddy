@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import {
+import { ownInvestmentError,
   BLOCKING_HOLD_KINDS,
   DISTRIBUTION_TREATMENT,
   batchTransitionError,
@@ -315,11 +315,26 @@ describe("batch balance", () => {
 });
 
 describe("authority and maker/checker", () => {
-  it("a fund manager may prepare and approve, but never give Harmonious final approval", () => {
-    expect(canActOnDistribution("manager", "prepare").allowed).toBe(true);
-    expect(canActOnDistribution("manager", "manager_approve").allowed).toBe(true);
-    expect(canActOnDistribution("manager", "final_approve").allowed).toBe(true);
-    expect(canActOnDistribution("manager", "execute").allowed).toBe(false);
+  it("a fund's own manager runs the distribution end to end, except accounting", () => {
+    for (const a of ["prepare", "request", "review", "review_withholding", "manager_approve", "final_approve", "correct", "cancel", "resolve_exception", "execute"] as const) {
+      expect(canActOnDistribution("manager", a).allowed).toBe(true);
+    }
+    for (const a of ["reconcile", "approve_reconciliation", "post", "request_reversal", "approve_reversal", "investor_confirm"] as const) {
+      expect(canActOnDistribution("manager", a).allowed).toBe(false);
+    }
+  });
+
+  it("nobody acts on their own investment's payment", () => {
+    expect(ownInvestmentError("manager-1", "manager-1")).toMatch(/your own investment/);
+    expect(ownInvestmentError("manager-1", "investor-2")).toBeNull();
+    expect(ownInvestmentError("manager-1", null)).toBeNull();
+  });
+
+  it("someone with no role on the fund can do none of it", () => {
+    for (const a of ["review", "review_withholding", "correct", "cancel", "execute", "final_approve"] as const) {
+      expect(canActOnDistribution("unknown", a).allowed).toBe(false);
+      expect(canActOnDistribution("investor", a).allowed).toBe(false);
+    }
   });
 
   it("an investor may only confirm their own distribution", () => {

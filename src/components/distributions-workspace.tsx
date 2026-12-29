@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -37,6 +38,8 @@ import {
   resolveDistributionExceptionFn,
   reviewDistributionFn,
   requestDistributionBankDetailsFn,
+  decideLineWithholdingFn,
+  distributionAuditTrailFn,
 } from "@/lib/distributions.functions";
 
 const money = (cents: number | null | undefined) =>
@@ -66,6 +69,10 @@ export function DistributionsWorkspace({ batchId, offeringId }: { batchId?: stri
   const request = useServerFn(requestDistributionFn);
   const sendManagerReview = useServerFn(sendDistributionManagerReviewFn);
   const askBank = useServerFn(requestDistributionBankDetailsFn);
+  const decideWithholding = useServerFn(decideLineWithholdingFn);
+  const loadHistory = useServerFn(distributionAuditTrailFn);
+  const [history, setHistory] = useState<{ title: string; events: any[] } | null>(null);
+  const [withholdingBusy, setWithholdingBusy] = useState(false);
 
   const [bucket, setBucket] = useState("all");
   const [fundId, setFundId] = useState("");
@@ -124,6 +131,23 @@ export function DistributionsWorkspace({ batchId, offeringId }: { batchId?: stri
   const resolveM = act(resolve, "Exception closed.");
   const askBankM = act(askBank, "Bank details request emailed to the investor.");
 
+  // The fund's own manager sees the same steps; matching to the bank and posting stay with Harmonious accounting.
+  const isManager = (data as any)?.viewerRole === "manager";
+
+  /** One reviewer decision per investor, using the amount the tax rules suggested, with one written reason. */
+  async function acceptSuggestedWithholding(batchId: string, pending: any[]) {
+    const reason = window.prompt(`Record the suggested withholding for ${pending.length} investor${pending.length === 1 ? "" : "s"}. Enter your reason (at least 10 characters):`);
+    if (!reason) return;
+    setWithholdingBusy(true);
+    let done = 0;
+    try {
+      for (const l of pending) { await decideWithholding({ data: { lineId: l.id, amountCents: Number(l.withholdingSuggestedCents ?? 0), reason } }); done += 1; }
+      toast.success(`Withholding recorded for ${done} investor${done === 1 ? "" : "s"}. Review withholding to sign off the distribution.`);
+    } catch (e: any) {
+      toast.error(`${done} of ${pending.length} recorded. ${e?.message ?? "The rest did not save."}`);
+    } finally { setWithholdingBusy(false); refresh(); void batchId; }
+  }
+
   const lines = useMemo(() => {
     const all = (data?.lines ?? []) as any[];
     const term = search.trim().toLowerCase();
@@ -168,10 +192,9 @@ export function DistributionsWorkspace({ batchId, offeringId }: { batchId?: stri
         <CardHeader>
           <CardTitle>Distributions and payments</CardTitle>
           <CardDescription>
-            Harmonious never sends money from here. Once a distribution is approved for payment, a
-            finance colleague makes the transfer at the bank and records it. It only counts as
-            completed after the bank payment is matched, a second person approves the match and the
-            accounting is posted.
+            {isManager
+              ? "No money is sent from here. Once the distribution has final approval, make each transfer at the fund's bank, then record it here. Harmonious accounting matches recorded payments to the bank and posts them."
+              : "Harmonious never sends money from here. Once a distribution is approved for payment, a finance colleague makes the transfer at the bank and records it. It only counts as completed after the bank payment is matched, a second person approves the match and the accounting is posted."}
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-wrap items-end gap-3">
@@ -244,7 +267,7 @@ export function DistributionsWorkspace({ batchId, offeringId }: { batchId?: stri
               <Button size="sm" disabled={sendManagerM.pending} onClick={() => sendManagerM.run({ batchId: b.id })}>Send to fund managers for review</Button>
             </div> : null}
             <div className="flex flex-wrap gap-2">
-            {b.status === "draft" ? <Button size="sm" variant="outline" onClick={() => requestM.run({ batchId: b.id })}>Send for Harmonious review</Button> : null}
+            {b.status === "draft" ? <Button size="sm" variant="outline" onClick={() => requestM.run({ batchId: b.id })}>{isManager ? "Send for review" : "Send for Harmonious review"}</Button> : null}
             {b.status === "proposed" ? <Button size="sm" variant="outline" onClick={() => reviewM.run({ batchId: b.id })}>
               Record review and email fund managers
             </Button> : null}
@@ -256,15 +279,38 @@ export function DistributionsWorkspace({ batchId, offeringId }: { batchId?: stri
             >
               {b.withholdingReviewed ? "Withholding reviewed" : "Review withholding"}
             </Button>
+            {(() => {
+              const pending = ((data?.lines ?? []) as any[]).filter((l) => l.batchId === b.id && l.withholdingStatus === "review_required");
+              return pending.length > 0 && !b.finalApproved ? (
+                <Button size="sm" variant="outline" disabled={withholdingBusy} onClick={() => void acceptSuggestedWithholding(b.id, pending)}>
+                  {withholdingBusy ? "Recording…" : `Record suggested withholding (${pending.length})`}
+                </Button>
+              ) : null;
+            })()}
             <Button size="sm" onClick={() => approveM.run({ batchId: b.id })}>
               Final approval
             </Button>
             <Button
               size="sm"
               variant="destructive"
-              onClick={() => cancelM.run({ batchId: b.id, reason: "Cancelled by Harmonious" })}
+              onClick={() => {
+                const reason = window.prompt("Cancel this distribution? Nothing is deleted. Enter the reason:");
+                if (reason && reason.trim().length >= 4) cancelM.run({ batchId: b.id, reason: reason.trim() });
+              }}
             >
-              Cancel
+              Cancel distribution
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={async () => {
+                try {
+                  const trail: any = await loadHistory({ data: { batchId: b.id } });
+                  setHistory({ title: b.title, events: (trail?.events ?? []) as any[] });
+                } catch (e: any) { toast.error(e?.message ?? "The history could not be loaded."); }
+              }}
+            >
+              View history
             </Button>
             </div>
           </CardContent>
@@ -333,6 +379,28 @@ export function DistributionsWorkspace({ batchId, offeringId }: { batchId?: stri
                     Ask investor for bank details
                   </Button>
                 ) : null}
+                {l.withholdingStatus === "review_required" ? (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={withholdingBusy}
+                    onClick={async () => {
+                      const typed = window.prompt(`Tax withholding for ${l.displayName ?? "this investor"} in dollars (suggested ${money(l.withholdingSuggestedCents)}):`, (Number(l.withholdingSuggestedCents ?? 0) / 100).toFixed(2));
+                      if (typed === null) return;
+                      const dollars = Number(typed.replace(/[$,\s]/g, ""));
+                      if (!Number.isFinite(dollars) || dollars < 0) return void toast.error("Enter an amount of zero or more.");
+                      const reason = window.prompt("Reason for this withholding amount (at least 10 characters):");
+                      if (!reason) return;
+                      try {
+                        await decideWithholding({ data: { lineId: l.id, amountCents: Math.round(dollars * 100), reason } });
+                        toast.success("Withholding recorded for this investor.");
+                        refresh();
+                      } catch (e: any) { toast.error(e?.message ?? "That didn't save."); }
+                    }}
+                  >
+                    Set withholding
+                  </Button>
+                ) : null}
                 <Button
                   size="sm"
                   variant="outline"
@@ -366,10 +434,10 @@ export function DistributionsWorkspace({ batchId, offeringId }: { batchId?: stri
                       if (sentOn) executeM.run({ lineId: l.id, externalReference: ref, sentOn });
                     }}
                   >
-                    Record bank transfer made outside Harmonious
+                    {isManager ? "Record payment as sent" : "Record bank transfer made outside Harmonious"}
                   </Button>
                 ) : null}
-                {l.paymentId && !l.reconciliationPrepared ? (
+                {!isManager && l.paymentId && !l.reconciliationPrepared ? (
                   <Button
                     size="sm"
                     variant="outline"
@@ -381,12 +449,12 @@ export function DistributionsWorkspace({ batchId, offeringId }: { batchId?: stri
                     Match to bank transaction
                   </Button>
                 ) : null}
-                {l.reconciliationPrepared && !l.reconciliationApproved ? (
+                {!isManager && l.reconciliationPrepared && !l.reconciliationApproved ? (
                   <Button size="sm" variant="outline" onClick={() => approveRecM.run({ paymentId: l.paymentId })}>
                     Approve reconciliation
                   </Button>
                 ) : null}
-                {l.paymentId && !l.reversalRequested ? (
+                {!isManager && l.paymentId && !l.reversalRequested ? (
                   <Button
                     size="sm"
                     variant="ghost"
@@ -398,15 +466,15 @@ export function DistributionsWorkspace({ batchId, offeringId }: { batchId?: stri
                     Request reversal
                   </Button>
                 ) : null}
-                {l.reversalRequested ? (
+                {!isManager && l.reversalRequested ? (
                   <Button size="sm" variant="ghost" onClick={() => approveReversalM.run({ paymentId: l.paymentId })}>
                     Approve reversal
                   </Button>
                 ) : null}
-                <Button size="sm" variant="outline" onClick={() => noticeM.run({ lineId: l.id })}>
+                {!isManager ? <Button size="sm" variant="outline" onClick={() => noticeM.run({ lineId: l.id })}>
                   Publish notice
-                </Button>
-                {l.reconciliationApproved && l.stage === "accounting_required" ? (
+                </Button> : null}
+                {!isManager && l.reconciliationApproved && l.stage === "accounting_required" ? (
                   <Button
                     size="sm"
                     variant="outline"
@@ -460,12 +528,49 @@ export function DistributionsWorkspace({ batchId, offeringId }: { batchId?: stri
       </Card>
 
       <p className="text-xs text-muted-foreground">
-        Posting to the ledger is a separate act by a second person. Only then does an investor's
-        capital account change.
+        {isManager
+          ? "Harmonious accounting matches each recorded payment to the bank and posts it. Only then does an investor's capital account change."
+          : "Posting to the ledger is a separate act by a second person. Only then does an investor's capital account change."}
       </p>
+
+      <Dialog open={history !== null} onOpenChange={(o) => { if (!o) setHistory(null); }}>
+        <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>History: {history?.title}</DialogTitle>
+            <DialogDescription>Every recorded step on this distribution, oldest first. Nothing here can be edited.</DialogDescription>
+          </DialogHeader>
+          <ol className="space-y-2 text-sm">
+            {(history?.events ?? []).length === 0 ? <li className="text-muted-foreground">No steps are recorded yet.</li> : null}
+            {(history?.events ?? []).map((ev: any) => (
+              <li key={ev.id} className="rounded-md border p-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-medium">{historyLabel(String(ev.event))}</span>
+                  <Badge variant="outline">{historyActor(String(ev.actor_role ?? ""))}</Badge>
+                  <span className="text-muted-foreground">{new Date(ev.created_at).toLocaleString()}</span>
+                </div>
+                {ev.reason ? <p className="text-muted-foreground">Reason: {ev.reason}</p> : null}
+              </li>
+            ))}
+          </ol>
+        </DialogContent>
+      </Dialog>
 
     </div>
   );
+}
+
+/** Plain words for a recorded step. */
+const HISTORY_WORDS: Record<string, string> = {
+  payment_instruction_requested: "Bank details entered", payment_instruction_approved: "Bank details confirmed", payment_instruction_verified: "Bank details checked",
+  distribution_external_transfer_recorded: "Payment recorded as sent", information_confirmation_hold_released: "Payment hold released",
+};
+function historyLabel(event: string) {
+  if (HISTORY_WORDS[event]) return HISTORY_WORDS[event]!;
+  const words = event.replace(/^distribution_/, "").replace(/_/g, " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+function historyActor(role: string) {
+  return role === "manager" || role === "fund_manager" ? "Fund manager" : role === "investor" ? "Investor" : role === "harmonious" ? "Harmonious" : "System";
 }
 
 function ApprovalSteps({ steps }: { steps: { label: string; done: boolean }[] }) {

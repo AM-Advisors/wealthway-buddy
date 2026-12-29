@@ -122,7 +122,7 @@ export function InvestorRecordPage({ fundId, onboardingId, initial }: { fundId: 
     }
     if (t.kind === "ops_onboarding") {
       // Open issues and acceptance both resolve right here on this investor's page.
-      if (staff && key === "exceptions") setResolvingIssues(true);
+      if ((staff || data.viewer === "manager") && key === "exceptions") setResolvingIssues(true);
       else if (key === "acceptance") {
         setTab("overview");
         setTimeout(() => {
@@ -328,7 +328,7 @@ export function InvestorRecordPage({ fundId, onboardingId, initial }: { fundId: 
       <h3 id="ir-sec-bsa" className="scroll-mt-28 pt-2 text-lg font-semibold">BSA (staff only)</h3>
       <BsaProfilePanel onboardingId={onboardingId} />
       </> : null}
-      {staff ? <ResolveExceptionsDialog onboardingId={onboardingId} open={resolvingIssues} onOpenChange={setResolvingIssues} onResolved={refresh} /> : null}
+      {staff || data.viewer === "manager" ? <ResolveExceptionsDialog onboardingId={onboardingId} open={resolvingIssues} onOpenChange={setResolvingIssues} onResolved={refresh} /> : null}
     </section>
   );
 }

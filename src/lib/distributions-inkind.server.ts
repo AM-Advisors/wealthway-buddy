@@ -313,6 +313,8 @@ export async function distributionSheet(userId: string, batchId: string) {
     },
     canApproveFee: role === "harmonious",
     // Fund managers enter sale details, investor amounts and investor bank details before approval.
+    /** The fund's own manager (or Harmonious) runs reviews, bank-detail confirmation and payment recording, also after approval. */
+    canRunDistribution: role === "manager" || role === "harmonious",
     canEnterDetails: canActOnDistribution(role, "prepare").allowed && !["approved", "executing", "completed", "superseded", "cancelled"].includes(String(batch.status)),
     offeringId,
     // Same people who may prepare a distribution; refused once payments are all recorded.

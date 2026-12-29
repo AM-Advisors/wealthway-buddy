@@ -56351,6 +56351,7 @@ export type Database = {
           p_clear: boolean
           p_expected: string
           p_id: string
+          p_manager_offering?: string
           p_note: string
         }
         Returns: string[]

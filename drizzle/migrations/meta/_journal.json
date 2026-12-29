@@ -3648,6 +3648,13 @@
       "when": 1798492514005,
       "tag": "0520_payout_details_before_account",
       "breakpoints": true
+    },
+    {
+      "idx": 521,
+      "version": "7",
+      "when": 1798532931954,
+      "tag": "0521_manager_company_check_decision",
+      "breakpoints": true
     }
   ]
 }
