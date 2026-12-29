@@ -45,6 +45,7 @@ const SHARED_PREFIXES = [
   "/auth",
   "/reset-password",
   "/invite/",
+  "/couple-consent/",
   "/client-login",
   "/investor-login",
   "/manager-login",

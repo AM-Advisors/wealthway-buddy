@@ -10,6 +10,7 @@
  * funded or closable.
  */
 
+import { effectiveCoupleMode, trustNextQuestion, trustPath } from "@/lib/investing-party-model";
 import {
   ENTITY_PROFILE_TYPES,
   GATING_RELATIONSHIP_ROLES,
@@ -274,6 +275,12 @@ export interface ProfileFacts {
   relatedPeople?: { role: string; personId?: string | null; kycStatus?: string | null; signer?: boolean }[];
   /** The investor confirmed that no one owns 25% or more of the company. */
   noOwnersOver25?: boolean;
+  /** How a couple is investing: "one_acts" means one person is verified and signs, the other signs a consent. */
+  coupleMode?: string | null;
+  /** The other person's consent is signed and not withdrawn (couples where one acts for both). */
+  jointConsentSigned?: boolean;
+  /** A trust with its own EIN said whether it is registered with a state. */
+  trustRegistered?: boolean | null;
   accreditationStatus?: string | null;
   accreditationExpiresAt?: string | null;
   accreditationMethod?: string | null;
@@ -400,18 +407,24 @@ export function determineOnboardingRequirements(input: DeterminationInput): Requ
   if (!isEntity) {
     add("entity_verification", "not_applicable");
     const gaps = missingRelatedRoles(profileType, (profile.relatedPeople ?? []).map((p) => p.role));
+    // When one of a couple acts for both, the other person signs a consent instead of an identity check.
+    const oneActs = effectiveCoupleMode(profileType, profile.coupleMode) === "one_acts";
     const pending = (profile.relatedPeople ?? []).filter(
-      (p) => GATING_RELATIONSHIP_ROLES.has(p.role as any) && reuseState(p.kycStatus, null, nowIso) !== "valid",
+      (p) => GATING_RELATIONSHIP_ROLES.has(p.role as any) && !(oneActs && p.role === "joint_owner") && reuseState(p.kycStatus, null, nowIso) !== "valid",
     );
     if (gaps.length === 0 && (profile.relatedPeople ?? []).length === 0) add("beneficial_owners", "not_applicable");
-    else if (gaps.length) add("beneficial_owners", "missing", `We still need: ${gaps.map((g) => g[0]!.replace(/_/g, " ")).join(", ")}.`);
+    else if (gaps.length) add("beneficial_owners", "missing", profileType === "joint" ? "Add the other person on this investment." : `We still need: ${gaps.map((g) => g[0]!.replace(/_/g, " ")).join(", ")}.`);
+    else if (oneActs && !profile.jointConsentSigned) add("beneficial_owners", "missing", "The other person still needs to sign their consent.");
     else add("beneficial_owners", pending.length ? "missing" : "valid", pending.length ? `${pending.length} person(s) still need to verify their identity.` : undefined);
   } else if (!offering.kybRequired) {
     add("entity_verification", "not_applicable");
     add("beneficial_owners", "not_applicable");
   } else {
     // A trust under a trustee's personal SSN is verified through its people, not a business check.
+    const trustQuestion = profileType === "trust" ? trustNextQuestion(trustPath(profile.taxIdType, profile.trustRegistered)) : null;
     if (trustUsesPersonalSsn(profileType, profile.taxIdType)) add("entity_verification", "not_applicable");
+    // A trust that has not said how it is taxed is asked that one question, not for company items.
+    else if (trustQuestion && reuseState(profile.kybStatus, profile.entityVerificationExpiresAt, nowIso) !== "valid") add("entity_verification", "missing", trustQuestion);
     else add(
       "entity_verification",
       reuseState(profile.kybStatus, profile.entityVerificationExpiresAt, nowIso),

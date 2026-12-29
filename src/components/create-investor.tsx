@@ -1,3 +1,4 @@
+import { FormationPlaceInput } from "@/components/formation-place-input";
 import { isEntityProfile } from "@/lib/profile-kind";
 import { useInvestorRecordRoute } from "@/lib/use-investor-record-route";
 import { useState } from "react";
@@ -288,8 +289,8 @@ export function CreateInvestor({ fundId, isStaff, onDone, teamMember = false }: 
               {field("mailing", "Mailing address (if different)")}
             </div> : null}
             {section === "Investment Profile" ? <div className="grid gap-3 sm:grid-cols-2">
-              {type === "entity" ? <div className="space-y-1"><Label>Entity type</Label><Select value={f['entityType'] ?? ""} onValueChange={set("entityType")}><SelectTrigger><SelectValue placeholder="Choose" /></SelectTrigger><SelectContent>{ENTITY_TYPES.map((t) => <SelectItem key={t} value={t}>{ENTITY_TYPE_LABELS[t]}</SelectItem>)}</SelectContent></Select></div> : null}
-              {type === "entity" || type === "trust" ? field("jurisdiction", "Jurisdiction") : null}
+              {type === "entity" ? <div className="space-y-1"><Label>Entity type</Label><Select value={f['entityType'] ?? ""} onValueChange={set("entityType")}><SelectTrigger><SelectValue placeholder="Choose" /></SelectTrigger><SelectContent>{ENTITY_TYPES.filter((t) => t !== "other_entity").map((t) => <SelectItem key={t} value={t}>{ENTITY_TYPE_LABELS[t]}</SelectItem>)}</SelectContent></Select></div> : null}
+              {type === "entity" ? <FormationPlaceInput id="ci-jurisdiction" label="State or country of formation" value={f['jurisdiction']} onChange={set("jurisdiction")} /> : type === "trust" ? field("jurisdiction", "Jurisdiction") : null}
               {type === "trust" ? field("trustType", "Trust type") : null}
               {type === "ira" ? <>{field("custodianName", "Custodian")}{field("custodianAccountRef", "Custodian account reference (last 4 only)", { maxLength: 4 })}</> : null}
               {type === "individual" || type === "joint" ? <p className="text-sm text-muted-foreground sm:col-span-2">Add joint owners under Entity / Ownership.</p> : null}

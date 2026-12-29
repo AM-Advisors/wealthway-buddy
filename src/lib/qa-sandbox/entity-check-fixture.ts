@@ -1,6 +1,6 @@
 /** Fictional company investor for the Company check card. Same rules as the real card; nothing is looked up, emailed or charged. */
 import {
-  METHOD_LABEL, STATUS_LABEL, compareTold, hasResultData, latestWithRegistry, pickCandidate, projectCompanyCheck, resendDecision,
+  METHOD_LABEL, STATUS_LABEL, companyChecklist, compareTold, hasResultData, registryFlags, latestWithRegistry, pickCandidate, projectCompanyCheck, resendDecision,
   type CheckMethod, type CheckStatus, type CheckSummary, type RegistryCandidate, type ToldDetails,
 } from "../entity-check-model";
 
@@ -44,7 +44,13 @@ export function qaCompanyCheckCall(name: string, data: any, state: { companyChec
     const results = st.rows.map((r) => ({ ...r, methodLabel: METHOD_LABEL[r.method], statusLabel: STATUS_LABEL[r.status], summary: hasResultData(r.summary) ? r.summary : null, candidates: r.status === "candidates" ? r.candidates : [] }));
     const latest = latestWithRegistry(results);
     const open = results.find((r) => r.method === "link" && ["sent", "in_progress"].includes(r.status)) ?? null;
+    const qaPeople = [{ role: "manager", signer: true, ownershipPercent: 40, identity: "approved" }, { role: "beneficial owner", signer: false, ownershipPercent: 60, identity: "pending" }];
+    const qaRegistry = latest?.summary?.registry ?? null;
+    const qaFlags = registryFlags(told, qaRegistry);
+    const inReview = st.rows.some((r) => r.status === "in_review");
     return {
+      flags: qaFlags, notNeededReason: null, trustPath: null,
+      checklist: companyChecklist({ registry: qaRegistry, flags: qaFlags, lookupApplies: true, lookupReason: null, taxOnFile: true, people: qaPeople, noOwnersOver25: false, ownersApply: true, screeningStatus: inReview ? "review" : "not_started", documentsOnFile: latest?.summary?.documents.length ?? 0, businessStatus: inReview ? "review" : "not_started" }),
       isCompany: true, notNeeded: false, companyName: told.legalName, businessStatus: st.rows.some((r) => r.status === "in_review") ? "review" : "not_started", screeningStatus: st.rows.some((r) => r.status === "in_review") ? "review" : "not_started",
       told, results, latestId: latest?.id ?? null, compare: compareTold(told, latest?.summary?.registry ?? null),
       listedPeople: [{ name: "Avery Example", role: "manager", signer: true, ownershipPercent: 40, identity: "approved", email: "avery@example.test" }, { name: "Casey Example", role: "beneficial owner", signer: false, ownershipPercent: 60, identity: "pending", email: "casey@example.test" }],

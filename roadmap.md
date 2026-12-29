@@ -2090,3 +2090,15 @@
 - [ ] Not exercised against real records: a real lookup, a real full check link and email, a real provider notice, and the card on a real investor (none run until published).
 - [ ] Per-fund company check setups exist with the provider but are not recorded on the funds; every fund uses the general setup until they are.
 - [ ] The 6 earlier checks with full results are still unattached; Harmonious attaches each from the matching investor's record after publishing.
+
+## Company checks, couples and trusts (Dec 29, 2026)
+- [x] "Who is investing?" replaces the type list; "Other entity" no longer offered
+- [x] Couples: both / one acts for both (consent by secure link) / one person only
+- [x] Trusts: SSN or EIN, then registered or not; only registered trusts reach the registry
+- [x] Company check: stricter matching, points to confirm, checklist with who each line waits on
+- [x] "Investors whose type needs confirming" list on each fund's Investors screen; imports flag instead of defaulting
+- [ ] Waits on Alyssa: go-ahead to work through the 1836 list as the first real use
+- [ ] Waits on publish: none of this is live
+- [x] After signing the consent, the other person is added as a view-only point of contact
+- [x] Formation state is picked from a list when a manager or Harmonious enters a company
+- [ ] Not built: the investor's own company details form still takes the formation state as typed text

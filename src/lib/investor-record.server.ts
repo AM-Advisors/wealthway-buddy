@@ -1,3 +1,4 @@
+import { typeForUnclearEntry } from "@/lib/investing-party-model";
 import { investmentAmountCents } from "@/lib/investment-amounts";
 import { emailConnects, literalEmailPattern } from "@/lib/account-connect-model";
 import { onboardingSigningLabel } from "@/lib/investment-lifecycle";
@@ -275,8 +276,11 @@ export async function createInvestor(userId: string, input: {
     const type = input.profile.type as ProfileType;
     const personName = `${person.legal_first_name ?? ""} ${person.legal_last_name ?? ""}`.trim() || "Investor";
     const details = sanitizePatch((input.profile.details ?? {}) as Record<string, unknown>, actor);
+    // An entry with no clear type (imports, quick adds) is typed from its name where the name says so, and always flagged for a person to confirm.
+    const stored = dbProfileType(type, input.profile.subType);
+    const unclear = stored === "other_entity" ? typeForUnclearEntry(input.profile.legalName ?? null) : null;
     const { data: pr, error } = await db().from("investment_profiles").insert({
-      owner_user_id: person.user_id ?? null, person_id: person.id, profile_type: dbProfileType(type, input.profile.subType),
+      owner_user_id: person.user_id ?? null, person_id: person.id, profile_type: unclear?.profileType ?? stored, needs_type_confirmation: Boolean(unclear),
       display_label: profileLabelFor(type, input.profile.legalName ?? null, personName), legal_name: input.profile.legalName ?? (type === "individual" ? personName : null),
       details, status: "active", entry_source: source, created_by: actor.userId,
     }).select("id").single();

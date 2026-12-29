@@ -24,6 +24,10 @@ const US_STATES: Record<string, string> = {
   vermont: "VT", virginia: "VA", washington: "WA", "west virginia": "WV", wisconsin: "WI", wyoming: "WY",
 };
 const STATE_CODES = new Set(Object.values(US_STATES));
+/** Every US state and DC for pickers, so a state is chosen and never typed. */
+export const US_STATE_OPTIONS: { code: string; name: string }[] = Object.entries(US_STATES)
+  .map(([name, code]) => ({ code, name: name.replace(/\b[a-z]/g, (c) => c.toUpperCase()).replace(" Of ", " of ") }))
+  .sort((a, b) => a.name.localeCompare(b.name));
 const COUNTRIES: Record<string, string> = {
   "united states": "US", "united states of america": "US", usa: "US", "u.s.": "US", "u.s.a.": "US", america: "US",
   canada: "CA", "united kingdom": "GB", uk: "GB", "great britain": "GB", england: "GB", ireland: "IE", germany: "DE", france: "FR",
@@ -62,20 +66,19 @@ export function registryCountryCode(country: string | null | undefined, jurisdic
   return countryCode(jurisdiction);
 }
 
-const SUFFIXES = /\b(l\.?l\.?c\.?|l\.?l\.?p\.?|l\.?p\.?|inc\.?|incorporated|corp\.?|corporation|co\.?|company|ltd\.?|limited|plc|gmbh|s\.?a\.?|trust)\b/g;
 /** Name reduced to letters and digits for an exact comparison; "Blake Example, L.L.C." equals "BLAKE EXAMPLE LLC". */
 export function normalizeCompanyName(name: string | null | undefined): string {
   return (name ?? "").toLowerCase().replace(/&/g, " and ").replace(/[.,'"’]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
 }
-const coreName = (name: string | null | undefined) => normalizeCompanyName((name ?? "").toLowerCase().replace(SUFFIXES, " "));
 const normalizeNumber = (n: string | null | undefined) => (n ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
 
-export interface RegistryCandidate { id: string; name: string | null; registrationNumber: string | null; status: string | null; type: string | null; address: string | null }
+export interface RegistryCandidate { id: string; name: string | null; registrationNumber: string | null; status: string | null; type: string | null; address: string | null; region?: string | null }
 
 export function candidatesFromSearch(search: unknown): RegistryCandidate[] {
   return arr(obj(obj(search)["kyb_registry"])["companies"]).map((c) => ({
     id: str(c?.kyb_response_id) ?? "", name: str(c?.name), registrationNumber: str(c?.registration_number),
     status: str(c?.status), type: str(c?.type), address: str(c?.registered_address),
+    region: usStateCode(str(c?.region)) ?? usStateCode(str(c?.jurisdiction)) ?? usStateCode(str(c?.jurisdiction_code)) ?? usStateCode(str(c?.state)),
   })).filter((c) => c.id);
 }
 
@@ -84,22 +87,87 @@ export function candidatesFromSearch(search: unknown): RegistryCandidate[] {
  * registration number we were told, otherwise a single exact legal-name match. Anything less
  * certain returns null and a reviewer picks.
  */
-export function pickCandidate(candidates: RegistryCandidate[], told: { name: string | null; registrationNumber?: string | null }): RegistryCandidate | null {
+export function pickCandidate(candidates: RegistryCandidate[], told: { name: string | null; registrationNumber?: string | null; state?: string | null }): RegistryCandidate | null {
+  // A company registered somewhere other than where we were told is never pulled in without a person choosing.
+  const elsewhere = (c: RegistryCandidate | undefined) => !!c?.region && !!told.state && c.region !== told.state;
+  const safe = (c: RegistryCandidate | undefined) => (c && !elsewhere(c) ? c : null);
   const number = normalizeNumber(told.registrationNumber);
   if (number) {
     const byNumber = candidates.filter((c) => normalizeNumber(c.registrationNumber) === number);
-    if (byNumber.length === 1) return byNumber[0] ?? null;
+    if (byNumber.length === 1) return safe(byNumber[0]);
     if (byNumber.length > 1) return null;
   }
   const full = normalizeCompanyName(told.name);
   if (!full) return null;
   const exact = candidates.filter((c) => normalizeCompanyName(c.name) === full);
-  if (exact.length === 1) return exact[0] ?? null;
+  if (exact.length === 1) return safe(exact[0]);
   if (exact.length > 1) return null;
-  const core = coreName(told.name);
-  const loose = core ? candidates.filter((c) => coreName(c.name) === core) : [];
-  // A name that only matches once the company ending is ignored is accepted only when nothing else came back.
-  return loose.length === 1 && candidates.length === 1 ? (loose[0] ?? null) : null;
+  // A name that only matches once the company ending is ignored is a partial match: a reviewer picks.
+  return null;
+}
+
+export interface RegistryFlag { key: "state" | "status" | "formed" | "owners" | "name" | "tax"; label: string; needsReviewer: boolean }
+const BAD_STATUS = /inactive|dissolv|revoked|forfeit|cancel|terminat|struck|withdrawn|suspend|delinquent|expired/i;
+/** What a reviewer must look at on a registry record before relying on it. An empty list means nothing stood out. */
+export function registryFlags(told: Pick<ToldDetails, "legalName" | "jurisdiction" | "taxLast4">, registry: RegistryView | null): RegistryFlag[] {
+  if (!registry || !registry.resolved) return [];
+  const out: RegistryFlag[] = [];
+  const toldState = usStateCode(told.jurisdiction);
+  const regState = usStateCode(registry.region);
+  if (toldState && regState && toldState !== regState) out.push({ key: "state", label: `Registered in ${regState}, but we were told ${toldState}. Confirm this is the same company.`, needsReviewer: true });
+  if (told.legalName && registry.legalName && normalizeCompanyName(told.legalName) !== normalizeCompanyName(registry.legalName)) out.push({ key: "name", label: "The registered name is not exactly the name we were given.", needsReviewer: true });
+  if (told.taxLast4 && registry.taxLast4 && told.taxLast4 !== registry.taxLast4) out.push({ key: "tax", label: "The tax number on the registry does not match the one we were given.", needsReviewer: true });
+  const status = registry.registryStatus ?? "";
+  if (BAD_STATUS.test(status)) out.push({ key: "status", label: `The registry lists this company as ${status.toLowerCase()}.`, needsReviewer: true });
+  else if (!status || /unknown/i.test(status)) out.push({ key: "status", label: "The registry did not say whether this company is active.", needsReviewer: true });
+  if (!registry.formed) out.push({ key: "formed", label: "The registry did not give a formation date.", needsReviewer: false });
+  if (registry.ownershipNote) out.push({ key: "owners", label: "The registry did not include owners. They need to be listed by the investor or confirmed with the full company check.", needsReviewer: false });
+  return out;
+}
+
+export type ChecklistState = "done" | "investor" | "reviewer";
+export interface ChecklistLine { key: string; label: string; state: ChecklistState; next: string | null }
+export const CHECKLIST_STATE_LABEL: Record<ChecklistState, string> = { done: "Done", investor: "Waiting on investor", reviewer: "Needs a reviewer" };
+export interface ChecklistInput {
+  registry: RegistryView | null; flags: RegistryFlag[]; lookupApplies: boolean; lookupReason: string | null;
+  taxOnFile: boolean; people: { role: string; signer: boolean; ownershipPercent: number | null; identity: string }[];
+  noOwnersOver25: boolean; ownersApply: boolean; screeningStatus: string; documentsOnFile: number; businessStatus: string;
+}
+const ok = (s: string) => s.toLowerCase() === "approved";
+/** One line per part of a company check, each with who it waits on and the one next action. */
+export function companyChecklist(i: ChecklistInput): ChecklistLine[] {
+  const reviewerFlags = i.flags.filter((f) => f.needsReviewer);
+  const owners = i.people.filter((p) => ["beneficial owner", "owner", "beneficial_owner"].includes(p.role));
+  const controls = i.people.filter((p) => p.signer || ["control person", "control_person", "authorized signer", "authorized_signer", "trustee", "officer", "manager"].includes(p.role));
+  const unverified = (list: typeof i.people) => list.filter((p) => !ok(p.identity)).length;
+  const lines: ChecklistLine[] = [];
+  lines.push(!i.lookupApplies
+    ? { key: "registry", label: "Registry record", state: "done", next: i.lookupReason }
+    : !i.registry ? { key: "registry", label: "Registry record", state: "reviewer", next: "Look up the company record, or send the full company check." }
+    : reviewerFlags.length ? { key: "registry", label: "Registry record", state: "reviewer", next: reviewerFlags[0]?.label ?? null }
+    : { key: "registry", label: "Registry record", state: "done", next: null });
+  lines.push(i.taxOnFile
+    ? { key: "tax", label: "Tax number on file", state: i.flags.some((f) => f.key === "tax") ? "reviewer" : "done", next: i.flags.find((f) => f.key === "tax")?.label ?? null }
+    : { key: "tax", label: "Tax number on file", state: "investor", next: "The investor adds the tax number under their details." });
+  if (i.ownersApply) lines.push(i.noOwnersOver25 && !owners.length
+    ? { key: "owners", label: "Owners of 25% or more", state: "done", next: "The investor stated that no one owns 25% or more." }
+    : !owners.length ? { key: "owners", label: "Owners of 25% or more", state: "investor", next: "The investor lists each owner of 25% or more, or states that there are none." }
+    : unverified(owners) ? { key: "owners", label: "Owners of 25% or more", state: "investor", next: `${unverified(owners)} owner${unverified(owners) === 1 ? "" : "s"} still need to confirm their identity.` }
+    : { key: "owners", label: "Owners of 25% or more", state: "done", next: null });
+  lines.push(!controls.length
+    ? { key: "control", label: "Person who controls or signs", state: "investor", next: "The investor names the person who controls or signs." }
+    : controls.some((p) => ok(p.identity)) ? { key: "control", label: "Person who controls or signs", state: "done", next: null }
+    : { key: "control", label: "Person who controls or signs", state: "investor", next: "The person who controls or signs still needs to confirm their identity." });
+  lines.push(ok(i.screeningStatus)
+    ? { key: "screening", label: "Screening", state: "done", next: null }
+    : { key: "screening", label: "Screening", state: "reviewer", next: ["review", "declined"].includes(i.screeningStatus.toLowerCase()) ? "Review the screening result below." : "Run the automatic business check below." });
+  lines.push(i.documentsOnFile > 0
+    ? { key: "documents", label: "Documents on file", state: "done", next: null }
+    : { key: "documents", label: "Documents on file", state: "investor", next: "The investor uploads the formation or trust pages, or completes the full company check." });
+  lines.push(ok(i.businessStatus)
+    ? { key: "decision", label: "Reviewer decision", state: "done", next: null }
+    : { key: "decision", label: "Reviewer decision", state: "reviewer", next: lines.every((l) => l.state === "done") ? "Everything is in. Approve or send back below." : "Approve or send back once the lines above are done." });
+  return lines;
 }
 
 export interface CheckPerson { name: string; role: string | null; ownershipPercent: number | null; identity: string | null; active: boolean | null; source: "registry" | "declared" }

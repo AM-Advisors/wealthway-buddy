@@ -4,6 +4,7 @@ import { ManagerFundInvestors } from "@/components/manager-fund-investors";
 import { ManagerInvestorTodoList } from "@/components/manager-investor-todos";
 import { FundReadiness } from "@/components/investment-readiness";
 import { ManagerInvestorBoard } from "@/components/manager-investor-board";
+import { TypeReviewList } from "@/components/type-review-list";
 
 export const Route = createFileRoute("/_authenticated/manager/fund/$fundId/investors")({
   head: () => ({ meta: [
@@ -18,5 +19,5 @@ export const Route = createFileRoute("/_authenticated/manager/fund/$fundId/inves
 });
 function Page() {
   const { fundId } = Route.useParams();
-  return <div className="space-y-6"><ManagerInvestorBoard fundId={fundId} /><ManagerInvestorTodoList fundId={fundId} /><ManagerFundInvestors fundId={fundId} moreSections={<><FundReadiness fundId={fundId} /><InvestorStepHistory offeringId={fundId} /></>} /></div>;
+  return <div className="space-y-6"><ManagerInvestorBoard fundId={fundId} /><TypeReviewList fundId={fundId} /><ManagerInvestorTodoList fundId={fundId} /><ManagerFundInvestors fundId={fundId} moreSections={<><FundReadiness fundId={fundId} /><InvestorStepHistory offeringId={fundId} /></>} /></div>;
 }

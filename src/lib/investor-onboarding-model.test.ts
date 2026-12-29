@@ -155,6 +155,45 @@ describe("entity and trust investors", () => {
   });
 });
 
+describe("couples and trusts", () => {
+  const joint = (over: Record<string, unknown> = {}) => req({ profile: { profileId: "pr4", profileType: "joint", relatedPeople: [{ role: "joint_owner", personId: "p2", kycStatus: "pending" }], ...over } });
+  const reason = (rows: RequirementResult[], key: string) => rows.find((r) => r.key === key)?.reason;
+  it("both of us: the other person must confirm their identity", () => {
+    expect(state(joint(), "beneficial_owners")).toBe("missing");
+    expect(state(joint({ coupleMode: "both" }), "beneficial_owners")).toBe("missing");
+    expect(state(joint({ relatedPeople: [{ role: "joint_owner", personId: "p2", kycStatus: "verified" }] }), "beneficial_owners")).toBe("valid");
+  });
+  it("one acts for both: the other person signs a consent instead of an identity check", () => {
+    const waiting = joint({ coupleMode: "one_acts" });
+    expect(state(waiting, "beneficial_owners")).toBe("missing");
+    expect(reason(waiting, "beneficial_owners")).toMatch(/sign their consent/);
+    expect(state(joint({ coupleMode: "one_acts", jointConsentSigned: true }), "beneficial_owners")).toBe("valid");
+  });
+  it("a couple is never asked for a company check and still needs the other person named", () => {
+    expect(state(joint({ coupleMode: "one_acts", jointConsentSigned: true }), "entity_verification")).toBe("not_applicable");
+    expect(reason(joint({ relatedPeople: [] }), "beneficial_owners")).toMatch(/Add the other person/);
+  });
+  const trust = (over: Record<string, unknown> = {}) => req({ profile: { profileId: "pr5", profileType: "trust", relatedPeople: [{ role: "trustee", personId: "p3", kycStatus: "verified", signer: true }], ...over } });
+  it("asks a trust how it is taxed before anything about a company", () => {
+    const rows = trust();
+    expect(state(rows, "entity_verification")).toBe("missing");
+    expect(reason(rows, "entity_verification")).toMatch(/how the trust is taxed/);
+  });
+  it("a trust under a trustee's Social Security number needs no company check", () => {
+    expect(state(trust({ taxIdType: "ssn" }), "entity_verification")).toBe("not_applicable");
+  });
+  it("a trust with its own EIN is asked whether it is registered, then waits on a reviewer", () => {
+    expect(reason(trust({ taxIdType: "ein" }), "entity_verification")).toMatch(/registered with a state/);
+    const answered = trust({ taxIdType: "ein", trustRegistered: false });
+    expect(state(answered, "entity_verification")).not.toBe("valid");
+    expect(reason(answered, "entity_verification") ?? "").not.toMatch(/registered with a state/);
+    expect(state(trust({ taxIdType: "ein", trustRegistered: false, kybStatus: "verified" }), "entity_verification")).toBe("valid");
+  });
+  it("never reopens a trust that a reviewer already approved", () => {
+    expect(state(trust({ kybStatus: "verified" }), "entity_verification")).toBe("valid");
+  });
+});
+
 describe("eligibility", () => {
   it("blocks foreign investors where the fund is US-only", () => {
     const rows = determineOnboardingRequirements({

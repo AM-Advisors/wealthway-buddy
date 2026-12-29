@@ -92,6 +92,7 @@ import { Route as AuthForgotRouteImport } from './routes/auth.forgot'
 import { Route as AuthRegisterRouteImport } from './routes/auth.register'
 import { Route as CapClaimTokenRouteImport } from './routes/cap-claim.$token'
 import { Route as ClassroomImgSplatRouteImport } from './routes/classroom-img.$'
+import { Route as CoupleConsentTokenRouteImport } from './routes/couple-consent.$token'
 import { Route as DemoIndexRouteImport } from './routes/demo.index'
 import { Route as DemoFundRouteImport } from './routes/demo.fund'
 import { Route as FinancialLinkTokenRouteImport } from './routes/financial-link.$token'
@@ -948,6 +949,11 @@ const CapClaimTokenRoute = CapClaimTokenRouteImport.update({
 const ClassroomImgSplatRoute = ClassroomImgSplatRouteImport.update({
   id: '/classroom-img/$',
   path: '/classroom-img/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CoupleConsentTokenRoute = CoupleConsentTokenRouteImport.update({
+  id: '/couple-consent/$token',
+  path: '/couple-consent/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DemoIndexRoute = DemoIndexRouteImport.update({
@@ -3525,6 +3531,7 @@ export interface FileRoutesByFullPath {
   '/auth/register': typeof AuthRegisterRoute
   '/cap-claim/$token': typeof CapClaimTokenRoute
   '/classroom-img/$': typeof ClassroomImgSplatRoute
+  '/couple-consent/$token': typeof CoupleConsentTokenRoute
   '/demo/fund': typeof DemoFundRoute
   '/financial-link/$token': typeof FinancialLinkTokenRoute
   '/fund/$slug': typeof FundSlugRoute
@@ -4034,6 +4041,7 @@ export interface FileRoutesByTo {
   '/auth/register': typeof AuthRegisterRoute
   '/cap-claim/$token': typeof CapClaimTokenRoute
   '/classroom-img/$': typeof ClassroomImgSplatRoute
+  '/couple-consent/$token': typeof CoupleConsentTokenRoute
   '/demo/fund': typeof DemoFundRoute
   '/financial-link/$token': typeof FinancialLinkTokenRoute
   '/fund/$slug': typeof FundSlugRoute
@@ -4545,6 +4553,7 @@ export interface FileRoutesById {
   '/auth/register': typeof AuthRegisterRoute
   '/cap-claim/$token': typeof CapClaimTokenRoute
   '/classroom-img/$': typeof ClassroomImgSplatRoute
+  '/couple-consent/$token': typeof CoupleConsentTokenRoute
   '/demo/fund': typeof DemoFundRoute
   '/financial-link/$token': typeof FinancialLinkTokenRoute
   '/fund/$slug': typeof FundSlugRoute
@@ -5060,6 +5069,7 @@ export interface FileRouteTypes {
     | '/auth/register'
     | '/cap-claim/$token'
     | '/classroom-img/$'
+    | '/couple-consent/$token'
     | '/demo/fund'
     | '/financial-link/$token'
     | '/fund/$slug'
@@ -5569,6 +5579,7 @@ export interface FileRouteTypes {
     | '/auth/register'
     | '/cap-claim/$token'
     | '/classroom-img/$'
+    | '/couple-consent/$token'
     | '/demo/fund'
     | '/financial-link/$token'
     | '/fund/$slug'
@@ -6079,6 +6090,7 @@ export interface FileRouteTypes {
     | '/auth/register'
     | '/cap-claim/$token'
     | '/classroom-img/$'
+    | '/couple-consent/$token'
     | '/demo/fund'
     | '/financial-link/$token'
     | '/fund/$slug'
@@ -6543,6 +6555,7 @@ export interface RootRouteChildren {
   AcceptTokenRoute: typeof AcceptTokenRoute
   CapClaimTokenRoute: typeof CapClaimTokenRoute
   ClassroomImgSplatRoute: typeof ClassroomImgSplatRoute
+  CoupleConsentTokenRoute: typeof CoupleConsentTokenRoute
   DemoFundRoute: typeof DemoFundRoute
   FinancialLinkTokenRoute: typeof FinancialLinkTokenRoute
   FundSlugRoute: typeof FundSlugRoute
@@ -7189,6 +7202,13 @@ declare module '@tanstack/react-router' {
       path: '/classroom-img/$'
       fullPath: '/classroom-img/$'
       preLoaderRoute: typeof ClassroomImgSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/couple-consent/$token': {
+      id: '/couple-consent/$token'
+      path: '/couple-consent/$token'
+      fullPath: '/couple-consent/$token'
+      preLoaderRoute: typeof CoupleConsentTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/demo/': {
@@ -11299,6 +11319,7 @@ const rootRouteChildren: RootRouteChildren = {
   AcceptTokenRoute: AcceptTokenRoute,
   CapClaimTokenRoute: CapClaimTokenRoute,
   ClassroomImgSplatRoute: ClassroomImgSplatRoute,
+  CoupleConsentTokenRoute: CoupleConsentTokenRoute,
   DemoFundRoute: DemoFundRoute,
   FinancialLinkTokenRoute: FinancialLinkTokenRoute,
   FundSlugRoute: FundSlugRoute,

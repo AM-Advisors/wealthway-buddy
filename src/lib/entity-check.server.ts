@@ -8,9 +8,11 @@
 import { assertOnboardingAccess } from "@/lib/investor-onboarding.server";
 import {
   METHOD_LABEL, STATUS_LABEL, candidatesFromSearch, compareTold, hasResultData, latestWithRegistry, linkStatus, nextStatus,
-  normalizeCompanyName, pickCandidate, projectCompanyCheck, registryCountryCode, resendDecision,
+  companyChecklist, normalizeCompanyName, pickCandidate, projectCompanyCheck, registryCountryCode, registryFlags, resendDecision, usStateCode,
   type CheckMethod, type CheckStatus, type CheckSummary, type RegistryCandidate, type ToldDetails,
 } from "@/lib/entity-check-model";
+import { lookupEligibility, trustPath, TRUST_PATH_LABEL } from "@/lib/investing-party-model";
+import { ownersApply } from "@/lib/entity-owners";
 
 const API = "https://verification.didit.me";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -36,7 +38,7 @@ async function access(userId: string, onboardingId: string) {
 async function company(d: any, profileId: string | null) {
   if (!profileId) return null;
   const { data: profile, error } = await d.from("investment_profiles")
-    .select("id, profile_type, legal_name, display_label, details, address_line1, address_line2, city, region, postal_code, country, tax_id_type, tax_id_last4, person_id").eq("id", profileId).maybeSingle();
+    .select("id, profile_type, legal_name, display_label, details, address_line1, address_line2, city, region, postal_code, country, tax_id_type, tax_id_last4, person_id, trust_registered").eq("id", profileId).maybeSingle();
   if (error) throw new Error("The investor's company details could not be loaded.");
   if (!profile || NOT_COMPANY.includes(String(profile.profile_type))) return null;
   const { data: ev } = await d.from("entity_verifications").select("*").eq("profile_id", profile.id).maybeSingle();
@@ -53,8 +55,10 @@ function toldDetails(profile: any, ev: any): ToldDetails & { country: string | n
   };
 }
 
-/** A trust run under a trustee's SSN needs no company check; its people are checked instead. */
-const skipsCompanyCheck = (profile: any) => String(profile.profile_type) === "trust" && profile.tax_id_type === "ssn";
+/** Whether a registry lookup or full company check applies: never for a trust under an SSN or a trust that is not registered. */
+const eligibility = (profile: any) => lookupEligibility({ profileType: profile.profile_type, taxIdType: profile.tax_id_type, trustRegistered: profile.trust_registered });
+const skipsCompanyCheck = (profile: any) => !eligibility(profile).run;
+const skipReason = (profile: any) => eligibility(profile).reason ?? "No company check is needed for this investor.";
 
 async function call(method: "GET" | "POST", path: string, body?: unknown, opts: { timeoutMs?: number; idempotencyKey?: string } = {}) {
   let res: Response;
@@ -157,13 +161,28 @@ export async function companyCheckCard(userId: string, onboardingId: string) {
   const country = registryCountryCode(told.country, told.jurisdiction);
   const { workflowId } = await workflowFor(d, a.row.offering_id);
   const staff = a.role === "staff";
+  const elig = eligibility(ent.profile);
+  const people = await listedPeople(d, ent.profile.id);
+  const registry = latest?.summary?.registry ?? null;
+  const flags = registryFlags(told, registry);
+  const { count: docCount } = await d.from("investor_documents").select("id", { count: "exact", head: true }).eq("investment_profile_id", ent.profile.id).neq("doc_kind", "accreditation_proof");
+  const isTrust = String(ent.profile.profile_type) === "trust";
   return {
     isCompany: true as const,
-    notNeeded: skipsCompanyCheck(ent.profile),
+    notNeeded: !elig.run, notNeededReason: elig.reason,
+    trustPath: isTrust ? TRUST_PATH_LABEL[trustPath(ent.profile.tax_id_type, ent.profile.trust_registered)] : null,
+    flags,
+    checklist: companyChecklist({
+      registry, flags, lookupApplies: elig.run, lookupReason: elig.reason,
+      taxOnFile: Boolean(text(ent.profile.tax_id_last4) ?? text(ent.ev?.tax_id_last4)), people,
+      noOwnersOver25: ent.profile.details?.kyc?.no_owners_over_25 === true, ownersApply: ownersApply(ent.profile.profile_type),
+      screeningStatus: String(ent.ev?.entity_aml_status ?? "not_started"), documentsOnFile: Number(docCount ?? 0) + (latest?.summary?.documents.length ?? 0),
+      businessStatus: String(ent.ev?.kyb_status ?? "not_started"),
+    }),
     companyName: told.legalName ?? text(ent.profile.display_label) ?? "This company",
     businessStatus: String(ent.ev?.kyb_status ?? "not_started"), screeningStatus: String(ent.ev?.entity_aml_status ?? "not_started"),
     told, results, latestId: latest?.id ?? null, compare: compareTold(told, latest?.summary?.registry ?? null),
-    listedPeople: await listedPeople(d, ent.profile.id), contacts: await contacts(d, a.row, ent.profile.id),
+    listedPeople: people, contacts: await contacts(d, a.row, ent.profile.id),
     lookupProblem: !told.legalName ? "Add the company's legal name under Details first." : !country ? "Add where the company was formed under Details first. A US company needs its state." : null,
     linkProblem: workflowId ? null : "The full company check is not set up for this fund yet. Ask Harmonious to turn it on.",
     openLink: openLink ? { id: openLink.id, statusLabel: openLink.statusLabel, sentTo: openLink.sentTo, resend: resendDecision({ status: openLink.status, lastSentAt: openLink.lastSentAt }, Date.now()) } : null,
@@ -175,7 +194,14 @@ async function logEvent(d: any, row: any, event: string, actor: string | null, d
   await d.from("investor_onboarding_events").insert({ onboarding_id: row.id, offering_id: row.offering_id, event, actor_user_id: actor, detail });
 }
 
-async function retrieve(d: any, resultId: string, candidateId: string, profileId: string) {
+/** What a reviewer has to confirm on a record that was pulled in, kept with the result. */
+function flagNote(told: ToldDetails | undefined, summary: CheckSummary): string | null {
+  if (!told) return null;
+  const flags = registryFlags(told, summary.registry).filter((f) => f.needsReviewer);
+  return flags.length ? `Needs a reviewer: ${flags.map((f) => f.label).join(" ")}`.slice(0, 600) : null;
+}
+
+async function retrieve(d: any, resultId: string, candidateId: string, profileId: string, told?: ToldDetails) {
   const sel = await call("POST", "/v3/kyb/select/", { kyb_response_id: candidateId, vendor_data: profileId, metadata: { company_check: resultId } }, { timeoutMs: 60_000, idempotencyKey: `company-lookup-${resultId}` });
   if (sel.status !== 200 || !sel.json) {
     const stale = sel.status === 400 || sel.status === 404;
@@ -184,7 +210,7 @@ async function retrieve(d: any, resultId: string, candidateId: string, profileId
   }
   const summary = projectCompanyCheck(sel.json);
   const status: CheckStatus = summary.registry?.resolved === false ? "pending" : "resolved";
-  await d.from("entity_check_results").update({ status, provider_ref: text(sel.json.request_id), summary, candidates: null, note: null, updated_at: new Date().toISOString() }).eq("id", resultId);
+  await d.from("entity_check_results").update({ status, provider_ref: text(sel.json.request_id), summary, candidates: null, note: flagNote(told, summary), updated_at: new Date().toISOString() }).eq("id", resultId);
   return status;
 }
 
@@ -207,9 +233,9 @@ async function lookup(d: any, input: { profile: any; ev: any; onboardingId: stri
   if (search.status !== 200) { await save({ status: "failed", note: search.status === 403 ? "The lookup could not run. Harmonious needs to check the verification account." : "The registry could not be reached. Try again later." }); return { resultId, status: "failed" as CheckStatus }; }
   const candidates = candidatesFromSearch(search.json);
   if (!candidates.length) { await save({ status: "no_match", note: `No registry record was found for "${told.legalName}".` }); return { resultId, status: "no_match" as CheckStatus }; }
-  const picked = pickCandidate(candidates, { name: told.legalName, registrationNumber: told.registrationNumber });
+  const picked = pickCandidate(candidates, { name: told.legalName, registrationNumber: told.registrationNumber, state: usStateCode(told.jurisdiction) });
   if (!picked) { await save({ status: "candidates", candidates: candidates.slice(0, 15), note: null }); return { resultId, status: "candidates" as CheckStatus, searchedAt: now }; }
-  return { resultId, status: await retrieve(d, resultId, picked.id, input.profile.id) as CheckStatus };
+  return { resultId, status: await retrieve(d, resultId, picked.id, input.profile.id, told) as CheckStatus };
 }
 
 export async function runCompanyLookup(userId: string, input: { onboardingId: string; resultId?: string | null; candidateId?: string | null }) {
@@ -217,13 +243,13 @@ export async function runCompanyLookup(userId: string, input: { onboardingId: st
   const d = await db();
   const ent = await company(d, a.row.investment_profile_id);
   if (!ent) throw new Error("This investment is not through a company, fund or trust.");
-  if (skipsCompanyCheck(ent.profile)) throw new Error("This trust runs under a trustee's SSN, so it needs no company check.");
+  if (skipsCompanyCheck(ent.profile)) throw new Error(skipReason(ent.profile));
   let status: CheckStatus;
   if (input.resultId && input.candidateId) {
     const { data: row } = await d.from("entity_check_results").select("id, status, candidates, profile_id").eq("id", input.resultId).eq("profile_id", ent.profile.id).maybeSingle();
     const allowed = ((row?.candidates ?? []) as RegistryCandidate[]).some((c) => c.id === input.candidateId);
     if (!row || row.status !== "candidates" || !allowed) throw new Error("That choice is no longer available. Run the lookup again.");
-    status = await retrieve(d, String(row.id), input.candidateId, ent.profile.id);
+    status = await retrieve(d, String(row.id), input.candidateId, ent.profile.id, toldDetails(ent.profile, ent.ev));
   } else {
     status = (await lookup(d, { profile: ent.profile, ev: ent.ev, onboardingId: a.row.id, offeringId: a.row.offering_id, actor: userId })).status;
   }
@@ -248,6 +274,8 @@ export async function queueCompanyLookup(profileId: string, actorUserId: string 
     const d = await db();
     const { data: open } = await d.from("entity_check_results").select("id").eq("profile_id", profileId).eq("method", "lookup").in("status", ["queued", "pending", "candidates", "resolved"]).limit(1);
     if ((open ?? []).length) return { queued: false };
+    const ent = await company(d, profileId);
+    if (!ent || skipsCompanyCheck(ent.profile)) return { queued: false };
     const { data: ob } = await d.from("investor_onboardings").select("id, offering_id").eq("investment_profile_id", profileId).is("removed_at", null).order("created_at", { ascending: false }).limit(1).maybeSingle();
     const { error } = await d.from("entity_check_results").insert({ profile_id: profileId, onboarding_id: ob?.id ?? null, offering_id: ob?.offering_id ?? null, method: "lookup", status: "queued", started_by: actorUserId });
     return { queued: !error };
@@ -297,7 +325,7 @@ export async function sendFullCompanyCheck(userId: string, input: { onboardingId
   const d = await db();
   const ent = await company(d, a.row.investment_profile_id);
   if (!ent) throw new Error("This investment is not through a company, fund or trust.");
-  if (skipsCompanyCheck(ent.profile)) throw new Error("This trust runs under a trustee's SSN, so it needs no company check.");
+  if (skipsCompanyCheck(ent.profile)) throw new Error(skipReason(ent.profile));
   const allowed = await contacts(d, a.row, ent.profile.id);
   const to = allowed.find((c) => c.email === input.email.trim().toLowerCase());
   if (!to) throw new Error("Choose one of the people already listed on this investment.");

@@ -44,13 +44,12 @@ const errText = (e: unknown) => String((e as any)?.message ?? e).replace(/^Forbi
 
 const PROFILE_TYPES = [
   ["individual", "Myself (individual)"],
-  ["joint", "Jointly"],
+  ["joint", "Me and my spouse or partner"],
   ["llc", "LLC / company"],
   ["corporation", "Corporation"],
   ["partnership", "Partnership"],
   ["trust", "Trust"],
   ["ira", "IRA / retirement account"],
-  ["other_entity", "Other entity"],
 ] as const;
 
 /** Minimal chrome: logo and sign-out only. No workspace navigation of any kind. */

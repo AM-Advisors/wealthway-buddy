@@ -29254,6 +29254,7 @@ export type Database = {
           address_line2: string | null
           city: string | null
           country: string | null
+          couple_mode: string | null
           created_at: string
           created_by: string | null
           details: NonNullable<Json>
@@ -29262,16 +29263,21 @@ export type Database = {
           id: string
           legacy_persona_id: string | null
           legal_name: string | null
+          needs_type_confirmation: boolean
           owner_user_id: string | null
           person_id: string | null
           phone: string | null
           postal_code: string | null
           profile_type: Database["public"]["Enums"]["investment_profile_type"]
           region: string | null
+          responsible_person_id: string | null
           status: string
           tax_id_last4: string | null
           tax_id_type: string | null
           tin_fingerprint: string | null
+          trust_registered: boolean | null
+          type_confirmed_at: string | null
+          type_confirmed_by: string | null
           updated_at: string
         }
         ComputedFields: never
@@ -29280,6 +29286,7 @@ export type Database = {
           address_line2?: string | null
           city?: string | null
           country?: string | null
+          couple_mode?: string | null
           created_at?: string
           created_by?: string | null
           details?: NonNullable<Json>
@@ -29288,16 +29295,21 @@ export type Database = {
           id?: string
           legacy_persona_id?: string | null
           legal_name?: string | null
+          needs_type_confirmation?: boolean
           owner_user_id?: string | null
           person_id?: string | null
           phone?: string | null
           postal_code?: string | null
           profile_type: Database["public"]["Enums"]["investment_profile_type"]
           region?: string | null
+          responsible_person_id?: string | null
           status?: string
           tax_id_last4?: string | null
           tax_id_type?: string | null
           tin_fingerprint?: string | null
+          trust_registered?: boolean | null
+          type_confirmed_at?: string | null
+          type_confirmed_by?: string | null
           updated_at?: string
         }
         Update: {
@@ -29305,6 +29317,7 @@ export type Database = {
           address_line2?: string | null
           city?: string | null
           country?: string | null
+          couple_mode?: string | null
           created_at?: string
           created_by?: string | null
           details?: NonNullable<Json>
@@ -29313,16 +29326,21 @@ export type Database = {
           id?: string
           legacy_persona_id?: string | null
           legal_name?: string | null
+          needs_type_confirmation?: boolean
           owner_user_id?: string | null
           person_id?: string | null
           phone?: string | null
           postal_code?: string | null
           profile_type?: Database["public"]["Enums"]["investment_profile_type"]
           region?: string | null
+          responsible_person_id?: string | null
           status?: string
           tax_id_last4?: string | null
           tax_id_type?: string | null
           tin_fingerprint?: string | null
+          trust_registered?: boolean | null
+          type_confirmed_at?: string | null
+          type_confirmed_by?: string | null
           updated_at?: string
         }
         Relationships: [
@@ -32960,6 +32978,79 @@ export type Database = {
             columns: ["correspondence_id"]
             isOneToOne: false
             referencedRelation: "irs_correspondence"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      joint_account_consents: {
+        Row: {
+          consent_text: string
+          consenting_person_id: string
+          created_at: string
+          expires_at: string
+          id: string
+          last_sent_at: string | null
+          onboarding_id: string | null
+          profile_id: string
+          requested_by: string | null
+          responsible_person_id: string
+          sent_to: string | null
+          signed_at: string | null
+          signed_ip: string | null
+          token_hash: string
+          typed_name: string | null
+          withdrawn_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          consent_text: string
+          consenting_person_id: string
+          created_at?: string
+          expires_at: string
+          id?: string
+          last_sent_at?: string | null
+          onboarding_id?: string | null
+          profile_id: string
+          requested_by?: string | null
+          responsible_person_id: string
+          sent_to?: string | null
+          signed_at?: string | null
+          signed_ip?: string | null
+          token_hash: string
+          typed_name?: string | null
+          withdrawn_at?: string | null
+        }
+        Update: {
+          consent_text?: string
+          consenting_person_id?: string
+          created_at?: string
+          expires_at?: string
+          id?: string
+          last_sent_at?: string | null
+          onboarding_id?: string | null
+          profile_id?: string
+          requested_by?: string | null
+          responsible_person_id?: string
+          sent_to?: string | null
+          signed_at?: string | null
+          signed_ip?: string | null
+          token_hash?: string
+          typed_name?: string | null
+          withdrawn_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "joint_account_consents_onboarding_id_fkey"
+            columns: ["onboarding_id"]
+            isOneToOne: false
+            referencedRelation: "investor_onboardings"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "joint_account_consents_profile_id_fkey"
+            columns: ["profile_id"]
+            isOneToOne: false
+            referencedRelation: "investment_profiles"
             referencedColumns: ["id"]
           },
         ]

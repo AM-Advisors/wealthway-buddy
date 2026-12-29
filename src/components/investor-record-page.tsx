@@ -8,6 +8,8 @@ import { InvestorReviewPanel } from "@/components/fund-tabs/investors-tab";
 import { InvestorHelpers, InvestorQuickEdit } from "@/components/investor-panel-extras";
 import { InvestorPeopleAndContacts } from "@/components/investor-people-contacts";
 import { EntityCheckCard } from "@/components/entity-check-card";
+import { FormationPlaceInput } from "@/components/formation-place-input";
+import { InvestingPartyCard } from "@/components/investing-party-card";
 import { InvestorPriorVerification } from "@/components/investor-prior-verification";
 import { UploadForInvestor } from "@/components/upload-for-investor";
 import { InvestorStepHistory } from "@/components/investor-step-history";
@@ -262,7 +264,7 @@ export function InvestorRecordPage({ fundId, onboardingId, initial }: { fundId: 
             </CardHeader><CardContent className="grid gap-3 sm:grid-cols-2">
               {isEntity ? <EntityRequirementsInline onboardingId={onboardingId} legalName={data.profile.legalName} einOnFile={Boolean((data.profile as any).taxIdLast4)} trust={data.profile.type === "trust"} taxIdType={data.profile.taxIdType} related={data.related as any} editable={editableProfile} onChanged={refresh} entity={{ phone: Boolean((data.profile as any).phone), address: Boolean((data.profile as any).addressLine1 && (data.profile as any).city), jurisdiction: Boolean((data.profile.details as any)?.jurisdiction) }} /> : null}
               {field("legalName", isEntity ? "Legal name *" : "Legal investor name", data.profile.legalName)}
-              {isEntity ? field("entity-jurisdiction", "State or country of formation", (data.profile.details as any).jurisdiction) : null}
+              {isEntity && editableProfile ? <FormationPlaceInput id="ir-entity-jurisdiction" label="State or country of formation" value={(data.profile.details as any).jurisdiction} onChange={(v) => set("entity-jurisdiction")({ target: { value: v } })} /> : isEntity ? field("entity-jurisdiction", "State or country of formation", (data.profile.details as any).jurisdiction) : null}
               {isEntity ? <>
                 {field("entity-phone", `${data.profile.typeLabel} phone`, (data.profile as any).phone, { type: "tel" })}
                 {field("entity-address1", `${data.profile.typeLabel} address`, (data.profile as any).addressLine1)}{field("entity-address2", "Address line 2", (data.profile as any).addressLine2)}
@@ -306,7 +308,7 @@ export function InvestorRecordPage({ fundId, onboardingId, initial }: { fundId: 
         </div> : <p className="text-muted-foreground">This investor has no portal login yet and no screening is recorded. Verification starts after they accept their invite and sign in.</p>}
       </CardContent></Card> : null}
         {staff && data.overview.investorUserId ? <InvestorVerificationCard investorUserId={data.overview.investorUserId} /> : null}
-        {staff || data.viewer === "manager" ? <EntityCheckCard onboardingId={onboardingId} onChanged={refresh} /> : null}
+        {staff || data.viewer === "manager" ? <><InvestingPartyCard onboardingId={onboardingId} onChanged={refresh} /><EntityCheckCard onboardingId={onboardingId} onChanged={refresh} /></> : null}
         <InvestorPriorVerification onboardingId={onboardingId} onSaved={refresh} />
         <InvestorQuickEdit onboardingId={onboardingId} onSaved={refresh} />
         <InvestorHelpers onboardingId={onboardingId} />

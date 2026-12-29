@@ -54,22 +54,23 @@ import { isReconciledFunding } from "@/lib/funding-status";
 import { WIRE_FIELD_LABELS } from "@/lib/wire-scope";
 import { FeeAcceptanceCard, OnboardingUploadsCard, useFeesAccepted } from "@/components/investor-onboarding-extras";
 import { CertificationsPanel, EligibilityPanel, FinancialBackgroundPanel, TaxSignPanel } from "@/components/onboard-compliance-panels";
+import { InvestingPartyCard } from "@/components/investing-party-card";
 import { buildSignTasks, taskForError, type SignTaskKey, type SignTaskState } from "@/lib/sign-step-tasks";
 
 const money = (cents: number | null | undefined) =>
   cents == null ? "-" : `$${(cents / 100).toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
 
+// "Other entity" is not offered: it does not say what kind of investor this is, so the right checks cannot follow.
 const PROFILE_TYPES = [
-  ["individual", "Individual"],
-  ["joint", "Joint"],
-  ["llc", "LLC / company"],
-  ["corporation", "Corporation"],
-  ["partnership", "Partnership"],
-  ["trust", "Trust"],
-  ["ira", "IRA / retirement account"],
-  ["family_office", "Family office"],
-  ["foundation", "Foundation"],
-  ["other_entity", "Other entity"],
+  ["individual", "Just me"],
+  ["joint", "Me and my spouse or partner"],
+  ["trust", "A trust"],
+  ["llc", "A company: LLC"],
+  ["corporation", "A company: corporation"],
+  ["partnership", "A partnership or fund (LP, LLP)"],
+  ["family_office", "A family office"],
+  ["foundation", "A foundation"],
+  ["ira", "A retirement account (IRA)"],
 ] as const;
 
 function useAction<T>(fn: (v: T) => Promise<any>, ok: string | null, done: () => void) {
@@ -319,7 +320,7 @@ export function AboutYou({ d, onboardingId, done }: { d: any; onboardingId: stri
           {prefilled ? <p className="text-sm text-muted-foreground">We filled in the details you've already given us. Check them and add your tax ID.</p> : null}
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
-              <Label>Type</Label>
+              <Label>Who is investing?</Label>
               <Select value={newType} onValueChange={(v) => { setNewType(v); applyKnown(v); }}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>{PROFILE_TYPES.map(([v, l]) => <SelectItem key={v} value={v}>{l}</SelectItem>)}</SelectContent>
@@ -366,6 +367,7 @@ export function AboutYou({ d, onboardingId, done }: { d: any; onboardingId: stri
           </p>
         ) : null}
         {d.investmentProfileId ? <EntityOwnersCard onboardingId={onboardingId} onChanged={done} /> : null}
+        {d.investmentProfileId ? <InvestingPartyCard onboardingId={onboardingId} onChanged={done} /> : null}
         {owners && owners.state !== "not_applicable" && d.investmentProfileId ? <><TrustPeopleCard onboardingId={onboardingId} mode="investor" /><MyOwnDetailsCard onboardingId={onboardingId} /></> : null}
 
         <div className="flex flex-wrap items-end gap-3">

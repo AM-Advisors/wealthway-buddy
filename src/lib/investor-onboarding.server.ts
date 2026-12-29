@@ -486,6 +486,9 @@ export async function loadReadinessInputs(rows: any[]) {
     profileDocuments: [...docsByProfile, ...legacyDocs],
     completionQuestions,
     kycByPerson: groupBy(kycRows, "person_id"),
+    // Signed couple consents, read only for couples where one person acts for both.
+    jointConsents: new Set((await readIn(profiles.filter((p: any) => p.couple_mode === "one_acts").map((p: any) => p.id), (c) =>
+      d.from("joint_account_consents").select("profile_id").in("profile_id", c).not("signed_at", "is", null).is("withdrawn_at", null))).map((r: any) => String(r.profile_id))),
     // Login identity check is the person's one identity check: same source as the review screen.
     loginChecks: groupBy(
       await readIn([...new Set(rows.map((r) => r.investor_user_id).filter(Boolean))], (c) =>
@@ -687,6 +690,9 @@ async function gatherFacts(row: any, inputs?: ReadinessInputs) {
           entityVerificationExpiresAt: entity?.expires_at ?? null,
           relatedPeople: gatingPeople,
           noOwnersOver25: (profile as any).details?.kyc?.no_owners_over_25 === true,
+          coupleMode: (profile as any).couple_mode ?? null,
+          jointConsentSigned: Boolean((I as any).jointConsents?.has(String(profile.id))),
+          trustRegistered: (profile as any).trust_registered ?? null,
           // An uploaded proof not yet reviewed waits on staff, not the investor.
           accreditationStatus: accreditation?.status
             ?? (proofUploads.some((u: any) => ["new", "pending", "submitted", "in_review", null, undefined].includes(u.review_status))
@@ -966,6 +972,7 @@ export async function chooseProfile(
     if (!profile || profile.owner_user_id !== actor.userId) forbid("that investment profile is not yours.");
   } else if (input.create) {
     if (!isInvestmentProfileType(input.create.profileType)) fail("Choose a supported kind of investor.");
+    if (input.create.profileType === "other_entity") fail("Choose what kind of investor this is: a company, a partnership, a trust, a couple or one person.");
     const { sanitizeKycInput } = await import("@/lib/kyc-fields");
     const kyc = sanitizeKycInput(input.create.profileType, input.create.kyc ?? {});
     if (kyc.missing.length) fail(`Please add: ${kyc.missing.join(", ")}.`);

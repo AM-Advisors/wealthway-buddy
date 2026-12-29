@@ -41,12 +41,12 @@ describe("picking a registry candidate without a person", () => {
     expect(pickCandidate([cand("a", "Blake Example Holdings LLC"), cand("b", "Blake Example Partners LP")], { name: "Blake Example" })).toBeNull();
     expect(pickCandidate([cand("a", "Clifford, L.L.C.", "77431D")], { name: "Zzqxv Nonexistent Probe" })).toBeNull();
   });
-  it("accepts a different company ending only when it is the only result", () => {
-    expect(pickCandidate([cand("a", "Blake Example Inc")], { name: "Blake Example LLC" })?.id).toBe("a");
+  it("leaves a name that differs only by its company ending to a reviewer", () => {
+    expect(pickCandidate([cand("a", "Blake Example Inc")], { name: "Blake Example LLC" })).toBeNull();
     expect(pickCandidate([], { name: "Blake Example LLC" })).toBeNull();
   });
   it("reads candidates from a search answer", () => {
-    expect(candidatesFromSearch({ kyb_registry: { companies: [{ kyb_response_id: "x", name: "A", registration_number: "1" }, { name: "no id" }] } })).toEqual([{ id: "x", name: "A", registrationNumber: "1", status: null, type: null, address: null }]);
+    expect(candidatesFromSearch({ kyb_registry: { companies: [{ kyb_response_id: "x", name: "A", registration_number: "1" }, { name: "no id" }] } })).toEqual([{ id: "x", name: "A", registrationNumber: "1", status: null, type: null, address: null, region: null }]);
   });
 });
 

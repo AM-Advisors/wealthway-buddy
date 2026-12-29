@@ -6,7 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { attachCompanyCheckFn, companyCheckCardFn, runCompanyLookupFn, sendFullCompanyCheckFn, syncCompanyCheckFn } from "@/lib/entity-check.functions";
-import type { CheckSummary } from "@/lib/entity-check-model";
+import { CHECKLIST_STATE_LABEL, type CheckSummary } from "@/lib/entity-check-model";
 
 const words = (s: string | null | undefined) => (s ?? "not started").replace(/_/g, " ");
 const day = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
@@ -134,7 +134,13 @@ export function EntityCheckCard({ onboardingId, onChanged }: { onboardingId: str
   if (q.isError) return <Card><CardHeader><CardTitle className="text-base">Company check</CardTitle></CardHeader><CardContent><p className="text-sm text-destructive">{(q.error as Error).message}</p></CardContent></Card>;
   const d = q.data;
   if (!d || !d.isCompany) return null;
-  if (d.notNeeded) return <Card><CardHeader><CardTitle className="text-base">Company check</CardTitle></CardHeader><CardContent><p className="text-base">This trust runs under a trustee's SSN, so it needs no company check. Its trustees and signers are checked as people.</p></CardContent></Card>;
+  if (d.notNeeded) return (
+    <Card><CardHeader><CardTitle className="text-lg break-words">Company check: {d.companyName}</CardTitle></CardHeader><CardContent className="space-y-2">
+      <p className="text-base">{d.notNeededReason ?? "No company check is needed for this investor."}</p>
+      {d.trustPath ? <p className="text-sm text-muted-foreground">How this trust is set up: {d.trustPath}</p> : null}
+      <p className="text-sm text-muted-foreground">Its trustees and signers are checked as people in the section below.</p>
+    </CardContent></Card>
+  );
 
   const latest = d.results.find((r) => r.id === d.latestId) ?? null;
   const shown = d.results.find((r) => r.id === openId) ?? latest ?? d.results.find((r) => r.summary) ?? null;
@@ -152,6 +158,23 @@ export function EntityCheckCard({ onboardingId, onChanged }: { onboardingId: str
         <p className="text-sm text-muted-foreground">Everything on file about this company. A check adds evidence here; it never approves the company. Approve or send back in the section below.</p>
       </CardHeader>
       <CardContent className="space-y-6">
+        {d.checklist?.length ? (
+          <section aria-label="Company check checklist" className="space-y-2">
+            <h4 className="text-base font-semibold">What this company check needs</h4>
+            <ul className="divide-y rounded-md border">{d.checklist.map((l) => (
+              <li key={l.key} className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 p-3">
+                <div className="min-w-0"><p className="text-base font-medium">{l.label}</p>{l.next ? <p className="text-sm text-muted-foreground break-words">{l.next}</p> : null}</div>
+                <Badge variant={l.state === "done" ? "default" : l.state === "reviewer" ? "secondary" : "outline"}>{CHECKLIST_STATE_LABEL[l.state]}</Badge>
+              </li>))}</ul>
+          </section>
+        ) : null}
+        {d.flags?.length ? (
+          <section aria-label="Points to confirm on the registry record" className="space-y-2">
+            <h4 className="text-base font-semibold">Points to confirm on the registry record</h4>
+            <ul className="space-y-2">{d.flags.map((f) => <li key={f.key} className={f.needsReviewer ? "rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm" : "rounded-md border p-3 text-sm"}>{f.label}</li>)}</ul>
+          </section>
+        ) : null}
+        {d.trustPath ? <p className="text-sm text-muted-foreground">How this trust is set up: {d.trustPath}</p> : null}
         <section aria-label="Next step" className="space-y-3 rounded-md border bg-muted/40 p-4">
           {picking ? (
             <div className="space-y-3">
