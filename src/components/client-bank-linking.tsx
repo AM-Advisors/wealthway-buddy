@@ -140,8 +140,8 @@ export function ClientBankLinking() {
           <DialogHeader>
             <DialogTitle>Before you connect your bank</DialogTitle>
             <DialogDescription>
-              Harmonious uses Plaid to connect your account securely. Your bank login goes
-              straight to Plaid and your bank. We never see it.
+              Harmonious connects your account through a secure bank connection service. Your
+              bank login goes straight to that service and your bank. We never see it.
             </DialogDescription>
           </DialogHeader>
           <ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">
@@ -156,8 +156,8 @@ export function ClientBankLinking() {
               aria-label="I agree"
             />
             <span>
-              I agree to share my bank account information with Harmonious through Plaid, as
-              described in the{" "}
+              I agree to share my bank account information with Harmonious through our secure
+              bank connection service, as described in the{" "}
               <a href="/privacy" target="_blank" rel="noreferrer" className="text-primary underline">
                 Harmonious Privacy Policy
               </a>{" "}
@@ -168,7 +168,7 @@ export function ClientBankLinking() {
                 rel="noreferrer"
                 className="text-primary underline"
               >
-                Plaid End User Privacy Policy
+                the connection service's privacy policy
               </a>
               .
             </span>

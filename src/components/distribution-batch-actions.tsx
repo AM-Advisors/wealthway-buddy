@@ -16,6 +16,7 @@ import {
   resolveDistributionExceptionFn, reverseDistributionPaymentFn, reviewDistributionFn,
   reviewDistributionWithholdingFn, sendDistributionManagerReviewFn,
 } from "@/lib/distributions.functions";
+import { managerApprovalState } from "@/lib/distributions-model";
 
 const money = (c: number | null | undefined) =>
   typeof c === "number" ? (c / 100).toLocaleString("en-US", { style: "currency", currency: "USD" }) : "-";
@@ -113,9 +114,16 @@ export function useDistributionWorkflow({
   }
 
   const closed = ["completed", "cancelled", "superseded"].includes(String(wsBatch?.status ?? ""));
+  const canManagerApprove = wsBatch
+    ? managerApprovalState({
+        status: String(wsBatch.status ?? ""),
+        managerApproved: Boolean(wsBatch.managerApproved ?? managerApproved),
+        finalApproved: Boolean(wsBatch.finalApproved),
+      }).canApprove
+    : false;
   const approvalBar = (
     <section aria-label="Approvals and actions" className="space-y-3 rounded-md border bg-muted/20 p-3">
-      {mode === "client" && !managerApproved && !closed && (
+      {mode === "client" && !closed && canManagerApprove && (
         <div className="flex flex-col gap-3 rounded-md border border-primary/20 bg-primary/5 p-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0">
             <p className="text-sm font-semibold">Your approval is needed</p>

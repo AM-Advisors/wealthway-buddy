@@ -1,11 +1,35 @@
 /** Thin server-only wrapper around the Plaid REST API. */
 
+/**
+ * The configured connection environment. Nothing defaults to a test environment:
+ * an unconfigured deployment must never open a connection against sample data.
+ */
+export function plaidEnvironment(): "production" | "sandbox" | "development" | "unset" {
+  const env = (process.env["PLAID_ENV"] ?? "").toLowerCase();
+  if (env === "production") return "production";
+  if (env === "sandbox") return "sandbox";
+  if (env === "development") return "development";
+  return "unset";
+}
+
+/** True when a connection would open against sample data rather than a real bank. */
+export function plaidInTestMode() {
+  return plaidEnvironment() !== "production";
+}
+
+/** Neutral wording for a connection that must not open. Never names the service. */
+export const PLAID_TEST_MODE_MESSAGE =
+  "Bank connections aren't available yet. You can upload your bank documents instead.";
+
 function creds() {
   const clientId = process.env["PLAID_CLIENT_ID"];
   const secret = process.env["PLAID_SECRET"];
-  const env = (process.env["PLAID_ENV"] ?? "sandbox").toLowerCase();
+  const env = plaidEnvironment();
   if (!clientId || !secret) {
-    throw new Error("The bank feed is not set up yet: Plaid credentials are missing.");
+    throw new Error("The bank feed is not set up yet.");
+  }
+  if (env === "unset") {
+    throw new Error(PLAID_TEST_MODE_MESSAGE);
   }
   const base =
     env === "production" ? "https://production.plaid.com" : "https://sandbox.plaid.com";
@@ -13,7 +37,10 @@ function creds() {
 }
 
 export function plaidConfigured() {
-  return Boolean(process.env["PLAID_CLIENT_ID"] && process.env["PLAID_SECRET"]);
+  return (
+    Boolean(process.env["PLAID_CLIENT_ID"] && process.env["PLAID_SECRET"]) &&
+    plaidEnvironment() !== "unset"
+  );
 }
 
 async function call<T>(path: string, body: Record<string, unknown>): Promise<T> {

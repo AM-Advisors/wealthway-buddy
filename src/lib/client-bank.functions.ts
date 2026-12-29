@@ -141,6 +141,10 @@ export const startClientBankLink = createServerFn({ method: "POST" })
     const { supabase, userId } = context;
     const { fund } = await assertClientFund(supabase, userId, data.fundId);
 
+    // A client must never be sent into a sample-data connection.
+    const { plaidInTestMode, PLAID_TEST_MODE_MESSAGE } = await import("@/lib/plaid.server");
+    if (plaidInTestMode()) throw new Error(PLAID_TEST_MODE_MESSAGE);
+
     // Express consent must be recorded before Plaid Link is surfaced.
     const { error: consentError } = await (supabase as any).from("plaid_link_consents").insert({
       user_id: userId,

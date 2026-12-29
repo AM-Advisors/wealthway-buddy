@@ -18,7 +18,9 @@ export const startInvestorBankVerifyFn = createServerFn({ method: "POST" })
   .validator(input.parse)
   .handler(async ({ data, context }) => {
     await investorRow(context.userId, data.onboardingId);
-    const { createVerifyLinkToken } = await import("@/lib/plaid.server");
+    // An investor must never be sent into a sample-data connection.
+    const { createVerifyLinkToken, plaidInTestMode, PLAID_TEST_MODE_MESSAGE } = await import("@/lib/plaid.server");
+    if (plaidInTestMode()) throw new Error(PLAID_TEST_MODE_MESSAGE);
     return { linkToken: (await createVerifyLinkToken({ userId: context.userId })).link_token };
   });
 

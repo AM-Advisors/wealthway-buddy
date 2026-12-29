@@ -1,13 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Check, CheckCircle2, Clock3, DollarSign, ShieldCheck, Users, Wallet } from "lucide-react";
+import { Check, CheckCircle2, Clock3, DollarSign, Info, ShieldCheck, Users, Wallet } from "lucide-react";
 import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { DistributionInfoRequests } from "@/components/distribution-info-requests";
-import { DISTRIBUTION_TYPE_LABELS } from "@/lib/distributions-model";
+import { DISTRIBUTION_TYPE_LABELS, managerApprovalState } from "@/lib/distributions-model";
 import {
   managerApproveDistributionFn,
   managerDistributionBoardFn,
@@ -87,6 +87,7 @@ export function ManagerDistributions({ offeringId, batchId }: { offeringId?: str
         const batchLines = lines.filter((l) => l.batchId === b.id);
         const isApproving = approveM.isPending && approveM.variables === b.id;
         const typeLabel = DISTRIBUTION_TYPE_LABELS[b.distributionType as keyof typeof DISTRIBUTION_TYPE_LABELS] ?? b.distributionType;
+        const approval = managerApprovalState(b);
         const metrics = [
           { label: "Gross distribution", value: money(b.totalGrossCents), icon: DollarSign },
           { label: "Withholding", value: money(b.totalWithholdingCents), icon: ShieldCheck },
@@ -100,19 +101,21 @@ export function ManagerDistributions({ offeringId, batchId }: { offeringId?: str
               <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
                 <div className="min-w-0 space-y-3">
                   <div className="flex flex-wrap items-center gap-2">
-                    <Badge variant={b.managerApproved ? "default" : "secondary"} className="gap-1.5">
-                      {b.managerApproved ? <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" /> : <Clock3 className="h-3.5 w-3.5" aria-hidden="true" />}
-                      {b.finalApproved ? "Final approval complete" : b.managerApproved ? "Manager approved" : "Waiting for your approval"}
+                    <Badge variant={approval.canApprove ? "secondary" : b.managerApproved || b.finalApproved ? "default" : "outline"} className="gap-1.5">
+                      {approval.canApprove ? (
+                        <Clock3 className="h-3.5 w-3.5" aria-hidden="true" />
+                      ) : b.managerApproved || b.finalApproved ? (
+                        <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      ) : (
+                        <Info className="h-3.5 w-3.5" aria-hidden="true" />
+                      )}
+                      {approval.badge}
                     </Badge>
                     <Badge variant="outline">{typeLabel}</Badge>
                   </div>
                   <div>
                     <CardTitle className="text-xl leading-tight">{b.title ?? "Distribution"}</CardTitle>
-                    <CardDescription className="mt-2 max-w-2xl leading-6">
-                      {b.managerApproved
-                        ? "Your approval is recorded. Harmonious completes the remaining checks before any payment."
-                        : "Review the amounts and investor status below. Your approval does not send a payment."}
-                    </CardDescription>
+                    <CardDescription className="mt-2 max-w-2xl leading-6">{approval.description}</CardDescription>
                   </div>
                 </div>
                 <div className="shrink-0 sm:text-right">
@@ -137,23 +140,25 @@ export function ManagerDistributions({ offeringId, batchId }: { offeringId?: str
 
               <section
                 aria-label="Manager approval"
-                className={`rounded-lg border p-4 sm:p-5 ${b.managerApproved ? "bg-muted/20" : "border-primary/20 bg-primary/5"}`}
+                className={`rounded-lg border p-4 sm:p-5 ${approval.canApprove ? "border-primary/20 bg-primary/5" : "bg-muted/20"}`}
               >
                 <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                   <div className="flex min-w-0 gap-3">
                     <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-background text-primary shadow-sm">
-                      {b.managerApproved ? <CheckCircle2 className="h-5 w-5" aria-hidden="true" /> : <Check className="h-5 w-5" aria-hidden="true" />}
+                      {approval.canApprove ? (
+                        <Check className="h-5 w-5" aria-hidden="true" />
+                      ) : b.managerApproved || b.finalApproved ? (
+                        <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
+                      ) : (
+                        <Info className="h-5 w-5" aria-hidden="true" />
+                      )}
                     </div>
                     <div className="min-w-0">
-                      <h3 className="font-semibold">{b.managerApproved ? "Approval recorded" : "Your approval is needed"}</h3>
-                      <p className="mt-1 text-sm leading-6 text-muted-foreground">
-                        {b.managerApproved
-                          ? "You can follow investor information and payment progress below."
-                          : "Approving confirms the distribution amounts. Investors who still need to provide information will be emailed. No payment is sent by this action."}
-                      </p>
+                      <h3 className="font-semibold">{approval.title}</h3>
+                      <p className="mt-1 text-sm leading-6 text-muted-foreground">{approval.body}</p>
                     </div>
                   </div>
-                  {!b.managerApproved ? (
+                  {approval.canApprove ? (
                     <Button className="shrink-0" disabled={approveM.isPending} onClick={() => approveM.mutate(b.id)}>
                       <Check className="h-4 w-4" aria-hidden="true" />
                       {isApproving ? "Approving…" : "Approve distribution"}

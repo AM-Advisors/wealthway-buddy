@@ -1743,3 +1743,114 @@ export function payoutDestinationBlockers<
   if (distributionKind === "shares") return [];
   return lines.filter((l) => Number(l.net_cents ?? 0) > 0 && (!l.payment_instruction_id || l.destination_verified !== true));
 }
+
+/**
+ * The only batch states where a fund manager's approval is accepted.
+ * This mirrors managerApproveDistribution in distributions.server.ts: a manager who
+ * clicks Approve while the batch is in any other state is refused, so no screen may
+ * offer the button in those states.
+ */
+export const MANAGER_APPROVABLE_STATUSES: readonly BatchStatus[] = ["harmonious_review", "manager_approval"];
+
+const MANAGER_STATE_COPY: Record<string, { badge: string; title: string; description: string; body: string }> = {
+  draft: {
+    badge: "Still being prepared",
+    title: "This distribution is still being prepared",
+    description: "Harmonious finishes the amounts first. Your approval comes after that.",
+    body: "Nothing needs you yet.",
+  },
+  proposed: {
+    badge: "Waiting for Harmonious review",
+    title: "Harmonious is reviewing this distribution",
+    description: "Their review comes before your approval.",
+    body: "Nothing needs you yet.",
+  },
+  investor_confirmation: {
+    badge: "Waiting for investors",
+    title: "Investors are confirming their details",
+    description: "Your approval is recorded. Investors confirm where their payment goes.",
+    body: "You can follow investor information and payment progress below.",
+  },
+  final_approval: {
+    badge: "Waiting for final approval",
+    title: "Harmonious gives the final approval",
+    description: "Your approval is recorded. Harmonious completes the last checks before any payment.",
+    body: "You can follow investor information and payment progress below.",
+  },
+  approved: {
+    badge: "Approved",
+    title: "This distribution is approved",
+    description: "Payments are recorded as they are sent.",
+    body: "You can follow investor information and payment progress below.",
+  },
+  executing: {
+    badge: "Payments in progress",
+    title: "Payments are being sent",
+    description: "Each payment is recorded and reconciled as it goes out.",
+    body: "You can follow investor information and payment progress below.",
+  },
+  completed: {
+    badge: "Complete",
+    title: "This distribution is complete",
+    description: "Every payment is recorded and reconciled.",
+    body: "You can follow investor information and payment progress below.",
+  },
+  superseded: {
+    badge: "Replaced",
+    title: "This version has been replaced",
+    description: "A newer version carries the current amounts.",
+    body: "Nothing needs you here.",
+  },
+  cancelled: {
+    badge: "Cancelled",
+    title: "This distribution was cancelled",
+    description: "Nothing is sent from it.",
+    body: "Nothing needs you here.",
+  },
+};
+
+/**
+ * One truth for every fund manager screen: whether the manager's approval is wanted
+ * right now, and what to say when it is not. Keeps a screen from offering a button
+ * the server will refuse.
+ */
+export function managerApprovalState(batch: {
+  status: string;
+  managerApproved: boolean;
+  finalApproved: boolean;
+}): { canApprove: boolean; badge: string; title: string; description: string; body: string } {
+  if (batch.finalApproved) {
+    return {
+      canApprove: false,
+      badge: "Final approval complete",
+      title: "Approval complete",
+      description: "Harmonious has given the final approval. Payments follow the recorded schedule.",
+      body: "You can follow investor information and payment progress below.",
+    };
+  }
+  if (batch.managerApproved) {
+    return {
+      canApprove: false,
+      badge: "Manager approved",
+      title: "Approval recorded",
+      description: "Your approval is recorded. Harmonious completes the remaining checks before any payment.",
+      body: "You can follow investor information and payment progress below.",
+    };
+  }
+  if ((MANAGER_APPROVABLE_STATUSES as readonly string[]).includes(batch.status)) {
+    return {
+      canApprove: true,
+      badge: "Waiting for your approval",
+      title: "Your approval is needed",
+      description: "Review the amounts and investor status below. Your approval does not send a payment.",
+      body: "Approving confirms the distribution amounts. Investors who still need to provide information will be emailed. No payment is sent by this action.",
+    };
+  }
+  const copy = MANAGER_STATE_COPY[batch.status] ?? {
+    badge: "Not waiting on you",
+    title: "This distribution is not waiting on your approval",
+    description: "Harmonious is handling the next step.",
+    body: "Nothing needs you here.",
+  };
+  return { canApprove: false, ...copy };
+}

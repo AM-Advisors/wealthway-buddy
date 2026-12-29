@@ -778,4 +778,26 @@ describe("fund manager entry on a distribution", () => {
     expect(managerReapprovalStage({ ...changed, managerApproved: false, batchStatus: "manager_approval" })).toBeNull();
     expect(managerReapprovalStage({ ...changed, batchStatus: "approved" })).toBeNull();
   });
+
+  it("offers a fund manager's approval only in the states the server accepts", async () => {
+    const { managerApprovalState } = await import("@/lib/distributions-model");
+    const waiting = managerApprovalState({ status: "manager_approval", managerApproved: false, finalApproved: false });
+    expect(waiting.canApprove).toBe(true);
+    expect(waiting.badge).toBe("Waiting for your approval");
+    expect(managerApprovalState({ status: "harmonious_review", managerApproved: false, finalApproved: false }).canApprove).toBe(true);
+    // Every state the server refuses must not offer the button.
+    for (const status of ["draft", "proposed", "investor_confirmation", "final_approval", "approved", "executing", "completed", "superseded", "cancelled"]) {
+      const state = managerApprovalState({ status, managerApproved: false, finalApproved: false });
+      expect(state.canApprove).toBe(false);
+      expect(state.badge.length).toBeGreaterThan(0);
+      expect(state.title.length).toBeGreaterThan(0);
+    }
+    // A recorded approval is never offered again, whatever the stored state says.
+    const already = managerApprovalState({ status: "manager_approval", managerApproved: true, finalApproved: false });
+    expect(already.canApprove).toBe(false);
+    expect(already.badge).toBe("Manager approved");
+    expect(managerApprovalState({ status: "approved", managerApproved: false, finalApproved: true }).badge).toBe("Final approval complete");
+    // An unrecognised state still says something truthful instead of offering a button.
+    expect(managerApprovalState({ status: "something_new", managerApproved: false, finalApproved: false }).canApprove).toBe(false);
+  });
 });
