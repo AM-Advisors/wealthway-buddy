@@ -3658,7 +3658,7 @@ export async function infoStateForBatch(batch: any, lines: any[]) {
     positionIds.length ? db().from("investor_positions").select("id, person_id").in("id", positionIds) : none,
     db().from("investor_onboardings").select("id, person_id, investor_user_id, investment_profile_id, updated_at").eq("offering_id", offeringId).is("removed_at", null).order("updated_at", { ascending: false }),
     userIds.length
-      ? db().from("investor_payment_instructions").select("investor_user_id, status, verification_status").eq("offering_id", offeringId).in("investor_user_id", userIds).is("revoked_at", null).is("superseded_at", null)
+      ? db().from("investor_payment_instructions").select("investor_user_id, status, verification_status").or(`offering_id.eq.${offeringId},offering_id.is.null`).in("investor_user_id", userIds).is("revoked_at", null).is("superseded_at", null)
       : none,
     profileIds.length ? db().from("investor_tax_profiles").select("investment_profile_id, documentation_status, documentation_expires_on, updated_at").in("investment_profile_id", profileIds).order("updated_at", { ascending: false }) : none,
     userIds.length ? db().from("investor_tax_profiles").select("investor_user_id, documentation_status, documentation_expires_on, updated_at").in("investor_user_id", userIds).order("updated_at", { ascending: false }) : none,

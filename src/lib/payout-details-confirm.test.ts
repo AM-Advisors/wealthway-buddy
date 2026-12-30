@@ -34,6 +34,7 @@ describe("authority stays on the exact fund", () => {
     expect(src.indexOf("distributionAuthority(")).toBeLessThan(src.indexOf('from("investor_payment_instructions")'));
   });
   it("reads only this fund's details and never sends or pays", () => {
+    expect(src).toMatch(/offering_id\.eq\.\$\{ob\.offering_id\},offering_id\.is\.null/);
     expect(src).toMatch(/\.eq\("offering_id", ob\.offering_id\)/);
     expect(src).not.toMatch(/sendTemplateEmail|distribution_payments"\)\.insert/);
   });

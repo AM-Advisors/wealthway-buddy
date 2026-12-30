@@ -18,8 +18,9 @@ async function scope(userId: string, onboardingId: string) {
   const { actor, role } = await distributionAuthority(userId, String(ob.offering_id), "final_approve");
   const owner = ob.investor_user_id ? String(ob.investor_user_id) : null;
   const profile = ob.investment_profile_id ? String(ob.investment_profile_id) : null;
-  let q = d.from("investor_payment_instructions").select("*").eq("offering_id", ob.offering_id).order("version", { ascending: false }).limit(20);
-  q = owner ? q.eq("investor_user_id", owner) : q.is("investor_user_id", null).eq("investment_profile_id", profile);
+  // Details an investor saved on their own screen carry no fund and count for every fund they are in.
+  let q = d.from("investor_payment_instructions").select("*").is("revoked_at", null).order("version", { ascending: false }).limit(20);
+  q = owner ? q.eq("investor_user_id", owner).or(`offering_id.eq.${ob.offering_id},offering_id.is.null`) : q.is("investor_user_id", null).eq("investment_profile_id", profile).eq("offering_id", ob.offering_id);
   const { data: rows } = owner || profile ? await q : { data: [] as any[] };
   const list = (rows ?? []) as any[];
   return { d, ob, actor, role, owner, profile, pending: list.find((r) => OPEN.includes(String(r.status))) ?? null, approved: list.find((r) => String(r.status) === "approved") ?? null, maskedInstruction, recordDistributionEvent };
@@ -66,6 +67,7 @@ export async function confirmPayoutDetails(userId: string, input: { onboardingId
   const { data: saved, error } = await s.d.from("investor_payment_instructions").update({
     verification_status: "verified", verification_method: input.method, verified_by: s.actor.userId, verified_at: now,
     status: "approved", approved_by: s.actor.userId, approved_at: now, effective_date: now.slice(0, 10),
+    ...(instruction.offering_id ? {} : { offering_id: s.ob.offering_id }),
     ...(waive ? { cooling_off_waived_by: s.actor.userId, cooling_off_waiver_reason: note } : {}),
   }).eq("id", instruction.id).in("status", OPEN).select("*").maybeSingle();
   if (error) throw new Error("These bank details could not be confirmed. Try again.");

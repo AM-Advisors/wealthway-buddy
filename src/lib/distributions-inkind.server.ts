@@ -275,7 +275,7 @@ export async function distributionSheet(userId: string, batchId: string) {
   // Which investment each line belongs to, and whether bank details are waiting for Harmonious verification.
   const [{ data: sheetObs }, { data: pending }] = await Promise.all([
     db().from("investor_onboardings").select("id, investor_user_id, investment_profile_id, position_id").eq("offering_id", offeringId).is("removed_at", null).is("merged_into_onboarding_id", null),
-    db().from("investor_payment_instructions").select("investor_user_id, investment_profile_id").eq("offering_id", offeringId).eq("status", "pending_verification").is("revoked_at", null),
+    db().from("investor_payment_instructions").select("investor_user_id, investment_profile_id").or(`offering_id.eq.${offeringId},offering_id.is.null`).eq("status", "pending_verification").is("revoked_at", null),
   ]);
   const onboardingFor = (l: any): string | null => {
     const o = ((sheetObs ?? []) as any[]).find((x) =>
