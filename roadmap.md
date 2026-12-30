@@ -1,6 +1,7 @@
 # Roadmap
 
 ## Done this turn
+- [x] Separate investor onboarding and distribution guides: investor and fund manager/Harmonious instructions, printable copies and written sections in the existing guide
 - [x] Retirement accounts: the Company check and prior-verification screens no longer treat IRAs or retirement plans as businesses; Benjamin Bassichis's recorded IRA type and personal safeguards remain unchanged
 - [x] Distribution approval error: the fund manager screen now offers "Approve distribution" only in the states the server accepts, with one shared rule and tests
 - [x] Bank connection test mode: an unconfigured deployment no longer defaults to a test environment, and clients and investors are never sent into a sample-data connection; the in-app consent copy no longer names the provider

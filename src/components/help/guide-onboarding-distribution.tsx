@@ -21,6 +21,12 @@ import captions from "@/assets/guide/onboarding-distribution/onboarding-and-dist
 import video from "@/assets/guide/onboarding-distribution/onboarding-and-distributions-guide.mp4.asset.json";
 import poster from "@/assets/guide/onboarding-distribution/onboarding-distribution-poster.jpg.asset.json";
 import { ONBOARDING_DISTRIBUTION_GUIDE, ONBOARDING_DISTRIBUTION_GUIDE_DOWNLOAD } from "@/lib/onboarding-distribution-guide-content";
+import guides from "@/lib/shared-investor-guides.json";
+import onboardingPdf from "@/assets/guide/shared-checklists/investor-onboarding.pdf.asset.json";
+import distributionPdf from "@/assets/guide/shared-checklists/distribution.pdf.asset.json";
+import { Button } from "@/components/ui/button";
+
+const GUIDE_DOWNLOADS = [onboardingPdf, distributionPdf];
 
 const SHOTS: Record<string, string> = {
   board: board.url,
@@ -77,6 +83,35 @@ export function OnboardingDistributionGuide() {
       pdf={ONBOARDING_DISTRIBUTION_GUIDE_DOWNLOAD}
       shots={SHOTS}
       media={
+        <div className="space-y-8">
+          <section aria-labelledby="separate-guides-title" className="space-y-4 rounded-lg border border-border p-5">
+            <h2 id="separate-guides-title" className="text-2xl font-semibold text-foreground">Separate guides for both audiences</h2>
+            <p className="text-base leading-relaxed text-muted-foreground">Each guide labels the investor steps and the fund manager/Harmonious steps. Download a copy to share with the people completing the work.</p>
+            {guides.map((guide, index) => {
+              const pdf = GUIDE_DOWNLOADS[index];
+              return (
+                <article key={guide.title} className="space-y-3 rounded-lg border border-border p-4">
+                  <h3 className="text-xl font-semibold text-foreground">{guide.title}</h3>
+                  <p className="text-base leading-relaxed text-muted-foreground">{guide.intro}</p>
+                  {pdf ? <Button asChild variant="outline" className="h-auto whitespace-normal text-left"><a href={pdf.url} download={pdf.original_filename}>Download {guide.title.toLowerCase()}</a></Button> : null}
+                  <details className="space-y-4">
+                    <summary className="cursor-pointer text-base font-medium text-foreground">Read {guide.title.toLowerCase()}</summary>
+                    {guide.pages.map((page) => (
+                      <section key={page.title} className="space-y-4 border-t border-border pt-4">
+                        <h4 className="text-lg font-semibold text-foreground">{page.title}</h4>
+                        {page.sections.map(([title, paragraphs]) => (
+                          <div key={String(title)} className="space-y-2">
+                            <p className="font-medium text-foreground">{title}</p>
+                            {Array.isArray(paragraphs) ? paragraphs.map((paragraph) => <p key={paragraph} className="text-base leading-relaxed text-muted-foreground">{paragraph}</p>) : null}
+                          </div>
+                        ))}
+                      </section>
+                    ))}
+                  </details>
+                </article>
+              );
+            })}
+          </section>
         <section aria-labelledby="guide-video-title" className="space-y-3">
           <h2 id="guide-video-title" className="text-2xl font-semibold text-foreground">Watch the steps (3 minutes 21 seconds)</h2>
           <video aria-label="Onboarding items and distributions guide" className="aspect-video w-full rounded-lg border border-border bg-primary" controls playsInline preload="none" poster={poster.url}>
@@ -89,6 +124,7 @@ export function OnboardingDistributionGuide() {
             <div className="mt-3 space-y-2">{TRANSCRIPT.map((line) => <p key={line} className="text-base leading-relaxed text-muted-foreground">{line}</p>)}</div>
           </details>
         </section>
+        </div>
       }
     />
   );

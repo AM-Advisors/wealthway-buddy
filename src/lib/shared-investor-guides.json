@@ -1,0 +1,278 @@
+[
+  {
+    "title": "Investor onboarding guide",
+    "intro": "A shared checklist for investors, fund managers and Harmonious. Follow the section for your role. Completing a form is not the same as its approval, and an uploaded document is not a signature.",
+    "pages": [
+      {
+        "title": "Before you start",
+        "sections": [
+          [
+            "Investor checklist",
+            [
+              "Open the invitation for the correct fund. Have your legal name, contact details, government ID and investment amount ready.",
+              "Choose the actual investing party: individual, joint account, trust, company or retirement account. Your login and the investing party are not always the same.",
+              "Have the applicable company or trust documents, tax information and signer details ready. Provide sensitive information only through the secure screens."
+            ]
+          ],
+          [
+            "Four steps to complete",
+            [
+              "About you: contact details, investing party and amount.",
+              "Verification: applicable identity, eligibility and company or trust requirements.",
+              "Sign: questionnaire certifications, applicable W-9 or W-8, and subscription documents.",
+              "Fund: use released instructions, send from your bank and wait for the receipt to be matched."
+            ]
+          ],
+          [
+            "Where each role starts",
+            [
+              "Investor: open your invitation or choose your investment from My Investments. Continue through About you, Verification, Sign and Fund.",
+              "Fund manager: My Funds, choose the fund, then Investors. Use Investor progress to see what is waiting on each person.",
+              "Harmonious: open the authorized fund in Operations, then Investors. Use the same investor record and checklist, not a second list."
+            ]
+          ]
+        ]
+      },
+      {
+        "title": "Investor: complete your steps",
+        "sections": [
+          [
+            "1. About you",
+            [
+              "Confirm your contact information, select how you are investing and check the amount. Review any information already entered for you rather than starting again.",
+              "For joint investments, answer the questions about who acts and signs. For a trust, say whether it uses a trustee's SSN or its own EIN. Retirement accounts retain their custodian and account details and do not require a business check."
+            ]
+          ],
+          [
+            "2. Verification",
+            [
+              "Complete the identity check shown for the required person or signer. Follow the on-screen ID and selfie instructions if requested; an assisted check follows its own instructions.",
+              "Provide only the requested company or trust papers and ownership details. Complete eligibility questions and accreditation evidence when the fund requires it.",
+              "If a result is under review, wait for a decision or supply the requested correction. An upload alone does not clear a flagged check."
+            ]
+          ],
+          [
+            "3. Sign",
+            [
+              "Review and certify your questionnaire answers, complete the applicable tax form, then sign each requested subscription document. A preparer cannot certify or sign as you.",
+              "If a signature window does not open, use the new-tab option shown. Return to the investment and check whether the signature was recorded."
+            ]
+          ],
+          [
+            "4. Fund",
+            [
+              "Wait until the Fund step releases the fund's payment instructions. Availability depends on the fund's countersign timing and all other funding checks.",
+              "Use only the released instructions in the app. Send from your bank and record that you sent it if requested. Sent does not mean received: the money must arrive and be matched to this investment."
+            ]
+          ]
+        ]
+      },
+      {
+        "title": "Fund manager and Harmonious",
+        "sections": [
+          [
+            "1. Add and invite the right investor",
+            [
+              "Open Investors, select Add investor and use the existing record if it is confirmed to be the same party. Check the legal name, email, investing type and amount.",
+              "A manager-added investor receives a personal invitation. Imports keep their separate invitation process; do not assume importing sends an email."
+            ]
+          ],
+          [
+            "2. Follow the full checklist",
+            [
+              "Use Investor progress and its Needs you or Waiting on investor filters. Open the investor or View client perspective to inspect all four steps.",
+              "Select How to finish this for the exact reason, who can resolve it and the next action. A client perspective is for inspection, not for signing as the investor."
+            ]
+          ],
+          [
+            "3. Complete authorized work",
+            [
+              "Enter known details and upload exact-investor documents. Review a submitted tax form rather than assuming an upload completes it.",
+              "In Company check, run the check from the recorded company name and EIN when needed. Clean eligible company evidence may approve automatically; flagged or conflicting evidence still needs a recorded decision.",
+              "Exact-fund managers and authorized Harmonious reviewers can resolve the reviews available to them. Keep reasons and original evidence; never clear your own investment's protected checks."
+            ]
+          ],
+          [
+            "4. Sign, match and follow up",
+            [
+              "The fund's recorded signatory countersigns. Follow the configured timing; final admission still requires the fund's approval and required signatures.",
+              "Match received money to the correct investor on Bank activity. Keep signed, committed and received amounts distinct and investigate differences.",
+              "Send reminder or Send invitation for the outstanding item. The same item is not emailed again within seven days. Check Ready to close rather than treating a signed agreement as fully complete."
+            ]
+          ]
+        ]
+      },
+      {
+        "title": "If something is still incomplete",
+        "sections": [
+          [
+            "No invitation or wrong fund",
+            [
+              "Check the saved email and fund. Ask the manager to resend the personal invitation. Do not create another investment to solve a missing email."
+            ]
+          ],
+          [
+            "Identity, company or tax form under review",
+            [
+              "Open the exact item and read what is missing. Investors supply the requested evidence; the authorized reviewer records the decision. Retirement accounts are not companies, and trust requirements depend on their answers."
+            ]
+          ],
+          [
+            "Signed but still waiting",
+            [
+              "Check whether another recorded signer, an approval, a verification requirement or a funding receipt is still outstanding. Never sign the same document again just because another step remains open."
+            ]
+          ],
+          [
+            "Money sent but not received",
+            [
+              "Check the bank's reference and the investment's matched receipts. Do not count a sent confirmation as received money or create a second receipt."
+            ]
+          ],
+          [
+            "Who may do what",
+            [
+              "Investors make their own certifications and signatures. Managers and Harmonious may prepare details and perform the exact-fund reviews their access allows. Access to a screen never grants signing or money authority.",
+              "For help, use Messages or Ask Harmonious about this from the investor's checklist. Include the item that is stuck, not sensitive account numbers in an ordinary message."
+            ]
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "title": "Distribution guide",
+    "intro": "A shared guide to preparing a distribution and supplying the information needed to receive it. The platform records plans, approvals and payment evidence. It does not send money automatically.",
+    "pages": [
+      {
+        "title": "Before a distribution",
+        "sections": [
+          [
+            "Fund manager and Harmonious checklist",
+            [
+              "Confirm the fund, current distribution version, investor breakdown and the amounts being distributed. Use recorded investment and receipt evidence, not assumptions from an old spreadsheet.",
+              "Every relevant investor needs the applicable cleared identity evidence, signed or approved tax form, confirmed payment instructions and any requested personal confirmation. Other recorded holds remain in force.",
+              "Plan the payment timing: as investors become ready, selected dates or another recorded instruction. A plan never triggers a bank payment."
+            ]
+          ],
+          [
+            "Investor checklist",
+            [
+              "Read the upcoming distribution notice for your investment. Payment pending is not payment sent.",
+              "Supply only the items requested: bank account, tax form, identity evidence or confirmation of your information. Already accepted evidence may count without being entered again.",
+              "For shares, provide the requested brokerage or custodian destination. Cash and share requirements can differ."
+            ]
+          ],
+          [
+            "Where to find it",
+            [
+              "Fund manager: Capital, then Open under Distributions. Select the correct fund and current distribution.",
+              "Harmonious: open the authorized fund's distribution section. The investor breakdown and approval history use the same saved distribution.",
+              "Investor: Reports, then Distributions, or the secure link in your upcoming-distribution email."
+            ]
+          ]
+        ]
+      },
+      {
+        "title": "Investor: get ready to receive",
+        "sections": [
+          [
+            "1. Read what is still needed",
+            [
+              "Open Information needed for your upcoming distribution. Check the fund, amount and items listed for your investment. You see your own details, not the other investors' breakdown."
+            ]
+          ],
+          [
+            "2. Supply the requested evidence",
+            [
+              "Use Add bank account for payment details, Open tax forms for W-9 or W-8 requirements, or Start identity check when identity evidence is requested.",
+              "An outside-signed tax form may need review before it counts. A saved bank account still needs independent confirmation before payment."
+            ]
+          ],
+          [
+            "3. Confirm your information and destination",
+            [
+              "Complete any request to confirm your personal information yourself. A manager can enter facts for you but cannot make your personal confirmation.",
+              "Under Confirm where this distribution should go, check the verified account shown. If it is wrong, add the correct account first. For shares, enter the requested brokerage or custodian account.",
+              "Select I confirm these details are correct only after checking them. A new or changed bank account may have a waiting period."
+            ]
+          ],
+          [
+            "4. Follow payment status",
+            [
+              "Upcoming or payment pending means no payment has been sent. Paid records a sent payment; bank confirmation is a separate stage.",
+              "If you do not receive the expected payment, contact your manager with the distribution and bank reference. Do not re-enter a different account merely to remove a hold."
+            ]
+          ]
+        ]
+      },
+      {
+        "title": "Fund manager and Harmonious",
+        "sections": [
+          [
+            "1. Prepare and review",
+            [
+              "Select New distribution. Choose the type and tax character, enter the title, amount and payment plan, then Calculate distribution.",
+              "Under Investors and payments, check every row. Clear the search box to see the full breakdown. Enter any correction with a reason and confirm that the totals tie to the cent.",
+              "Select Send for review and record the review using the action shown. Approve distribution when the current version is ready. No money moves; missing-information emails follow manager approval."
+            ]
+          ],
+          [
+            "2. Complete payment readiness",
+            [
+              "Use Enter details to save the investor's bank details if they provided them, including any bank letter. The investor does not need a login for a manager to enter the details.",
+              "Check the instructions independently with the investor using a trusted contact already on file. Record How you checked and What you checked, then Confirm bank details as a separate action.",
+              "Resolve applicable tax-form and identity reviews and other holds. Only the investor supplies their own requested personal confirmation; any permitted hold override needs a reason. Never approve your own investment's protected payment details."
+            ]
+          ],
+          [
+            "3. Approve, pay and record",
+            [
+              "When the required information and other checks are satisfied, use Final approval. If blocked, read the exact missing item rather than bypassing the check.",
+              "Authorized Harmonious staff and exact-fund managers can Download bank file after approval. It contains private payment instructions: share only with authorized people carrying out the distribution.",
+              "Make payments through the fund's bank. Then use Record payment as sent for each investor, entering the bank reference and sent date. Recording is not a command to send money."
+            ]
+          ]
+        ]
+      },
+      {
+        "title": "Corrections, holds and completion",
+        "sections": [
+          [
+            "Missing information",
+            [
+              "Look at Needs on the investor's row or Still need information. Use Send again for a follow-up, or enter the information the investor supplied. Uploads, bank confirmation and investor confirmation are different actions."
+            ]
+          ],
+          [
+            "Amount changed after approval",
+            [
+              "Use the current corrected version and its approval history. Earlier approval does not cover changed amounts. Resolve any warning that capital activity changed after calculation before approving again."
+            ]
+          ],
+          [
+            "Bank details saved but not ready",
+            [
+              "Check whether they are pending verification, replaced, in a waiting period or attached to the wrong investment. Confirm the exact account through the authorized action. Do not copy another investor's instructions."
+            ]
+          ],
+          [
+            "Finish and reconcile",
+            [
+              "Check Paid, Awaiting bank confirmation and View history. Keep bank references and payment dates. Harmonious reconciles payment evidence and books through the existing accounting process.",
+              "A record that says sent does not prove bank settlement. Keep unresolved payments visible and investigate rather than recording another payment."
+            ]
+          ],
+          [
+            "Responsibilities stay separate",
+            [
+              "Exact-fund managers and authorized Harmonious staff can perform the distribution actions their access allows. Approvals are explicit and logged; own-investment limits, signatures, verification and payment safeguards remain.",
+              "The fund/client is responsible for any withholding decisions and handling. Harmonious does not calculate, deduct or remit client withholding. W-9 and W-8 requests still apply.",
+              "For help, use Messages and identify the distribution, investor and blocked item. Keep bank instructions private."
+            ]
+          ]
+        ]
+      }
+    ]
+  }
+]
