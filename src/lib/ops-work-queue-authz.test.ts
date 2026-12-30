@@ -149,7 +149,7 @@ describe("account identity alert names", () => {
     try {
       const items = await queue.pendingApprovalItemsForAlerts(contextFor(STAFF_ADMIN).supabase);
       const item = items.find((i) => i.id === "account-kyc:check-a");
-      expect(item?.title).toBe("Investor One | Account KYC requires confirmation");
+      expect(item?.title).toBe("Investor One | Account KYC needs review");
       expect(item?.recordId).toBe(INVESTOR_1);
       expect(item?.workflowState).toBe("review");
       expect(item?.requiredAction).toBe("review");

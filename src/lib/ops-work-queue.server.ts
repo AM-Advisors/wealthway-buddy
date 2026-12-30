@@ -419,14 +419,14 @@ async function identityItems(s: any, lookup: Lookup, now: Date) {
   const accountNames = new Map<string, string>(accountProfiles.map((p: any) => [p.user_id, p.legal_name]));
   for (const c of accounts as any[]) {
     if (!verificationNeedsConfirmation(c.status)) continue;
-    out.push(build(lookup, now, { id: `account-kyc:${c.id}`, source: "onboarding.account_kyc", area: "onboarding", recordType: "investor", recordId: c.user_id, recordTab: "identity", title: verificationReviewTitle("KYC", accountNames.get(c.user_id), true), reason: "Identity verification needs a decision", workflowState: c.status, requiredAction: "review", at: c.updated_at }));
+    out.push(build(lookup, now, { id: `account-kyc:${c.id}`, source: "onboarding.account_kyc", area: "onboarding", recordType: "investor", recordId: c.user_id, recordTab: "identity", title: verificationReviewTitle("KYC", accountNames.get(c.user_id), true, c.status), reason: "Identity verification needs a decision", workflowState: c.status, requiredAction: "review", at: c.updated_at }));
   }
   for (const e of entities as any[]) {
     const profile = byProfile.get(e.profile_id) as any;
     if (!profile?.owner_user_id) continue;
     for (const [check, status] of [["KYB", e.kyb_status], ["AML", e.entity_aml_status]]) {
       if (!verificationNeedsConfirmation(status)) continue;
-      out.push(build(lookup, now, { id: `entity-${check}:${e.id}`, source: `onboarding.entity_${check.toLowerCase()}`, area: "onboarding", recordType: "investor", recordId: profile.owner_user_id, recordTab: "profiles", investmentProfileId: e.profile_id, title: verificationReviewTitle(check as VerificationCheck, e.legal_name || profile.legal_name || profile.display_label), reason: "Business verification needs a decision", workflowState: status, requiredAction: "review", at: e.updated_at }));
+      out.push(build(lookup, now, { id: `entity-${check}:${e.id}`, source: `onboarding.entity_${check.toLowerCase()}`, area: "onboarding", recordType: "investor", recordId: profile.owner_user_id, recordTab: "profiles", investmentProfileId: e.profile_id, title: verificationReviewTitle(check as VerificationCheck, e.legal_name || profile.legal_name || profile.display_label, false, status), reason: "Business verification needs a decision", workflowState: status, requiredAction: "review", at: e.updated_at }));
     }
   }
   return out;

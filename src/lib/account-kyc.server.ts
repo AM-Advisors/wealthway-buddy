@@ -125,10 +125,11 @@ export async function applyAccountDecision(c: any, decision: Record<string, any>
     const { captureVerifiedTaxIdentifiers } = await import('@/lib/verified-tax-identifier.server');
     await captureVerifiedTaxIdentifiers({ decision, sessionId: String(c.session_id), personId: c.person_id, identityApproved: true });
   }
+  let reviewDetails: any = null;
   try {
     const { buildReviewDetails } = await import("@/lib/kyc-review-model");
-    const rd = buildReviewDetails(decision);
-    if (rd) await db().from("account_identity_checks").update({ review_details: rd }).eq("id", c.id);
+    reviewDetails = buildReviewDetails(decision);
+    if (reviewDetails) await db().from("account_identity_checks").update({ review_details: reviewDetails }).eq("id", c.id);
   } catch (e) { console.error("[account-kyc] review details", e instanceof Error ? e.message : String(e)); }
   if (["approved", "declined"].includes(c.status) && c.decided_by) return c; // human decision stands
   const exp = evaluateDocumentExpiry({ expirationDate: n.document.expirationDate, verificationDate: new Date() });
@@ -169,8 +170,9 @@ export async function applyAccountDecision(c: any, decision: Record<string, any>
   }
   const { notifyVerificationConfirmation } = await import("@/lib/ops-slack-notify.server");
   const reviewPath = c.user_id ? `/ops/investors/${encodeURIComponent(c.user_id)}?tab=identity` : "/ops/security-compliance?section=overview";
-  await notifyVerificationConfirmation({ check: "KYC", status: to, ref: c.id, subjectUserId: c.user_id, subjectPersonId: c.person_id ?? null, account: true, path: reviewPath });
-  await notifyVerificationConfirmation({ check: "AML", status: n.aml.status, ref: c.id, subjectUserId: c.user_id, subjectPersonId: c.person_id ?? null, account: true, path: reviewPath });
+  const fallbackSubjectName = typeof reviewDetails?.idDocument?.fullName === "string" && reviewDetails.idDocument.fullName.trim() ? reviewDetails.idDocument.fullName.trim() : null;
+  await notifyVerificationConfirmation({ check: "KYC", status: to, ref: c.id, subjectUserId: c.user_id, subjectPersonId: c.person_id ?? null, fallbackSubjectName, account: true, path: reviewPath });
+  await notifyVerificationConfirmation({ check: "AML", status: n.aml.status, ref: c.id, subjectUserId: c.user_id, subjectPersonId: c.person_id ?? null, fallbackSubjectName, account: true, path: reviewPath });
   return { ...c, status: to };
 }
 

@@ -33,6 +33,8 @@ export type SubmissionNotice = {
   automatic?: boolean;
   /** Header word in place of "Action required" when the immediate event needs a more specific label. */
   heading?: string;
+  /** Fallback place label when no fund or client is linked (defaults to "Harmonious"). */
+  placeLabel?: string | null;
 };
 
 const INVESTOR_EVENT_TITLES: Record<string, (who: string, automatic: boolean) => string> = {
@@ -157,7 +159,7 @@ export async function notifySubmission(n: SubmissionNotice): Promise<void> {
     if (dup) return; // already sent in this window
     const team = await import("@/lib/harmonious-team.server");
     let members: { role: string; userId: string | null }[] = [];
-    let place = "Harmonious";
+    let place = n.placeLabel?.trim() || "Harmonious";
     let clientId = n.clientId ?? null;
     if (n.offeringId) {
       const t = await team.loadFundTeam(n.offeringId).catch(() => null);
@@ -213,6 +215,7 @@ export type VerificationAlertInput = {
   clientId?: string | null;
   path?: string | null;
   subjectName?: string | null;
+  fallbackSubjectName?: string | null;
   subjectUserId?: string | null;
   subjectPersonId?: string | null;
   subjectProfileId?: string | null;
@@ -229,6 +232,7 @@ export async function resolveVerificationAlertContext(db: any, input: Verificati
   let personId = input.subjectPersonId ?? null;
   let profileId = input.subjectProfileId ?? null;
   let onboardingId = input.subjectOnboardingId ?? null;
+  let fallbackEmail: string | null = null;
   const preferEntity = input.check === "KYB" || (Boolean(profileId) && !personId && input.check !== "KYC");
 
   try {
@@ -272,22 +276,36 @@ export async function resolveVerificationAlertContext(db: any, input: Verificati
       }
     }
     if (!subjectName && personId) {
-      const { data: p } = await db.from("persons").select("legal_first_name, legal_middle_name, legal_last_name, user_id").eq("id", personId).maybeSingle();
+      const { data: p } = await db.from("persons").select("legal_first_name, legal_middle_name, legal_last_name, user_id, email").eq("id", personId).maybeSingle();
       subjectName = personFullName(p);
       userId = userId ?? p?.user_id ?? null;
+      fallbackEmail = fallbackEmail ?? (p?.email?.trim() || null);
     }
     if (!subjectName && userId) {
-      const { data: prof } = await db.from("profiles").select("legal_name").eq("user_id", userId).maybeSingle();
+      const { data: prof } = await db.from("profiles").select("legal_name, email").eq("user_id", userId).maybeSingle();
       subjectName = prof?.legal_name?.trim() || null;
+      fallbackEmail = fallbackEmail ?? (prof?.email?.trim() || null);
       if (!subjectName) {
-        const { data: p } = await db.from("persons").select("legal_first_name, legal_middle_name, legal_last_name").eq("user_id", userId).limit(1).maybeSingle();
+        const { data: p } = await db.from("persons").select("legal_first_name, legal_middle_name, legal_last_name, email").eq("user_id", userId).limit(1).maybeSingle();
         subjectName = personFullName(p);
+        fallbackEmail = fallbackEmail ?? (p?.email?.trim() || null);
       }
     }
     if (!subjectName && profileId) {
       const { data: ip } = await db.from("investment_profiles").select("legal_name, display_label, owner_user_id").eq("id", profileId).maybeSingle();
       subjectName = ip?.legal_name?.trim() || ip?.display_label?.trim() || null;
       userId = userId ?? ip?.owner_user_id ?? null;
+    }
+    if (!subjectName) {
+      subjectName = input.fallbackSubjectName?.trim() || null;
+    }
+    if (!subjectName && userId) {
+      const { data: chk } = await db.from("account_identity_checks").select("review_details").eq("user_id", userId).order("updated_at", { ascending: false }).limit(1).maybeSingle();
+      const idName = chk?.review_details?.idDocument?.fullName;
+      if (typeof idName === "string" && idName.trim()) subjectName = idName.trim();
+    }
+    if (!subjectName && fallbackEmail) {
+      subjectName = fallbackEmail;
     }
   } catch { /* A missing lookup must not prevent the existing review alert. */ }
 

@@ -114,4 +114,21 @@ describe("resolveVerificationAlertContext", () => {
       path: "/ops/investors/u3?tab=identity",
     });
   });
+
+  it("falls back to the ID check name before email when no legal name is saved", async () => {
+    const db = mockDb({
+      profiles: [{ user_id: "u4", legal_name: "", email: "casey@example.com" }],
+      account_identity_checks: [{ user_id: "u4", review_details: { idDocument: { fullName: "Casey Example" } } }],
+    });
+    const res = await resolveVerificationAlertContext(db, { check: "KYC", status: "declined", ref: "c4", subjectUserId: "u4", account: true });
+    expect(res.subjectName).toBe("Casey Example");
+  });
+
+  it("falls back to account email when neither legal name nor ID check name is available", async () => {
+    const db = mockDb({
+      profiles: [{ user_id: "u5", legal_name: null, email: "newuser@example.com" }],
+    });
+    const res = await resolveVerificationAlertContext(db, { check: "KYC", status: "failed", ref: "c5", subjectUserId: "u5", account: true });
+    expect(res.subjectName).toBe("newuser@example.com");
+  });
 });
