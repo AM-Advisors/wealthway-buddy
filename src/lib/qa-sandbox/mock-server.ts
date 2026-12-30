@@ -31,6 +31,7 @@ import { saveWealthHolding } from "@/lib/wealth-services.functions";
 import { additionalDepositReview, additionalDepositConfirmed } from "@/lib/manual-receipt-match";
 import { resolveMoneyName } from "@/lib/fund-money-names";
 import { createQaStatements, qaStatementDetail, qaApplyStatement, qaStatementList } from "./statements-fixture";
+import { uploadOnboardingDocForFn, managerUploadReviewsFn, managerReviewUploadFn, managerUploadUrlFn, removeInvestorUploadFn } from "@/lib/investor-extras.functions";
 /**
  * Client-side mock for the fictional QA sandbox (/qa-sandbox).
  *
@@ -138,7 +139,7 @@ export type QaState = {
   /** Matches from the most recent search, so create can enforce the email blocker. */
   lastMatches: ReturnType<typeof rankMatches> | null;
   documentDraft: { created_by: string; version: number; self_serve_review_state: string; generation_issues: string[]; active: boolean } | null;
-  investorCopies?: { id: string; fileName: string; kind: string; status: string; note: string | null; canReview: boolean }[];
+  investorCopies?: { id: string; fileName: string; kind: string; status: string; note: string | null; canReview: boolean; canRemove: boolean }[];
   routineMinimum?: number;
   taxSigned?: boolean;
   financialAnswers?: Record<string, string>;
@@ -176,7 +177,7 @@ const KNOWN_FNS = [
   "previewInvoiceFeeEntry",
   "fundDocumentGenerationAccessFn", "fundTypeTemplatesFn", "generateFundTypeDocumentsFn", "listFundTemplateDocumentsFn", "templateDocSendStatusFn", "reviewGeneratedDocumentFn", "activateDocumentVersionFn",
   "getFundLinkFn",
-  "uploadOnboardingDocForFn", "managerUploadReviewsFn", "managerReviewUploadFn", "managerUploadUrlFn",
+  "uploadOnboardingDocForFn", "managerUploadReviewsFn", "managerReviewUploadFn", "managerUploadUrlFn", "removeInvestorUploadFn",
   "getFundSetupOverview", "saveFundSetupFieldsFn",
   "investorComplianceFn", "previewTaxFormFn", "certifyTaxFormFn", "myTaxDocumentUrlFn", "submitAmlFn",
   ...QA_PORTFOLIO_FNS,
@@ -209,7 +210,7 @@ function resolveFnName(url: string): string | null {
   for (const [name, fn] of Object.entries({ investingPartyCardFn, saveCoupleChoiceFn, addJointOwnerFn, saveTrustAnswersFn, confirmInvestingTypeFn, typeReviewListFn, requestCoupleConsentFn, withdrawCoupleConsentFn, coupleConsentViewFn, signCoupleConsentFn, companyCheckCardFn, runCompanyLookupFn, sendFullCompanyCheckFn, syncCompanyCheckFn, attachCompanyCheckFn, runCompanyCheckFn, managerBoardFn, sendItemReminderFn, askHarmoniousAboutItemFn, saveAttentionSettingsFn, inviteUnfinishedPreviewFn, inviteUnfinishedBatchFn, addDistributionDestinationFn, capitalCallBoardFn, capitalCallDetailForStaffFn, fundDistributionsFn, distributionSheetFn, distributionBankFileFn, saveDistributionSaleDetailsFn, enterInvestorAmountFn, requestPaymentInstructionFn, payoutInstructionDocumentUrlFn, managerDistributionBoardFn, distributionsWorkspaceFn, sendDistributionManagerReviewFn, decideLineWithholdingFn, reviewDistributionWithholdingFn, finalApproveDistributionFn, distributionExecutionCheckFn, executeDistributionPaymentFn, distributionAuditTrailFn, payoutDetailsStatusFn, confirmPayoutDetailsFn, amountAmendmentsFn, requestAmountAmendmentFn, signAmountAmendmentFn, cancelAmountAmendmentFn, amountAmendmentCopyFn, recordAgreementAmountFn, amendmentEmailLogFn, sendAmendmentEmailsFn, fundServiceAccessFn, setFundServiceAccessFn, investorFundAssetsFn, fundSharingSettingsFn, saveFundSharingFn, readAssetAgreementFn, saveAssetWithAgreementFn, assetConnectionsFn, assetBankActivityFn, fundK1ReportsFn, distributionInfoStatusFn, resendDistributionInfoRequestFn, myDistributionInfoRequestsFn, infoConfirmationStatusFn, requestInfoConfirmationsFn, myInfoConfirmationsFn, confirmMyInformationFn, releaseConfirmationHoldFn, partyAmendmentsFn, partyAmendmentDetailFn, addAmendmentPartyFn, requestPartyAmendmentFn, signPartyAmendmentFn, excuseAmendmentSignerFn, finishPartyAmendmentFn, partyAmendmentCopyFn, transferHolderChoicesFn, dateAmendmentsFn, requestDateAmendmentFn, signDateAmendmentFn, cancelDateAmendmentFn, dateAmendmentCopyFn, fundBooksFn, categorizeTransactionFn, categorizeTransactionsFn, setTransactionVendorFn, tagTransactionFn, assignBankLineFn, bankAssignmentConflictsFn, bankSuggestionsFn, bankCompletionMatchesFn, approveBankSuggestionsFn, fundTeamFn, checkTeamInviteDeliveryFn, resendTeamInviteFn, reviewDetailFn, taggedDepositsFn, applyBankActivityFn, getWealthPortfolioView, listWealthPortfolioSubjects, saveWealthPortfolioRecord, previewWealthImport, commitWealthImport, listWealthReports, getWealthReportSnapshot, publishWealthReport, getWealthAuditTrail, getWealthFinancialRecords, saveWealthFinancialRecord, saveWealthHolding, listMyFamilies, createWealthFamily, addWealthFamilyMember, respondToFamilyInvitation, setMyFamilySharing, removeWealthFamilyMember, changeWealthFamilyLead, getWealthFamilyView, saveHoldingForFamilyMember, resendAccountConfirmation, issueAccountConfirmationCode, listStatementsFn, statementDetailFn, updateStatementLineFn, updateStatementLinesFn, applyStatementFn, readTransferPaperworkFn, cancelSignatureUpdateFn, decideTransferFn, fundInvestorChangesFn, investmentSignatureUpdatesFn, investorSavedDetailsFn, requestSignatureUpdateFn, requestTransferFn, signSignatureUpdateFn, assetDetailFn, readAssetDocumentFn, uploadAssetDocumentFn, addAssetDocumentLinkFn, openAssetDocumentLinkFn, withdrawAssetDocumentLinkFn, updateInvestorRecordFn })) {
     if (url.split("?")[0]?.endsWith(fn.url.split("?")[0] ?? fn.url)) return name;
   }
-  for (const [name, fn] of Object.entries({ setPayoutGroupFn, bankInstructionsViewFn, setDistributionPayoutTimingFn, setInvestorPayoutDateFn, managerApproveDistributionFn, fundRecordCheckFn, refreshFundTodoListsFn })) {
+  for (const [name, fn] of Object.entries({ setPayoutGroupFn, bankInstructionsViewFn, setDistributionPayoutTimingFn, setInvestorPayoutDateFn, managerApproveDistributionFn, fundRecordCheckFn, refreshFundTodoListsFn, uploadOnboardingDocForFn, managerUploadReviewsFn, managerReviewUploadFn, managerUploadUrlFn, removeInvestorUploadFn })) {
     if (url.split("?")[0]?.endsWith(fn.url.split("?")[0] ?? fn.url)) return name;
   }
   const match = (text: string) => KNOWN_FNS.find((name) => text.includes(name)) ?? null;
@@ -368,7 +369,7 @@ export function handleQaServerCall(fnName: string, data: any, state: QaState): u
     case "uploadOnboardingDocForFn": {
       const copies = state.investorCopies ??= [];
       const id = `fictional-copy-${copies.length}`;
-      copies.push({ id, fileName: data.fileName, kind: data.kind, status: "new", note: null, canReview: ["entity_formation", "operating_agreement", "ownership_list", "tax_form"].includes(data.kind) });
+      copies.push({ id, fileName: data.fileName, kind: data.kind, status: "new", note: null, canReview: ["entity_formation", "operating_agreement", "ownership_list", "tax_form"].includes(data.kind), canRemove: true });
       return { ok: true, id };
     }
     case "managerReviewUploadFn": {
@@ -378,6 +379,13 @@ export function handleQaServerCall(fnName: string, data: any, state: QaState): u
       return { ok: true };
     }
     case "managerUploadUrlFn": return { url: "about:blank" };
+    case "removeInvestorUploadFn": {
+      if (String(data?.reason ?? "").trim().length < 8) throw new Error("A reason is required.");
+      const before = state.investorCopies?.length ?? 0;
+      state.investorCopies = (state.investorCopies ?? []).filter((r) => r.id !== data.id);
+      if ((state.investorCopies?.length ?? 0) === before) throw new Error("That file is not available.");
+      return { ok: true };
+    }
     case "getFundLinkFn": return { fundName: QA_FUND_NAME, url: "https://example.test/join/fictional-only", status: "active", createdAt: "2026-10-27T08:00:00Z", regeneratedAt: null, lastUsedAt: null, starts: 0, canManage: false };
     case "fundDocumentGenerationAccessFn": return { templates: true, starter: false, staff: state.role === "staff" };
     case "fundTypeTemplatesFn": return { fundType: "SPV", templates: [{ id: "qa-template", title: "Fablewood Operating Agreement", approvedVersion: 1, generated: Boolean(state.documentDraft) }] };

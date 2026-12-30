@@ -79,6 +79,10 @@ export const managerReviewUploadFn = createServerFn({ method: "POST" }).middlewa
   .validator(z.object({ id: uuid, status: z.enum(["accepted", "needs_followup"]), note: z.string().trim().max(1000).nullish() }).parse)
   .handler(async ({ data, context }) => (await import("./investor-upload-review.server")).reviewInvestorUpload(context.userId, data));
 
+export const removeInvestorUploadFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
+  .validator(z.object({ id: uuid, reason: z.string().trim().min(1).max(1000) }).parse)
+  .handler(async ({ data, context }) => (await import("./investor-upload-review.server")).removeInvestorUpload(context.userId, data));
+
 export const completeTaxFormOutsideFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
   .validator(z.object({ id: uuid, note: z.string().trim().max(1000).nullish() }).parse)
   .handler(async ({ data, context }) => (await import("./investor-upload-review.server")).completeTaxFormOutside(context.userId, data));

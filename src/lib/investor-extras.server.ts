@@ -43,7 +43,9 @@ export async function managerUploadReviews(userId: string, onboardingId: string)
   const actor = await assertUploadReviewer(userId, ob.offering_id);
   const { data, error } = await d.from("investor_documents").select("id, file_name, doc_kind, review_status, review_note, uploaded_at").eq("onboarding_id", ob.id).eq("offering_id", ob.offering_id).order("uploaded_at", { ascending: false });
   if (error) throw new Error("Documents could not be loaded.");
-  return (data ?? []).map((r: any) => ({ id: r.id as string, fileName: r.file_name as string, kind: r.doc_kind as string, status: r.review_status as string, note: r.review_note as string | null, canReview: r.review_status === "new" && (actor.isStaff || (MANAGER_REVIEW_KINDS as readonly string[]).includes(r.doc_kind)) }));
+  // Anyone who may review this fund's uploads may also remove a copy that was uploaded by mistake.
+  const canRemove = actor.isStaff || actor.offeringIds.includes(ob.offering_id);
+  return (data ?? []).map((r: any) => ({ id: r.id as string, fileName: r.file_name as string, kind: r.doc_kind as string, status: r.review_status as string, note: r.review_note as string | null, canReview: r.review_status === "new" && (actor.isStaff || (MANAGER_REVIEW_KINDS as readonly string[]).includes(r.doc_kind)), canRemove }));
 }
 
 export async function managerUploadUrl(userId: string, onboardingId: string, id: string) {

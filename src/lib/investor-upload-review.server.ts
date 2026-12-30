@@ -1,5 +1,6 @@
 import { setupActor, forbid } from "./fund-setup.server";
 import { logReviewerActivity } from "./reviewer-activity.server";
+import { canRemoveInvestorUpload, uploadRemovalProblem } from "./investor-upload-removal";
 
 const admin = async () => (await import("@/integrations/supabase/client.server")).supabaseAdmin as any;
 export const MANAGER_REVIEW_KINDS = ["entity_formation", "operating_agreement", "trust_agreement", "ownership_list", "tax_form", "other"] as const;
@@ -97,5 +98,63 @@ export async function completeVerificationOutside(userId: string, input: { id: s
   if (pe) throw new Error("The verification could not be saved. Try again.");
   await logReviewerActivity(d, { actorId: userId, offeringId: row.offering_id, applicationId: row.application_id, action: "verification_completed_outside", area: "kyc_aml", outcome: "approved", summary: "Identity and screening recorded as completed outside the platform", note: summary, metadata: { documentId: row.id, onboardingId: row.onboarding_id, personId, provider: input.provider.trim(), checkedOn: input.checkedOn, reference: input.reference?.trim() || null } });
   if (row.onboarding_id) { try { const { reconcileInvestmentReadiness } = await import("@/lib/investor-onboarding.server"); await reconcileInvestmentReadiness(row.onboarding_id, { actorUserId: userId, trigger: "verification_completed_outside" }); } catch (e) { console.error("[kyc-outside] readiness", (e as Error).message); } }
+  return { ok: true };
+}
+
+/**
+ * Removes a mistakenly uploaded copy. The reason is required, the copy's details
+ * are recorded before the file is deleted, and the investor's checklist and the
+ * distribution's tax evidence are refreshed from the records that remain.
+ */
+export async function removeInvestorUpload(userId: string, input: { id: string; reason: string }) {
+  const problem = uploadRemovalProblem(input.reason);
+  if (problem) throw new Error(problem);
+  const { d, row, actor } = await uploadReviewContext(userId, input.id);
+  const check = canRemoveInvestorUpload({ isStaff: actor.isStaff, managesFund: actor.offeringIds.includes(row.offering_id) });
+  if (!check.ok) throw new Error(check.reason);
+  const reason = input.reason.trim().slice(0, 1000);
+  // Nothing is deleted until the removal is recorded: an unlogged removal is not allowed.
+  const { error: auditError } = await d.from("reviewer_activity").insert({
+    actor_id: userId,
+    offering_id: row.offering_id,
+    application_id: row.application_id ?? null,
+    action: "investor_upload_removed",
+    area: row.doc_kind,
+    outcome: "removed",
+    summary: `Removed uploaded copy ${row.file_name}`,
+    note: reason,
+    metadata: {
+      documentId: row.id,
+      onboardingId: row.onboarding_id ?? null,
+      fileName: row.file_name,
+      docKind: row.doc_kind,
+      reviewStatus: row.review_status ?? "new",
+      uploadedBy: row.uploaded_by ?? null,
+      storagePath: row.storage_path,
+    },
+  });
+  if (auditError) throw new Error("The removal could not be recorded. The file was kept.");
+  const { error } = await d.from("investor_documents").delete().eq("id", row.id);
+  if (error) throw new Error("The file could not be removed. Please try again.");
+  await d.storage.from("investor-uploads").remove([row.storage_path]);
+  // The investor's own activity view records the same removal.
+  if (row.onboarding_id) {
+    await d.from("investor_onboarding_events").insert({
+      onboarding_id: row.onboarding_id, offering_id: row.offering_id, event: "document_removed",
+      actor_user_id: userId, actor_role: actor.isStaff ? "harmonious" : "manager",
+      detail: { file_name: row.file_name, doc_kind: row.doc_kind, reason },
+    }).then(() => null, () => null);
+  }
+  if (row.investment_profile_id) {
+    await d.from("investment_profile_events").insert({
+      profile_id: row.investment_profile_id, actor_id: userId, event: "supporting_document_removed",
+      detail: { file_name: row.file_name, doc_kind: row.doc_kind, onboarding_id: row.onboarding_id ?? null, reason },
+    }).then(() => null, () => null);
+  }
+  try {
+    const { reconcileReadinessForSubjects, reconcileInvestmentReadiness } = await import("@/lib/investor-onboarding.server");
+    if (row.investment_profile_id) await reconcileReadinessForSubjects({ investmentProfileId: row.investment_profile_id }, "profile_document_removed");
+    else if (row.onboarding_id) await reconcileInvestmentReadiness(row.onboarding_id, { actorUserId: userId, trigger: "profile_document_removed" });
+  } catch (e) { console.error("[upload-removal] readiness", (e as Error).message); }
   return { ok: true };
 }
