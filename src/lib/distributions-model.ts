@@ -748,6 +748,63 @@ export function destinationFingerprint(d: DestinationFields): string {
 }
 
 /** Which high-risk fields changed between two destinations. */
+const destDigits = (v: string | null | undefined) => String(v ?? "").replace(/\s|-/g, "").toLowerCase();
+
+/**
+ * One bank account, whatever the payment method. Wire and ACH into the same
+ * account share this key; the routing number, bank wording and the spelling of
+ * the account name are left out, because banks publish different routing numbers
+ * for wire and ACH and people retype their name slightly differently.
+ */
+export function destinationAccountKey(d: DestinationFields): string | null {
+  const account = destDigits(d.accountNumber) || destDigits(d.custodianAccount);
+  if (!account) return null;
+  return account;
+}
+
+/** Bank details with no account or routing number are never saved. */
+export function destinationMissingError(d: DestinationFields): string | null {
+  if (!destDigits(d.accountNumber) && !destDigits(d.custodianAccount)) return "Enter the account number before saving these bank details.";
+  if (d.method !== "custodian" && !destDigits(d.routingNumber) && !destDigits(d.swift)) return "Enter the routing number before saving these bank details.";
+  return null;
+}
+
+const OPEN_INSTRUCTION = ["pending_verification", "pending_review"];
+type InstructionForAccount = { id: string; method: string; status: string; version: number; accountKey: string | null; maskedRouting: string | null; profileId?: string | null };
+
+/** Earlier unconfirmed entries for the same account that a new save replaces, any method. */
+export function sameAccountOpenEntries<T extends InstructionForAccount>(rows: T[], accountKey: string | null, profileId: string | null): T[] {
+  if (!accountKey) return [];
+  return rows.filter((r) => OPEN_INSTRUCTION.includes(r.status) && r.accountKey === accountKey && String(r.profileId ?? "") === String(profileId ?? ""));
+}
+
+/**
+ * The bank details in use (confirmed or waiting to be confirmed), each with the
+ * other methods the investor saved for that same account. Same account under
+ * wire and ACH is one account, never a difference to review.
+ */
+export function currentBankAccounts<T extends InstructionForAccount>(rows: T[]): Array<T & { otherMethods: { method: string; maskedRouting: string | null }[] }> {
+  const live = rows.filter((r) => r.status === "approved" || OPEN_INSTRUCTION.includes(r.status));
+  return live.map((r) => {
+    const others = new Map<string, { method: string; maskedRouting: string | null; version: number }>();
+    for (const o of rows) {
+      if (!r.accountKey || o.accountKey !== r.accountKey || o.method === r.method || o.status === "revoked") continue;
+      if (String(o.profileId ?? "") !== String(r.profileId ?? "")) continue;
+      const seen = others.get(o.method);
+      if (!seen || o.version > seen.version) others.set(o.method, { method: o.method, maskedRouting: o.maskedRouting, version: o.version });
+    }
+    return { ...r, otherMethods: [...others.values()].map(({ method, maskedRouting }) => ({ method, maskedRouting })) };
+  });
+}
+
+/** True only when an investor has two different accounts in use; wire plus ACH on one account is not a difference. */
+export function hasDifferentAccounts(rows: InstructionForAccount[]): boolean {
+  const keys = new Set(rows.filter((r) => r.status === "approved" || OPEN_INSTRUCTION.includes(r.status)).map((r) => `${r.profileId ?? ""}|${r.accountKey ?? r.id}`));
+  const byProfile = new Map<string, number>();
+  for (const k of keys) { const p = k.split("|")[0]!; byProfile.set(p, (byProfile.get(p) ?? 0) + 1); }
+  return [...byProfile.values()].some((n) => n > 1);
+}
+
 export function changedDestinationFields(
   previous: DestinationFields | null,
   next: DestinationFields,

@@ -16,6 +16,7 @@ export const payoutDetailsKey = (onboardingId: string) => ["payout-details-statu
  * What is on file for one investor's payout bank details, and the separate step that confirms
  * them. Confirming never pays anything; only the last digits are shown.
  */
+import { otherMethodsText } from "@/lib/bank-method-text";
 export function ConfirmPayoutDetails({ onboardingId, onConfirmed }: { onboardingId: string; onConfirmed?: () => void }) {
   const qc = useQueryClient();
   const load = useServerFn(payoutDetailsStatusFn);
@@ -30,7 +31,7 @@ export function ConfirmPayoutDetails({ onboardingId, onConfirmed }: { onboarding
   if (q.isLoading) return <p className="text-sm text-muted-foreground">Checking bank details on file…</p>;
   if (q.isError || !q.data) return <p className="text-sm text-muted-foreground">Bank details on file could not be loaded. <button type="button" className="underline" onClick={() => void q.refetch()}>Try again</button></p>;
   const { pending, approved, canConfirm, enteredByYou, ownInvestment } = q.data;
-  const describe = (d: NonNullable<typeof pending>) => `${d.bankName ?? "Bank"} · ${d.method === "ach" ? "ACH" : "Wire"} · account ending ${String(d.maskedAccount ?? "").slice(-4) || "?"}`;
+  const describe = (d: NonNullable<typeof pending>) => `${d.bankName ?? "Bank"} · ${d.method === "ach" ? "ACH" : "Wire"} · account ending ${String(d.maskedAccount ?? "").slice(-4) || "?"}${otherMethodsText((d as any).otherMethods)}`;
 
   async function viewDocument(instructionId: string) {
     setOpeningId(instructionId);

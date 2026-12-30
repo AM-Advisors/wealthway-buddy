@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
+import { otherMethodsText } from "@/lib/bank-method-text";
 import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
@@ -240,7 +241,7 @@ function PaymentDestinations() {
         <ul className="space-y-1 text-sm text-muted-foreground">
           {((data?.instructions ?? []) as any[]).map((i) => (
             <li key={i.id} className="flex flex-wrap items-center gap-2">
-              <span>{i.bankName ?? i.method} ending {i.maskedAccount ?? "-"} · {i.status.replace(/_/g, " ")}</span>
+              <span>{i.bankName ?? i.method} ending {i.maskedAccount ?? "-"} · {i.status.replace(/_/g, " ")}{otherMethodsText(i.otherMethods)}</span>
               {i.hasDocument ? (
                 <Button type="button" size="sm" variant="link" className="h-auto p-0" onClick={async () => { try { const r = await openDoc({ data: { instructionId: i.id } }); window.open(r.url, "_blank", "noopener,noreferrer"); } catch (e) { toast.error((e as Error).message); } }}>
                   View bank instructions ({i.documentName ?? "file"})
@@ -285,7 +286,8 @@ function PaymentDestinations() {
             <p className="mt-1 text-xs text-muted-foreground">Attach the official wire instructions letter or voided check from your bank (up to 15 MB) so we can verify your details faster.</p>
           </div>
         </div>
-        <Button disabled={submit.isPending} onClick={() => submit.mutate()}>
+        <p className="text-xs text-muted-foreground">Wire and ACH into the same account count as one set of bank details. Saving again for the same account updates what is on file.</p>
+        <Button disabled={submit.isPending || !accountNumber.trim() || (method !== "custodian" && !routingNumber.trim())} onClick={() => submit.mutate()}>
           {submit.isPending ? "Sending…" : "Submit these details"}
         </Button>
       </CardContent>

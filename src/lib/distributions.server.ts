@@ -67,6 +67,10 @@ import {
   enteredAmountError,
   managerBankEntryHighRisk,
   destinationFingerprint,
+  destinationAccountKey,
+  destinationMissingError,
+  sameAccountOpenEntries,
+  currentBankAccounts,
   distributionBucket,
   distributionCalculationIncludesOnboarding,
   distributionCalculationIncludesPosition,
@@ -285,6 +289,21 @@ function destinationFromRow(row: any): DestinationFields {
   };
 }
 
+/** Server-only: the account key is built from the full number and never leaves the server. */
+function accountRow(row: any) {
+  return {
+    id: String(row.id), method: String(row.method ?? "wire"), status: String(row.status ?? ""), version: Number(row.version ?? 1),
+    accountKey: destinationAccountKey(destinationFromRow(row)), maskedRouting: row.masked_routing ?? null,
+    profileId: row.investment_profile_id ? String(row.investment_profile_id) : null,
+  };
+}
+
+/** Bank details in use, masked, each with the other methods saved for that same account. */
+export function maskedCurrentAccounts(rows: any[]) {
+  const byId = new Map(rows.map((r) => [String(r.id), r]));
+  return currentBankAccounts(rows.map(accountRow)).map((a) => ({ ...maskedInstruction(byId.get(a.id))!, otherMethods: a.otherMethods }));
+}
+
 /** The masked view a browser is allowed to receive. */
 export function maskedInstruction(row: any) {
   if (!row) return null;
@@ -415,6 +434,9 @@ export async function requestPaymentInstruction(
     }
   }
 
+  const missing = destinationMissingError(input.destination);
+  if (missing) fail(missing);
+
   const profileId = namedProfileId;
   const { data: current } = await scoped(db()
     .from("investor_payment_instructions")
@@ -450,6 +472,15 @@ export async function requestPaymentInstruction(
 
   const { secured, maskedAccount, maskedRouting } = splitDestination(input.destination);
 
+  // Wire and ACH into one account are the same bank details: a new save replaces the
+  // investor's earlier unconfirmed entries for that account instead of piling up beside them.
+  const accountKey = destinationAccountKey(input.destination);
+  const { data: openRows } = await scoped(db().from("investor_payment_instructions").select("*"))
+    .is("revoked_at", null).order("version", { ascending: false }).limit(50);
+  const replaced = sameAccountOpenEntries(((openRows ?? []) as any[]).map((r) => ({ ...accountRow(r), row: r })), accountKey, profileId).map((r) => r.row as any);
+  const carried = replaced.find((r) => r.instruction_document_path) ?? null;
+  const carriedOffering = replaced.find((r) => r.offering_id)?.offering_id ?? null;
+
   let uploadedDoc: { path: string; name: string; uploadedAt: string } | null = null;
   if (input.instructionDocument) {
     const { bytes, safeName, contentType } = validateInstructionDocument(input.instructionDocument);
@@ -465,7 +496,7 @@ export async function requestPaymentInstruction(
     .insert({
       investor_user_id: ownerId,
       investment_profile_id: profileId,
-      offering_id: input.offeringId ?? null,
+      offering_id: input.offeringId ?? carriedOffering ?? null,
       version,
       supersedes_id: previous?.id ?? null,
       method: input.destination.method,
@@ -486,11 +517,29 @@ export async function requestPaymentInstruction(
         instruction_document_path: uploadedDoc.path,
         instruction_document_name: uploadedDoc.name,
         instruction_document_uploaded_at: uploadedDoc.uploadedAt,
+      } : carried ? {
+        instruction_document_path: carried.instruction_document_path,
+        instruction_document_name: carried.instruction_document_name,
+        instruction_document_uploaded_at: carried.instruction_document_uploaded_at,
       } : {}),
     })
     .select("*")
     .single();
   if (error) fail(error.message);
+
+  if (replaced.length) {
+    const ids = replaced.map((r) => String(r.id));
+    await db().from("investor_payment_instructions").update({ status: "superseded", superseded_at: nowIso() }).in("id", ids).in("status", ["pending_verification", "pending_review"]);
+    await db().from("payment_instruction_changes").update({ status: "cancelled" }).in("instruction_id", ids).eq("status", "requested");
+    for (const r of replaced) {
+      await recordEvent({
+        offeringId: input.offeringId ?? carriedOffering ?? null, instructionId: String(r.id), event: "payment_instruction_superseded",
+        fromStatus: String(r.status), toStatus: "superseded", reason: "Replaced by a newer save of the same bank account.",
+        detail: { replacedBy: String(created.id), sameAccount: true, earlierMethod: r.method, newMethod: created.method },
+        actorUserId: actor.userId, actorRole: actor.isStaff ? "harmonious" : managerEntry ? "fund_manager" : "investor",
+      });
+    }
+  }
 
   const change = await db()
     .from("payment_instruction_changes")
@@ -762,7 +811,7 @@ export async function myPaymentInstructions(userId: string) {
     .select("*")
     .eq("investor_user_id", actor.userId)
     .order("version", { ascending: false });
-  return { instructions: ((data ?? []) as any[]).map(maskedInstruction) };
+  return { instructions: maskedCurrentAccounts((data ?? []) as any[]) };
 }
 
 /** Short-lived link to view the uploaded bank wire instructions copy. Owner, exact-fund manager or Harmonious staff only. */

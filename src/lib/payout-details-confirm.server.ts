@@ -28,9 +28,20 @@ async function scope(userId: string, onboardingId: string) {
 /** What is on file for this investor in this fund: masked only, never full account numbers. */
 export async function payoutDetailsStatus(userId: string, onboardingId: string) {
   const s = await scope(userId, onboardingId);
+  // Other methods saved for the same account (wire and ACH into one account are one set of details).
+  const ids = [s.pending?.id, s.approved?.id].filter(Boolean).map(String);
+  let others = new Map<string, { method: string; maskedRouting: string | null }[]>();
+  if (ids.length) {
+    let hq = s.d.from("investor_payment_instructions").select("*").order("version", { ascending: false }).limit(60);
+    hq = s.owner ? hq.eq("investor_user_id", s.owner) : hq.is("investor_user_id", null).eq("investment_profile_id", s.profile);
+    const { data: history } = await hq;
+    const { maskedCurrentAccounts } = await import("@/lib/distributions.server");
+    others = new Map(maskedCurrentAccounts((history ?? []) as any[]).map((a: any) => [String(a.id), a.otherMethods]));
+  }
+  const withOthers = (row: any) => { const m = s.maskedInstruction(row); return m ? { ...m, otherMethods: others.get(m.id) ?? [] } : null; };
   return {
-    pending: s.maskedInstruction(s.pending),
-    approved: s.maskedInstruction(s.approved),
+    pending: withOthers(s.pending),
+    approved: withOthers(s.approved),
     canConfirm: Boolean(s.pending) && s.owner !== s.actor.userId,
     enteredByYou: Boolean(s.pending) && String(s.pending.created_by ?? "") === s.actor.userId,
     ownInvestment: s.owner === s.actor.userId,
