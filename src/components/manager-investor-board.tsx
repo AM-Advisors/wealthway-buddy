@@ -5,6 +5,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
+import { OnboardingDistributionGuideLink } from "@/components/help/guide-link";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -100,6 +101,7 @@ export function ManagerInvestorBoard({ fundId, helpLink }: { fundId: string; hel
       <CardHeader className="gap-1">
         <CardTitle className="text-lg">Investor progress</CardTitle>
         <CardDescription className="text-sm">Where every investor stands, who each step is waiting on and what to do next. Select a count to see only those investors.</CardDescription>
+        <OnboardingDistributionGuideLink />
       </CardHeader>
       <CardContent className="space-y-4">
         {q.isLoading ? <p className="text-sm text-muted-foreground">Loading…</p> : null}

@@ -1,8 +1,9 @@
+import type { ReactNode } from "react";
 import { Download, Mail } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { GuideScreen, GuideStepSection } from "@/components/help/guide-sign-in";
-import { ADD_ENTITY_INVESTOR_GUIDE, ADD_ENTITY_INVESTOR_GUIDE_DOWNLOAD, ADD_INVESTOR_GUIDE, ADD_INVESTOR_GUIDE_DOWNLOAD, type AddInvestorMock } from "@/lib/add-investor-guide-content";
+import { ADD_ENTITY_INVESTOR_GUIDE, ADD_ENTITY_INVESTOR_GUIDE_DOWNLOAD, ADD_INVESTOR_GUIDE, ADD_INVESTOR_GUIDE_DOWNLOAD, type AddInvestorGuide as GuideContent, type AddInvestorMock } from "@/lib/add-investor-guide-content";
 import { SUPPORT_EMAIL } from "@/lib/sign-in-guide-content";
 
 const field = "rounded-md border border-border bg-background px-3 py-2 text-muted-foreground";
@@ -168,6 +169,11 @@ function MockScreen({ mock }: { mock: AddInvestorMock }) {
 export function AddInvestorGuide({ variant = "individual" }: { variant?: "individual" | "entity" }) {
   const g = variant === "entity" ? ADD_ENTITY_INVESTOR_GUIDE : ADD_INVESTOR_GUIDE;
   const pdf = variant === "entity" ? ADD_ENTITY_INVESTOR_GUIDE_DOWNLOAD : ADD_INVESTOR_GUIDE_DOWNLOAD;
+  return <ManagerGuideLayout g={g} pdf={pdf} />;
+}
+
+/** Shared page for illustrated fund manager guides: optional video at the top and a picture under each step. */
+export function ManagerGuideLayout({ g, pdf, media, shots = {} }: { g: GuideContent; pdf: { href: string; filename: string }; media?: ReactNode; shots?: Record<string, string> }) {
   return (
     <main className="bg-background">
       <div className="mx-auto max-w-4xl space-y-10 px-5 py-12">
@@ -179,6 +185,8 @@ export function AddInvestorGuide({ variant = "individual" }: { variant?: "indivi
           <Button asChild size="lg" variant="outline"><a href={pdf.href} download={pdf.filename}><Download className="mr-2 h-4 w-4" />Download printable guide</a></Button>
         </header>
 
+        {media ?? null}
+
         <section className="space-y-3 rounded-lg border border-border bg-muted/40 p-5">
           <h2 className="text-xl font-semibold text-foreground">Before you start, have ready</h2>
           <ul className="list-disc space-y-1 pl-5 text-base text-muted-foreground">{g.before.map((b) => <li key={b}>{b}</li>)}</ul>
@@ -187,7 +195,15 @@ export function AddInvestorGuide({ variant = "individual" }: { variant?: "indivi
         {g.groups.map((grp) => (
           <div key={grp.heading} className="space-y-8">
             <h2 className="text-2xl font-semibold text-foreground">{grp.heading}</h2>
-            {grp.steps.map((st, i) => <GuideStepSection key={st.title} n={i + 1} title={st.title} paragraphs={st.paragraphs} labels={st.labels} visual={st.mock ? <MockScreen mock={st.mock} /> : undefined} />)}
+            {grp.steps.map((st, i) => {
+              const shot = st.shot ? shots[st.shot] : undefined;
+              return (
+                <div key={st.title} className="space-y-4">
+                  <GuideStepSection n={i + 1} title={st.title} paragraphs={st.paragraphs} labels={st.labels} visual={st.mock ? <MockScreen mock={st.mock} /> : undefined} />
+                  {shot ? <img src={shot} alt={`Example screen: ${st.title}`} loading="lazy" width={1216} height={720} className="h-auto w-full rounded-lg border border-border" /> : null}
+                </div>
+              );
+            })}
           </div>
         ))}
 

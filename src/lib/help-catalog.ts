@@ -1,5 +1,6 @@
 /** Help center articles. Server-only: import from server handlers, never from components. */
 import type { HelpArticle } from "@/lib/help-articles";
+import { ONBOARDING_DISTRIBUTION_GUIDE_SLUG } from "@/lib/onboarding-distribution-guide-content";
 import { SERVICE_LEVELS } from "@/lib/service-level";
 
 const U = "2026-10-16";
@@ -12,6 +13,7 @@ export const HELP_CATALOG: HelpArticle[] = [
   c({ slug: "sign-operating-agreement", version: 2, updated: "2026-10-22", title: "How to sign your Operating Agreement", summary: "Open the signing email, review the agreement and sign it electronically.", roles: ["fund_manager"], services: ["signing", "funds"], guide: "sign-operating-agreement", sections: [] }),
   c({ slug: "client-sign-in", updated: "2026-11-13", title: "Signing in: client guide", summary: "Accept your invitation, add your second sign-in step and sign in to your portal.", roles: ["fund_manager", "company"], services: ["identity"], guide: "client-sign-in", download: { href: "/downloads/Harmonious-Client-Sign-In-Guide.pdf", filename: "Harmonious-Client-Sign-In-Guide.pdf" }, sections: [] }),
   c({ slug: "investor-sign-in", updated: "2026-11-13", title: "Signing in: investor guide", summary: "Open your fund invitation, create your login, add your second sign-in step and sign in.", roles: ["investor"], services: ["identity"], guide: "investor-sign-in", download: { href: "/downloads/Harmonious-Investor-Sign-In-Guide.pdf", filename: "Harmonious-Investor-Sign-In-Guide.pdf" }, sections: [] }),
+  c({ slug: ONBOARDING_DISTRIBUTION_GUIDE_SLUG, updated: "2026-12-29", title: "Onboarding items and distributions", summary: "Video and written steps: every item an investor completes, then every step of a distribution.", roles: ["fund_manager"], services: ["funds", "identity", "signing"], guide: "onboarding-distribution", sections: [] }),
   c({ slug: "managing-your-investors", updated: "2026-12-29", title: "Managing your investors", summary: "See where every investor stands, what each open step means, how to finish it and how to be told when something stalls.", roles: ["fund_manager"], services: ["funds", "identity", "signing"], sections: [
     { heading: "See where everyone is", steps: ["Open your fund and select Investors.", "Investor progress lists every investor with their step, who it is waiting on, how long it has been quiet and the next action.", "Select a count at the top (Needs you, Waiting on investor, Stalled, Waiting on Harmonious, Ready to close, No account yet, No email on file) to see only those investors."] },
     { heading: "Understand an open step", steps: ["Select How to finish this on any investor.", "Read why the step is needed, who can finish it, what to do, what the investor sees and what happens next.", "Use the button at the bottom to go straight to the place where the work is done."] },

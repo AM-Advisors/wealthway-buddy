@@ -82,6 +82,14 @@ describe("self-service help articles", () => {
     expect(manager(new Map([[slug, 3]]))).toContain(slug);
     expect(articlesFor(HELP_CATALOG, { audience: "client", roles: ["investor"] }, new Map([[slug, 3]])).map((a) => a.slug)).not.toContain(slug);
   });
+  it("shows the onboarding and distributions guide to approved fund managers and to every staff role", () => {
+    const slug = "onboarding-and-distributions";
+    const list = (audience: "client" | "staff", roles: string[], approved: Map<string, number>) => articlesFor(HELP_CATALOG, { audience, roles }, approved).map((a) => a.slug);
+    expect(list("client", clientHelpRolesFor(["fund_manager"]), new Map([[slug, 1]]))).toContain(slug);
+    expect(list("client", clientHelpRolesFor(["client_gp"]), new Map([[slug, 1]]))).toContain(slug);
+    expect(list("client", ["investor"], new Map([[slug, 1]]))).not.toContain(slug);
+    expect(list("staff", [], new Map())).toContain(slug);
+  });
   it("shows the fund or family office guide to fund managers only, once approved", () => {
     const slug = "manager-add-entity-investor";
     const list = (roles: string[], approved: Map<string, number>) => articlesFor(HELP_CATALOG, { audience: "client", roles }, approved).map((a) => a.slug);

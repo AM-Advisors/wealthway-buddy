@@ -68,9 +68,12 @@ def build(path, total, short):
             if cx + w > maxw and cx > 0: rows += 1; cx = 0
             cx += w
         return rows
+    # Optional picture under a step: D["shots"] maps the step's shot key to a local file.
+    IMW, IMH = 270, 270 * 720 / 1216
+    def shot(s): return D.get("shots", {}).get(s.get("shot", ""))
     def step_h(s):
         tw = CW - 36
-        return 32 + sum(len(simpleSplit(p, "Pop", BODY, tw)) * LEAD + 6 for p in s["paragraphs"]) + (14 + chip_rows(s["labels"], tw) * 20 if s["labels"] else -6) + 6
+        return 32 + sum(len(simpleSplit(p, "Pop", BODY, tw)) * LEAD + 6 for p in s["paragraphs"]) + (14 + chip_rows(s["labels"], tw) * 20 if s["labels"] else -6) + 6 + (IMH + 16 if shot(s) else 0)
     def step(n, s):
         tx = M + 36; tw = CW - 36
         paras = [simpleSplit(p, "Pop", BODY, tw) for p in s["paragraphs"]]
@@ -82,6 +85,10 @@ def build(path, total, short):
         if s["labels"]:
             c.setFont("PopM", 7.5); c.setFillColor(SLATE); c.drawString(tx, st["y"], "ON SCREEN"); st["y"] -= 14
             chips(s["labels"], tx, tw)
+        if shot(s):
+            c.drawImage(ImageReader(shot(s)), tx, st["y"] - IMH + 8, width=IMW, height=IMH)
+            c.setStrokeColor(LINE); c.setLineWidth(0.8); c.rect(tx, st["y"] - IMH + 8, IMW, IMH, stroke=1, fill=0)
+            st["y"] -= IMH + 12
         st["y"] -= 4
 
     # Before you start

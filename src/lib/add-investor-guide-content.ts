@@ -23,7 +23,7 @@ export type AddInvestorMock =
   | "people-panel"
   | "contacts-panel";
 
-export type AddInvestorStep = { title: string; paragraphs: string[]; labels: string[]; mock?: AddInvestorMock };
+export type AddInvestorStep = { title: string; paragraphs: string[]; labels: string[]; mock?: AddInvestorMock; /** Key of a real-screen picture shown under the step. */ shot?: string };
 export type AddInvestorOption = { title: string; body: string; labels: string[] };
 export type AddInvestorQuestion = { q: string; a: string[] };
 

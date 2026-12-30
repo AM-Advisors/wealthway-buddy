@@ -25,6 +25,7 @@ import { completeSaleFigures, enrichDistributionRows, investedTotalCents } from 
 import { deliverFile } from "@/lib/deliver-file";
 import { DISTRIBUTION_TYPES, DISTRIBUTION_TYPE_LABELS, OPERATIONS_STAGE_LABELS, type DistributionType } from "@/lib/distributions-model";
 import { InlinePayoutDatePicker, PayoutTimingCard, PayoutTimingFields, timingValueError, type PayoutTimingValue } from "@/components/payout-timing";
+import { OnboardingDistributionGuideLink } from "@/components/help/guide-link";
 import { DistributionBankFileButton } from "@/components/distribution-bank-file-button";
 import { isPayoutTiming, payoutTimingSummary } from "@/lib/distribution-payout-timing";
 
@@ -52,7 +53,7 @@ export function FundDistributions({ fundId, mode, initialBatchId = null }: { fun
             <CardTitle className="text-base">Distributions</CardTitle>
             <CardDescription>Calculate, verify, approve and send cash or share distributions. Harmonious never moves money or shares on its own.</CardDescription>
           </div>
-          <Button className="w-fit" onClick={() => setOpen(true)}>New distribution</Button>
+          <div className="flex flex-wrap items-center gap-2"><OnboardingDistributionGuideLink ops={mode === "harmonious"} /><Button className="w-fit" onClick={() => setOpen(true)}>New distribution</Button></div>
         </CardHeader>
         <CardContent>
           {batches.length === 0 ? <p className="text-sm text-muted-foreground">No distributions yet.</p> : (
@@ -169,7 +170,13 @@ function DistributionDetail({ batchId, fundId, mode, isStaff, onClose }: { batch
   const setDest = useServerFn(setShareDestinationFn);
   const recordTransfer = useServerFn(recordShareTransferFn);
   const q = useQuery({ queryKey: ["distribution-sheet", batchId], queryFn: () => load({ data: { batchId } }) });
-  const refresh = () => { q.refetch(); qc.invalidateQueries({ queryKey: ["fund-distributions", fundId] }); };
+  // Confirmed bank details also change who still needs information and what each row can do.
+  const refresh = () => {
+    q.refetch();
+    qc.invalidateQueries({ queryKey: ["fund-distributions", fundId] });
+    qc.invalidateQueries({ queryKey: ["distribution-info-status", batchId] });
+    qc.invalidateQueries({ queryKey: ["distributions-workspace", fundId] });
+  };
   const [search, setSearch] = useState("");
   const [stageFilter, setStageFilter] = useState("all");
   const [dateFilter, setDateFilter] = useState("all");
