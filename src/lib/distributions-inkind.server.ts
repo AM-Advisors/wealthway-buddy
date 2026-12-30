@@ -447,12 +447,14 @@ export async function distributionBankFile(userId: string, batchId: string, line
   }
   const esc = csvSafeCell;
   const header = ["Beneficiary", "Bank", "Routing / SWIFT", "Account", "Method", "Amount (USD)", "Reference"];
-  const lines = rows.map((l) => {
+  // Keep every cell as text so Excel preserves leading zeroes in bank and account numbers.
+  const bankRows: string[][] = [header, ...rows.map((l) => {
     const d = destinationFromRow(instrById.get(String(l.payment_instruction_id)));
-    return [d.beneficiaryName ?? l.display_name, d.bankName, d.routingNumber ?? d.swift, d.accountNumber ?? d.custodianAccount, d.method, (Number(l.net_cents) / 100).toFixed(2), `DIST ${String(batch.batch_number ?? batchId).slice(0, 12)}`].map(esc).join(",");
-  });
+    return [d.beneficiaryName ?? l.display_name, d.bankName, d.routingNumber ?? d.swift, d.accountNumber ?? d.custodianAccount, d.method, (Number(l.net_cents) / 100).toFixed(2), `DIST ${String(batch.batch_number ?? batchId).slice(0, 12)}`].map((value) => String(value ?? ""));
+  })];
+  const lines = bankRows.slice(1).map((row) => row.map(esc).join(","));
   const suffix = paymentDate ? `-${paymentDate}` : lineIds && lineIds.length ? "-group" : "";
-  return { filename: `distribution-${String(batch.batch_number ?? batchId).slice(0, 12)}-bank-file${suffix}.csv`, csv: [header.map(esc).join(","), ...lines].join("\n"), count: rows.length, skipped };
+  return { filename: `distribution-${String(batch.batch_number ?? batchId).slice(0, 12)}-bank-file${suffix}.csv`, csv: [header.map(esc).join(","), ...lines].join("\n"), bankRows, count: rows.length, skipped };
 }
 
 /** Record a custodian/transfer agent instruction or confirmation for one investor's shares. */

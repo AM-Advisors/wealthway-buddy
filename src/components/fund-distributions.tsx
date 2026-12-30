@@ -347,7 +347,10 @@ function DistributionDetail({ batchId, fundId, mode, isStaff, onClose }: { batch
                     <p className="text-sm font-medium">{formatPayoutDate(g.date)}</p>
                     <p className="text-xs text-muted-foreground">{g.lineIds.length} investor{g.lineIds.length === 1 ? "" : "s"} · {usd(g.totalCents)}</p>
                   </div>
-                  <DistributionBankFileButton batchId={batchId} paymentDate={g.date} variant="outline" label="Download wire instructions" />
+                  <div className="flex flex-wrap gap-2">
+                    <DistributionBankFileButton batchId={batchId} paymentDate={g.date} variant="outline" label="Download wire instructions" />
+                    <DistributionBankFileButton batchId={batchId} paymentDate={g.date} format="xlsx" variant="outline" label="Download Excel" />
+                  </div>
                 </div>
               ))}
             </div>
@@ -438,7 +441,10 @@ function DistributionDetail({ batchId, fundId, mode, isStaff, onClose }: { batch
                   <Button size="sm" variant="outline" disabled={grouping || !groupDate} onClick={() => void applyGroup("date")}>Set date</Button>
                   <Button size="sm" variant="ghost" disabled={grouping} onClick={() => void applyGroup("clear")}>Remove from group</Button>
                   {canDownloadBankFile && (
-                    <DistributionBankFileButton batchId={batchId} variant="outline" lineIds={pickedIds} label="Download bank file for selected" />
+                    <div className="flex flex-wrap gap-2">
+                      <DistributionBankFileButton batchId={batchId} variant="outline" lineIds={pickedIds} label="Download bank file for selected" />
+                      <DistributionBankFileButton batchId={batchId} variant="outline" lineIds={pickedIds} format="xlsx" label="Download Excel for selected" />
+                    </div>
                   )}
                 </div>
               )}

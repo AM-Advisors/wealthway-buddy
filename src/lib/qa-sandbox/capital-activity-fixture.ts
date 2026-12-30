@@ -63,10 +63,16 @@ export function handleQaCapitalActivity(fn: string, data: any, role: string): un
       if (data?.batchId === draft["id"]) return { batch: { ...draft, payoutDates: [...draft["payoutDates"]] }, rows: draftRows.map((r) => ({ ...r })), deductions: [], fundName: QA_FUND_NAME, carry: null, approvals: [], canSetTiming: role !== "investor", canApproveFee: role === "staff", canEnterDetails: role !== "investor" && !work.finalApproved, canRunDistribution: role !== "investor", offeringId: QA_FUND_ID, isStaff: role === "staff" };
       if (data?.batchId !== batch.id) throw new Error("Only the fictional distribution is available.");
       return { batch: { ...batch }, rows: [], deductions: [], fundName: QA_FUND_NAME, carry: 0, approvals: [], canSetTiming: false };
-    case "distributionBankFileFn":
+    case "distributionBankFileFn": {
       notInvestor(role);
       if (data?.batchId !== draft["id"] || !work.finalApproved) throw new Error("The fictional bank file is available after final approval.");
-      return { filename: "fictional-distribution-bank-file.csv", count: draftRows.length, csv: "Beneficiary,Bank,Account,Amount\nJordan Example,Fictional Bank,0000,2000.00\nExample Family Trust,Fictional Bank,0000,1000.00" };
+      const bankRows = [
+        ["Beneficiary", "Bank", "Account", "Amount"],
+        ["Jordan Example", "Fictional Bank", "0000", "2000.00"],
+        ["Example Family Trust", "Fictional Bank", "0000", "1000.00"],
+      ];
+      return { filename: "fictional-distribution-bank-file.csv", count: draftRows.length, skipped: 0, bankRows, csv: bankRows.map((r) => r.join(",")).join("\n") };
+    }
     case "setDistributionPayoutTimingFn": {
       notInvestor(role);
       if (data?.batchId !== draft["id"]) throw new Error("Only the fictional draft can be changed.");

@@ -69,6 +69,10 @@ describe("date-specific distribution bank files", () => {
     expect(result.csv).toContain("Alice Example");
     expect(result.csv).not.toContain("Bob Example");
     expect(result.csv).not.toContain("Carol Example");
+    expect(result.bankRows).toEqual([
+      ["Beneficiary", "Bank", "Routing / SWIFT", "Account", "Method", "Amount (USD)", "Reference"],
+      ["Alice Example", "Fictional Bank", "111000025", "123456789", "wire", "100.00", "DIST 7"],
+    ]);
     expect(state.inserts).toContainEqual({ table: "distribution_file_access", row: { batch_id: "batch", file_kind: "bank_file", actor_user_id: "staff" } });
     expect(state.events[0]).toMatchObject({ event: "distribution_bank_file_date_downloaded", detail: { paymentDate: "2027-01-05", lineIds: ["a"], skipped: 1 } });
   });

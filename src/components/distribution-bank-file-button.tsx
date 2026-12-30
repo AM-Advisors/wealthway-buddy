@@ -10,7 +10,7 @@ import { deliverFile } from "@/lib/deliver-file";
  * Full payout instructions for an approved distribution. The server re-checks
  * Harmonious or exact-fund manager authority and records every download.
  */
-export function DistributionBankFileButton({ batchId, variant = "default", lineIds, paymentDate, label }: { batchId: string; variant?: "default" | "outline"; lineIds?: string[]; paymentDate?: string; label?: string }) {
+export function DistributionBankFileButton({ batchId, variant = "default", lineIds, paymentDate, format = "csv", label }: { batchId: string; variant?: "default" | "outline"; lineIds?: string[]; paymentDate?: string; format?: "csv" | "xlsx"; label?: string }) {
   const bankFile = useServerFn(distributionBankFileFn);
   const [busy, setBusy] = useState(false);
 
@@ -18,8 +18,17 @@ export function DistributionBankFileButton({ batchId, variant = "default", lineI
     setBusy(true);
     try {
       const r = await bankFile({ data: { batchId, lineIds: paymentDate ? null : (lineIds && lineIds.length ? lineIds : null), paymentDate: paymentDate ?? null } });
-      await deliverFile(new Blob([r.csv], { type: "text/csv" }), r.filename);
-      toast.success(`Bank file for ${r.count} payment${r.count === 1 ? "" : "s"}${r.skipped ? `, leaving out ${r.skipped} whose bank details are not confirmed yet` : ""}. Upload it to the bank yourself, then record each bank reference.`);
+      const filename = format === "xlsx" ? r.filename.replace(/\.csv$/i, ".xlsx") : r.filename;
+      if (format === "xlsx") {
+        const XLSX = await import("xlsx");
+        const workbook = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet(r.bankRows), "Wire instructions");
+        const bytes = XLSX.write(workbook, { bookType: "xlsx", type: "array" });
+        await deliverFile(new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), filename);
+      } else {
+        await deliverFile(new Blob([r.csv], { type: "text/csv" }), filename);
+      }
+      toast.success(`${format === "xlsx" ? "Excel file" : "Bank file"} for ${r.count} payment${r.count === 1 ? "" : "s"}${r.skipped ? `, leaving out ${r.skipped} whose bank details are not confirmed yet` : ""}. Upload it to the bank yourself, then record each bank reference.`);
     } catch (e) {
       toast.error((e as Error).message);
     } finally {
