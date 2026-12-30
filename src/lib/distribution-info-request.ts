@@ -105,6 +105,23 @@ export function missingInfoItems(f: InfoFacts): InfoItem[] {
   return out;
 }
 
+/**
+ * The sign-in a distribution line should be read with. The line's own saved
+ * sign-in wins; a line recorded before the investor had one takes the sign-in
+ * of its investment, and only when that investment has exactly one.
+ */
+export function currentLineLogin(
+  line: { investor_user_id?: string | null; investment_profile_id?: string | null },
+  investments: ReadonlyArray<{ investor_user_id?: string | null; investment_profile_id?: string | null }>,
+): string | null {
+  if (line.investor_user_id) return String(line.investor_user_id);
+  if (!line.investment_profile_id) return null;
+  const logins = new Set(investments
+    .filter((o) => o.investor_user_id && String(o.investment_profile_id ?? "") === String(line.investment_profile_id))
+    .map((o) => String(o.investor_user_id)));
+  return logins.size === 1 ? [...logins][0]! : null;
+}
+
 export type InfoRequestOutcome = "sent" | "not_sent" | "opted_out" | "no_email";
 
 export function outcomeLabel(outcome: string | null | undefined): string {

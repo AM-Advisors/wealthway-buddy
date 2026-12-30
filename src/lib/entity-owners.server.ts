@@ -64,6 +64,7 @@ export async function addOwner(ctx: OwnerContext, owner: OwnerInput): Promise<Ow
       is_authorized_signer: false, status: "active", verification_status: verified ? "approved" : "not_started", added_by: ctx.userId,
     }).select("id").single();
     if (error || !rel) fail("Could not add you as an owner. Please try again.");
+    await import("@/lib/investor-onboarding.server").then((m) => m.reconcileReadinessForSubjects({ investmentProfileId: ctx.profileId }, "owner_added")).catch(() => null);
     return { relationshipId: rel.id as string, isSelf: true, emailed: false, underReview: false, alreadyVerified: verified };
   }
 

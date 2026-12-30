@@ -824,3 +824,14 @@ describe("fund manager entry on a distribution", () => {
     expect(managerApprovalState({ status: "something_new", managerApproved: false, finalApproved: false }).canApprove).toBe(false);
   });
 });
+
+describe("a held investor's distribution row", () => {
+  it("ties a line to the held investment by any shared identifier, and to no other investment", async () => {
+    const { lineMatchesInvestment } = await import("@/lib/distributions-model");
+    const held = { investor_user_id: "u1", position_id: null, investment_profile_id: "pr1" };
+    expect(lineMatchesInvestment({ investor_user_id: null, position_id: null, investment_profile_id: "pr1" }, held)).toBe(true);
+    expect(lineMatchesInvestment({ investor_user_id: "u1", position_id: null, investment_profile_id: null }, held)).toBe(true);
+    expect(lineMatchesInvestment({ investor_user_id: null, position_id: null, investment_profile_id: "pr2" }, held)).toBe(false);
+    expect(lineMatchesInvestment({ investor_user_id: null, position_id: null, investment_profile_id: null }, held)).toBe(false);
+  });
+});

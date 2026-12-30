@@ -5,6 +5,7 @@
  */
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { infoStateForBatch, roleForOffering } from "@/lib/distributions.server";
+import { investingPartyName } from "@/lib/distribution-alignment";
 import {
   addressLine, askProblem, confirmationEligible, confirmationHoldsPayment, copyChoices, copySummaryLines, overrideReasonProblem, confirmationState, confirmationStateLabel, confirmationSummary, detailLine, includedInAskAll, resolveCopyRecipients,
   type ConfirmationRecord,
@@ -20,7 +21,7 @@ const personName = (p: any) => (p ? p.preferred_name || [p.legal_first_name, p.l
 
 async function fundInvestors(offeringId: string, onboardingIds?: string[]) {
   let q = db().from("investor_onboardings")
-    .select("id, offering_id, person_id, investor_user_id, investment_profile_id, position_id, funded_amount_cents, accepted_at, closed_at, is_test_investor, removed_at, merged_into_onboarding_id, investment_profiles(legal_name)")
+    .select("id, offering_id, person_id, investor_user_id, investment_profile_id, position_id, funded_amount_cents, accepted_at, closed_at, is_test_investor, removed_at, merged_into_onboarding_id, investment_profiles(legal_name, profile_type)")
     .eq("offering_id", offeringId).is("removed_at", null).order("id");
   if (onboardingIds) q = q.in("id", onboardingIds);
   const { data, error } = await q;
@@ -36,7 +37,8 @@ async function fundInvestors(offeringId: string, onboardingIds?: string[]) {
   const byPerson = new Map(((persons ?? []) as any[]).map((p) => [String(p.id), p]));
   return rows.map((o) => {
     const person = o.person_id ? byPerson.get(String(o.person_id)) ?? null : null;
-    return { onboarding: o, person, name: personName(person) || o.investment_profiles?.legal_name || person?.email || "Investor" };
+    const party = investingPartyName({ profileType: o.investment_profiles?.profile_type, legalName: o.investment_profiles?.legal_name, personName: personName(person), email: person?.email });
+    return { onboarding: o, person, name: party.name, contact: party.contact };
   });
 }
 
@@ -89,6 +91,7 @@ export async function infoConfirmationStatus(userId: string, offeringId: string)
     return {
       onboardingId: id,
       name: i.name,
+      contact: i.contact,
       state,
       stateLabel: confirmationStateLabel(state),
       items: (missing.get(id) ?? []).map((m) => m.short),
@@ -144,7 +147,7 @@ async function sendOne(i: FundInvestor, items: Array<{ key: string; label: strin
         inboxForAnyUser: true,
         idempotencyKey: `info-confirmation:${open.id}:${new Date().toISOString().slice(0, 10)}`,
         templateData: {
-          recipientName: i.name || "there",
+          recipientName: personName(i.person) || i.name || "there",
           fundName,
           items: items.map((m) => m.label),
           ctaUrl: firstTime ? `${ONBOARD_ORIGIN}/onboard/i/${o.id}` : "https://app.harmonious.co/investor-distributions",

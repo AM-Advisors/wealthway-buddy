@@ -1756,6 +1756,15 @@ export function confirmationHoldFilters(line: {
   ].filter((f): f is string => Boolean(f));
 }
 
+/** The same match as confirmationHoldFilters, for rows already loaded: any shared identifier ties a line to an investment. */
+export function lineMatchesInvestment(
+  line: { investor_user_id?: string | null; position_id?: string | null; investment_profile_id?: string | null },
+  investment: { investor_user_id?: string | null; position_id?: string | null; investment_profile_id?: string | null },
+): boolean {
+  const same = (a: unknown, b: unknown) => Boolean(a) && Boolean(b) && String(a) === String(b);
+  return same(line.investor_user_id, investment.investor_user_id) || same(line.position_id, investment.position_id) || same(line.investment_profile_id, investment.investment_profile_id);
+}
+
 /** A fund manager (or Harmonious preparer) entering one investor's amount on a cash distribution before approval. */
 export function enteredAmountError(input: {
   role: DistributionActorRole;

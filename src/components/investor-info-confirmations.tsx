@@ -19,7 +19,7 @@ import { infoConfirmationStatusFn, releaseConfirmationHoldFn, requestInfoConfirm
 const day = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : null);
 
 type Row = {
-  onboardingId: string; name: string; state: "not_asked" | "asked" | "confirmed"; stateLabel: string; items: string[];
+  onboardingId: string; name: string; contact?: string | null; state: "not_asked" | "asked" | "confirmed"; stateLabel: string; items: string[];
   askedAt: string | null; confirmedAt: string | null; emailOutcome: string | null; emailLabel: string | null; problem: string | null; inAskAll: boolean; held: boolean; holdReleased: boolean; holdReleaseReason: string | null;
 };
 
@@ -61,6 +61,7 @@ export function InvestorInfoConfirmations({ fundId, onChanged }: { fundId: strin
       setReleasing(null);
       setReason("");
       queryClient.invalidateQueries({ queryKey: ["info-confirmations", fundId] });
+      queryClient.invalidateQueries({ queryKey: ["distribution-info-status"] });
       onChanged?.();
     },
     onError: (e: any) => toast.error(e?.message ?? "That didn't save."),
@@ -91,6 +92,7 @@ export function InvestorInfoConfirmations({ fundId, onChanged }: { fundId: strin
               <li key={r.onboardingId} className="grid grid-cols-[minmax(0,1fr)] gap-2 rounded-md bg-muted/40 p-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-3">
                 <div className="min-w-0 space-y-1">
                   <p className="truncate text-sm font-medium">{r.name}</p>
+                  {r.contact ? <p className="truncate text-xs text-muted-foreground">Contact: {r.contact}</p> : null}
                   <div className="flex flex-wrap items-center gap-2">
                     <Badge variant={r.state === "confirmed" ? "secondary" : "outline"}>{r.stateLabel}</Badge>
                     {r.state === "confirmed" && r.confirmedAt ? <span className="text-xs text-muted-foreground">Confirmed {day(r.confirmedAt)}</span> : null}
@@ -100,7 +102,7 @@ export function InvestorInfoConfirmations({ fundId, onChanged }: { fundId: strin
                     {r.holdReleased ? <Badge variant="outline">Hold released by Harmonious</Badge> : null}
                   </div>
                   {r.holdReleased && r.holdReleaseReason ? <p className="text-sm text-muted-foreground">Reason: {r.holdReleaseReason}</p> : null}
-                  <p className="text-sm text-muted-foreground">{r.items.length ? `Still needs: ${r.items.join(", ")}` : "Nothing missing"}</p>
+                  <p className="text-sm text-muted-foreground">{r.items.length ? `Still needs: ${r.items.join(", ")}` : r.held ? "Nothing missing. Waiting for the investor to confirm their details." : "Nothing missing"}</p>
                 </div>
                 <div className="flex shrink-0 flex-wrap gap-2">
                   <Button size="sm" variant="outline" disabled={askM.isPending || Boolean(r.problem)} title={r.problem ?? undefined} onClick={() => askM.mutate([r.onboardingId])}>

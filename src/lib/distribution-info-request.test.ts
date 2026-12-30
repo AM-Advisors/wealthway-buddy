@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { countLabel, identityEvidenceWithLoginCheck, identityEvidenceWithRecentClear, missingInfoItems, outcomeLabel, requestOpen, resendProblem, type InfoFacts } from "./distribution-info-request";
+import { countLabel, currentLineLogin, identityEvidenceWithLoginCheck, identityEvidenceWithRecentClear, missingInfoItems, outcomeLabel, requestOpen, resendProblem, type InfoFacts } from "./distribution-info-request";
 
 const complete: InfoFacts = {
   kind: "cash", netCents: 500_000, hasAccount: true, destinationVerified: true, approvedAccountOnFile: true, accountInReview: false,
@@ -96,5 +96,17 @@ describe("distribution information request", () => {
     expect(countLabel(4)).toBe("4 investors still need to provide information");
     expect(countLabel(1)).toBe("1 investor still needs to provide information");
     expect(outcomeLabel("opted_out")).toBe("Investor opted out of emails");
+  });
+});
+
+describe("the sign-in a distribution line is read with", () => {
+  const investments = [{ investor_user_id: "u1", investment_profile_id: "pr1" }, { investor_user_id: null, investment_profile_id: "pr2" }];
+  it("uses the investment's sign-in when the line was recorded before the investor had one", () => {
+    expect(currentLineLogin({ investor_user_id: null, investment_profile_id: "pr1" }, investments)).toBe("u1");
+  });
+  it("keeps the line's own sign-in and never guesses between two", () => {
+    expect(currentLineLogin({ investor_user_id: "u9", investment_profile_id: "pr1" }, investments)).toBe("u9");
+    expect(currentLineLogin({ investor_user_id: null, investment_profile_id: "pr2" }, investments)).toBeNull();
+    expect(currentLineLogin({ investor_user_id: null, investment_profile_id: "pr1" }, [...investments, { investor_user_id: "u2", investment_profile_id: "pr1" }])).toBeNull();
   });
 });

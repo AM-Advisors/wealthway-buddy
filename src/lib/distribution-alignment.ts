@@ -26,16 +26,36 @@ export function sameNamedPerson(a: unknown, b: unknown) {
   return tokenMatch(x[0]!, y[0]!) && x[x.length - 1] === y[y.length - 1];
 }
 
+const squashed = (value: unknown) => tokens(value).join("");
+
 /**
- * The name to show for a distribution line. Only an individual's line takes the name on their
- * approved ID; a company, trust, joint or retirement account keeps its own recorded name. The
- * stored name is returned as the account name when it reads differently.
+ * The name to show for a distribution line. An individual's line takes the name on their
+ * approved ID. A company, trust, joint or retirement account shows its recorded legal name, the
+ * same one the investor record shows, and never a person's ID name. The stored name is returned
+ * as the account name only when it reads differently beyond punctuation and spacing.
  */
-export function alignedName(stored: unknown, verified: unknown, profileType: unknown): { name: string; accountName: string | null } {
+export function alignedName(stored: unknown, verified: unknown, profileType: unknown, legalName?: unknown): { name: string; accountName: string | null } {
   const kept = String(stored ?? "").trim() || "Investor";
   const id = String(verified ?? "").trim();
-  if (!id || String(profileType ?? "") !== "individual") return { name: kept, accountName: null };
+  if (String(profileType ?? "") !== "individual") {
+    const legal = String(legalName ?? "").trim();
+    if (!legal) return { name: kept, accountName: null };
+    return { name: legal, accountName: squashed(legal) === squashed(kept) ? null : kept };
+  }
+  if (!id) return { name: kept, accountName: null };
   return { name: id, accountName: tokens(id).join(" ") === tokens(kept).join(" ") ? null : kept };
+}
+
+/**
+ * Who is investing, for lists of investors: the legal name of the company, trust, joint or
+ * retirement account, with the contact person alongside; an individual is shown by their own name.
+ */
+export function investingPartyName(input: { profileType?: unknown; legalName?: unknown; personName?: unknown; email?: unknown }): { name: string; contact: string | null } {
+  const person = String(input.personName ?? "").trim();
+  const legal = String(input.legalName ?? "").trim();
+  const individual = !input.profileType || String(input.profileType) === "individual";
+  if (individual || !legal) return { name: person || legal || String(input.email ?? "").trim() || "Investor", contact: null };
+  return { name: legal, contact: person && squashed(person) !== squashed(legal) ? person : null };
 }
 
 /**

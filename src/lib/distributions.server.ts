@@ -17,7 +17,7 @@
  * Not when a screen says so, and never on a provider callback alone.
  */
 import { investorDateOptions, investorTimingLabel, normalizePayoutDates, payoutDateChoiceError, payoutGroupError } from "@/lib/distribution-payout-timing";
-import { identityEvidenceWithLoginCheck, identityEvidenceWithRecentClear, missingInfoItems } from "@/lib/distribution-info-request";
+import { currentLineLogin, identityEvidenceWithLoginCheck, identityEvidenceWithRecentClear, missingInfoItems } from "@/lib/distribution-info-request";
 import { taxDocumentEvidence, type DistributionTaxForm } from "@/lib/distribution-tax-evidence";
 import { pendingTaxUpload, type TaxUpload } from "@/lib/tax-upload-state";
 import { taxFormsForProfiles } from "@/lib/w9-reuse.server";
@@ -3701,13 +3701,15 @@ export async function requestDistributionBankDetails(userId: string, lineId: str
  */
 export async function infoStateForBatch(batch: any, lines: any[]) {
   const offeringId = String(batch.offering_id);
+  const onboardings = await db().from("investor_onboardings").select("id, person_id, investor_user_id, investment_profile_id, updated_at").eq("offering_id", offeringId).is("removed_at", null).order("updated_at", { ascending: false });
+  // A line keeps the sign-in it was created with; the investment's current sign-in is what counts.
+  lines = lines.map((l) => l.investor_user_id ? l : { ...l, investor_user_id: currentLineLogin(l, (onboardings.data ?? []) as any[]) });
   const userIds = [...new Set(lines.map((l) => l.investor_user_id).filter(Boolean).map(String))];
   const profileIds = [...new Set(lines.map((l) => l.investment_profile_id).filter(Boolean).map(String))];
   const positionIds = [...new Set(lines.map((l) => l.position_id).filter(Boolean).map(String))];
   const none = { data: [] as any[] };
-  const [positions, onboardings, instructions, taxByProfile, taxByUser, preAccount, taxForms] = await Promise.all([
+  const [positions, instructions, taxByProfile, taxByUser, preAccount, taxForms] = await Promise.all([
     positionIds.length ? db().from("investor_positions").select("id, person_id").in("id", positionIds) : none,
-    db().from("investor_onboardings").select("id, person_id, investor_user_id, investment_profile_id, updated_at").eq("offering_id", offeringId).is("removed_at", null).order("updated_at", { ascending: false }),
     userIds.length
       ? db().from("investor_payment_instructions").select("investor_user_id, status, verification_status").or(`offering_id.eq.${offeringId},offering_id.is.null`).in("investor_user_id", userIds).is("revoked_at", null).is("superseded_at", null)
       : none,
@@ -3749,9 +3751,11 @@ export async function infoStateForBatch(batch: any, lines: any[]) {
   const confirmationOpen = !["approved", "executing", "completed", "superseded", "cancelled"].includes(String(batch.status));
   return lines.map((l) => {
     const personId = personFor(l);
-    const mine = l.investor_user_id
-      ? ((instructions.data ?? []) as any[]).filter((i) => String(i.investor_user_id) === String(l.investor_user_id))
-      : ((preAccount.data ?? []) as any[]).filter((i) => l.investment_profile_id && String(i.investment_profile_id) === String(l.investment_profile_id));
+    // Bank details saved under the sign-in and any saved for the investment before it had one both count.
+    const mine = [
+      ...(l.investor_user_id ? ((instructions.data ?? []) as any[]).filter((i) => String(i.investor_user_id) === String(l.investor_user_id)) : []),
+      ...((preAccount.data ?? []) as any[]).filter((i) => l.investment_profile_id && String(i.investment_profile_id) === String(l.investment_profile_id)),
+    ];
     const tax = l.investment_profile_id
       ? ((taxByProfile.data ?? []) as any[]).find((t) => String(t.investment_profile_id) === String(l.investment_profile_id))
       : ((taxByUser.data ?? []) as any[]).find((t) => String(t.investor_user_id) === String(l.investor_user_id ?? ""));
@@ -3898,12 +3902,28 @@ export async function distributionInfoStatus(userId: string, batchId: string) {
   if (role === "investor") forbid("that distribution is not one you manage.");
   const { requestOpen, outcomeLabel } = await import("@/lib/distribution-info-request");
   const open = requestOpen({ managerApproved: Boolean(batch.manager_approved_by), status: String(batch.status) });
-  if (!open) return { open, rows: [] };
   const { data: lines } = await db().from("distribution_lines").select("*").eq("batch_id", batchId);
+  // The same hold the payment check enforces, shown on the investor's row. Reading it changes nothing.
+  const { data: openHolds } = await db().from("investor_information_confirmations").select("onboarding_id, requested_at, last_emailed_at")
+    .eq("offering_id", String(batch.offering_id)).is("confirmed_at", null).is("hold_overridden_at", null);
+  const heldIds = [...new Set(((openHolds ?? []) as any[]).map((h) => String(h.onboarding_id)))];
+  const { data: heldInvestments } = heldIds.length
+    ? await db().from("investor_onboardings").select("id, investor_user_id, position_id, investment_profile_id").in("id", heldIds).is("removed_at", null)
+    : { data: [] as any[] };
+  const { lineMatchesInvestment } = await import("@/lib/distributions-model");
+  const holds = ((lines ?? []) as any[]).flatMap((l) => {
+    const o = ((heldInvestments ?? []) as any[]).find((x) => lineMatchesInvestment(l, x));
+    if (!o) return [];
+    const h = ((openHolds ?? []) as any[]).find((x) => String(x.onboarding_id) === String(o.id));
+    return [{ lineId: String(l.id), onboardingId: String(o.id), askedAt: (h?.last_emailed_at ?? h?.requested_at ?? null) as string | null }];
+  });
+  const hold = { holds, canReleaseHold: role === "harmonious" || role === "manager", offeringId: String(batch.offering_id) };
+  if (!open) return { open, rows: [], ...hold };
   const states = (await infoStateForBatch(batch, (lines ?? []) as any[])).filter((s) => s.items.length > 0);
   const last = await lastInfoRequests(states.map((s) => String(s.line.id)));
   return {
     open,
+    ...hold,
     rows: states.map((s) => {
       const request = last.get(String(s.line.id)) ?? null;
       return {

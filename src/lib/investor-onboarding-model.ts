@@ -15,6 +15,7 @@ import {
   ENTITY_PROFILE_TYPES,
   GATING_RELATIONSHIP_ROLES,
   missingRelatedRoles,
+  coveredRelatedRoles,
   type InvestmentProfileType,
 } from "@/lib/identity-model";
 import { isReconciledFunding } from "@/lib/funding-status";
@@ -272,7 +273,7 @@ export interface ProfileFacts {
   entityAmlStatus?: string | null;
   entityVerificationExpiresAt?: string | null;
   /** Gating related people (control persons, trustees, signers, beneficial owners). */
-  relatedPeople?: { role: string; personId?: string | null; kycStatus?: string | null; signer?: boolean }[];
+  relatedPeople?: { role: string; personId?: string | null; kycStatus?: string | null; signer?: boolean; ownershipPercent?: number | null }[];
   /** The investor confirmed that no one owns 25% or more of the company. */
   noOwnersOver25?: boolean;
   /** How a couple is investing: "one_acts" means one person is verified and signs, the other signs a consent. */
@@ -433,7 +434,7 @@ export function determineOnboardingRequirements(input: DeterminationInput): Requ
     );
     const gating = profile.relatedPeople ?? [];
     // A company with no owner at 25% or more still needs its control person and signer.
-    const gaps = missingRelatedRoles(profileType, gating.map((p) => p.role))
+    const gaps = missingRelatedRoles(profileType, gating.flatMap(coveredRelatedRoles))
       .filter((g) => !(profile.noOwnersOver25 && g.includes("beneficial_owner")));
     if (gaps.length > 0) {
       add(

@@ -32,13 +32,13 @@ export type CheckInvestment = {
   blocks: string[];
   openItems: string[];
   /** This investor's line on the fund's current distribution, when there is one. */
-  distribution: { basisCents: number; grossCents: number; name?: string | null } | null;
+  distribution: { basisCents: number; grossCents: number; name?: string | null; signInNotCarried?: boolean } | null;
   /** The name on this person's approved ID, when one is on file. */
   verifiedName?: string | null;
 };
 
 export type CheckGroupKey =
-  | "distribution_basis" | "distribution_name" | "blocked" | "amount_differs" | "bank_missing" | "bank_differs" | "identity_not_counted"
+  | "distribution_basis" | "distribution_name" | "distribution_sign_in" | "blocked" | "amount_differs" | "bank_missing" | "bank_differs" | "identity_not_counted"
   | "type_unclear" | "couple_incomplete" | "trust_unanswered" | "company_not_checked" | "step_behind" | "todo_stale"
   | "no_signed_paper" | "no_login" | "no_email";
 
@@ -51,6 +51,7 @@ export const TODO_STALE_MS = 2 * 24 * 3_600_000;
 
 const GROUPS: { key: CheckGroupKey; title: string; explain: string; kind: "misaligned" | "missing" }[] = [
   { key: "distribution_basis", kind: "misaligned", title: "Distribution amount does not match money received", explain: "The current distribution is calculated on a different amount than this investment shows as received." },
+  { key: "distribution_sign_in", kind: "misaligned", title: "Distribution line saved before the investor's sign-in", explain: "The investor now has an account, but the distribution line was recorded without it. Screens read the current account; the saved line can be updated." },
   { key: "distribution_name", kind: "misaligned", title: "Distribution name differs from the approved ID", explain: "The name saved on the current distribution is not the name on this investor's approved ID. Screens show the ID name; the saved name is kept as history." },
   { key: "blocked", kind: "misaligned", title: "Blocked", explain: "An open issue is stopping this investment until a person resolves it." },
   { key: "amount_differs", kind: "misaligned", title: "First amount differs from money received", explain: "The amount first entered is not the amount received. The commitment is the amount that counts." },
@@ -81,6 +82,7 @@ export function findingsFor(i: CheckInvestment, nowMs: number): [CheckGroupKey, 
     const shown = alignedName(i.distribution.name, i.verifiedName, i.profileType);
     if (shown.accountName) out.push(["distribution_name", `Distribution says "${shown.accountName}"; approved ID says "${shown.name}".`]);
   }
+  if (i.distribution?.signInNotCarried) out.push(["distribution_sign_in", "The investment has a sign-in that the saved distribution line does not carry."]);
   for (const b of i.blocks) out.push(["blocked", b]);
   if (funded && i.requestedCents !== null && i.requestedCents !== i.fundedCents) {
     out.push(["amount_differs", `First amount ${usd(i.requestedCents)}, commitment ${i.commitmentCents === null ? "not recorded" : usd(i.commitmentCents)}, received ${usd(i.fundedCents)}.`]);

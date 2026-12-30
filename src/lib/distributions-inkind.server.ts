@@ -291,14 +291,15 @@ export async function distributionSheet(userId: string, batchId: string) {
   const sheetProfileIds = [...new Set(list.map((l) => l.investment_profile_id ?? obRow(l)?.investment_profile_id).filter(Boolean).map(String))];
   const sheetPersonIds = [...new Set(list.map((l) => obRow(l)?.person_id).filter(Boolean).map(String))];
   const [{ data: sheetProfiles }, verifiedNames] = await Promise.all([
-    sheetProfileIds.length ? db().from("investment_profiles").select("id, profile_type").in("id", sheetProfileIds) : Promise.resolve({ data: [] as any[] }),
+    sheetProfileIds.length ? db().from("investment_profiles").select("id, profile_type, legal_name").in("id", sheetProfileIds) : Promise.resolve({ data: [] as any[] }),
     import("@/lib/distribution-identity.server").then((m) => m.verifiedNamesByPerson(sheetPersonIds)).catch(() => new Map<string, string>()),
   ]);
   const profileTypeById = new Map(((sheetProfiles ?? []) as any[]).map((p) => [String(p.id), String(p.profile_type ?? "")]));
+  const legalNameById = new Map(((sheetProfiles ?? []) as any[]).map((p) => [String(p.id), String(p.legal_name ?? "").trim()]));
   const namesFor = (l: any) => {
     const ob = obRow(l);
     const type = profileTypeById.get(String(l.investment_profile_id ?? ob?.investment_profile_id ?? "")) ?? null;
-    return alignedName(l.display_name, ob?.person_id ? verifiedNames.get(String(ob.person_id)) : null, type);
+    return alignedName(l.display_name, ob?.person_id ? verifiedNames.get(String(ob.person_id)) : null, type, legalNameById.get(String(l.investment_profile_id ?? ob?.investment_profile_id ?? "")) ?? null);
   };
   const inReview = (l: any) => ((pending ?? []) as any[]).some((i) =>
     l.investor_user_id ? String(i.investor_user_id ?? "") === String(l.investor_user_id) : !i.investor_user_id && l.investment_profile_id && String(i.investment_profile_id ?? "") === String(l.investment_profile_id));

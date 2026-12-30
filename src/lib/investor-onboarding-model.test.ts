@@ -156,6 +156,15 @@ describe("entity and trust investors", () => {
     expect(state(rows, "beneficial_owners")).toBe("missing");
   });
 
+  it("accepts one listed person who is trustee, signer and majority owner of a partnership", () => {
+    const person = { role: "trustee", personId: "p9", kycStatus: "verified", signer: true, ownershipPercent: 99.93 };
+    const rows = req({ profile: { profileId: "pr4", profileType: "partnership", kybStatus: "verified", relatedPeople: [person] } });
+    expect(state(rows, "beneficial_owners")).toBe("valid");
+    // The same person without the signer mark or a saved share still leaves those roles open.
+    const bare = req({ profile: { profileId: "pr4", profileType: "partnership", kybStatus: "verified", relatedPeople: [{ ...person, signer: false, ownershipPercent: 10 }] } });
+    expect(state(bare, "beneficial_owners")).toBe("missing");
+  });
+
   it("flags an entity with no owners recorded at all", () => {
     const rows = req({
       profile: { profileId: "pr3", profileType: "trust", kybStatus: "verified", relatedPeople: [] },

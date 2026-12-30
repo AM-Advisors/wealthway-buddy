@@ -4,6 +4,8 @@
  * (name, email, date of birth, SSN), plus one signer assigned to the W-9.
  * Pure projection over booleans; it never reads or returns protected values.
  */
+import { coveredRelatedRoles } from "./identity-model";
+
 export type RequirementPerson = {
   id: string; name: string; role: string; ownershipPercent: number | null; signer: boolean;
   email: string | null; dobOnFile: boolean; ssnOnFile: boolean; taxFormSigner?: boolean;
@@ -50,7 +52,7 @@ export function entityRequirements(input: EntityRequirementInput): RequirementIt
     ...(input.entityAddressOnFile === undefined ? [] : [{ key: "entity_address", label: input.trust ? "Trust address" : "Entity address", done: input.entityAddressOnFile }]),
     ...(input.entityPhoneOnFile === undefined ? [] : [{ key: "entity_phone", label: input.trust ? "Trust phone number" : "Entity phone number", done: input.entityPhoneOnFile }]),
     { key: "responsible_party", label: "Responsible party chosen", done: Boolean(input.responsiblePartyId && input.people.some((p) => p.id === input.responsiblePartyId)) },
-    { key: "control_person", label: "At least one control person, trustee or officer", done: input.people.some((p) => ["control_person", "trustee", "officer", "manager"].includes(p.role)) },
+    { key: "control_person", label: "At least one control person, trustee or officer", done: input.people.some((p) => coveredRelatedRoles(p).includes("control_person")) },
     { key: "signer", label: "At least one signer", done: signers.length > 0 },
     { key: "w9_signer", label: "W-9 signer assigned", done: signers.some((p) => p.taxFormSigner) },
   ];

@@ -638,6 +638,7 @@ async function gatherFacts(row: any, inputs?: ReadinessInputs) {
       personId: r.person_id as string | null,
       kycStatus: relatedPersonKycStatus(r.verification_status, r.person_id ? I.relatedPersons.get(String(r.person_id)) : null),
       signer: Boolean(r.is_authorized_signer),
+      ownershipPercent: r.ownership_percent == null ? null : Number(r.ownership_percent),
     }));
 
   const { resolveStage2 } = await import("@/lib/onboarding-compliance.server");

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { useDistributionInfoRequests } from "@/components/distribution-info-requests";
+import { DistributionHoldBadge, useDistributionInfoRequests } from "@/components/distribution-info-requests";
 import { useDistributionWorkflow } from "@/components/distribution-batch-actions";
 import { InvestorInfoConfirmations } from "@/components/investor-info-confirmations";
 import { EnterForInvestor } from "@/components/distribution-investor-entry";
@@ -195,7 +195,7 @@ function DistributionDetail({ batchId, fundId, mode, isStaff, onClose }: { batch
     managerApproved: Boolean(q.data?.batch?.managerApproved),
     onChanged: refresh,
   });
-  const infoRequests = useDistributionInfoRequests(batchId, Boolean(q.data?.batch?.managerApproved));
+  const infoRequests = useDistributionInfoRequests(batchId, Boolean(q.data?.batch));
   if (q.isPending) return <p className="text-sm text-muted-foreground">Loading sheet…</p>;
   if (q.isError) return <p className="text-sm" role="alert">{(q.error as Error).message}</p>;
   const { batch: b, rows, deductions } = q.data;
@@ -494,6 +494,15 @@ function DistributionDetail({ batchId, fundId, mode, isStaff, onClose }: { batch
                           )}
                           {wsLine && !wsLine.identityVerified && <Badge variant="outline">Identity needed</Badge>}
                         </div>
+                      )}
+                      {!paid && infoRequests.holdByLineId.get(r.lineId) && (
+                        <DistributionHoldBadge
+                          name={r.shownName ?? r.investor}
+                          hold={infoRequests.holdByLineId.get(r.lineId)!}
+                          canRelease={infoRequests.canReleaseHold}
+                          busy={infoRequests.isReleasing}
+                          onRelease={infoRequests.releaseHold}
+                        />
                       )}
                       {hasShares && (r.shares ?? 0) > 0 && (
                         <div className="text-xs text-muted-foreground">

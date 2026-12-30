@@ -110,6 +110,24 @@ export function missingRelatedRoles(
     .map((g) => [...g]);
 }
 
+/** Roles that make a listed person the one who controls the entity. */
+export const CONTROL_PERSON_ROLES: readonly string[] = ["control_person", "trustee", "officer", "manager"];
+
+/**
+ * Every role one listed person covers, read from the whole saved entry and not
+ * only its role word: the signer mark counts as authorized signer, a saved
+ * share of 25% or more counts as beneficial owner, and a trustee, officer or
+ * manager counts as the control person. Shared by the entity details card and
+ * the status checklist so both give the same answer for the same people.
+ */
+export function coveredRelatedRoles(p: { role: string; signer?: boolean | null; ownershipPercent?: number | null }): string[] {
+  const out = new Set<string>([p.role]);
+  if (p.signer) out.add("authorized_signer");
+  if (p.ownershipPercent != null && Number(p.ownershipPercent) >= 25) out.add("beneficial_owner");
+  if (CONTROL_PERSON_ROLES.includes(p.role)) out.add("control_person");
+  return [...out];
+}
+
 export function isEntityProfileType(type: unknown): boolean {
   return (
     typeof type === "string" && ENTITY_PROFILE_TYPES.has(type as InvestmentProfileType)

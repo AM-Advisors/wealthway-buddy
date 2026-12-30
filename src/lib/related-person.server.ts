@@ -27,6 +27,14 @@ async function findCandidates(input: { email?: string | null; firstName: string;
   return r.candidateIds;
 }
 
+/** A listed person changed: refresh every checklist for that investing party now. Never blocks the save. */
+async function refreshChecklists(profileId: string, trigger: string) {
+  try {
+    const { reconcileReadinessForSubjects } = await import("@/lib/investor-onboarding.server");
+    await reconcileReadinessForSubjects({ investmentProfileId: profileId }, trigger);
+  } catch { /* the checklist is recalculated on the next read */ }
+}
+
 /**
  * Creates the relationship on a new unclaimed Person. When any existing Person
  * could be the same individual, a Harmonious review item is opened instead of
@@ -63,6 +71,7 @@ async function addRelatedPersonLocked(input: RelatedPersonInput): Promise<{ rela
       created_by: input.actorUserId,
     });
   }
+  await refreshChecklists(input.profileId, "related_person_added");
   return { relationshipId: rel.id as string, underReview: kind !== "none" };
 }
 
@@ -108,6 +117,7 @@ export async function resolveRelatedPersonReview(input: { reviewId: string; reso
   if (input.resolution === "use_existing") {
     const { error } = await db().from("investment_profile_relationships").update({ person_id: input.personId }).eq("id", r.relationship_id);
     if (error) throw new Error(error.message);
+    if (r.profile_id) await refreshChecklists(String(r.profile_id), "related_person_resolved");
   }
   const status = input.resolution === "use_existing" ? "used_existing" : "kept_new";
   await db().from("related_person_reviews").update({

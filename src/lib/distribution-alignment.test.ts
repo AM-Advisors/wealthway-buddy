@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { alignedName, beneficiaryDiffers, checksForPerson, onlyPersonFor, sameNamedPerson } from "./distribution-alignment";
+import { alignedName, investingPartyName, beneficiaryDiffers, checksForPerson, onlyPersonFor, sameNamedPerson } from "./distribution-alignment";
 import { identityEvidenceWithLoginCheck } from "./distribution-info-request";
 
 const now = new Date("2026-12-30T12:00:00Z");
@@ -63,5 +63,16 @@ describe("attaching an approved check to the login's person", () => {
     expect(onlyPersonFor([{ id: "p1" }, { id: "p2", merged_into_person_id: "p1" }])).toBe("p1");
     expect(onlyPersonFor([{ id: "p1" }, { id: "p2" }])).toBeNull();
     expect(onlyPersonFor([])).toBeNull();
+  });
+});
+
+describe("one name for the investing party", () => {
+  it("shows a company's legal name on its distribution line, ignoring punctuation differences", () => {
+    expect(alignedName("Asa Family Investments LP", "Harvey Castro", "partnership", "Asa Family Investments, L.P.")).toEqual({ name: "Asa Family Investments, L.P.", accountName: null });
+    expect(alignedName("Old Name LLC", null, "llc", "New Name LLC")).toEqual({ name: "New Name LLC", accountName: "Old Name LLC" });
+  });
+  it("lists a company by its legal name with the contact person, and an individual by their own name", () => {
+    expect(investingPartyName({ profileType: "partnership", legalName: "Asa Family Investments, L.P.", personName: "Harvey Castro" })).toEqual({ name: "Asa Family Investments, L.P.", contact: "Harvey Castro" });
+    expect(investingPartyName({ profileType: "individual", legalName: "J. Chase", personName: "Jeff Chase" })).toEqual({ name: "Jeff Chase", contact: null });
   });
 });
