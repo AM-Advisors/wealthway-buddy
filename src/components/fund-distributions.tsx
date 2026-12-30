@@ -17,7 +17,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import {
   setupDistributionFn, fundDistributionsFn, distributionSheetFn,
-  setShareDestinationFn, recordShareTransferFn, updateDistributionFeeFn, saveDistributionDeductionsFn, saveDistributionSaleDetailsFn,
+  setShareDestinationFn, recordShareTransferFn, setPayoutGroupFn, updateDistributionFeeFn, saveDistributionDeductionsFn, saveDistributionSaleDetailsFn,
 } from "@/lib/distributions-inkind.functions";
 import { DISTRIBUTION_KIND_LABELS, CASH_DISTRIBUTION_FEE_CENTS, K1_FEE_CENTS, saleTotalCents, poolAfterDeductions, type DeductionItem, type DistributionKind } from "@/lib/distributions-inkind-model";
 import { buildDistributionSheetPdf, buildInvestorStatementsZip, type SheetExtra } from "@/components/distribution-sheet-pdf";
@@ -26,8 +26,11 @@ import { deliverFile } from "@/lib/deliver-file";
 import { DISTRIBUTION_TYPES, DISTRIBUTION_TYPE_LABELS, OPERATIONS_STAGE_LABELS, type DistributionType } from "@/lib/distributions-model";
 import { InlinePayoutDatePicker, PayoutTimingCard, PayoutTimingFields, timingValueError, type PayoutTimingValue } from "@/components/payout-timing";
 import { OnboardingDistributionGuideLink } from "@/components/help/guide-link";
+import { Checkbox } from "@/components/ui/checkbox";
 import { DistributionBankFileButton } from "@/components/distribution-bank-file-button";
-import { isPayoutTiming, payoutTimingSummary } from "@/lib/distribution-payout-timing";
+import { isPayoutTiming, payoutGroupLabel, payoutTimingSummary } from "@/lib/distribution-payout-timing";
+import { BankInstructionsPanel } from "@/components/bank-instructions-panel";
+import { ConfirmPayoutDetails } from "@/components/confirm-payout-details";
 
 const usd = (c: number | null | undefined) => c == null ? "-" : (c / 100).toLocaleString("en-US", { style: "currency", currency: "USD" });
 const toCents = (s: string) => { const n = Number(s.replace(/[$,\s]/g, "")); return Number.isFinite(n) && n > 0 ? Math.round(n * 100) : null; };
@@ -181,6 +184,10 @@ function DistributionDetail({ batchId, fundId, mode, isStaff, onClose }: { batch
   const [stageFilter, setStageFilter] = useState("all");
   const [dateFilter, setDateFilter] = useState("all");
   const [showEditors, setShowEditors] = useState(false);
+  const setGroup = useServerFn(setPayoutGroupFn);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [groupDate, setGroupDate] = useState("");
+  const [grouping, setGrouping] = useState(false);
   const workflow = useDistributionWorkflow({
     batchId, offeringId: fundId, mode,
     enabled: Boolean(q.data?.canRunDistribution),
@@ -210,13 +217,36 @@ function DistributionDetail({ batchId, fundId, mode, isStaff, onClose }: { batch
     if (stageFilter === "__needs_info__" && !rowNeedsInfo(r)) return false;
     else if (stageFilter === "__ready__" && (isRowPaid(r) || rowNeedsInfo(r))) return false;
     else if (stageFilter === "__paid__" && !isRowPaid(r)) return false;
-    else if (!["all", "__needs_info__", "__ready__", "__paid__"].includes(stageFilter) && workflow.lineById.get(r.lineId)?.stage !== stageFilter) return false;
+    else if (stageFilter === "__picked__" && !picked.has(r.lineId)) return false;
+    else if (!["all", "__needs_info__", "__ready__", "__paid__", "__picked__"].includes(stageFilter) && workflow.lineById.get(r.lineId)?.stage !== stageFilter) return false;
     if (setDates && dateFilter !== "all") {
       if (dateFilter === "__none__" && r.payoutDateChoice) return false;
       if (dateFilter !== "__none__" && r.payoutDateChoice !== dateFilter) return false;
     }
     return true;
   });
+  const canGroup = q.data.canSetTiming;
+  const canSeeBank = q.data.canRunDistribution || q.data.canEnterDetails;
+  const pickable = filteredRows.filter((r) => !isRowPaid(r));
+  const pickedRows = rows.filter((r) => picked.has(r.lineId) && !isRowPaid(r));
+  const pickedIds = pickedRows.map((r) => r.lineId);
+  const pickedNetCents = pickedRows.reduce((sum, r) => sum + (r.cashCents > 0 ? r.netCents : 0), 0);
+  const allShownPicked = pickable.length > 0 && pickable.every((r) => picked.has(r.lineId));
+  const togglePick = (id: string, on: boolean) => setPicked((prev) => { const next = new Set(prev); if (on) next.add(id); else next.delete(id); return next; });
+  async function applyGroup(action: "now" | "date" | "clear") {
+    if (pickedIds.length === 0) return;
+    setGrouping(true);
+    try {
+      const r = await setGroup({ data: { lineIds: pickedIds, action, date: action === "date" ? groupDate : null } });
+      const n = `${r.changed} investor${r.changed === 1 ? "" : "s"}`;
+      toast.success(action === "now" ? `${n} moved to Paying now. No payment was sent.`
+        : action === "date" ? `${n} set to be paid on ${shortDay(`${groupDate}T12:00:00Z`)}. No payment was sent.`
+        : `${n} moved back to the general list.`);
+      setPicked(new Set());
+      if (stageFilter === "__picked__") setStageFilter("all");
+      refresh();
+    } catch (e) { err(e); } finally { setGrouping(false); }
+  }
   const canEditFeesOrSale = !approved && (isStaff || (hasCash && q.data.canEnterDetails));
 
   async function exportSheet() {
@@ -296,7 +326,8 @@ function DistributionDetail({ batchId, fundId, mode, isStaff, onClose }: { batch
         <PayoutTimingCard
           batch={b} approved={approved} canEdit={q.data.canSetTiming} onSaved={refresh}
           names={Object.fromEntries(rows.map((r) => [r.lineId, r.investor]))}
-          lines={rows.map((r) => ({ id: r.lineId, netCents: r.cashCents > 0 ? r.netCents : 0, bankReady: r.destinationVerified, choice: r.payoutDateChoice, paid: r.actualSentDates.length > 0 || ["submitted", "confirmed"].includes(r.paymentState) }))}
+          onPickGroup={canGroup ? (ids) => { setPicked(new Set(ids)); setStageFilter("__picked__"); } : undefined}
+          lines={rows.map((r) => ({ id: r.lineId, netCents: r.cashCents > 0 ? r.netCents : 0, bankReady: r.destinationVerified, choice: r.payoutDateChoice, group: r.payoutGroup, paid: r.actualSentDates.length > 0 || ["submitted", "confirmed"].includes(r.paymentState) }))}
         />
         {showEditors && isStaff && !approved && (b.kind === "cash"
           ? <DeductionsEditor batchId={batchId} cashCents={b.cashCents} deductions={deductions} feeCents={b.harmoniousFeeCents} feePaidOn={b.feePaidOn} saleShareCount={b.saleShareCount} salePricePerShare={b.salePricePerShare} onSaved={refresh} />
@@ -340,6 +371,7 @@ function DistributionDetail({ batchId, fundId, mode, isStaff, onClose }: { batch
                   <SelectItem value="__needs_info__">Still need information ({needsInfoCount})</SelectItem>
                   <SelectItem value="__ready__">Ready to pay ({readyCount})</SelectItem>
                   <SelectItem value="__paid__">Paid ({paidCount})</SelectItem>
+                  {picked.size > 0 && <SelectItem value="__picked__">Selected ({pickedIds.length})</SelectItem>}
                   {q.data.canRunDistribution && Object.entries(OPERATIONS_STAGE_LABELS).map(([k, label]) => <SelectItem key={k} value={k}>{label}</SelectItem>)}
                 </SelectContent>
               </Select>
@@ -355,6 +387,40 @@ function DistributionDetail({ batchId, fundId, mode, isStaff, onClose }: { batch
               )}
             </div>
           </div>
+          {canGroup && (
+            <div className="space-y-2 rounded-md border bg-muted/20 p-3 text-sm" aria-label="Group investors for payment">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                <label className="flex items-center gap-2 font-medium">
+                  <Checkbox
+                    checked={allShownPicked}
+                    disabled={pickable.length === 0}
+                    onCheckedChange={(v) => setPicked((prev) => { const next = new Set(prev); for (const r of pickable) { if (v === true) next.add(r.lineId); else next.delete(r.lineId); } return next; })}
+                    aria-label="Select all investors shown"
+                  />
+                  Select all shown ({pickable.length})
+                </label>
+                <span className="text-muted-foreground">
+                  {pickedIds.length === 0 ? "Tick investors to pay them now or on a date of their own." : `${pickedIds.length} selected · ${usd(pickedNetCents)}`}
+                </span>
+                {pickedIds.length > 0 && <button type="button" className="text-xs underline" onClick={() => { setPicked(new Set()); if (stageFilter === "__picked__") setStageFilter("all"); }}>Clear selection</button>}
+              </div>
+              {pickedIds.length > 0 && (
+                <div className="flex flex-wrap items-end gap-2">
+                  <Button size="sm" disabled={grouping} onClick={() => void applyGroup("now")}>Pay now</Button>
+                  <div>
+                    <Label htmlFor={`group-date-${batchId}`} className="text-xs">Pay on a date</Label>
+                    <Input id={`group-date-${batchId}`} type="date" className="h-9 w-44" value={groupDate} onChange={(e) => setGroupDate(e.target.value)} />
+                  </div>
+                  <Button size="sm" variant="outline" disabled={grouping || !groupDate} onClick={() => void applyGroup("date")}>Set date</Button>
+                  <Button size="sm" variant="ghost" disabled={grouping} onClick={() => void applyGroup("clear")}>Remove from group</Button>
+                  {q.data.canRunDistribution && ["approved", "executing"].includes(b.status) && hasCash && (
+                    <DistributionBankFileButton batchId={batchId} variant="outline" lineIds={pickedIds} label="Download bank file for selected" />
+                  )}
+                </div>
+              )}
+              <p className="text-xs text-muted-foreground">Grouping is a plan for your team. It sends no email and no money, and each payment still passes every check when it is recorded.</p>
+            </div>
+          )}
           <div className="overflow-hidden rounded-md border">
             <div className={`hidden border-b bg-muted/40 px-3 py-2 text-xs font-medium text-muted-foreground md:grid md:items-center md:gap-3 ${setDates ? "md:grid-cols-[minmax(0,1.35fr)_minmax(0,1.15fr)_minmax(0,1.6fr)_10.5rem]" : "md:grid-cols-[minmax(0,1.4fr)_minmax(0,1.15fr)_minmax(0,1.8fr)]"}`}>
               <span>Investor</span>
@@ -374,8 +440,12 @@ function DistributionDetail({ batchId, fundId, mode, isStaff, onClose }: { batch
                   >
                     <div className={`grid grid-cols-1 gap-2 md:items-start md:gap-3 ${setDates ? "md:grid-cols-[minmax(0,1.35fr)_minmax(0,1.15fr)_minmax(0,1.6fr)_10.5rem]" : "md:grid-cols-[minmax(0,1.4fr)_minmax(0,1.15fr)_minmax(0,1.8fr)]"}`}>
                     <div className="min-w-0 space-y-1">
-                      <p className="font-medium leading-snug">{r.investor}</p>
+                      <div className="flex items-start gap-2">
+                        {canGroup && !paid && <Checkbox className="mt-0.5" checked={picked.has(r.lineId)} onCheckedChange={(v) => togglePick(r.lineId, v === true)} aria-label={`Select ${r.investor}`} />}
+                        <p className="min-w-0 font-medium leading-snug">{r.investor}</p>
+                      </div>
                       <div className="flex flex-wrap items-center gap-1.5">
+                        {!paid && payoutGroupLabel({ group: r.payoutGroup, choice: setDates ? null : r.payoutDateChoice }) && <Badge variant="secondary">{payoutGroupLabel({ group: r.payoutGroup, choice: setDates ? null : r.payoutDateChoice })}</Badge>}
                         <Badge variant={wsLine?.stage === "exception" ? "destructive" : "outline"} className="capitalize">
                           {wsLine?.stageLabel ?? r.paymentState.replaceAll("_", " ")}
                         </Badge>
@@ -465,6 +535,12 @@ function DistributionDetail({ batchId, fundId, mode, isStaff, onClose }: { batch
                         />
                       )}
                       {workflow.renderRowActions(r.lineId)}
+                      {canSeeBank && hasCash && r.cashCents > 0 && (
+                        <BankInstructionsPanel
+                          target={{ lineId: r.lineId }}
+                          footer={(onboardingId) => onboardingId ? <div className="border-t pt-3"><ConfirmPayoutDetails onboardingId={onboardingId} hideFullView onConfirmed={refresh} /></div> : null}
+                        />
+                      )}
                       {isStaff && approved && (r.shares ?? 0) > 0 && r.shareTransfer !== "confirmed" && <>
                         <Button size="sm" variant="outline" onClick={async () => { try { await recordTransfer({ data: { lineId: r.lineId, event: "instructed" } }); refresh(); } catch (e) { err(e); } }}>Instructed</Button>
                         <Button size="sm" variant="outline" onClick={async () => { const ref = window.prompt("Custodian confirmation reference"); if (!ref) return; try { await recordTransfer({ data: { lineId: r.lineId, event: "confirmed", confirmationRef: ref } }); refresh(); } catch (e) { err(e); } }}>Confirmed</Button>

@@ -67,6 +67,14 @@ export const myPaymentInstructionsFn = createServerFn({ method: "POST" }).middle
     return myPaymentInstructions(context.userId);
   });
 
+/** Everything on file for one investor's payout bank details. Full numbers only on an explicit, logged request. */
+export const bankInstructionsViewFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
+  .validator(z.object({ onboardingId: z.string().uuid().nullish(), lineId: z.string().uuid().nullish(), reveal: z.boolean() }).parse)
+  .handler(async ({ data, context }) => {
+    const { bankInstructionsView } = await import("@/lib/bank-instructions-view.server");
+    return bankInstructionsView(context.userId, data);
+  });
+
 export const payoutInstructionDocumentUrlFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
   .validator(z.object({ instructionId: z.string().uuid() }).parse)
   .handler(async ({ data, context }) => {

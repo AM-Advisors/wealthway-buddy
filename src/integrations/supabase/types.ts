@@ -15395,6 +15395,7 @@ export type Database = {
           payout_date_choice: string | null
           payout_date_chosen_at: string | null
           payout_date_chosen_by: string | null
+          payout_group: string | null
           position_id: string | null
           reconciliation_state: string
           share_destination: string | null
@@ -15450,6 +15451,7 @@ export type Database = {
           payout_date_choice?: string | null
           payout_date_chosen_at?: string | null
           payout_date_chosen_by?: string | null
+          payout_group?: string | null
           position_id?: string | null
           reconciliation_state?: string
           share_destination?: string | null
@@ -15504,6 +15506,7 @@ export type Database = {
           payout_date_choice?: string | null
           payout_date_chosen_at?: string | null
           payout_date_chosen_by?: string | null
+          payout_group?: string | null
           position_id?: string | null
           reconciliation_state?: string
           share_destination?: string | null

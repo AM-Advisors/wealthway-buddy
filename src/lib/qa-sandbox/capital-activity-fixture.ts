@@ -1,6 +1,6 @@
 import { QA_FUND_ID, QA_FUND_NAME } from "./fictional-data";
 
-export const QA_CAPITAL_ACTIVITY_FNS = ["capitalCallBoardFn", "capitalCallDetailForStaffFn", "fundDistributionsFn", "distributionSheetFn", "distributionBankFileFn", "managerDistributionBoardFn", "distributionsWorkspaceFn", "managerApproveDistributionFn", "sendDistributionManagerReviewFn", "saveDistributionSaleDetailsFn", "setDistributionPayoutTimingFn", "setInvestorPayoutDateFn", "enterInvestorAmountFn", "requestPaymentInstructionFn", "decideLineWithholdingFn", "reviewDistributionWithholdingFn", "finalApproveDistributionFn", "distributionExecutionCheckFn", "executeDistributionPaymentFn", "distributionAuditTrailFn", "payoutDetailsStatusFn", "confirmPayoutDetailsFn", "payoutInstructionDocumentUrlFn"] as const;
+export const QA_CAPITAL_ACTIVITY_FNS = ["capitalCallBoardFn", "capitalCallDetailForStaffFn", "fundDistributionsFn", "distributionSheetFn", "distributionBankFileFn", "managerDistributionBoardFn", "distributionsWorkspaceFn", "managerApproveDistributionFn", "sendDistributionManagerReviewFn", "saveDistributionSaleDetailsFn", "setDistributionPayoutTimingFn", "setInvestorPayoutDateFn", "enterInvestorAmountFn", "requestPaymentInstructionFn", "decideLineWithholdingFn", "reviewDistributionWithholdingFn", "finalApproveDistributionFn", "distributionExecutionCheckFn", "executeDistributionPaymentFn", "distributionAuditTrailFn", "payoutDetailsStatusFn", "confirmPayoutDetailsFn", "payoutInstructionDocumentUrlFn", "setPayoutGroupFn", "bankInstructionsViewFn"] as const;
 const call = { id: "qa-capital-call", title: "Fictional follow-on capital call", status: "requested", callNumber: 1, version: 1, investors: 1, calledCents: 1000000, receivedCents: 0, feeCents: 0, dueDate: "2026-12-31", noticeDate: "2026-12-24", canApprove: true, purpose: "Fictional follow-on investment" };
 const batch = { id: "qa-distribution", title: "Fictional return of capital", status: "completed", kind: "cash", declaredCents: 500000, cashCents: 500000, harmoniousFeeCents: 0, feeCents: 0, preparedAt: "2026-12-24", payoutTiming: "as_received", payoutDates: [], payoutTimingNote: null, paymentDate: null, actualSentDates: [], investorsChooseDate: false, shareCount: null, saleShareCount: null, salePricePerShare: null };
 
@@ -9,7 +9,7 @@ const draft: Record<string, any> = { ...batch, id: "qa-distribution-draft", titl
 const row = (lineId: string, investor: string, cents: number) => ({
   lineId, investor, onboardingId: `qa-ob-${lineId}`, ownershipPct: Math.round((cents / 300000) * 10000) / 100, cashCents: cents, shares: null, shareValueCents: null,
   withholdingCents: 0, netCents: cents, paidInCents: cents * 10, priorDistributionsCents: 0, destination: null as string | null, destinationVerified: false, shareDestination: null,
-  paymentState: "pending", shareTransfer: null, actualSentDates: [] as string[], payoutDateChoice: null, bankDetailsInReview: false,
+  paymentState: "pending", shareTransfer: null, actualSentDates: [] as string[], payoutDateChoice: null as string | null, payoutGroup: null as string | null, bankDetailsInReview: false,
   enteredAmount: null as null | { originalCents: number; byRole: string; reason: string | null },
 });
 const draftRows = [row("qa-line-1", "Jordan Example", 200000), row("qa-line-2", "Example Family Trust", 100000)];
@@ -83,6 +83,33 @@ export function handleQaCapitalActivity(fn: string, data: any, role: string): un
       r.payoutDateChoice = data?.date ?? null;
       log("distribution_payout_date_chosen", role);
       return { ok: true, unchanged: false };
+    }
+    case "setPayoutGroupFn": {
+      notInvestor(role);
+      const ids: unknown[] = Array.isArray(data?.lineIds) ? data.lineIds : [];
+      for (const id of ids) {
+        const r = lineOf(id) as any;
+        r.payoutGroup = data?.action === "now" ? "now" : null;
+        r.payoutDateChoice = data?.action === "date" ? (data?.date ?? null) : null;
+      }
+      if (data?.action === "date" && data?.date && draft["payoutTiming"] === "set_dates" && !draft["payoutDates"].includes(data.date)) draft["payoutDates"] = [...draft["payoutDates"], data.date].sort();
+      log("distribution_payout_group_set", role);
+      return { ok: true, changed: ids.length, alreadyPaid: 0, addedDate: false };
+    }
+    case "bankInstructionsViewFn": {
+      notInvestor(role);
+      const r = data?.lineId ? (lineOf(data.lineId) as any) : null;
+      const saved = r ? work.bank.get(r.lineId) : null;
+      if (data?.reveal) log("payment_instruction_viewed", role);
+      const entry = saved ? [{
+        id: "qa-instruction", version: 1, method: "wire", status: "pending_verification", statusLabel: "Waiting to be confirmed",
+        beneficiaryName: r.investor, bankName: saved.bankName, country: "US", currency: "USD",
+        maskedAccount: saved.masked, maskedRouting: "••••0000", accountNumber: data?.reveal ? "000000000000" : null, routingNumber: data?.reveal ? "000000000" : null,
+        swift: null, custodianAccount: null, otherMethods: [], attachedToFund: true, createdAt: "2027-01-02T15:00:00Z",
+        enteredByName: "Fictional Manager", enteredByEmail: null, enteredAs: "Fund manager", confirmedAt: null, waitingUntil: null,
+        hasDocument: false, documentName: null, documentUploadedAt: null,
+      }] : [];
+      return { current: entry, earlier: [], revealed: Boolean(data?.reveal) && entry.length > 0, onboardingId: r?.onboardingId ?? null, investorName: r?.investor ?? null };
     }
     case "managerApproveDistributionFn": {
       notInvestor(role);

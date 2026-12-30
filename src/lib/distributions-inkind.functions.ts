@@ -61,8 +61,13 @@ export const setShareDestinationFn = createServerFn({ method: "POST" }).middlewa
   .handler(async ({ data, context }) => (await import("@/lib/distributions-inkind.server")).setShareDestination(context.userId, data.lineId, data.destination));
 
 export const distributionBankFileFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
-  .validator(z.object({ batchId: z.string().uuid() }).parse)
-  .handler(async ({ data, context }) => (await import("@/lib/distributions-inkind.server")).distributionBankFile(context.userId, data.batchId));
+  .validator(z.object({ batchId: z.string().uuid(), lineIds: z.array(z.string().uuid()).max(500).nullish() }).parse)
+  .handler(async ({ data, context }) => (await import("@/lib/distributions-inkind.server")).distributionBankFile(context.userId, data.batchId, data.lineIds ?? null));
+
+/** The fund team groups ticked investors to be paid now, on a date, or back in the general list. A plan only. */
+export const setPayoutGroupFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
+  .validator(z.object({ lineIds: z.array(z.string().uuid()).min(1).max(500), action: z.enum(["now", "date", "clear"]), date: isoDay.nullish() }).parse)
+  .handler(async ({ data, context }) => (await import("@/lib/distributions.server")).setPayoutGroup(context.userId, data));
 
 export const recordShareTransferFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
   .validator(z.object({ lineId: z.string().uuid(), event: z.enum(["instructed", "confirmed", "failed"]), confirmationRef: z.string().max(200).nullish(), note: z.string().max(1000).nullish() }).parse)

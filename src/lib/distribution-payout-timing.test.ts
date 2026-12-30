@@ -11,6 +11,8 @@ import {
   payoutTimingValues,
   addPayoutDate,
   teamDateOptions,
+  payoutGroupError,
+  payoutGroupLabel,
 } from "./distribution-payout-timing";
 
 const lines = [
@@ -286,5 +288,47 @@ describe("teamDateOptions and addPayoutDate", () => {
     expect(addPayoutDate(["2027-01-15", "2026-12-30"], "2027-01-05")).toEqual({ dates: ["2026-12-30", "2027-01-05", "2027-01-15"], error: null });
     expect(addPayoutDate(["2026-12-30"], "2026-12-30").error).toMatch(/already/);
     expect(addPayoutDate(["2026-12-30"], "not-a-date").error).toMatch(/valid date/);
+  });
+});
+
+describe("team payment groups", () => {
+  const picked = [
+    { id: "n1", netCents: 100_00, bankReady: true, paid: false, group: "now" },
+    { id: "n2", netCents: 50_00, bankReady: false, paid: false, group: "now" },
+    { id: "d1", netCents: 200_00, bankReady: true, paid: false, choice: "2027-01-05" },
+    { id: "r1", netCents: 300_00, bankReady: true, paid: false },
+    { id: "p1", netCents: 400_00, bankReady: true, paid: true, group: "now" },
+  ];
+  it("puts investors marked pay now first, apart from everyone else", () => {
+    const g = payoutGroups({ timing: "as_ready", today: "2026-12-30", approved: true, lines: picked });
+    expect(g[0]).toMatchObject({ key: "now:ready", heading: "Paying now", lineIds: ["n1"], totalCents: 100_00 });
+    expect(g[1]).toMatchObject({ key: "now:waiting", lineIds: ["n2"] });
+    expect(g.find((x) => x.key === "ready")?.lineIds).toEqual(["r1"]);
+  });
+  it("groups a team-set date even when the distribution is not paid on set dates", () => {
+    const g = payoutGroups({ timing: "as_ready", today: "2026-12-30", approved: true, lines: picked });
+    expect(g.find((x) => x.date === "2027-01-05")).toMatchObject({ lineIds: ["d1"], totalCents: 200_00 });
+  });
+  it("a paid investor stays in Paid, never in a group", () => {
+    const g = payoutGroups({ timing: "as_ready", today: "2026-12-30", approved: true, lines: picked });
+    expect(g.filter((x) => x.lineIds.includes("p1")).map((x) => x.key)).toEqual(["paid"]);
+  });
+  it("each investor appears in exactly one group", () => {
+    for (const timing of ["as_ready", "set_dates", "other", null]) {
+      const g = payoutGroups({ timing, dates: ["2027-01-05"], today: "2026-12-30", approved: true, lines: picked });
+      const ids = g.flatMap((x) => x.lineIds).sort();
+      expect(ids).toEqual(["d1", "n1", "n2", "p1", "r1"]);
+    }
+  });
+  it("refuses a past date and an empty selection", () => {
+    expect(payoutGroupError({ action: "date", date: "2026-12-29", today: "2026-12-30", count: 2 })).toMatch(/passed/);
+    expect(payoutGroupError({ action: "now", today: "2026-12-30", count: 0 })).toMatch(/Tick/);
+    expect(payoutGroupError({ action: "date", date: "2027-01-05", today: "2026-12-30", count: 1 })).toBeNull();
+    expect(payoutGroupError({ action: "now", today: "2026-12-30", count: 3 })).toBeNull();
+  });
+  it("labels the investor's row", () => {
+    expect(payoutGroupLabel({ group: "now", choice: null })).toBe("Paying now");
+    expect(payoutGroupLabel({ choice: "2027-01-05" })).toBe("Pay on Jan 5, 2027");
+    expect(payoutGroupLabel({})).toBeNull();
   });
 });

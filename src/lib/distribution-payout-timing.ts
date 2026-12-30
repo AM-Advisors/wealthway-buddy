@@ -83,6 +83,8 @@ export type PayoutLine = {
   paid: boolean;
   /** The set date chosen by or for this investor, if any. */
   choice?: string | null | undefined;
+  /** "now" when the fund team marked this investor to be paid ahead of the rest. */
+  group?: string | null | undefined;
 };
 
 export type PayoutGroup = {
@@ -113,6 +115,77 @@ export function payoutGroups(input: {
   dates?: readonly string[] | null | undefined;
   today: string;
   /** The distribution has its approval; before that nothing can be paid. */
+  approved: boolean;
+  lines: readonly PayoutLine[];
+}): PayoutGroup[] {
+  const unpaidOwed = input.lines.filter((l) => l.netCents > 0 && !l.paid);
+  const total = (ls: readonly PayoutLine[]) => ls.reduce((s, l) => s + l.netCents, 0);
+  const make = (key: string, heading: string, label: string, ls: readonly PayoutLine[], date?: string): PayoutGroup => ({
+    key, label, heading, ...(date ? { date } : {}), lineIds: ls.map((l) => l.id), totalCents: total(ls),
+  });
+  const out: PayoutGroup[] = [];
+  const taken = new Set<string>();
+  // Investors the fund team marked to be paid ahead of everyone else.
+  const now = unpaidOwed.filter((l) => l.group === "now");
+  for (const [key, label, ls] of [
+    ["now:ready", "Ready", now.filter((l) => l.bankReady)],
+    ["now:waiting", "Waiting on bank details", now.filter((l) => !l.bankReady)],
+  ] as const) {
+    if (ls.length) out.push(make(key, "Paying now", label, ls));
+  }
+  now.forEach((l) => taken.add(l.id));
+  // A date the team set for an investor on a distribution that is not paid on set dates.
+  if (input.timing !== "set_dates") {
+    const dated = unpaidOwed.filter((l) => !taken.has(l.id) && l.choice && validDate(l.choice));
+    for (const d of [...new Set(dated.map((l) => l.choice!))].sort()) {
+      const here = dated.filter((l) => l.choice === d);
+      for (const [key, label, ls] of [
+        [`set:${d}:ready`, "Ready", here.filter((l) => l.bankReady)],
+        [`set:${d}:waiting`, "Waiting on bank details", here.filter((l) => !l.bankReady)],
+      ] as const) {
+        if (ls.length) out.push(make(key, shortDate(d), label, ls, d));
+      }
+      here.forEach((l) => taken.add(l.id));
+    }
+  }
+  return [...out, ...timingGroups({ ...input, lines: input.lines.filter((l) => !taken.has(l.id)) })];
+}
+
+/** What the team may do with the investors they ticked. A plan only: it never approves or pays. */
+export function payoutGroupError(input: {
+  action: string;
+  date?: string | null | undefined;
+  today: string;
+  /** Dates already on a set-dates distribution, to respect the limit when a new one is added. */
+  timing?: string | null | undefined;
+  dates?: readonly string[] | null | undefined;
+  count: number;
+}): string | null {
+  if (!["now", "date", "clear"].includes(input.action)) return "Choose pay now, a date, or remove from group.";
+  if (input.count < 1) return "Tick at least one investor first.";
+  if (input.action !== "date") return null;
+  const date = (input.date ?? "").trim();
+  if (!validDate(date)) return "Pick a valid date.";
+  if (date < input.today.slice(0, 10)) return "That date has already passed.";
+  if (input.timing === "set_dates") {
+    const current = normalizePayoutDates(input.dates);
+    if (!current.includes(date) && current.length >= MAX_PAYOUT_DATES)
+      return `This distribution already has ${MAX_PAYOUT_DATES} payment dates. Pick one of them.`;
+  }
+  return null;
+}
+
+/** Short label for one investor's row. */
+export function payoutGroupLabel(input: { group?: string | null | undefined; choice?: string | null | undefined }): string | null {
+  if (input.group === "now") return "Paying now";
+  if (input.choice && validDate(input.choice)) return `Pay on ${shortDate(input.choice)}`;
+  return null;
+}
+
+function timingGroups(input: {
+  timing: string | null | undefined;
+  dates?: readonly string[] | null | undefined;
+  today: string;
   approved: boolean;
   lines: readonly PayoutLine[];
 }): PayoutGroup[] {
@@ -220,6 +293,8 @@ export function investorTimingLabel(input: {
   /** The date chosen by or for this investor. */
   choice?: string | null | undefined;
 }): string | null {
+  if (input.timing !== "set_dates" && input.choice && validDate(input.choice) && input.choice >= input.today.slice(0, 10))
+    return `Planned for ${shortDate(input.choice)}`;
   if (input.timing === "as_ready") return "Paid once your bank details are confirmed";
   if (input.timing === "set_dates") {
     const today = input.today.slice(0, 10);

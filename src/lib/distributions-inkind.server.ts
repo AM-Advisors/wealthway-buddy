@@ -325,7 +325,7 @@ export async function distributionSheet(userId: string, batchId: string) {
       const i = l.payment_instruction_id ? instrById.get(String(l.payment_instruction_id)) : null;
       const t = latestTransfer.get(String(l.id));
       return {
-        actualSentDates: sentDates(String(l.id)), payoutDateChoice: (l.payout_date_choice as string | null) ?? null,
+        actualSentDates: sentDates(String(l.id)), payoutDateChoice: (l.payout_date_choice as string | null) ?? null, payoutGroup: (l.payout_group as string | null) ?? null,
         lineId: String(l.id), investor: String(l.display_name ?? "Investor"),
         onboardingId: onboardingFor(l),
         enteredAmount: (l.entitlement_detail as any)?.enteredAmount
@@ -361,23 +361,39 @@ export async function setShareDestination(userId: string, lineId: string, destin
 }
 
 /** Wire/ACH list for Harmonious or the exact-fund manager to upload to the bank themselves. Every download is logged. */
-export async function distributionBankFile(userId: string, batchId: string) {
+export async function distributionBankFile(userId: string, batchId: string, lineIds?: string[] | null) {
   const batch = await distributionBatchRow(batchId);
   await distributionAuthority(userId, String(batch.offering_id), "execute");
   if (!["approved", "executing"].includes(String(batch.status))) fail("The bank file is available only after final approval.");
   if (String(batch.distribution_kind ?? "cash") === "shares") fail("A shares-only distribution has no cash to wire.");
   const { list, instrById } = await loadSheet(batchId);
-  const rows = list.filter((l) => Number(l.net_cents) > 0 && Number(l.cash_cents ?? l.gross_cents) > 0);
-  const unverified = rows.filter((l) => !l.destination_verified || !l.payment_instruction_id);
-  if (unverified.length) fail(`${unverified.length} investor(s) have no verified wire instructions. Verify them before creating the bank file.`);
+  const cashRows = list.filter((l) => Number(l.net_cents) > 0 && Number(l.cash_cents ?? l.gross_cents) > 0);
+  const ready = (l: any) => Boolean(l.destination_verified && l.payment_instruction_id);
+  let rows = cashRows;
+  let skipped = 0;
+  if (lineIds && lineIds.length) {
+    // A group: only the chosen investors, leaving out anyone whose bank details are not confirmed yet.
+    const wanted = new Set(lineIds.map(String));
+    const chosen = cashRows.filter((l) => wanted.has(String(l.id)));
+    if (chosen.length === 0) fail("None of the chosen investors has a cash payment in this distribution.");
+    rows = chosen.filter(ready);
+    skipped = chosen.length - rows.length;
+    if (rows.length === 0) fail("None of the chosen investors has confirmed bank details yet. Confirm them before creating the bank file.");
+  } else {
+    const unverified = rows.filter((l) => !ready(l));
+    if (unverified.length) fail(`${unverified.length} investor(s) have no verified wire instructions. Verify them, or tick the ready investors and download the bank file for just that group.`);
+  }
   await db().from("distribution_file_access").insert({ batch_id: batchId, file_kind: "bank_file", actor_user_id: userId });
+  if (lineIds && lineIds.length) {
+    await recordDistributionEvent({ offeringId: String(batch.offering_id), batchId, event: "distribution_bank_file_group_downloaded", detail: { lineIds: rows.map((l) => String(l.id)), skipped }, actorUserId: userId, actorRole: (await distributionRole(userId, String(batch.offering_id))).role });
+  }
   const esc = csvSafeCell;
   const header = ["Beneficiary", "Bank", "Routing / SWIFT", "Account", "Method", "Amount (USD)", "Reference"];
   const lines = rows.map((l) => {
     const d = destinationFromRow(instrById.get(String(l.payment_instruction_id)));
     return [d.beneficiaryName ?? l.display_name, d.bankName, d.routingNumber ?? d.swift, d.accountNumber ?? d.custodianAccount, d.method, (Number(l.net_cents) / 100).toFixed(2), `DIST ${String(batch.batch_number ?? batchId).slice(0, 12)}`].map(esc).join(",");
   });
-  return { filename: `distribution-${String(batch.batch_number ?? batchId).slice(0, 12)}-bank-file.csv`, csv: [header.map(esc).join(","), ...lines].join("\n"), count: rows.length };
+  return { filename: `distribution-${String(batch.batch_number ?? batchId).slice(0, 12)}-bank-file${lineIds && lineIds.length ? "-group" : ""}.csv`, csv: [header.map(esc).join(","), ...lines].join("\n"), count: rows.length, skipped };
 }
 
 /** Record a custodian/transfer agent instruction or confirmation for one investor's shares. */

@@ -16,7 +16,7 @@
  * confirmation correlates, the bank activity reconciles and the journal posts.
  * Not when a screen says so, and never on a provider callback alone.
  */
-import { investorDateOptions, investorTimingLabel, payoutDateChoiceError } from "@/lib/distribution-payout-timing";
+import { investorDateOptions, investorTimingLabel, normalizePayoutDates, payoutDateChoiceError, payoutGroupError } from "@/lib/distribution-payout-timing";
 import { identityEvidenceWithLoginCheck, identityEvidenceWithRecentClear, missingInfoItems } from "@/lib/distribution-info-request";
 import { taxDocumentEvidence, type DistributionTaxForm } from "@/lib/distribution-tax-evidence";
 import { pendingTaxUpload, type TaxUpload } from "@/lib/tax-upload-state";
@@ -1806,6 +1806,8 @@ export async function choosePayoutDate(userId: string, input: { lineId: string; 
   if (current === input.date) return { ok: true, unchanged: true };
   const { error } = await db().from("distribution_lines").update({
     payout_date_choice: input.date, payout_date_chosen_at: nowIso(), payout_date_chosen_by: userId,
+    // A date the fund team sets replaces an earlier "pay now" mark; an investor's own pick never does.
+    ...(input.byInvestor ? {} : { payout_group: null }),
   }).eq("id", line.id);
   if (error) fail("Could not save the payment date.");
   await recordEvent({
@@ -1814,6 +1816,58 @@ export async function choosePayoutDate(userId: string, input: { lineId: string; 
     actorUserId: userId, actorRole,
   });
   return { ok: true, unchanged: false };
+}
+
+/**
+ * Put the ticked investors in a payment group: pay now, pay on a date, or back in the general list.
+ * A plan for people to follow. It never approves, schedules or makes a payment, and every existing
+ * check still applies when each payment is recorded.
+ */
+export async function setPayoutGroup(userId: string, input: { lineIds: string[]; action: "now" | "date" | "clear"; date?: string | null | undefined }) {
+  const ids = [...new Set(input.lineIds.map(String))].slice(0, 500);
+  const { data: found } = ids.length
+    ? await db().from("distribution_lines").select("id, batch_id, offering_id, net_cents, payout_date_choice, payout_group").in("id", ids)
+    : { data: [] as any[] };
+  const lines = (found ?? []) as any[];
+  if (lines.length === 0) fail("Tick at least one investor first.");
+  const batchIds = [...new Set(lines.map((l) => String(l.batch_id)))];
+  if (batchIds.length !== 1) fail("Pick investors from one distribution at a time.");
+  const batch = await batchRow(batchIds[0]!);
+  const { role } = await assertCan(userId, String(batch.offering_id), "prepare");
+  if (["completed", "cancelled", "superseded"].includes(String(batch.status))) fail("This distribution is no longer open for changes.");
+  const dates = (batch.payout_dates as string[] | null) ?? [];
+  const problem = payoutGroupError({ action: input.action, date: input.date, today: today(), timing: batch.payout_timing ?? null, dates, count: lines.length });
+  if (problem) fail(problem);
+  const { data: pays, error: payError } = await db().from("distribution_payments").select("distribution_line_id").in("distribution_line_id", lines.map((l) => l.id)).in("status", ["submitted", "confirmed"]);
+  if (payError) fail("Could not check these payments.");
+  const paid = new Set(((pays ?? []) as any[]).map((p) => String(p.distribution_line_id)));
+  const open = lines.filter((l) => !paid.has(String(l.id)));
+  if (open.length === 0) fail("These payments are already recorded, so their group can no longer change.");
+  const date = input.action === "date" ? String(input.date) : null;
+  const group = input.action === "now" ? "now" : null;
+  // On a set-dates distribution a new date joins the fund's dates so it is offered everywhere else too.
+  let addedDate = false;
+  if (date && batch.payout_timing === "set_dates" && !dates.includes(date)) {
+    const { error } = await db().from("distribution_batches").update({ payout_dates: normalizePayoutDates([...dates, date]) }).eq("id", batch.id);
+    if (error) fail("Could not add that date to this distribution.");
+    addedDate = true;
+  }
+  const changed = open.filter((l) => ((l.payout_date_choice as string | null) ?? null) !== date || ((l.payout_group as string | null) ?? null) !== group);
+  if (changed.length) {
+    const { error } = await db().from("distribution_lines").update({
+      payout_group: group, payout_date_choice: date, payout_date_chosen_at: nowIso(), payout_date_chosen_by: userId,
+    }).in("id", changed.map((l) => l.id));
+    if (error) fail("Could not save the payment group.");
+    for (const l of changed) {
+      await recordEvent({
+        offeringId: String(batch.offering_id), batchId: String(batch.id), distributionLineId: String(l.id),
+        event: "distribution_payout_group_set",
+        detail: { action: input.action, fromGroup: l.payout_group ?? null, fromDate: l.payout_date_choice ?? null, toGroup: group, toDate: date, addedDate },
+        actorUserId: userId, actorRole: role,
+      });
+    }
+  }
+  return { ok: true, changed: changed.length, alreadyPaid: lines.length - open.length, addedDate };
 }
 
 /** A documented, approved correction to one investor's economics. */

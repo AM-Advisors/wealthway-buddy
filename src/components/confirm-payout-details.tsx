@@ -17,7 +17,8 @@ export const payoutDetailsKey = (onboardingId: string) => ["payout-details-statu
  * them. Confirming never pays anything; only the last digits are shown.
  */
 import { otherMethodsText } from "@/lib/bank-method-text";
-export function ConfirmPayoutDetails({ onboardingId, onConfirmed }: { onboardingId: string; onConfirmed?: () => void }) {
+import { BankInstructionsPanel } from "@/components/bank-instructions-panel";
+export function ConfirmPayoutDetails({ onboardingId, onConfirmed, hideFullView = false }: { onboardingId: string; onConfirmed?: () => void; hideFullView?: boolean }) {
   const qc = useQueryClient();
   const load = useServerFn(payoutDetailsStatusFn);
   const confirm = useServerFn(confirmPayoutDetailsFn);
@@ -71,6 +72,7 @@ export function ConfirmPayoutDetails({ onboardingId, onConfirmed }: { onboarding
           ) : <span className="text-xs text-muted-foreground">No bank letter attached</span>}
         </> : null}
       </div>
+      {!hideFullView && (pending || approved) ? <div className="flex flex-wrap gap-2"><BankInstructionsPanel target={{ onboardingId }} /></div> : null}
       {pending && ownInvestment ? <p className="text-muted-foreground">This is your own investment, so another manager of this fund or Harmonious confirms these details.</p> : null}
       {pending && canConfirm ? (
         <div className="space-y-3 rounded-md border bg-muted/20 p-3">

@@ -1,0 +1,2 @@
+ALTER TABLE public.distribution_lines ADD COLUMN IF NOT EXISTS payout_group text;
+COMMENT ON COLUMN public.distribution_lines.payout_group IS 'Team-chosen payment group for this investor: ''now'' means pay ahead of the rest. A plan only; never approves or sends a payment.';

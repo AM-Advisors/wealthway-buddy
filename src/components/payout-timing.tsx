@@ -187,6 +187,7 @@ export function PayoutTimingCard({
   approved,
   canEdit,
   onSaved,
+  onPickGroup,
 }: {
   batch: Batch;
   lines: PayoutLine[];
@@ -194,6 +195,8 @@ export function PayoutTimingCard({
   approved: boolean;
   canEdit: boolean;
   onSaved: () => void;
+  /** Ticks a group's investors in the list below, ready for the group actions there. */
+  onPickGroup?: ((lineIds: string[]) => void) | undefined;
 }) {
   const save = useServerFn(setDistributionPayoutTimingFn);
   const start = (): PayoutTimingValue => ({
@@ -351,6 +354,11 @@ export function PayoutTimingCard({
                   )}
                   {g.totalCents > 0 && (
                     <span className="text-muted-foreground">{usd(g.totalCents)}</span>
+                  )}
+                  {onPickGroup && g.lineIds.length > 0 && !g.key.startsWith("paid") && (
+                    <button type="button" className="text-xs underline hover:text-foreground" onClick={() => onPickGroup(g.lineIds)}>
+                      Select these investors
+                    </button>
                   )}
                 </div>
                 {g.lineIds.length > 0 && (
