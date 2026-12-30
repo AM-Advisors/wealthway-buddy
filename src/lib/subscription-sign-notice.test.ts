@@ -33,6 +33,11 @@ describe('subscription emails before account creation', () => {
     expect(mocks.create).toHaveBeenCalledExactlyOnceWith('staff', 'fictional-investment')
     expect(mocks.send).toHaveBeenCalledTimes(1)
   })
+  it('manual send still reaches a funded investor who owes a tax form, and refuses a cancelled investment', async () => {
+    expect(await sendSubscriptionSignNotice(fakeDb({ stage: 'funded', investor_user_id: 'investor' }), 'staff', { fundId: 'fictional-fund', onboardingId: 'fictional-investment', kind: 'tax_form' })).toEqual({ sent: true, invited: false })
+    expect(mocks.send).toHaveBeenCalledWith('signing-reminder', 'account@example.test', expect.objectContaining({ templateData: expect.objectContaining({ ctaUrl: 'https://app.harmonious.co/investment/fictional-investment?step=sign' }) }))
+    await expect(sendSubscriptionSignNotice(fakeDb({ stage: 'cancelled' }), 'staff', { fundId: 'fictional-fund', onboardingId: 'fictional-investment' })).rejects.toThrow('This investment is no longer open.')
+  })
   it('manual send emails both the invite and documents to the recorded person', async () => {
     expect(await sendSubscriptionSignNotice(fakeDb(), 'staff', { fundId: 'fictional-fund', onboardingId: 'fictional-investment' })).toEqual({ sent: true, invited: true })
     expect(mocks.invite).toHaveBeenCalledExactlyOnceWith('staff', 'fictional-investment')

@@ -1,5 +1,7 @@
 /** Emails one investor a link to the Sign step of their own investment. No signing or approval is recorded here. */
 const CLOSED = ['declined', 'cancelled', 'closed', 'funded']
+/** A manager-pressed request still goes to a funded investor: money can arrive before the tax form, proof or signature (earlier investments, transfers). */
+const CLOSED_TO_REQUESTS = ['declined', 'cancelled', 'closed']
 
 /** One fixed request per document. Each opens the investor's own step; nothing is signed, approved or certified by sending. */
 export const DOCUMENT_REQUESTS = {
@@ -25,7 +27,7 @@ export async function sendSubscriptionSignNotice(db: any, actorId: string, input
     .select('id, offering_id, investor_user_id, stage, removed_at').eq('id', input.onboardingId).maybeSingle()
   if (error) throw new Error('Investment unavailable.')
   if (!ob || ob.offering_id !== input.fundId || ob.removed_at) throw new Error('Investment not found for this fund.')
-  if (CLOSED.includes(ob.stage)) throw new Error('This investment is no longer open.')
+  if (CLOSED_TO_REQUESTS.includes(ob.stage)) throw new Error('This investment is no longer open.')
   // Not invited yet: send their personal invite first (same authorized link engine), then the item as its own email.
   let invited = false
   let recipient: string | null = null
