@@ -3704,6 +3704,13 @@
       "when": 1798638367892,
       "tag": "0528_distribution_line_payout_group",
       "breakpoints": true
+    },
+    {
+      "idx": 529,
+      "version": "7",
+      "when": 1798657570975,
+      "tag": "0529_allow_staff_investor_document_removal",
+      "breakpoints": true
     }
   ]
 }

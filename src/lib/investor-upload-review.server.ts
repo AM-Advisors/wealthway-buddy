@@ -102,9 +102,10 @@ export async function completeVerificationOutside(userId: string, input: { id: s
 }
 
 /**
- * Removes a mistakenly uploaded copy. The reason is required, the copy's details
- * are recorded before the file is deleted, and the investor's checklist and the
- * distribution's tax evidence are refreshed from the records that remain.
+ * Removes a mistakenly uploaded copy (Harmonious staff only). The reason is
+ * required, deletion and the audit entry commit atomically in the database,
+ * files linked as evidence on a party amendment are refused, and the investor's
+ * checklist and distribution tax evidence are refreshed from remaining records.
  */
 export async function removeInvestorUpload(userId: string, input: { id: string; reason: string }) {
   const problem = uploadRemovalProblem(input.reason);
@@ -113,35 +114,23 @@ export async function removeInvestorUpload(userId: string, input: { id: string; 
   const check = canRemoveInvestorUpload({ isStaff: actor.isStaff, managesFund: actor.offeringIds.includes(row.offering_id) });
   if (!check.ok) throw new Error(check.reason);
   const reason = input.reason.trim().slice(0, 1000);
-  // Nothing is deleted until the removal is recorded: an unlogged removal is not allowed.
-  const { error: auditError } = await d.from("reviewer_activity").insert({
-    actor_id: userId,
-    offering_id: row.offering_id,
-    application_id: row.application_id ?? null,
-    action: "investor_upload_removed",
-    area: row.doc_kind,
-    outcome: "removed",
-    summary: `Removed uploaded copy ${row.file_name}`,
-    note: reason,
-    metadata: {
-      documentId: row.id,
-      onboardingId: row.onboarding_id ?? null,
-      fileName: row.file_name,
-      docKind: row.doc_kind,
-      reviewStatus: row.review_status ?? "new",
-      uploadedBy: row.uploaded_by ?? null,
-      storagePath: row.storage_path,
-    },
+  const { error } = await d.rpc("remove_investor_document", {
+    _document_id: row.id,
+    _actor_id: userId,
+    _reason: reason,
   });
-  if (auditError) throw new Error("The removal could not be recorded. The file was kept.");
-  const { error } = await d.from("investor_documents").delete().eq("id", row.id);
-  if (error) throw new Error("The file could not be removed. Please try again.");
+  if (error) {
+    const msg = String(error.message ?? "");
+    if (msg.includes("evidence_on_party_amendment")) throw new Error("This file is linked as evidence on a party amendment and cannot be removed.");
+    if (msg.includes("document_not_found")) throw new Error("That file is not available.");
+    throw new Error("The file could not be removed. Please try again.");
+  }
   await d.storage.from("investor-uploads").remove([row.storage_path]);
   // The investor's own activity view records the same removal.
   if (row.onboarding_id) {
     await d.from("investor_onboarding_events").insert({
       onboarding_id: row.onboarding_id, offering_id: row.offering_id, event: "document_removed",
-      actor_user_id: userId, actor_role: actor.isStaff ? "harmonious" : "manager",
+      actor_user_id: userId, actor_role: "harmonious",
       detail: { file_name: row.file_name, doc_kind: row.doc_kind, reason },
     }).then(() => null, () => null);
   }

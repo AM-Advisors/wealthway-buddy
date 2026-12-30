@@ -2,12 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { canRemoveInvestorUpload, uploadRemovalProblem } from './investor-upload-removal';
 
 describe('removing a mistakenly uploaded investor file', () => {
-  it("lets Harmonious or that fund's manager do it", () => {
+  it('lets Harmonious staff do it', () => {
     expect(canRemoveInvestorUpload({ isStaff: true, managesFund: false }).ok).toBe(true);
-    expect(canRemoveInvestorUpload({ isStaff: false, managesFund: true }).ok).toBe(true);
   });
-  it('refuses anyone with no link to the fund', () => {
-    expect(canRemoveInvestorUpload({ isStaff: false, managesFund: false })).toEqual({ ok: false, reason: expect.stringMatching(/Only Harmonious or this fund's manager/) });
+  it('refuses fund managers and anyone else who is not Harmonious staff', () => {
+    expect(canRemoveInvestorUpload({ isStaff: false, managesFund: true })).toEqual({ ok: false, reason: expect.stringMatching(/Only Harmonious staff/) });
+    expect(canRemoveInvestorUpload({ isStaff: false, managesFund: false })).toEqual({ ok: false, reason: expect.stringMatching(/Only Harmonious staff/) });
   });
   it('requires a written reason', () => {
     expect(uploadRemovalProblem('')).toMatch(/reason is required/i);

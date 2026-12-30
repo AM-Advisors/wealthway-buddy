@@ -1,14 +1,14 @@
 /**
  * Pure rules for removing a mistakenly uploaded investor document.
  * Removal is a human decision: it needs a written reason, and only Harmonious
- * or that fund's manager may do it. The copy's details are written to the audit
- * trail before the file is deleted, so the record still says what was removed.
+ * staff may do it. Deletion and the audit entry commit together atomically,
+ * so failed attempts never leave a removal log behind.
  */
 
-export type UploadRemovalActor = { isStaff: boolean; managesFund: boolean };
+export type UploadRemovalActor = { isStaff: boolean; managesFund?: boolean };
 
 export function canRemoveInvestorUpload(actor: UploadRemovalActor): { ok: true } | { ok: false; reason: string } {
-  if (!actor.isStaff && !actor.managesFund) return { ok: false, reason: "Only Harmonious or this fund's manager can remove an uploaded file." };
+  if (!actor.isStaff) return { ok: false, reason: "Only Harmonious staff can remove an uploaded file." };
   return { ok: true };
 }
 
