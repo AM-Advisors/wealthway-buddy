@@ -18,7 +18,7 @@
  */
 import { investorDateOptions, investorTimingLabel, normalizePayoutDates, payoutDateChoiceError, payoutGroupError } from "@/lib/distribution-payout-timing";
 import { selectFinalApprovalLines } from "@/lib/distribution-final-approval";
-import { currentLineLogin, identityEvidenceWithLoginCheck, identityEvidenceWithRecentClear, missingInfoItems } from "@/lib/distribution-info-request";
+import { currentLineLogin, identityEvidenceWithLoginCheck, identityEvidenceWithRecentClear, missingInfoItems, recordedAmlEvidence } from "@/lib/distribution-info-request";
 import { taxDocumentEvidence, type DistributionTaxForm } from "@/lib/distribution-tax-evidence";
 import { pendingTaxUpload, type TaxUpload } from "@/lib/tax-upload-state";
 import { taxFormsForProfiles } from "@/lib/w9-reuse.server";
@@ -1313,16 +1313,20 @@ async function activeLineHolds(line: any, batch: any): Promise<{ scope: string; 
  */
 async function identityEvidenceForLine(line: any, batch: any, taxForms?: DistributionTaxForm[]) {
   const out = { kyc: "unknown" as EvidenceState, aml: "unknown" as EvidenceState, sanctions: "unknown" as EvidenceState, taxDocument: "missing" as EvidenceState };
-  if (line.investor_user_id) {
-    const { data: onboarding } = await db()
+  const profileId = line.investment_profile_id ? String(line.investment_profile_id) : null;
+  if (profileId || line.investor_user_id) {
+    let onboardingQuery = db()
       .from("investor_onboardings")
       .select("person_id")
       .eq("offering_id", batch.offering_id)
-      .eq("investor_user_id", line.investor_user_id)
+      .is("removed_at", null)
       .not("person_id", "is", null)
       .order("updated_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
+      .limit(1);
+    onboardingQuery = profileId
+      ? onboardingQuery.eq("investment_profile_id", profileId)
+      : onboardingQuery.eq("investor_user_id", line.investor_user_id);
+    const { data: onboarding } = await onboardingQuery.maybeSingle();
     if (onboarding?.person_id) {
       const [{ data: checks }, { data: person }, { data: loginChecks }] = await Promise.all([
         db()
@@ -1332,7 +1336,7 @@ async function identityEvidenceForLine(line: any, batch: any, taxForms?: Distrib
           .order("evaluated_at", { ascending: false }),
         db()
           .from("persons")
-          .select("kyc_status, kyc_verified_at, identity_verified_at")
+          .select("kyc_status, kyc_verified_at, identity_verified_at, aml_status, aml_screened_at")
           .eq("id", onboarding.person_id)
           .maybeSingle(),
         // Same lookup as the investor record: the person record or the person's own login.
@@ -1348,7 +1352,11 @@ async function identityEvidenceForLine(line: any, batch: any, taxForms?: Distrib
         ),
         (loginChecks ?? []) as any[],
       );
-      out.aml = evidenceFrom(latest("aml")?.harmonious_status);
+      out.aml = recordedAmlEvidence(
+        evidenceFrom(latest("aml")?.harmonious_status),
+        person?.aml_status,
+        person?.aml_screened_at,
+      );
       // The AML screening is the sanctions-list screening; a sanctions hold overrides it below.
       out.sanctions = out.aml;
     }

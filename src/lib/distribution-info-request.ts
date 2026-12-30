@@ -29,6 +29,28 @@ export function identityEvidenceWithRecentClear(
   return identityClearedRecently(personStatus, personClearedAt, now) ? "clear" : current;
 }
 
+const RECORDED_AML_BLOCKED_STATUSES = new Set(["rejected", "failed", "blocked", "declined", "hit", "confirmed_match"]);
+
+/**
+ * A person's approved, dated AML screening is authoritative when the investment
+ * has no separate AML result. An adverse recorded result still blocks; an
+ * undated approval never becomes a pass.
+ */
+export function recordedAmlEvidence(
+  current: InfoEvidence,
+  personStatus: unknown,
+  personScreenedAt: unknown,
+): InfoEvidence {
+  if (current === "blocked" || current === "expired") return current;
+  const status = String(personStatus ?? "").trim().toLowerCase();
+  if (RECORDED_AML_BLOCKED_STATUSES.has(status)) return "blocked";
+  if (current === "clear") return current;
+  if (status === "expired") return "expired";
+  if (!RECENT_CLEAR_STATUSES.has(status) || !personScreenedAt) return current;
+  const screenedTime = new Date(String(personScreenedAt)).getTime();
+  return Number.isFinite(screenedTime) && screenedTime <= Date.now() ? "clear" : current;
+}
+
 export interface LoginIdentityCheck { status?: unknown; decided_at?: unknown; created_at?: unknown }
 
 const UNDECIDED_LOGIN_STATUSES = new Set(["", "not_started", "pending", "in_progress", "started"]);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { countLabel, currentLineLogin, identityEvidenceWithLoginCheck, identityEvidenceWithRecentClear, missingInfoItems, outcomeLabel, requestOpen, resendProblem, type InfoFacts } from "./distribution-info-request";
+import { countLabel, currentLineLogin, identityEvidenceWithLoginCheck, identityEvidenceWithRecentClear, recordedAmlEvidence, missingInfoItems, outcomeLabel, requestOpen, resendProblem, type InfoFacts } from "./distribution-info-request";
 
 const complete: InfoFacts = {
   kind: "cash", netCents: 500_000, hasAccount: true, destinationVerified: true, approvedAccountOnFile: true, accountInReview: false,
@@ -51,6 +51,16 @@ describe("distribution information request", () => {
     expect(identityEvidenceWithRecentClear("unknown", "approved", null, now)).toBe("unknown");
     expect(identityEvidenceWithRecentClear("blocked", "approved", recent, now)).toBe("blocked");
     expect(identityEvidenceWithRecentClear("expired", "approved", recent, now)).toBe("expired");
+  });
+  it("uses a person's approved, dated AML screening when the investment has no separate result", () => {
+    expect(recordedAmlEvidence("unknown", "approved", "2026-12-20T15:00:00Z")).toBe("clear");
+    expect(recordedAmlEvidence("missing", "clear", "2026-12-20T15:00:00Z")).toBe("clear");
+  });
+  it("never clears AML from an undated approval or over adverse evidence", () => {
+    expect(recordedAmlEvidence("unknown", "approved", null)).toBe("unknown");
+    expect(recordedAmlEvidence("unknown", "approved", "not-a-date")).toBe("unknown");
+    expect(recordedAmlEvidence("blocked", "approved", "2026-12-20T15:00:00Z")).toBe("blocked");
+    expect(recordedAmlEvidence("unknown", "declined", "2026-12-20T15:00:00Z")).toBe("blocked");
   });
   it("counts an approved login identity check as done, within the same 120 days", () => {
     const now = new Date("2026-12-29T15:00:00Z");
