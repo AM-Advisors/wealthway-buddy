@@ -10,7 +10,7 @@ import { deliverFile } from "@/lib/deliver-file";
  * Full payout instructions for an approved distribution. The server re-checks
  * Harmonious or exact-fund manager authority and records every download.
  */
-export function DistributionBankFileButton({ batchId, variant = "default", lineIds, paymentDate, format = "csv", label }: { batchId: string; variant?: "default" | "outline"; lineIds?: string[]; paymentDate?: string; format?: "csv" | "xlsx"; label?: string }) {
+export function DistributionBankFileButton({ batchId, variant = "default", lineIds, paymentDate, format = "csv", layout = "bank_file", label }: { batchId: string; variant?: "default" | "outline"; lineIds?: string[]; paymentDate?: string; format?: "csv" | "xlsx"; layout?: "bank_file" | "information"; label?: string }) {
   const bankFile = useServerFn(distributionBankFileFn);
   const [busy, setBusy] = useState(false);
 
@@ -18,7 +18,19 @@ export function DistributionBankFileButton({ batchId, variant = "default", lineI
     setBusy(true);
     try {
       const r = await bankFile({ data: { batchId, lineIds: paymentDate ? null : (lineIds && lineIds.length ? lineIds : null), paymentDate: paymentDate ?? null } });
-      const filename = format === "xlsx" ? r.filename.replace(/\.csv$/i, ".xlsx") : r.filename;
+      const filename = format === "xlsx" || layout === "information" ? r.filename.replace(/\.csv$/i, ".xlsx") : r.filename;
+      if (layout === "information") {
+        // One row per investor with the fields a bank asks for on an outgoing wire.
+        const XLSX = await import("xlsx");
+        const sheet = XLSX.utils.aoa_to_sheet(r.infoRows);
+        sheet["!cols"] = [28, 40, 26, 26, 18, 20, 14, 14, 30, 30, 50].map((wch) => ({ wch }));
+        const workbook = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(workbook, sheet, "Bank account information");
+        const bytes = XLSX.write(workbook, { bookType: "xlsx", type: "array" });
+        await deliverFile(new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), filename.replace("bank-file", "bank-account-information"));
+        toast.success(`Bank account information for ${r.count} investor${r.count === 1 ? "" : "s"}${r.skipped ? `, leaving out ${r.skipped} whose bank details are not confirmed yet` : ""}. No money was sent.`);
+        return;
+      }
       if (format === "xlsx") {
         const XLSX = await import("xlsx");
         const workbook = XLSX.utils.book_new();

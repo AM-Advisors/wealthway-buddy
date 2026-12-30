@@ -320,6 +320,7 @@ function DistributionDetail({ batchId, fundId, mode, isStaff, onClose }: { batch
           {hasCash && <StatementsButton b={b} rows={rows} deductions={deductions} extra={{ fundName: q.data.fundName, carry: q.data.carry, approvals: q.data.approvals }} />}
           <Button size="sm" variant="outline" onClick={exportSheet}>Excel</Button>
           {canDownloadBankFile && <DistributionBankFileButton batchId={batchId} />}
+          {canDownloadBankFile && <DistributionBankFileButton batchId={batchId} layout="information" variant="outline" label="Bank account information" />}
           {isStaff && approved && hasShares && <Button size="sm" onClick={transferLetter}>Share transfer letter</Button>}
           {canEditFeesOrSale && (
             <Button size="sm" variant="ghost" onClick={() => setShowEditors((v) => !v)}>
@@ -349,6 +350,7 @@ function DistributionDetail({ batchId, fundId, mode, isStaff, onClose }: { batch
                   <div className="flex flex-wrap gap-2">
                     <DistributionBankFileButton batchId={batchId} paymentDate={g.date} variant="outline" label="Download wire instructions" />
                     <DistributionBankFileButton batchId={batchId} paymentDate={g.date} format="xlsx" variant="outline" label="Download Excel" />
+                    <DistributionBankFileButton batchId={batchId} paymentDate={g.date} layout="information" variant="outline" label="Bank account information" />
                   </div>
                 </div>
               ))}
@@ -443,6 +445,7 @@ function DistributionDetail({ batchId, fundId, mode, isStaff, onClose }: { batch
                     <div className="flex flex-wrap gap-2">
                       <DistributionBankFileButton batchId={batchId} variant="outline" lineIds={pickedIds} label="Download bank file for selected" />
                       <DistributionBankFileButton batchId={batchId} variant="outline" lineIds={pickedIds} format="xlsx" label="Download Excel for selected" />
+                      <DistributionBankFileButton batchId={batchId} variant="outline" lineIds={pickedIds} layout="information" label="Bank account information for selected" />
                     </div>
                   )}
                 </div>

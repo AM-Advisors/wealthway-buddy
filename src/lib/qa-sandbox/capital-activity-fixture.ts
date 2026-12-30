@@ -70,7 +70,7 @@ export function handleQaCapitalActivity(fn: string, data: any, role: string): un
         ["Jordan Example", "Fictional Bank", "0000", "2000.00"],
         ["Example Family Trust", "Fictional Bank", "0000", "1000.00"],
       ];
-      return { filename: "fictional-distribution-bank-file.csv", count: draftRows.length, skipped: 0, bankRows, csv: bankRows.map((r) => r.join(",")).join("\n") };
+      return { filename: "fictional-distribution-bank-file.csv", count: draftRows.length, skipped: 0, bankRows, infoRows: [["Beneficiary name", "Beneficiary address", "Bank name", "Bank address", "ABA routing number", "Account number", "Account type", "Wire amount", "Payment reference", "For Further Credit (FFC)", "Notes"]], csv: bankRows.map((r) => r.join(",")).join("\n") };
     }
     case "setDistributionPayoutTimingFn": {
       notInvestor(role);

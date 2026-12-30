@@ -4,6 +4,7 @@
  * sheets/files and records what people confirm they did outside Harmonious.
  */
 import { alignedName, beneficiaryDiffers } from "@/lib/distribution-alignment";
+import { BANK_INFORMATION_HEADER, bankInformationRow } from "@/lib/distribution-bank-information";
 import { csvSafeCell } from "@/lib/csv-safe";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import {
@@ -451,9 +452,33 @@ export async function distributionBankFile(userId: string, batchId: string, line
     const d = destinationFromRow(instrById.get(String(l.payment_instruction_id)));
     return [d.beneficiaryName ?? l.display_name, d.bankName, d.routingNumber ?? d.swift, d.accountNumber ?? d.custodianAccount, d.method, (Number(l.net_cents) / 100).toFixed(2), `DIST ${String(batch.batch_number ?? batchId).slice(0, 12)}`].map((value) => String(value ?? ""));
   })];
+  // Bank account information sheet: the fields a bank asks for on an outgoing wire.
+  const profileIds = [...new Set(rows.map((l) => l.investment_profile_id ?? instrById.get(String(l.payment_instruction_id))?.investment_profile_id).filter(Boolean).map(String))];
+  const { data: profiles, error: profileError } = profileIds.length
+    ? await db().from("investment_profiles").select("id, address_line1, address_line2, city, region, postal_code, country").in("id", profileIds)
+    : { data: [], error: null };
+  if (profileError) fail("Could not load the investors' addresses.");
+  const profileById = new Map(((profiles ?? []) as any[]).map((p) => [String(p.id), p]));
+  const { data: funds } = await db().from("offerings").select("id, name").in("id", [String(batch.offering_id)]);
+  const fundName = ((funds ?? []) as any[])[0]?.name as string | undefined;
+  const reference = `Distribution${fundName ? `, ${fundName}` : ""}`;
+  const infoRows: string[][] = [[...BANK_INFORMATION_HEADER], ...rows.map((l) => {
+    const instr = instrById.get(String(l.payment_instruction_id));
+    const d = destinationFromRow(instr);
+    const secured = (instr?.secured_details ?? {}) as Record<string, string | null>;
+    const p = profileById.get(String(l.investment_profile_id ?? instr?.investment_profile_id ?? ""));
+    return bankInformationRow({
+      beneficiaryName: d.beneficiaryName, fallbackName: l.display_name ?? null,
+      address: p ? { line1: p.address_line1, line2: p.address_line2, city: p.city, region: p.region, postalCode: p.postal_code, country: p.country } : null,
+      bankName: d.bankName, bankAddress: secured["bankAddress"] ?? null,
+      routingNumber: d.routingNumber, swift: d.swift, accountNumber: d.accountNumber, custodianAccount: d.custodianAccount,
+      accountType: secured["accountType"] ?? null, furtherCredit: secured["furtherCredit"] ?? null,
+      method: d.method, netCents: Number(l.net_cents ?? 0), reference,
+    });
+  })];
   const lines = bankRows.slice(1).map((row) => row.map(esc).join(","));
   const suffix = paymentDate ? `-${paymentDate}` : lineIds && lineIds.length ? "-group" : "";
-  return { filename: `distribution-${String(batch.batch_number ?? batchId).slice(0, 12)}-bank-file${suffix}.csv`, csv: [header.map(esc).join(","), ...lines].join("\n"), bankRows, count: rows.length, skipped };
+  return { filename: `distribution-${String(batch.batch_number ?? batchId).slice(0, 12)}-bank-file${suffix}.csv`, csv: [header.map(esc).join(","), ...lines].join("\n"), bankRows, infoRows, count: rows.length, skipped };
 }
 
 /** Record a custodian/transfer agent instruction or confirmation for one investor's shares. */
