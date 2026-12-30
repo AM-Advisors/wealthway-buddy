@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { format } from "date-fns";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { DistributionHoldBadge, useDistributionInfoRequests } from "@/components/distribution-info-requests";
@@ -28,7 +29,7 @@ import { InlinePayoutDatePicker, PayoutTimingCard, PayoutTimingFields, timingVal
 import { OnboardingDistributionGuideLink } from "@/components/help/guide-link";
 import { Checkbox } from "@/components/ui/checkbox";
 import { DistributionBankFileButton } from "@/components/distribution-bank-file-button";
-import { isPayoutTiming, payoutGroupLabel, payoutTimingSummary } from "@/lib/distribution-payout-timing";
+import { formatPayoutDate, isPayoutTiming, payoutDateGroups, payoutGroupLabel, payoutTimingSummary } from "@/lib/distribution-payout-timing";
 import { BankInstructionsPanel } from "@/components/bank-instructions-panel";
 import { ConfirmPayoutDetails } from "@/components/confirm-payout-details";
 
@@ -228,6 +229,9 @@ function DistributionDetail({ batchId, fundId, mode, isStaff, onClose }: { batch
   });
   const canGroup = q.data.canSetTiming;
   const canSeeBank = q.data.canRunDistribution || q.data.canEnterDetails;
+  const canDownloadBankFile = q.data.canRunDistribution && ["approved", "executing"].includes(b.status) && hasCash;
+  const payoutLines = rows.map((r) => ({ id: r.lineId, netCents: r.cashCents > 0 ? r.netCents : 0, bankReady: r.destinationVerified, choice: r.payoutDateChoice, group: r.payoutGroup, paid: r.actualSentDates.length > 0 || ["submitted", "confirmed"].includes(r.paymentState) }));
+  const wireDateGroups = canDownloadBankFile ? payoutDateGroups({ timing: b.payoutTiming, dates: b.payoutDates, today: format(new Date(), "yyyy-MM-dd"), approved, lines: payoutLines }) : [];
   const pickable = filteredRows.filter((r) => !isRowPaid(r));
   const pickedRows = rows.filter((r) => picked.has(r.lineId) && !isRowPaid(r));
   const pickedIds = pickedRows.map((r) => r.lineId);
@@ -316,7 +320,7 @@ function DistributionDetail({ batchId, fundId, mode, isStaff, onClose }: { batch
           <SheetPdfButton b={b} rows={rows} hasCash={hasCash} hasShares={hasShares} deductions={deductions} extra={{ fundName: q.data.fundName, carry: q.data.carry, approvals: q.data.approvals }} />
           {hasCash && <StatementsButton b={b} rows={rows} deductions={deductions} extra={{ fundName: q.data.fundName, carry: q.data.carry, approvals: q.data.approvals }} />}
           <Button size="sm" variant="outline" onClick={exportSheet}>Excel</Button>
-          {q.data.canRunDistribution && ["approved", "executing"].includes(b.status) && hasCash && <DistributionBankFileButton batchId={batchId} />}
+          {canDownloadBankFile && <DistributionBankFileButton batchId={batchId} />}
           {isStaff && approved && hasShares && <Button size="sm" onClick={transferLetter}>Share transfer letter</Button>}
           {canEditFeesOrSale && (
             <Button size="sm" variant="ghost" onClick={() => setShowEditors((v) => !v)}>
@@ -328,8 +332,27 @@ function DistributionDetail({ batchId, fundId, mode, isStaff, onClose }: { batch
           batch={b} approved={approved} canEdit={q.data.canSetTiming} onSaved={refresh}
           names={Object.fromEntries(rows.map((r) => [r.lineId, r.investor]))}
           onPickGroup={canGroup ? (ids) => { setPicked(new Set(ids)); setStageFilter("__picked__"); } : undefined}
-          lines={rows.map((r) => ({ id: r.lineId, netCents: r.cashCents > 0 ? r.netCents : 0, bankReady: r.destinationVerified, choice: r.payoutDateChoice, group: r.payoutGroup, paid: r.actualSentDates.length > 0 || ["submitted", "confirmed"].includes(r.paymentState) }))}
+          lines={payoutLines}
         />
+        {canDownloadBankFile && wireDateGroups.length > 0 && (
+          <section className="space-y-3 rounded-md border p-3" aria-label="Wire instructions by payment date">
+            <div>
+              <h3 className="text-sm font-semibold">Wire instructions by payment date</h3>
+              <p className="text-xs text-muted-foreground">Download one private bank file for each date. Only confirmed instructions are included, and no money is sent.</p>
+            </div>
+            <div className="grid gap-2 md:grid-cols-2">
+              {wireDateGroups.map((g) => (
+                <div key={g.date} className="flex flex-wrap items-center justify-between gap-3 rounded-md border p-3">
+                  <div>
+                    <p className="text-sm font-medium">{formatPayoutDate(g.date)}</p>
+                    <p className="text-xs text-muted-foreground">{g.lineIds.length} investor{g.lineIds.length === 1 ? "" : "s"} · {usd(g.totalCents)}</p>
+                  </div>
+                  <DistributionBankFileButton batchId={batchId} paymentDate={g.date} variant="outline" label="Download wire instructions" />
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
         {showEditors && isStaff && !approved && (b.kind === "cash"
           ? <DeductionsEditor batchId={batchId} cashCents={b.cashCents} deductions={deductions} feeCents={b.harmoniousFeeCents} feePaidOn={b.feePaidOn} saleShareCount={b.saleShareCount} salePricePerShare={b.salePricePerShare} onSaved={refresh} />
           : <FeeEditor batchId={batchId} feeCents={b.harmoniousFeeCents} paidOn={b.feePaidOn} saleShareCount={b.saleShareCount} salePricePerShare={b.salePricePerShare} showSale={hasCash} onSaved={refresh} />)}
@@ -414,7 +437,7 @@ function DistributionDetail({ batchId, fundId, mode, isStaff, onClose }: { batch
                   </div>
                   <Button size="sm" variant="outline" disabled={grouping || !groupDate} onClick={() => void applyGroup("date")}>Set date</Button>
                   <Button size="sm" variant="ghost" disabled={grouping} onClick={() => void applyGroup("clear")}>Remove from group</Button>
-                  {q.data.canRunDistribution && ["approved", "executing"].includes(b.status) && hasCash && (
+                  {canDownloadBankFile && (
                     <DistributionBankFileButton batchId={batchId} variant="outline" lineIds={pickedIds} label="Download bank file for selected" />
                   )}
                 </div>

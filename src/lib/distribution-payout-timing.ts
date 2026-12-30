@@ -110,14 +110,16 @@ const shortDate = (d: string) =>
  * Sort unpaid investors into what to do next. Being in a "ready" group means bank
  * details are confirmed; recording a payment still passes every existing check.
  */
-export function payoutGroups(input: {
+export type PayoutGroupsInput = {
   timing: string | null | undefined;
   dates?: readonly string[] | null | undefined;
   today: string;
   /** The distribution has its approval; before that nothing can be paid. */
   approved: boolean;
   lines: readonly PayoutLine[];
-}): PayoutGroup[] {
+};
+
+export function payoutGroups(input: PayoutGroupsInput): PayoutGroup[] {
   const unpaidOwed = input.lines.filter((l) => l.netCents > 0 && !l.paid);
   const total = (ls: readonly PayoutLine[]) => ls.reduce((s, l) => s + l.netCents, 0);
   const make = (key: string, heading: string, label: string, ls: readonly PayoutLine[], date?: string): PayoutGroup => ({
@@ -149,6 +151,28 @@ export function payoutGroups(input: {
     }
   }
   return [...out, ...timingGroups({ ...input, lines: input.lines.filter((l) => !taken.has(l.id)) })];
+}
+
+export type PayoutDateGroup = {
+  date: string;
+  lineIds: string[];
+  totalCents: number;
+};
+
+/** One downloadable list per planned payment date, combining the ready and waiting subgroups. */
+export function payoutDateGroups(input: PayoutGroupsInput): PayoutDateGroup[] {
+  const byDate = new Map<string, PayoutDateGroup>();
+  for (const group of payoutGroups(input)) {
+    if (!group.date || group.lineIds.length === 0) continue;
+    const existing = byDate.get(group.date);
+    if (existing) {
+      existing.lineIds.push(...group.lineIds);
+      existing.totalCents += group.totalCents;
+    } else {
+      byDate.set(group.date, { date: group.date, lineIds: [...group.lineIds], totalCents: group.totalCents });
+    }
+  }
+  return [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
 }
 
 /** What the team may do with the investors they ticked. A plan only: it never approves or pays. */

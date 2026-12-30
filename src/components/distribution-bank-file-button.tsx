@@ -10,14 +10,14 @@ import { deliverFile } from "@/lib/deliver-file";
  * Full payout instructions for an approved distribution. The server re-checks
  * Harmonious or exact-fund manager authority and records every download.
  */
-export function DistributionBankFileButton({ batchId, variant = "default", lineIds, label }: { batchId: string; variant?: "default" | "outline"; lineIds?: string[]; label?: string }) {
+export function DistributionBankFileButton({ batchId, variant = "default", lineIds, paymentDate, label }: { batchId: string; variant?: "default" | "outline"; lineIds?: string[]; paymentDate?: string; label?: string }) {
   const bankFile = useServerFn(distributionBankFileFn);
   const [busy, setBusy] = useState(false);
 
   async function download() {
     setBusy(true);
     try {
-      const r = await bankFile({ data: { batchId, lineIds: lineIds && lineIds.length ? lineIds : null } });
+      const r = await bankFile({ data: { batchId, lineIds: paymentDate ? null : (lineIds && lineIds.length ? lineIds : null), paymentDate: paymentDate ?? null } });
       await deliverFile(new Blob([r.csv], { type: "text/csv" }), r.filename);
       toast.success(`Bank file for ${r.count} payment${r.count === 1 ? "" : "s"}${r.skipped ? `, leaving out ${r.skipped} whose bank details are not confirmed yet` : ""}. Upload it to the bank yourself, then record each bank reference.`);
     } catch (e) {

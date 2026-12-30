@@ -10,7 +10,7 @@ import {
   proposeDistribution, distributionAuthority, distributionRole, destinationFromRow, distributionBatchRow, recordDistributionEvent,
 } from "@/lib/distributions.server";
 import { canActOnDistribution, clientOwnsWithholding } from "@/lib/distributions-model";
-import { isPayoutTiming, payoutTimingError, payoutTimingLockedReason, payoutTimingValues } from "@/lib/distribution-payout-timing";
+import { isPayoutTiming, payoutDateGroups, payoutTimingError, payoutTimingLockedReason, payoutTimingValues } from "@/lib/distribution-payout-timing";
 import { allocateShares, distributionFee, validateSetup, sheetApprovalSteps, type DistributionKind } from "@/lib/distributions-inkind-model";
 import type { DistributionType } from "@/lib/distributions-model";
 
@@ -381,7 +381,7 @@ export async function setShareDestination(userId: string, lineId: string, destin
 }
 
 /** Wire/ACH list for Harmonious or the exact-fund manager to upload to the bank themselves. Every download is logged. */
-export async function distributionBankFile(userId: string, batchId: string, lineIds?: string[] | null) {
+export async function distributionBankFile(userId: string, batchId: string, lineIds?: string[] | null, paymentDate?: string | null) {
   const batch = await distributionBatchRow(batchId);
   await distributionAuthority(userId, String(batch.offering_id), "execute");
   if (!["approved", "executing"].includes(String(batch.status))) fail("The bank file is available only after final approval.");
@@ -391,7 +391,40 @@ export async function distributionBankFile(userId: string, batchId: string, line
   const ready = (l: any) => Boolean(l.destination_verified && l.payment_instruction_id);
   let rows = cashRows;
   let skipped = 0;
-  if (lineIds && lineIds.length) {
+  if (paymentDate) {
+    if (lineIds?.length) fail("Choose either a payment date or selected investors.");
+    // Re-derive the date group on the server. The browser only chooses which date to download.
+    const paidIds = new Set<string>();
+    for (let offset = 0; ; ) {
+      const { data, error } = await db().from("distribution_payments")
+        .select("distribution_line_id").eq("batch_id", batchId)
+        .in("status", ["submitted", "confirmed"]).order("id").range(offset, offset + 499);
+      if (error) fail("Could not check which investors have already been paid.");
+      if (!data?.length) break;
+      for (const payment of data as any[]) paidIds.add(String(payment.distribution_line_id));
+      offset += data.length;
+    }
+    const groups = payoutDateGroups({
+      timing: (batch.payout_timing as string | null) ?? null,
+      dates: (batch.payout_dates as string[] | null) ?? [],
+      today: new Date().toISOString(),
+      approved: true,
+      lines: cashRows.map((l) => ({
+        id: String(l.id),
+        netCents: Number(l.net_cents ?? 0),
+        bankReady: Boolean(l.destination_verified),
+        paid: paidIds.has(String(l.id)) || ["submitted", "confirmed"].includes(String(l.payment_state)),
+        choice: (l.payout_date_choice as string | null) ?? null,
+        group: (l.payout_group as string | null) ?? null,
+      })),
+    });
+    const wanted = new Set(groups.find((g) => g.date === paymentDate)?.lineIds ?? []);
+    const chosen = cashRows.filter((l) => wanted.has(String(l.id)));
+    if (chosen.length === 0) fail("No unpaid investors are scheduled for that payment date.");
+    rows = chosen.filter(ready);
+    skipped = chosen.length - rows.length;
+    if (rows.length === 0) fail("None of the investors scheduled for that payment date has confirmed bank details yet. Confirm them before creating the bank file.");
+  } else if (lineIds && lineIds.length) {
     // A group: only the chosen investors, leaving out anyone whose bank details are not confirmed yet.
     const wanted = new Set(lineIds.map(String));
     const chosen = cashRows.filter((l) => wanted.has(String(l.id)));
@@ -404,8 +437,13 @@ export async function distributionBankFile(userId: string, batchId: string, line
     if (unverified.length) fail(`${unverified.length} investor(s) have no verified wire instructions. Verify them, or tick the ready investors and download the bank file for just that group.`);
   }
   await db().from("distribution_file_access").insert({ batch_id: batchId, file_kind: "bank_file", actor_user_id: userId });
-  if (lineIds && lineIds.length) {
-    await recordDistributionEvent({ offeringId: String(batch.offering_id), batchId, event: "distribution_bank_file_group_downloaded", detail: { lineIds: rows.map((l) => String(l.id)), skipped }, actorUserId: userId, actorRole: (await distributionRole(userId, String(batch.offering_id))).role });
+  if (paymentDate || (lineIds && lineIds.length)) {
+    await recordDistributionEvent({
+      offeringId: String(batch.offering_id), batchId,
+      event: paymentDate ? "distribution_bank_file_date_downloaded" : "distribution_bank_file_group_downloaded",
+      detail: { ...(paymentDate ? { paymentDate } : {}), lineIds: rows.map((l) => String(l.id)), skipped },
+      actorUserId: userId, actorRole: (await distributionRole(userId, String(batch.offering_id))).role,
+    });
   }
   const esc = csvSafeCell;
   const header = ["Beneficiary", "Bank", "Routing / SWIFT", "Account", "Method", "Amount (USD)", "Reference"];
@@ -413,7 +451,8 @@ export async function distributionBankFile(userId: string, batchId: string, line
     const d = destinationFromRow(instrById.get(String(l.payment_instruction_id)));
     return [d.beneficiaryName ?? l.display_name, d.bankName, d.routingNumber ?? d.swift, d.accountNumber ?? d.custodianAccount, d.method, (Number(l.net_cents) / 100).toFixed(2), `DIST ${String(batch.batch_number ?? batchId).slice(0, 12)}`].map(esc).join(",");
   });
-  return { filename: `distribution-${String(batch.batch_number ?? batchId).slice(0, 12)}-bank-file${lineIds && lineIds.length ? "-group" : ""}.csv`, csv: [header.map(esc).join(","), ...lines].join("\n"), count: rows.length, skipped };
+  const suffix = paymentDate ? `-${paymentDate}` : lineIds && lineIds.length ? "-group" : "";
+  return { filename: `distribution-${String(batch.batch_number ?? batchId).slice(0, 12)}-bank-file${suffix}.csv`, csv: [header.map(esc).join(","), ...lines].join("\n"), count: rows.length, skipped };
 }
 
 /** Record a custodian/transfer agent instruction or confirmation for one investor's shares. */

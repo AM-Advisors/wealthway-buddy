@@ -5,6 +5,7 @@ import {
   investorTimingLabel,
   normalizePayoutDates,
   payoutGroups,
+  payoutDateGroups,
   payoutTimingError,
   payoutTimingLockedReason,
   payoutTimingSummary,
@@ -325,6 +326,36 @@ describe("team payment groups", () => {
     expect(payoutGroupError({ action: "now", today: "2026-12-30", count: 0 })).toMatch(/Tick/);
     expect(payoutGroupError({ action: "date", date: "2027-01-05", today: "2026-12-30", count: 1 })).toBeNull();
     expect(payoutGroupError({ action: "now", today: "2026-12-30", count: 3 })).toBeNull();
+  });
+  it("combines each date's ready and waiting investors for one wire download", () => {
+    const groups = payoutDateGroups({
+      timing: "as_ready", today: "2026-12-30", approved: true,
+      lines: [
+        { id: "ready", netCents: 100_00, bankReady: true, paid: false, choice: "2027-01-05" },
+        { id: "waiting", netCents: 200_00, bankReady: false, paid: false, choice: "2027-01-05" },
+        { id: "later", netCents: 400_00, bankReady: true, paid: false, choice: "2027-01-06" },
+        { id: "paid", netCents: 800_00, bankReady: true, paid: true, choice: "2027-01-05" },
+        { id: "now", netCents: 1_600_00, bankReady: true, paid: false, group: "now", choice: "2027-01-05" },
+      ],
+    });
+    expect(groups).toEqual([
+      { date: "2027-01-05", lineIds: ["ready", "waiting"], totalCents: 300_00 },
+      { date: "2027-01-06", lineIds: ["later"], totalCents: 400_00 },
+    ]);
+  });
+  it("uses the next set date for ready investors who have not chosen one", () => {
+    const groups = payoutDateGroups({
+      timing: "set_dates", dates: ["2027-01-05", "2027-01-06"], today: "2027-01-01", approved: true,
+      lines: [
+        { id: "default", netCents: 100_00, bankReady: true, paid: false },
+        { id: "chosen", netCents: 200_00, bankReady: true, paid: false, choice: "2027-01-06" },
+        { id: "waiting", netCents: 400_00, bankReady: false, paid: false },
+      ],
+    });
+    expect(groups).toEqual([
+      { date: "2027-01-05", lineIds: ["default"], totalCents: 100_00 },
+      { date: "2027-01-06", lineIds: ["chosen"], totalCents: 200_00 },
+    ]);
   });
   it("labels the investor's row", () => {
     expect(payoutGroupLabel({ group: "now", choice: null })).toBe("Paying now");
