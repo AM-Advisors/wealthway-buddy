@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { payoutConfirmError, payoutWaitingPeriodWaived } from "./payout-details-confirm";
+import { payoutConfirmError, payoutLineBelongs, payoutWaitingPeriodWaived } from "./payout-details-confirm";
 
 const base = { method: "phone_call", note: "Read back the last four digits", actorUserId: "manager-1", investorUserId: "investor-2", hasPending: true };
 
@@ -47,5 +47,20 @@ describe("releasing a payment hold", () => {
     expect(src).not.toMatch(/only Harmonious can release this payment hold/);
     expect(src).toMatch(/overrideReasonProblem\(reason\)/);
     expect(src).toMatch(/ownInvestmentError\(actor\.userId, held\?\.investor_user_id/);
+  });
+});
+
+describe("confirmed details reach the investor's distribution line", () => {
+  const investment = { investorUserId: "login-1", profileId: "profile-1" };
+  it("finds a line recorded before the investor had a sign-in", () => {
+    expect(payoutLineBelongs({ investor_user_id: null, investment_profile_id: "profile-1" }, investment)).toBe(true);
+  });
+  it("never puts one account's details on the same person's other account", () => {
+    expect(payoutLineBelongs({ investor_user_id: "login-1", investment_profile_id: "profile-2" }, investment)).toBe(false);
+  });
+  it("uses the sign-in only when the line carries no profile", () => {
+    expect(payoutLineBelongs({ investor_user_id: "login-1", investment_profile_id: null }, investment)).toBe(true);
+    expect(payoutLineBelongs({ investor_user_id: "login-2", investment_profile_id: null }, investment)).toBe(false);
+    expect(payoutLineBelongs({ investor_user_id: null, investment_profile_id: null }, { investorUserId: null, profileId: "profile-1" })).toBe(false);
   });
 });

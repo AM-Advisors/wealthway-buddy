@@ -20,3 +20,17 @@ export function payoutWaitingPeriodWaived(input: { coolingOffUntil: string | nul
   if (!input.coolingOffUntil || new Date(input.coolingOffUntil).getTime() <= new Date(input.nowIso).getTime()) return false;
   return Boolean(input.enteredBy) && input.enteredBy !== input.confirmedBy;
 }
+
+/**
+ * Whether a distribution line is this investment's line. The investment's own profile decides,
+ * so a person with two accounts in one fund never has one account's bank details put on the other.
+ * The sign-in is used only for a line that carries no profile.
+ */
+export function payoutLineBelongs(
+  line: { investor_user_id?: string | null; investment_profile_id?: string | null },
+  investment: { investorUserId: string | null; profileId: string | null },
+): boolean {
+  const lineProfile = line.investment_profile_id ? String(line.investment_profile_id) : null;
+  if (lineProfile) return Boolean(investment.profileId) && lineProfile === investment.profileId;
+  return Boolean(investment.investorUserId) && String(line.investor_user_id ?? "") === investment.investorUserId;
+}

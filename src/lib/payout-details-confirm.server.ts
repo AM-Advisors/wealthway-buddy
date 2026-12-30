@@ -3,7 +3,7 @@
  * Harmonious, or the fund's own manager, records how the details were checked. Nothing is sent
  * or paid here; final approval and recording a payment remain their own steps.
  */
-import { payoutConfirmError, payoutWaitingPeriodWaived } from "@/lib/payout-details-confirm";
+import { payoutConfirmError, payoutLineBelongs, payoutWaitingPeriodWaived } from "@/lib/payout-details-confirm";
 
 const db = async () => (await import("@/integrations/supabase/client.server")).supabaseAdmin as any;
 const OPEN = ["pending_verification", "pending_review"];
@@ -80,9 +80,11 @@ export async function confirmPayoutDetails(userId: string, input: { onboardingId
     }).eq("id", change.id);
   }
   // Open payment lines for this investor in this fund now use the confirmed details. Approved distributions stay frozen.
-  let lq = s.d.from("distribution_lines").select("id, batch_id, payment_state").eq("offering_id", s.ob.offering_id);
-  lq = s.owner ? lq.eq("investor_user_id", s.owner) : lq.is("investor_user_id", null).eq("investment_profile_id", s.profile);
-  const { data: lines } = await lq;
+  // A line can be recorded before the investor had a sign-in, so it is found by the investment's own profile first.
+  let lq = s.d.from("distribution_lines").select("id, batch_id, payment_state, investor_user_id, investment_profile_id").eq("offering_id", s.ob.offering_id);
+  lq = s.owner && s.profile ? lq.or(`investment_profile_id.eq.${s.profile},investor_user_id.eq.${s.owner}`) : s.owner ? lq.eq("investor_user_id", s.owner) : lq.eq("investment_profile_id", s.profile);
+  const { data: found } = await lq;
+  const lines = ((found ?? []) as any[]).filter((l) => payoutLineBelongs(l, { investorUserId: s.owner, profileId: s.profile }));
   const batchIds = [...new Set(((lines ?? []) as any[]).map((l) => String(l.batch_id)))];
   const { data: batches } = batchIds.length ? await s.d.from("distribution_batches").select("id, status").in("id", batchIds) : { data: [] as any[] };
   const open = new Set(((batches ?? []) as any[]).filter((b) => !LOCKED_BATCH.includes(String(b.status))).map((b) => String(b.id)));
