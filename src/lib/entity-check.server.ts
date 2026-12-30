@@ -97,11 +97,14 @@ async function listedPeople(d: any, profileId: string) {
     .eq("profile_id", profileId).neq("status", "removed");
   const rows = ((rels ?? []) as any[]).filter((r) => r.persons && !r.persons.merged_into_person_id);
   const personIds = [...new Set(rows.map((r) => String(r.persons.id)))];
-  const { data: checks } = personIds.length
-    ? await d.from("account_identity_checks").select("person_id, status, created_at").in("person_id", personIds).order("created_at", { ascending: false })
-    : { data: [] };
+  // Same lookup as the investor record: the person record or the person's own login.
+  const { loginChecksByPerson } = await import("@/lib/distribution-identity.server");
+  const byPerson = await loginChecksByPerson(personIds);
   const newest = new Map<string, string>();
-  for (const c of (checks ?? []) as any[]) if (c.person_id && !newest.has(String(c.person_id)) && !["", "not_started", "pending", "in_progress", "started"].includes(String(c.status ?? ""))) newest.set(String(c.person_id), String(c.status));
+  for (const [pid, list] of byPerson) {
+    const decided = list.find((c) => !["", "not_started", "pending", "in_progress", "started"].includes(String(c.status ?? "")));
+    if (decided) newest.set(pid, String(decided.status));
+  }
   return rows.map((r) => {
     const login = newest.get(String(r.persons.id));
     const status = login === "approved" ? "approved" : String(r.persons.kyc_status ?? "not_started");

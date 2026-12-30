@@ -1411,11 +1411,8 @@ async function identityEvidenceForLine(line: any, batch: any, taxForms?: Distrib
           .select("kyc_status, kyc_verified_at, identity_verified_at")
           .eq("id", onboarding.person_id)
           .maybeSingle(),
-        db()
-          .from("account_identity_checks")
-          .select("status, decided_at, created_at")
-          .eq("person_id", onboarding.person_id)
-          .order("created_at", { ascending: false }),
+        // Same lookup as the investor record: the person record or the person's own login.
+        import("@/lib/distribution-identity.server").then(async (m) => ({ data: (await m.loginChecksByPerson([String(onboarding.person_id)])).get(String(onboarding.person_id)) ?? [] })),
       ]);
       const latest = (kind: string) => ((checks ?? []) as any[]).find((c) => String(c.check_kind) === kind);
       const identity = latest("identity");
@@ -3734,7 +3731,7 @@ export async function infoStateForBatch(batch: any, lines: any[]) {
   const [checks, persons, loginChecks, taxUploads] = await Promise.all([
     personIds.length ? db().from("identity_check_results").select("person_id, check_kind, harmonious_status, evaluated_at").in("person_id", personIds).eq("check_kind", "identity").order("evaluated_at", { ascending: false }) : none,
     personIds.length ? db().from("persons").select("id, email, kyc_status, kyc_verified_at, identity_verified_at").in("id", personIds) : none,
-    personIds.length ? db().from("account_identity_checks").select("person_id, status, decided_at, created_at").in("person_id", personIds).order("created_at", { ascending: false }) : none,
+    import("@/lib/distribution-identity.server").then((m) => m.loginChecksByPerson(personIds)),
     obIds.length ? db().from("investor_documents").select("id, onboarding_id, investment_profile_id, user_id, prepared_for_person_id, doc_kind, review_status, file_name").in("onboarding_id", obIds).eq("doc_kind", "tax_form").order("uploaded_at", { ascending: false }) : none,
   ]);
   const uploadsByOnboarding = new Map<string, TaxUpload[]>();
@@ -3795,7 +3792,7 @@ export async function infoStateForBatch(batch: any, lines: any[]) {
           person?.kyc_status,
           person?.kyc_verified_at ?? person?.identity_verified_at,
         ),
-        ((loginChecks.data ?? []) as any[]).filter((c) => personId && String(c.person_id) === String(personId)),
+        personId ? loginChecks.get(String(personId)) ?? [] : [],
       ),
     });
     return { line: l, items, personEmail: personId ? emailByPerson.get(String(personId)) ?? null : null, onboardingId: onboarding ? String(onboarding.id) : null };

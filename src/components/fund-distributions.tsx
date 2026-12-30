@@ -172,7 +172,8 @@ function DistributionDetail({ batchId, fundId, mode, isStaff, onClose }: { batch
   const load = useServerFn(distributionSheetFn);
   const setDest = useServerFn(setShareDestinationFn);
   const recordTransfer = useServerFn(recordShareTransferFn);
-  const q = useQuery({ queryKey: ["distribution-sheet", batchId], queryFn: () => load({ data: { batchId } }) });
+  // Bank details and identity can be confirmed on other screens, so reopening this one reloads it.
+  const q = useQuery({ queryKey: ["distribution-sheet", batchId], queryFn: () => load({ data: { batchId } }), refetchOnMount: "always", refetchOnWindowFocus: true });
   // Confirmed bank details also change who still needs information and what each row can do.
   const refresh = () => {
     q.refetch();
@@ -213,7 +214,7 @@ function DistributionDetail({ batchId, fundId, mode, isStaff, onClose }: { batch
   const needsInfoCount = infoRequests.open ? infoRequests.rows.length : rows.filter((r) => !isRowPaid(r) && rowNeedsInfo(r)).length;
   const readyCount = rows.filter((r) => !isRowPaid(r) && !rowNeedsInfo(r)).length;
   const filteredRows = rows.filter((r) => {
-    if (search.trim() && !r.investor.toLowerCase().includes(search.trim().toLowerCase())) return false;
+    if (search.trim() && !`${r.investor} ${r.shownName ?? ""}`.toLowerCase().includes(search.trim().toLowerCase())) return false;
     if (stageFilter === "__needs_info__" && !rowNeedsInfo(r)) return false;
     else if (stageFilter === "__ready__" && (isRowPaid(r) || rowNeedsInfo(r))) return false;
     else if (stageFilter === "__paid__" && !isRowPaid(r)) return false;
@@ -441,10 +442,12 @@ function DistributionDetail({ batchId, fundId, mode, isStaff, onClose }: { batch
                     <div className={`grid grid-cols-1 gap-2 md:items-start md:gap-3 ${setDates ? "md:grid-cols-[minmax(0,1.35fr)_minmax(0,1.15fr)_minmax(0,1.6fr)_10.5rem]" : "md:grid-cols-[minmax(0,1.4fr)_minmax(0,1.15fr)_minmax(0,1.8fr)]"}`}>
                     <div className="min-w-0 space-y-1">
                       <div className="flex items-start gap-2">
-                        {canGroup && !paid && <Checkbox className="mt-0.5" checked={picked.has(r.lineId)} onCheckedChange={(v) => togglePick(r.lineId, v === true)} aria-label={`Select ${r.investor}`} />}
-                        <p className="min-w-0 font-medium leading-snug">{r.investor}</p>
+                        {canGroup && !paid && <Checkbox className="mt-0.5" checked={picked.has(r.lineId)} onCheckedChange={(v) => togglePick(r.lineId, v === true)} aria-label={`Select ${r.shownName ?? r.investor}`} />}
+                        <p className="min-w-0 font-medium leading-snug">{r.shownName ?? r.investor}</p>
                       </div>
                       <div className="flex flex-wrap items-center gap-1.5">
+                        {r.accountName && <Badge variant="outline" title="The name saved on this distribution. The name above is from the approved ID.">Account: {r.accountName}</Badge>}
+                        {r.holderDiffers && <Badge variant="outline" className="border-amber-500 text-amber-700" title="Confirm this is the investor's own account before paying.">Bank account in the name of {r.holderDiffers}</Badge>}
                         {!paid && payoutGroupLabel({ group: r.payoutGroup, choice: setDates ? null : r.payoutDateChoice }) && <Badge variant="secondary">{payoutGroupLabel({ group: r.payoutGroup, choice: setDates ? null : r.payoutDateChoice })}</Badge>}
                         <Badge variant={wsLine?.stage === "exception" ? "destructive" : "outline"} className="capitalize">
                           {wsLine?.stageLabel ?? r.paymentState.replaceAll("_", " ")}

@@ -51,6 +51,8 @@ export function ConfirmPayoutDetails({ onboardingId, onConfirmed, hideFullView =
         : "Bank details confirmed. No payment was sent.");
       setMethod(""); setNote("");
       await qc.invalidateQueries({ queryKey: payoutDetailsKey(onboardingId) });
+      // The same confirmation shows on the fund's distribution, wherever it was made.
+      for (const key of ["distribution-sheet", "distributions-workspace", "distribution-info-status", "fund-distributions"]) void qc.invalidateQueries({ queryKey: [key] });
       onConfirmed?.();
     } catch (e) { toast.error((e as Error).message); } finally { setBusy(false); }
   }

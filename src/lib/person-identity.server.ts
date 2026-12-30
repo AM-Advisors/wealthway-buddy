@@ -26,8 +26,12 @@ export async function approvedPersonVerification(personId: string | null): Promi
     .order("completed_at", { ascending: false }).limit(1);
   const kv = (k ?? [])[0];
   if (kv) return { fullName: kv.verified_full_name ?? null, documentCountry: kv.document_issuing_country ?? null };
-  const { data: a } = await db().from("account_identity_checks").select("decision_summary, review_details")
-    .eq("person_id", personId).eq("status", "approved").order("decided_at", { ascending: false }).limit(1);
+  // The login check is the person's identity check: read it from the person record or the person's own login.
+  const { data: owner } = await db().from("persons").select("user_id").eq("id", personId).maybeSingle();
+  const ownLogin = (owner as any)?.user_id ? String((owner as any).user_id) : null;
+  const { data: a } = await db().from("account_identity_checks").select("person_id, user_id, decision_summary, review_details")
+    .or([`person_id.eq.${personId}`, ownLogin ? `and(user_id.eq.${ownLogin},person_id.is.null)` : null].filter(Boolean).join(","))
+    .eq("status", "approved").order("decided_at", { ascending: false }).limit(1);
   const ac = (a ?? [])[0];
   if (!ac) return null;
   const doc = ac.review_details?.idDocument ?? {};

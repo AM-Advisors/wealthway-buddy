@@ -3,6 +3,8 @@
  * Pure rules only. It reports where records disagree (step shown, money, bank lines, identity,
  * investor type, distribution) and what is still open. It never changes, approves or sends anything.
  */
+import { alignedName } from "@/lib/distribution-alignment";
+
 export type CheckInvestment = {
   onboardingId: string;
   name: string;
@@ -30,11 +32,13 @@ export type CheckInvestment = {
   blocks: string[];
   openItems: string[];
   /** This investor's line on the fund's current distribution, when there is one. */
-  distribution: { basisCents: number; grossCents: number } | null;
+  distribution: { basisCents: number; grossCents: number; name?: string | null } | null;
+  /** The name on this person's approved ID, when one is on file. */
+  verifiedName?: string | null;
 };
 
 export type CheckGroupKey =
-  | "distribution_basis" | "blocked" | "amount_differs" | "bank_missing" | "bank_differs" | "identity_not_counted"
+  | "distribution_basis" | "distribution_name" | "blocked" | "amount_differs" | "bank_missing" | "bank_differs" | "identity_not_counted"
   | "type_unclear" | "couple_incomplete" | "trust_unanswered" | "company_not_checked" | "step_behind" | "todo_stale"
   | "no_signed_paper" | "no_login" | "no_email";
 
@@ -47,6 +51,7 @@ export const TODO_STALE_MS = 2 * 24 * 3_600_000;
 
 const GROUPS: { key: CheckGroupKey; title: string; explain: string; kind: "misaligned" | "missing" }[] = [
   { key: "distribution_basis", kind: "misaligned", title: "Distribution amount does not match money received", explain: "The current distribution is calculated on a different amount than this investment shows as received." },
+  { key: "distribution_name", kind: "misaligned", title: "Distribution name differs from the approved ID", explain: "The name saved on the current distribution is not the name on this investor's approved ID. Screens show the ID name; the saved name is kept as history." },
   { key: "blocked", kind: "misaligned", title: "Blocked", explain: "An open issue is stopping this investment until a person resolves it." },
   { key: "amount_differs", kind: "misaligned", title: "First amount differs from money received", explain: "The amount first entered is not the amount received. The commitment is the amount that counts." },
   { key: "bank_missing", kind: "misaligned", title: "Money received with no bank line", explain: "Money shows as received but no bank line is attached as proof." },
@@ -72,6 +77,10 @@ export function findingsFor(i: CheckInvestment, nowMs: number): [CheckGroupKey, 
   const out: [CheckGroupKey, string][] = [];
   const funded = i.fundedCents > 0;
   if (i.distribution && i.distribution.basisCents !== i.fundedCents) out.push(["distribution_basis", `Distribution uses ${usd(i.distribution.basisCents)} (pays ${usd(i.distribution.grossCents)}); money received is ${usd(i.fundedCents)}.`]);
+  if (i.distribution?.name) {
+    const shown = alignedName(i.distribution.name, i.verifiedName, i.profileType);
+    if (shown.accountName) out.push(["distribution_name", `Distribution says "${shown.accountName}"; approved ID says "${shown.name}".`]);
+  }
   for (const b of i.blocks) out.push(["blocked", b]);
   if (funded && i.requestedCents !== null && i.requestedCents !== i.fundedCents) {
     out.push(["amount_differs", `First amount ${usd(i.requestedCents)}, commitment ${i.commitmentCents === null ? "not recorded" : usd(i.commitmentCents)}, received ${usd(i.fundedCents)}.`]);

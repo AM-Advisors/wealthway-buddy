@@ -48,6 +48,25 @@ async function logEvent(c: any, event: string, from: string | null, to: string |
   await db().from("account_identity_check_events").insert({ check_id: c.id, user_id: c.user_id, event, from_status: from, to_status: to, note, actor_user_id: actor });
 }
 
+/**
+ * An approved check saved under a login is attached to that login's person record, only when the
+ * login has exactly one live person. Keeps every screen reading the same approval. Logged.
+ */
+async function attachApprovedCheckToPerson(c: any, actor: string | null): Promise<string | null> {
+  if (c.person_id) return String(c.person_id);
+  if (!c.user_id) return null;
+  try {
+    const { data } = await db().from("persons").select("id, merged_into_person_id").eq("user_id", c.user_id).limit(5);
+    const { onlyPersonFor } = await import("@/lib/distribution-alignment");
+    const personId = onlyPersonFor((data ?? []) as any[]);
+    if (!personId) return null;
+    const { error } = await db().from("account_identity_checks").update({ person_id: personId, updated_at: now() }).eq("id", c.id).is("person_id", null);
+    if (error) return null;
+    await logEvent(c, "person_linked", "approved", "approved", actor, "Attached to the login's only person record");
+    return personId;
+  } catch (e) { console.error("[account-kyc] person link", e instanceof Error ? e.message : String(e)); return null; }
+}
+
 export async function accountKycStatus(uid: string) {
   const [r, l] = await Promise.all([roles(uid), latest(uid)]);
   let state = resolveGate({ roles: r, grandfathered: false, latest: (l?.status ?? null) as AccountCheckStatus | null });
@@ -144,6 +163,7 @@ export async function applyAccountDecision(c: any, decision: Record<string, any>
   await logEvent(c, "provider_decision", c.status, to, null, selfDupNote);
   if (c.status === "review") await emailReviewOutcome(c, to, null);
   if (to === "approved") {
+    c.person_id = await attachApprovedCheckToPerson(c, null);
     try { const { fanOutPersonIdentity } = await import("@/lib/person-identity.server"); await fanOutPersonIdentity(c.person_id ?? null, c.session_id ? String(c.session_id) : null, null); }
     catch (e) { console.error("[account-kyc] fan-out", e instanceof Error ? e.message : String(e)); }
   }
@@ -251,6 +271,7 @@ export async function decideAccountCheck(uid: string, checkId: string, action: "
   await db().from("account_identity_checks").update({ status: to, decided_by: uid, decided_at: now(), decision_note: note?.trim() || null, updated_at: now() }).eq("id", checkId);
   await logEvent(c, `${scope ? "manager" : "staff"}_${action}`, c.status, to, uid, note?.trim() || null);
   await emailReviewOutcome(c, to, action === "approve" ? null : note?.trim() || null);
+  if (action === "approve") c.person_id = await attachApprovedCheckToPerson(c, uid);
   if (c.session_id && action !== "send_back") {
     const { pushDiditSessionStatus } = await import("@/lib/didit.server");
     await pushDiditSessionStatus(String(c.session_id), action === "approve" ? "Approved" : "Declined", note);

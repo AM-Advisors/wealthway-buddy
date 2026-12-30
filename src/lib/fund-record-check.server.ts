@@ -48,8 +48,9 @@ export async function fundRecordCheckView(userId: string, fundId: string) {
     d.from("distribution_batches").select("id, title, version, status, total_gross_cents").eq("offering_id", fundId).is("superseded_at", null).is("cancelled_at", null).is("completed_at", null).order("created_at", { ascending: false }).limit(1),
   ]);
   const batch = ((batches ?? []) as any[])[0] ?? null;
-  const { data: distLines } = batch ? await d.from("distribution_lines").select("investment_profile_id, contributed_cents, gross_cents").eq("batch_id", batch.id).limit(5000) : { data: [] };
+  const { data: distLines } = batch ? await d.from("distribution_lines").select("investment_profile_id, contributed_cents, gross_cents, display_name").eq("batch_id", batch.id).limit(5000) : { data: [] };
 
+  const verifiedNames = await (await import("@/lib/distribution-identity.server")).verifiedNamesByPerson(personIds).catch(() => new Map<string, string>());
   const profile = new Map(profiles.map((p) => [String(p.id), p]));
   const person = new Map(persons.map((p) => [String(p.id), p]));
   const checked = new Set(checks.map((c) => String(c.user_id)));
@@ -82,7 +83,8 @@ export async function fundRecordCheckView(userId: string, fundId: string) {
       todoRefreshedAt: sm?.computed_at ?? null,
       blocks: list.filter((c) => c?.state === "blocked" && text(c?.reason)).map((c) => String(c.reason)),
       openItems: list.filter((c) => c?.state && c.state !== "done" && c.key !== "acceptance" && c.key !== "exceptions").map((c) => String(c.label)),
-      distribution: line ? { basisCents: Number(line.contributed_cents ?? 0), grossCents: Number(line.gross_cents ?? 0) } : null,
+      distribution: line ? { basisCents: Number(line.contributed_cents ?? 0), grossCents: Number(line.gross_cents ?? 0), name: line.display_name ?? null } : null,
+      verifiedName: r.person_id ? verifiedNames.get(String(r.person_id)) ?? null : null,
     };
   });
   return {

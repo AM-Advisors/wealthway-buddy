@@ -3,6 +3,7 @@
  * distribution batch/line engine. Never moves money or shares: it prepares
  * sheets/files and records what people confirm they did outside Harmonious.
  */
+import { alignedName, beneficiaryDiffers } from "@/lib/distribution-alignment";
 import { csvSafeCell } from "@/lib/csv-safe";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import {
@@ -274,7 +275,7 @@ export async function distributionSheet(userId: string, batchId: string) {
   });
   // Which investment each line belongs to, and whether bank details are waiting for Harmonious verification.
   const [{ data: sheetObs }, { data: pending }] = await Promise.all([
-    db().from("investor_onboardings").select("id, investor_user_id, investment_profile_id, position_id").eq("offering_id", offeringId).is("removed_at", null).is("merged_into_onboarding_id", null),
+    db().from("investor_onboardings").select("id, person_id, investor_user_id, investment_profile_id, position_id").eq("offering_id", offeringId).is("removed_at", null).is("merged_into_onboarding_id", null),
     db().from("investor_payment_instructions").select("investor_user_id, investment_profile_id").or(`offering_id.eq.${offeringId},offering_id.is.null`).eq("status", "pending_verification").is("revoked_at", null),
   ]);
   const onboardingFor = (l: any): string | null => {
@@ -283,6 +284,21 @@ export async function distributionSheet(userId: string, batchId: string) {
       (l.investment_profile_id && String(x.investment_profile_id ?? "") === String(l.investment_profile_id)) ||
       (l.investor_user_id && String(x.investor_user_id ?? "") === String(l.investor_user_id)));
     return o ? String(o.id) : null;
+  };
+  // The investor's name as their own record shows it: an individual's approved ID name, with the
+  // name stored on this distribution kept beside it. Stored lines are never rewritten.
+  const obRow = (l: any) => { const id = onboardingFor(l); return id ? ((sheetObs ?? []) as any[]).find((x) => String(x.id) === id) ?? null : null; };
+  const sheetProfileIds = [...new Set(list.map((l) => l.investment_profile_id ?? obRow(l)?.investment_profile_id).filter(Boolean).map(String))];
+  const sheetPersonIds = [...new Set(list.map((l) => obRow(l)?.person_id).filter(Boolean).map(String))];
+  const [{ data: sheetProfiles }, verifiedNames] = await Promise.all([
+    sheetProfileIds.length ? db().from("investment_profiles").select("id, profile_type").in("id", sheetProfileIds) : Promise.resolve({ data: [] as any[] }),
+    import("@/lib/distribution-identity.server").then((m) => m.verifiedNamesByPerson(sheetPersonIds)).catch(() => new Map<string, string>()),
+  ]);
+  const profileTypeById = new Map(((sheetProfiles ?? []) as any[]).map((p) => [String(p.id), String(p.profile_type ?? "")]));
+  const namesFor = (l: any) => {
+    const ob = obRow(l);
+    const type = profileTypeById.get(String(l.investment_profile_id ?? ob?.investment_profile_id ?? "")) ?? null;
+    return alignedName(l.display_name, ob?.person_id ? verifiedNames.get(String(ob.person_id)) : null, type);
   };
   const inReview = (l: any) => ((pending ?? []) as any[]).some((i) =>
     l.investor_user_id ? String(i.investor_user_id ?? "") === String(l.investor_user_id) : !i.investor_user_id && l.investment_profile_id && String(i.investment_profile_id ?? "") === String(l.investment_profile_id));
@@ -327,6 +343,9 @@ export async function distributionSheet(userId: string, batchId: string) {
       return {
         actualSentDates: sentDates(String(l.id)), payoutDateChoice: (l.payout_date_choice as string | null) ?? null, payoutGroup: (l.payout_group as string | null) ?? null,
         lineId: String(l.id), investor: String(l.display_name ?? "Investor"),
+        // Shown on screen; `investor` stays the name stored on the distribution for sheets and exports.
+        shownName: namesFor(l).name, accountName: namesFor(l).accountName,
+        holderDiffers: i && beneficiaryDiffers(i.beneficiary_name, [l.display_name, namesFor(l).name]) ? String(i.beneficiary_name) : null,
         onboardingId: onboardingFor(l),
         enteredAmount: (l.entitlement_detail as any)?.enteredAmount
           ? { originalCents: Number((l.entitlement_detail as any).enteredAmount.originalGrossCents ?? 0), byRole: String((l.entitlement_detail as any).enteredAmount.role ?? ""), reason: (l.manual_adjustment_reason as string | null) ?? null }
