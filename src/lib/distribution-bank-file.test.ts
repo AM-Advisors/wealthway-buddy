@@ -18,6 +18,7 @@ vi.mock("@/lib/distributions.server", () => ({
   destinationFromRow: (row: any) => row ?? {},
   distributionBatchRow: async () => state.batch,
   recordDistributionEvent: async (event: Record<string, any>) => { state.events.push(event); },
+  syncOpenLineDestinations: async () => [],
 }));
 
 function query(table: string) {

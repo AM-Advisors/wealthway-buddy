@@ -10,6 +10,9 @@
 - [x] Bank instructions: Harmonious and exact-fund managers can download the approved distribution bank file through the same recorded permission check
 - [x] Withholding: client responsibility is recorded for new distributions and the current 1836 distribution; W-9/W-8 requests and other payment safeguards remain
 
+- [x] Branden Farley: his confirmed wire instruction is attached to his line on the current 1836 distribution, logged under Alyssa Pettitt
+- [x] Confirmed bank details now pick up automatically: an open distribution line recorded before the investor saved their details takes the investor's confirmed instruction when the distribution is opened, and the change is logged
+
 ## Still open
 - [ ] Peter Goldich's wire has no bank line behind it, and the distribution still holds the older basis that says $0 for him, so it needs a new version
 - [ ] K-1 share vs money received differences (BlackGreyGold, Asa Family, Chris Buchanan, Jason Tananbaum, Jon Staenberg Trust, Keith Grasty): review each one

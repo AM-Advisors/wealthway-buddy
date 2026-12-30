@@ -9,6 +9,7 @@ import { csvSafeCell } from "@/lib/csv-safe";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import {
   proposeDistribution, distributionAuthority, distributionRole, destinationFromRow, distributionBatchRow, recordDistributionEvent,
+  syncOpenLineDestinations,
 } from "@/lib/distributions.server";
 import { canActOnDistribution } from "@/lib/distributions-model";
 import { isPayoutTiming, payoutDateGroups, payoutTimingError, payoutTimingLockedReason, payoutTimingValues } from "@/lib/distribution-payout-timing";
@@ -213,10 +214,12 @@ export async function saveSaleDetails(userId: string, input: SaleDetailsInput) {
   return { ok: true, derived: f.derived };
 }
 
-async function loadSheet(batchId: string) {
+async function loadSheet(batchId: string, actor: { userId: string; role: string }) {
   const batch = await distributionBatchRow(batchId);
   const { data: lines } = await db().from("distribution_lines").select("*").eq("batch_id", batchId).order("display_name");
   const list = (lines ?? []) as any[];
+  // An open line recorded before the investor saved their bank details picks up their confirmed instruction now.
+  await syncOpenLineDestinations(list, [{ id: batchId, status: String(batch.status) }], actor.userId, actor.role);
   const instrIds = [...new Set(list.map((l) => l.payment_instruction_id).filter(Boolean))];
   const { data: instr } = instrIds.length ? await db().from("investor_payment_instructions").select("*").in("id", instrIds) : { data: [] };
   const instrById = new Map(((instr ?? []) as any[]).map((i) => [String(i.id), i]));
@@ -230,7 +233,7 @@ export async function distributionSheet(userId: string, batchId: string) {
   const batch = await distributionBatchRow(batchId);
   const { role } = await distributionRole(userId, String(batch.offering_id));
   if (role === "investor") fail("Only Harmonious staff and this fund's managers can see the distribution sheet.");
-  const { list, instrById, transfers, totalGross } = await loadSheet(batchId);
+  const { list, instrById, transfers, totalGross } = await loadSheet(batchId, { userId, role });
   // Read recorded economic payment dates, never execution timestamps or planned dates.
   const payments: { distribution_line_id: string; sent_on: string | null }[] = [];
   for (let offset = 0; ; ) {
@@ -384,13 +387,13 @@ export async function setShareDestination(userId: string, lineId: string, destin
 /** Wire/ACH list for Harmonious or the exact-fund manager to upload to the bank themselves. Every download is logged. */
 export async function distributionBankFile(userId: string, batchId: string, lineIds?: string[] | null, paymentDate?: string | null) {
   const batch = await distributionBatchRow(batchId);
-  await distributionAuthority(userId, String(batch.offering_id), "execute");
+  const { role } = await distributionAuthority(userId, String(batch.offering_id), "execute");
   const batchApproved = ["approved", "executing"].includes(String(batch.status));
   const groupApprovalOpen = String(batch.status) === "final_approval";
   if (!batchApproved && !groupApprovalOpen) fail("The bank file is available only after final approval.");
   if (!batchApproved && !paymentDate && !lineIds?.length) fail("The whole distribution is not approved yet. Choose a payment date or selected investors.");
   if (String(batch.distribution_kind ?? "cash") === "shares") fail("A shares-only distribution has no cash to wire.");
-  const { list, instrById } = await loadSheet(batchId);
+  const { list, instrById } = await loadSheet(batchId, { userId, role });
   const cashRows = list.filter((l) => Number(l.net_cents) > 0 && Number(l.cash_cents ?? l.gross_cents) > 0);
   const ready = (l: any) => Boolean(l.destination_verified && l.payment_instruction_id);
   const lineApproved = (l: any) => batchApproved || String(l.approval_state ?? "") === "approved";

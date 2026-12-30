@@ -18,6 +18,14 @@
  */
 import { investorDateOptions, investorTimingLabel, normalizePayoutDates, payoutDateChoiceError, payoutGroupError } from "@/lib/distribution-payout-timing";
 import { selectFinalApprovalLines } from "@/lib/distribution-final-approval";
+import {
+  destinationSyncPlan,
+  LOCKED_DISTRIBUTION_STATUSES,
+  PAID_PAYMENT_STATES,
+  type DestinationSyncBinding,
+  type SyncInstruction,
+  type SyncLine,
+} from "@/lib/distribution-destination-sync";
 import { currentLineLogin, identityEvidenceWithLoginCheck, identityEvidenceWithRecentClear, missingInfoItems, recordedAmlEvidence } from "@/lib/distribution-info-request";
 import { taxDocumentEvidence, type DistributionTaxForm } from "@/lib/distribution-tax-evidence";
 import { pendingTaxUpload, type TaxUpload } from "@/lib/tax-upload-state";
@@ -3293,6 +3301,87 @@ export async function distributionForInvestor(userId: string, lineId: string) {
 
 // ------------------------------------------------------ operations views
 
+/**
+ * An open distribution line recorded before the investor saved their bank details picks up
+ * their confirmed instruction now, so one investor shows the same destination on every screen.
+ * The line is updated in place and each change is logged. Nothing is approved or paid here.
+ */
+async function syncOpenLineDestinations(
+  lines: any[],
+  batches: Array<{ id: string; status: string }>,
+  actorUserId: string,
+  actorRole: string,
+): Promise<DestinationSyncBinding[]> {
+  const statusById = new Map(batches.map((b) => [String(b.id), String(b.status)]));
+  const open = (lines ?? []).filter(
+    (l) => !l.payment_instruction_id
+      && !PAID_PAYMENT_STATES.includes(String(l.payment_state ?? ""))
+      && !LOCKED_DISTRIBUTION_STATUSES.includes(String(statusById.get(String(l.batch_id)) ?? "")),
+  );
+  if (!open.length) return [];
+  const owners = [...new Set(open.map((l) => l.investor_user_id).filter(Boolean).map(String))];
+  const profiles = [...new Set(open.map((l) => l.investment_profile_id).filter(Boolean).map(String))];
+  if (!owners.length && !profiles.length) return [];
+  const grouped = <T,>(arr: T[], size: number): T[][] =>
+    arr.length ? arr.reduce<T[][]>((acc, _v, i) => (i % size ? acc : [...acc, arr.slice(i, i + size)]), []) : [];
+  const found = new Map<string, SyncInstruction>();
+  const groups = [
+    ...grouped(owners, 60).map((g) => ({ owners: g, profiles: [] as string[] })),
+    ...grouped(profiles, 60).map((g) => ({ owners: [] as string[], profiles: g })),
+  ];
+  for (const g of groups) {
+    const parts: string[] = [];
+    if (g.owners.length) parts.push(`investor_user_id.in.(${g.owners.join(",")})`);
+    if (g.profiles.length) parts.push(`investment_profile_id.in.(${g.profiles.join(",")})`);
+    const { data: rows } = await db()
+      .from("investor_payment_instructions")
+      .select("*")
+      .eq("status", "approved")
+      .eq("verification_status", "verified")
+      .is("revoked_at", null)
+      .is("superseded_at", null)
+      .or(parts.join(","));
+    for (const r of (rows ?? []) as SyncInstruction[]) found.set(String(r.id), r);
+  }
+  const plan = destinationSyncPlan(open as SyncLine[], [...found.values()], statusById);
+  if (!plan.length) return [];
+  const byLine = new Map(plan.map((b) => [b.lineId, b]));
+  for (const l of lines) {
+    const b = byLine.get(String(l.id));
+    if (!b) continue;
+    l.payment_instruction_id = b.instructionId;
+    l.payment_instruction_version = b.instructionVersion;
+    l.payment_method = b.method;
+    l.destination_verified = true;
+  }
+  for (const b of plan) {
+    const { error } = await db()
+      .from("distribution_lines")
+      .update({
+        payment_instruction_id: b.instructionId,
+        payment_instruction_version: b.instructionVersion,
+        payment_method: b.method,
+        destination_verified: true,
+        updated_at: nowIso(),
+      })
+      .eq("id", b.lineId)
+      .is("payment_instruction_id", null);
+    if (error) continue;
+    await recordEvent({
+      offeringId: b.offeringId,
+      batchId: b.batchId,
+      distributionLineId: b.lineId,
+      instructionId: b.instructionId,
+      event: "payment_instruction_attached",
+      reason: "The investor's confirmed bank instruction was saved after this distribution line was recorded, and the line picked it up when the distribution was opened.",
+      detail: { instructionVersion: b.instructionVersion, method: b.method, autoAttached: true },
+      actorUserId,
+      actorRole,
+    });
+  }
+  return plan;
+}
+
 export async function distributionsWorkspace(userId: string, offeringId?: string | null) {
   // A fund's own manager opens the same working screen for that one fund; every fund at once stays with Harmonious.
   const viewerRole = offeringId ? (await assertSee(userId, offeringId)).role : (await assertStaff(userId), "harmonious" as const);
@@ -3307,6 +3396,8 @@ export async function distributionsWorkspace(userId: string, offeringId?: string
   const { data: lines } = batchIds.length
     ? await db().from("distribution_lines").select("*").in("batch_id", batchIds)
     : { data: [] };
+  // An open line recorded before the investor saved their bank details picks up their confirmed instruction now.
+  await syncOpenLineDestinations((lines ?? []) as any[], (batches ?? []) as any[], userId, viewerRole);
   let exceptionQuery = db().from("distribution_exceptions").select("*").eq("status", "open");
   // One fund's screen reads only that fund's open items.
   if (offeringId) exceptionQuery = exceptionQuery.eq("offering_id", offeringId);
@@ -3559,7 +3650,7 @@ export async function assertStaffForProviderIntake(userId: string) {
 }
 
 // Shared with distributions-inkind.server.ts (same authority, same destination reading).
-export { assertCan as distributionAuthority, roleForOffering as distributionRole, destinationFromRow, batchRow as distributionBatchRow, recordEvent as recordDistributionEvent };
+export { assertCan as distributionAuthority, roleForOffering as distributionRole, destinationFromRow, batchRow as distributionBatchRow, recordEvent as recordDistributionEvent, syncOpenLineDestinations };
 
 
 /** Refuse an economic date that falls in a closed or locked accounting period of this fund's book. */
