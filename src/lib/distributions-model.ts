@@ -827,6 +827,8 @@ export type ExecutionFacts = {
   managerApprovalRequired: boolean;
   managerApprovedBy: string | null;
   finalApprovedBy: string | null;
+  /** True when this investor line has its own recorded final approval. */
+  lineFinalApproved?: boolean;
   investorConfirmationRequired: boolean;
   investorConfirmedAt: string | null;
   destinationStatus: PaymentInstructionStatus | null;
@@ -847,7 +849,7 @@ export function executionBlockers(f: ExecutionFacts): string[] {
 
   if (!f.economicAllocationApproved) blockers.push("The economic allocation is not approved.");
   if (!f.batchBalances) blockers.push("The distribution does not balance to the cent.");
-  if (f.batchStatus !== "approved" && f.batchStatus !== "executing") {
+  if (f.batchStatus !== "approved" && f.batchStatus !== "executing" && !(f.batchStatus === "final_approval" && f.lineFinalApproved)) {
     blockers.push("The distribution has not reached final approval.");
   }
   if (f.managerApprovalRequired && !f.managerApprovedBy) {
@@ -1085,7 +1087,7 @@ export function distributionBucket(line: {
   if (line.hasOpenException) return "instruction_exception";
   if (line.destinationStatus !== "approved") return "instruction_exception";
   if (line.coolingOffActive) return "cooling_off";
-  if (line.batchStatus === "approved") {
+  if (line.batchStatus === "approved" || (line.batchStatus === "final_approval" && line.approvalState === "approved")) {
     return line.executionBlockerCount === 0 ? "ready_to_execute" : "instruction_exception";
   }
   if (line.batchStatus === "final_approval") return "ready_for_final_approval";
@@ -1155,6 +1157,8 @@ export type FinancialState = (typeof FINANCIAL_STATES)[number];
 
 export type FinancialFacts = {
   batchStatus: BatchStatus | string;
+  /** A line can be finally approved while other investors in the batch remain open. */
+  lineApproved?: boolean;
   reviewed: boolean;
   paymentStatus: DistributionPaymentStatus | string | null;
   bankTransactionLinked: boolean;
@@ -1174,6 +1178,7 @@ export function financialState(f: FinancialFacts): FinancialState {
   if (f.paymentStatus === "confirmed" || f.bankTransactionLinked) return "bank_confirmed";
   if (f.paymentStatus === "submitted") return "execution_recorded";
   if (["approved", "executing", "completed"].includes(String(f.batchStatus))) return "approved_for_payment";
+  if (f.lineApproved && String(f.batchStatus) === "final_approval") return "approved_for_payment";
   if (f.reviewed) return "reviewed";
   return "proposed";
 }

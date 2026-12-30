@@ -76,7 +76,13 @@ export function useDistributionWorkflow({
     if (Number(n?.failed ?? 0) > 0) return "Some manager emails could not be sent. Try again; approvals are unchanged.";
     return "No new email was sent. Approvals are unchanged.";
   }, refresh);
-  const approveM = useAct(useServerFn(finalApproveDistributionFn), "Approved. Payments can now be released.", refresh);
+  const approveM = useAct(useServerFn(finalApproveDistributionFn), (r: any) => {
+    if (r?.status === "partially_approved") {
+      const skipped = Number(r?.skipped?.length ?? 0);
+      return `${r.approvedCount} investor${r.approvedCount === 1 ? "" : "s"} approved. ${r.remaining} still need final approval${skipped ? `; ${skipped} on this date need confirmed bank details` : ""}. No payment was sent.`;
+    }
+    return "Approved. Payments can now be released.";
+  }, refresh);
   const cancelM = useAct(useServerFn(cancelDistributionFn), "Distribution cancelled.", refresh);
   const executeM = useAct(useServerFn(executeDistributionPaymentFn), "Bank transfer recorded. It completes after reconciliation and posting.", refresh);
   const reconcileM = useAct(useServerFn(reconcileDistributionPaymentFn), "Match prepared. A second person must approve it.", refresh);
@@ -237,5 +243,5 @@ export function useDistributionWorkflow({
     </Dialog>
   );
 
-  return { wsBatch, lineById, approvalBar, renderRowActions, exceptionsSection, historyDialog };
+  return { wsBatch, lineById, approvalBar, renderRowActions, exceptionsSection, historyDialog, finalApprove: approveM };
 }

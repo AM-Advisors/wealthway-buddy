@@ -17,6 +17,7 @@
  * Not when a screen says so, and never on a provider callback alone.
  */
 import { investorDateOptions, investorTimingLabel, normalizePayoutDates, payoutDateChoiceError, payoutGroupError } from "@/lib/distribution-payout-timing";
+import { selectFinalApprovalLines } from "@/lib/distribution-final-approval";
 import { currentLineLogin, identityEvidenceWithLoginCheck, identityEvidenceWithRecentClear, missingInfoItems } from "@/lib/distribution-info-request";
 import { taxDocumentEvidence, type DistributionTaxForm } from "@/lib/distribution-tax-evidence";
 import { pendingTaxUpload, type TaxUpload } from "@/lib/tax-upload-state";
@@ -1593,7 +1594,7 @@ export async function investorConfirmDistribution(userId: string, lineId: string
     forbid("that distribution belongs to another investor.");
   }
   const batch = await batchRow(String(line.batch_id));
-  if (["approved", "executing", "completed", "superseded", "cancelled"].includes(String(batch.status))) {
+  if (["approved", "executing", "completed", "superseded", "cancelled"].includes(String(batch.status)) || String(line.approval_state ?? "") === "approved") {
     fail("This distribution is already approved; your details can no longer be changed here.");
   }
   const kind = String(batch.distribution_kind ?? "cash");
@@ -1758,7 +1759,7 @@ export async function adjustDistributionLine(
   const { actor, role: adjustRole } = await assertCan(userId, String(batch.offering_id), "correct");
   const ownAdjust = ownInvestmentError(actor.userId, line.investor_user_id);
   if (ownAdjust) forbid(ownAdjust);
-  if (["approved", "executing", "completed", "superseded"].includes(String(batch.status))) {
+  if (["approved", "executing", "completed", "superseded"].includes(String(batch.status)) || String(line.approval_state ?? "") === "approved") {
     fail("An approved distribution is immutable; issue a superseding version instead.");
   }
 
@@ -1809,6 +1810,7 @@ export async function enterInvestorAmount(userId: string, input: { lineId: strin
   if (!line) fail("That distribution line was not found.");
   const batch = await batchRow(String(line.batch_id));
   const { actor, role } = await assertCan(userId, String(batch.offering_id), "prepare");
+  if (String(line.approval_state ?? "") === "approved") fail("This investor's amount already has final approval and cannot be changed.");
   const problem = enteredAmountError({
     role, batchStatus: String(batch.status), distributionKind: String(batch.distribution_kind ?? "cash"), reason: input.reason,
     newGrossCents: input.newGrossCents, withholdingCents: Number(line.withholding_cents ?? 0), feeCents: Number(line.fee_cents ?? 0),
@@ -1909,7 +1911,11 @@ export async function approveStaleBasis(userId: string, batchId: string, reason:
   return { ok: true };
 }
 
-export async function finalApproveDistribution(userId: string, batchId: string) {
+export async function finalApproveDistribution(
+  userId: string,
+  batchId: string,
+  selection?: { lineIds?: string[] | null | undefined; paymentDate?: string | null | undefined },
+) {
   const batch = await batchRow(batchId);
   if (batch.basis_stale && !batch.basis_override_by) {
     fail(`${(batch.basis_stale_detail as any)?.reason ?? "STALE ALLOCATION BASIS: capital activity exists after the basis date."} Select a newer basis or have a reviewer approve the older one with a reason.`);
@@ -1922,13 +1928,42 @@ export async function finalApproveDistribution(userId: string, batchId: string) 
     fail(`This distribution does not balance: ${balance.problems.join(" ")}`);
   }
 
-  const { data: approvalLines } = await db().from("distribution_lines").select("*").eq("batch_id", batch.id);
-  // Whoever entered an investor's amount by hand counts as a preparer and cannot give this approval.
-  const chainError = await chainCheck([...approvalChain(batch), ...amountEntryChain((approvalLines ?? []) as any[])], "final_approved", actor.userId, [batch.id]);
+  const { data: allLineRows } = await db().from("distribution_lines").select("*").eq("batch_id", batch.id);
+  const allLines = (allLineRows ?? []) as any[];
+  const candidates = allLines.map((l) => ({
+    line: l,
+    id: String(l.id),
+    netCents: Number(l.net_cents ?? 0),
+    bankReady: Boolean(l.destination_verified && l.payment_instruction_id),
+    paid: ["submitted", "confirmed"].includes(String(l.payment_state)),
+    choice: (l.payout_date_choice as string | null) ?? null,
+    group: (l.payout_group as string | null) ?? null,
+    approved: String(l.approval_state ?? "") === "approved",
+  }));
+  const picked = selectFinalApprovalLines({
+    timing: (batch.payout_timing as string | null) ?? null,
+    dates: (batch.payout_dates as string[] | null) ?? [],
+    today: nowIso(),
+    lines: candidates,
+    lineIds: selection?.lineIds,
+    paymentDate: selection?.paymentDate,
+  });
+  if (picked.missingIds.length) fail("Some selected investors are not part of this distribution. Refresh and try again.");
+  const approvalLines = picked.lines.map((c) => c.line);
+  if (approvalLines.length === 0) {
+    if (picked.skipped.length) fail("None of the investors scheduled for that payment date has confirmed bank details yet.");
+    if (picked.alreadyApproved.length) fail("The selected investors already have final approval.");
+    fail(selection?.paymentDate ? "No unpaid investors are scheduled for that payment date." : "There are no investors left to approve.");
+  }
+  const selectedIds = approvalLines.map((l) => String(l.id));
+  const selectionScoped = Boolean(selection?.paymentDate || selection?.lineIds?.length);
+
+  // Whoever entered an investor's amount by hand counts as a preparer for that line.
+  const chainError = await chainCheck([...approvalChain(batch), ...amountEntryChain(approvalLines)], "final_approved", actor.userId, [batch.id, ...selectedIds]);
   if (chainError) fail(chainError);
 
   const identityBlockers: string[] = [];
-  for (const l of (approvalLines ?? []) as any[]) {
+  for (const l of approvalLines) {
     const ev = await identityEvidenceForLine(l, batch);
     const gate = complianceGateBlockers({
       ...ev,
@@ -1943,55 +1978,95 @@ export async function finalApproveDistribution(userId: string, batchId: string) 
     for (const g of gate) identityBlockers.push(`${l.display_name ?? "Investor"}: ${g.reason}`);
   }
   if (identityBlockers.length > 0) fail(identityBlockers.join(" "));
-  // Run 3: every cash payee must have an approved, verified destination bound to
-  // their line before final approval; afterwards destinations are frozen.
-  const noDestination = payoutDestinationBlockers(String(batch.distribution_kind ?? "cash"), (approvalLines ?? []) as any[]);
+  // Every cash payee in this approval group needs an approved, verified destination.
+  const noDestination = payoutDestinationBlockers(String(batch.distribution_kind ?? "cash"), approvalLines);
   if (noDestination.length > 0) {
     fail(`PAYMENT DESTINATION REQUIRED: ${noDestination.map((l) => l.display_name ?? "Investor").join(", ")} must confirm an approved, verified payout destination before final approval.`);
   }
 
-  const snapshot = economicSnapshotFor(batch, (approvalLines ?? []) as any[]);
-  const frozenHash = snapshotHash(snapshot);
+  const groupSnapshot = economicSnapshotFor(batch, approvalLines);
+  const groupHash = snapshotHash(groupSnapshot);
+  const approvedAfter = new Set([
+    ...allLines.filter((l) => String(l.approval_state ?? "") === "approved").map((l) => String(l.id)),
+    ...selectedIds,
+  ]);
+  const complete = allLines.length > 0 && allLines.every((l) => approvedAfter.has(String(l.id)));
+  const completeSnapshot = complete ? economicSnapshotFor(batch, allLines) : null;
+  const completeHash = completeSnapshot ? snapshotHash(completeSnapshot) : null;
+  const hasPayments = allLines.some((l) => ["submitted", "confirmed"].includes(String(l.payment_state)));
+  const finalStatus = hasPayments ? "executing" : "approved";
 
-  if (String(batch.status) !== "final_approval") {
+  if (String(batch.status) !== "final_approval" && !["approved", "executing"].includes(String(batch.status))) {
     const move = batchTransitionError(String(batch.status) as BatchStatus, "final_approval");
     if (move) fail(move);
     await db().from("distribution_batches").update({ status: "final_approval" }).eq("id", batch.id);
     batch.status = "final_approval";
   }
 
-  await db()
-    .from("distribution_batches")
-    .update({
-      status: "approved",
-      final_approved_by: actor.userId,
-      final_approved_at: nowIso(),
-      economic_snapshot: batch.economic_snapshot_hash ? batch.economic_snapshot : snapshot,
-      economic_snapshot_hash: batch.economic_snapshot_hash ?? frozenHash,
-      economic_snapshot_at: batch.economic_snapshot_at ?? nowIso(),
-    })
-    .eq("id", batch.id);
+  if (complete) {
+    await db()
+      .from("distribution_batches")
+      .update({
+        ...(hasPayments ? { status: "executing" as const } : { status: "approved" as const }),
+        final_approved_by: actor.userId,
+        final_approved_at: nowIso(),
+        economic_snapshot: batch.economic_snapshot_hash ? batch.economic_snapshot : completeSnapshot,
+        economic_snapshot_hash: batch.economic_snapshot_hash ?? completeHash,
+        economic_snapshot_at: batch.economic_snapshot_at ?? nowIso(),
+      })
+      .eq("id", batch.id);
+  }
   await db()
     .from("distribution_lines")
     .update({ approval_state: "approved", payment_state: "ready" })
-    .eq("batch_id", batch.id);
-  // The final approval is the approval of any amount entered by hand.
+    .eq("batch_id", batch.id)
+    .in("id", selectedIds);
+  // The final approval is the approval of any amount entered by hand in this group.
   await db()
     .from("distribution_lines")
     .update({ manual_adjustment_approved_by: actor.userId, manual_adjustment_approved_at: nowIso() })
-    .eq("batch_id", batch.id).eq("entitlement_basis", "manual").is("manual_adjustment_approved_by", null);
+    .eq("batch_id", batch.id).in("id", selectedIds).eq("entitlement_basis", "manual").is("manual_adjustment_approved_by", null);
 
+  if (selectionScoped) {
+    for (const l of approvalLines) {
+      await recordEvent({
+        offeringId: batch.offering_id,
+        batchId: String(batch.id),
+        distributionLineId: String(l.id),
+        event: "distribution_line_final_approved",
+        toStatus: "approved",
+        detail: {
+          economicSnapshotHash: groupHash,
+          paymentDate: selection?.paymentDate ?? null,
+          approvalGroupLineIds: selectedIds,
+        },
+        actorUserId: actor.userId,
+        actorRole: role,
+      });
+    }
+  }
   await recordEvent({
     offeringId: batch.offering_id,
     batchId: String(batch.id),
-    event: "distribution_final_approved",
+    event: !selectionScoped ? "distribution_final_approved" : selection?.paymentDate ? "distribution_date_final_approved" : "distribution_group_final_approved",
     fromStatus: String(batch.status),
-    toStatus: "approved",
-    detail: { economicSnapshotHash: batch.economic_snapshot_hash ?? frozenHash },
+    toStatus: complete ? finalStatus : "final_approval",
+    detail: selectionScoped ? {
+      economicSnapshotHash: complete ? completeHash : groupHash,
+      paymentDate: selection?.paymentDate ?? null,
+      lineIds: selectedIds,
+      skipped: picked.skipped.map((c) => String(c.line.display_name ?? "Investor")),
+    } : { economicSnapshotHash: batch.economic_snapshot_hash ?? completeHash },
     actorUserId: actor.userId,
     actorRole: role,
   });
-  return { status: "approved" };
+  return {
+    status: complete ? finalStatus : "partially_approved",
+    approvedCount: approvalLines.length,
+    remaining: allLines.length - approvedAfter.size,
+    skipped: picked.skipped.map((c) => String(c.line.display_name ?? "Investor")),
+    paymentDate: selection?.paymentDate ?? null,
+  };
 }
 
 export async function supersedeDistribution(userId: string, batchId: string, reason: string) {
@@ -2059,6 +2134,42 @@ export async function cancelDistribution(userId: string, batchId: string, reason
 
 // ------------------------------------------------------------- execution
 
+async function finalApprovalForLine(line: any, batch: any): Promise<{ userId: string; at: string; snapshotHash: string | null } | null> {
+  // Older fully approved batches may not have a line-level state; their batch approval remains authoritative.
+  if (batch.final_approved_by && ["approved", "executing", "completed"].includes(String(batch.status))) {
+    return {
+      userId: String(batch.final_approved_by),
+      at: String(batch.final_approved_at ?? ""),
+      snapshotHash: batch.economic_snapshot_hash ? String(batch.economic_snapshot_hash) : null,
+    };
+  }
+  if (String(line.approval_state ?? "") !== "approved") return null;
+  const { data: events } = await db().from("distribution_events")
+    .select("actor_user_id, created_at, detail")
+    .eq("distribution_line_id", line.id)
+    .eq("event", "distribution_line_final_approved")
+    .order("created_at", { ascending: false })
+    .limit(1);
+  const event = ((events ?? []) as any[])[0];
+  if (event?.actor_user_id) {
+    const detail = (event.detail ?? {}) as Record<string, unknown>;
+    const snapshotHash = detail["economicSnapshotHash"];
+    return {
+      userId: String(event.actor_user_id),
+      at: String(event.created_at ?? ""),
+      snapshotHash: typeof snapshotHash === "string" ? snapshotHash : null,
+    };
+  }
+  if (batch.final_approved_by) {
+    return {
+      userId: String(batch.final_approved_by),
+      at: String(batch.final_approved_at ?? ""),
+      snapshotHash: batch.economic_snapshot_hash ? String(batch.economic_snapshot_hash) : null,
+    };
+  }
+  return null;
+}
+
 async function executionFactsForLine(line: any, batch: any) {
   const instruction = line.payment_instruction_id
     ? (
@@ -2075,16 +2186,19 @@ async function executionFactsForLine(line: any, batch: any) {
   );
 
   const cash = await availableCashCents(String(batch.offering_id));
+  const finalApproval = await finalApprovalForLine(line, batch);
 
   return {
     instruction,
+    finalApproval,
     facts: {
       batchStatus: String(batch.status) as BatchStatus,
       batchBalances: Boolean(batch.balances),
       economicAllocationApproved: line.entitlement_basis !== "manual" || Boolean(line.manual_adjustment_approved_by),
       managerApprovalRequired: true,
       managerApprovedBy: batch.manager_approved_by ? String(batch.manager_approved_by) : null,
-      finalApprovedBy: batch.final_approved_by ? String(batch.final_approved_by) : null,
+      finalApprovedBy: finalApproval?.userId ?? null,
+      lineFinalApproved: Boolean(finalApproval),
       investorConfirmationRequired: Boolean(line.investor_confirmation_required),
       investorConfirmedAt: line.investor_confirmed_at ?? null,
       destinationStatus: (instruction?.status ?? null) as PaymentInstructionStatus | null,
@@ -2152,7 +2266,7 @@ export async function executeDistributionPayment(
     userId: line.investor_user_id ? String(line.investor_user_id) : null,
   });
 
-  const { facts, instruction } = await executionFactsForLine(line, batch);
+  const { facts, instruction, finalApproval } = await executionFactsForLine(line, batch);
   const blockers = executionBlockers(facts);
   const ev = await identityEvidenceForLine(line, batch);
   const gate = complianceGateBlockers({
@@ -2168,7 +2282,7 @@ export async function executeDistributionPayment(
   for (const g of gate) if (!blockers.includes(g.reason)) blockers.push(g.reason);
   const confirmationHold = await informationConfirmationHold(line, batch);
   if (confirmationHold) blockers.push(confirmationHold);
-  if (!batch.economic_snapshot_hash) blockers.push("The economic calculation was not frozen at approval.");
+  if (!batch.economic_snapshot_hash && !finalApproval?.snapshotHash) blockers.push("The economic calculation was not frozen at approval.");
   if (
     instruction &&
     line.payment_instruction_version != null &&
@@ -2188,7 +2302,8 @@ export async function executeDistributionPayment(
     fail(blockers.join(" "));
   }
 
-  const chain = approvalChain(batch);
+  const chain = approvalChain(batch).filter((c) => c.step !== "final_approved");
+  if (finalApproval) chain.push({ step: "final_approved", userId: finalApproval.userId, at: finalApproval.at });
   const chainError = await chainCheck(chain, "executed", actor.userId, [batch.id, line.id]);
   if (chainError) fail(chainError);
 
@@ -2247,10 +2362,15 @@ export async function executeDistributionPayment(
     .from("distribution_lines")
     .update({ payment_state: "submitted" })
     .eq("id", line.id);
-  if (String(batch.status) === "approved") {
+  if (["approved", "final_approval"].includes(String(batch.status))) {
     await db()
       .from("distribution_batches")
-      .update({ status: "executing", executed_by: actor.userId, executed_at: nowIso(), payment_status: "submitted" })
+      .update({
+        ...(String(batch.status) === "approved" ? { status: "executing" } : {}),
+        executed_by: actor.userId,
+        executed_at: nowIso(),
+        payment_status: "submitted",
+      })
       .eq("id", batch.id);
   }
 
@@ -3273,6 +3393,7 @@ export async function distributionsWorkspace(userId: string, offeringId?: string
         const pay = paymentByLine.get(String(l.id));
         const stage = operationsStage({
           batchStatus: String(batch?.status ?? "draft"),
+          lineApproved: String(l.approval_state ?? "") === "approved",
           reviewed: Boolean(batch?.reviewed_by),
           paymentStatus: pay?.status ?? null,
           bankTransactionLinked: Boolean(pay?.bank_transaction_id),

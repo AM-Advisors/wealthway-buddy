@@ -229,9 +229,16 @@ function DistributionDetail({ batchId, fundId, mode, isStaff, onClose }: { batch
   });
   const canGroup = q.data.canSetTiming;
   const canSeeBank = q.data.canRunDistribution || q.data.canEnterDetails;
-  const canDownloadBankFile = q.data.canRunDistribution && ["approved", "executing"].includes(b.status) && hasCash;
+  const hasLineApprovals = rows.some((r) => r.approvalState === "approved");
+  const canDownloadBankFile = q.data.canRunDistribution && (["approved", "executing"].includes(b.status) || hasLineApprovals) && hasCash;
   const payoutLines = rows.map((r) => ({ id: r.lineId, netCents: r.cashCents > 0 ? r.netCents : 0, bankReady: r.destinationVerified, choice: r.payoutDateChoice, group: r.payoutGroup, paid: r.actualSentDates.length > 0 || ["submitted", "confirmed"].includes(r.paymentState) }));
-  const wireDateGroups = canDownloadBankFile ? payoutDateGroups({ timing: b.payoutTiming, dates: b.payoutDates, today: format(new Date(), "yyyy-MM-dd"), approved, lines: payoutLines }) : [];
+  const wireDateGroups = canDownloadBankFile
+    ? payoutDateGroups({ timing: b.payoutTiming, dates: b.payoutDates, today: format(new Date(), "yyyy-MM-dd"), approved: approved || hasLineApprovals, lines: payoutLines })
+      .filter((g) => approved || rows.some((r) => g.lineIds.includes(r.lineId) && r.approvalState === "approved"))
+    : [];
+  const finalApprovalDateGroups = q.data.canRunDistribution && b.managerApproved && !b.finalApproved && hasCash
+    ? payoutDateGroups({ timing: b.payoutTiming, dates: b.payoutDates, today: format(new Date(), "yyyy-MM-dd"), approved: false, lines: payoutLines })
+    : [];
   const pickable = filteredRows.filter((r) => !isRowPaid(r));
   const pickedRows = rows.filter((r) => picked.has(r.lineId) && !isRowPaid(r));
   const pickedIds = pickedRows.map((r) => r.lineId);
@@ -334,6 +341,44 @@ function DistributionDetail({ batchId, fundId, mode, isStaff, onClose }: { batch
           onPickGroup={canGroup ? (ids) => { setPicked(new Set(ids)); setStageFilter("__picked__"); } : undefined}
           lines={payoutLines}
         />
+        {finalApprovalDateGroups.length > 0 && (
+          <section className="space-y-3 rounded-md border p-3" aria-label="Final approval by payment date">
+            <div>
+              <h3 className="text-sm font-semibold">Final approval by payment date</h3>
+              <p className="text-xs text-muted-foreground">Approve the investors with confirmed bank details on one date. Everyone else stays unapproved, and no money is sent.</p>
+            </div>
+            <div className="grid gap-2 md:grid-cols-2">
+              {finalApprovalDateGroups.map((g) => {
+                const scheduled = rows.filter((r) => g.lineIds.includes(r.lineId));
+                const toApprove = scheduled.filter((r) => r.destinationVerified && r.approvalState !== "approved");
+                const approvedHere = scheduled.filter((r) => r.approvalState === "approved").length;
+                const waiting = scheduled.filter((r) => !r.destinationVerified && r.approvalState !== "approved").length;
+                return (
+                  <div key={g.date} className="flex flex-wrap items-center justify-between gap-3 rounded-md border p-3">
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium">{formatPayoutDate(g.date)}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {toApprove.length} ready to approve · {approvedHere} approved{waiting ? ` · ${waiting} waiting on bank details` : ""}
+                      </p>
+                    </div>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={toApprove.length === 0 || workflow.finalApprove.pending}
+                      onClick={() => {
+                        if (window.confirm(`Give final approval to ${toApprove.length} investor${toApprove.length === 1 ? "" : "s"} for ${formatPayoutDate(g.date)}? This does not send money.`)) {
+                          workflow.finalApprove.run({ batchId, paymentDate: g.date });
+                        }
+                      }}
+                    >
+                      {workflow.finalApprove.pending ? "Approving…" : toApprove.length ? `Approve ${toApprove.length} investor${toApprove.length === 1 ? "" : "s"}` : "Approved"}
+                    </Button>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        )}
         {canDownloadBankFile && wireDateGroups.length > 0 && (
           <section className="space-y-3 rounded-md border p-3" aria-label="Wire instructions by payment date">
             <div>
@@ -483,6 +528,7 @@ function DistributionDetail({ batchId, fundId, mode, isStaff, onClose }: { batch
                         <Badge variant={wsLine?.stage === "exception" ? "destructive" : "outline"} className="capitalize">
                           {wsLine?.stageLabel ?? r.paymentState.replaceAll("_", " ")}
                         </Badge>
+                        {!b.finalApproved && r.approvalState === "approved" && <Badge variant="secondary">Final approval recorded</Badge>}
                         {r.shareTransfer && <Badge variant="outline">Shares {r.shareTransfer}</Badge>}
                       </div>
                       {r.enteredAmount && (

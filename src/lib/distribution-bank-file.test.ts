@@ -77,6 +77,18 @@ describe("date-specific distribution bank files", () => {
     expect(state.events[0]).toMatchObject({ event: "distribution_bank_file_date_downloaded", detail: { paymentDate: "2027-01-05", lineIds: ["a"], skipped: 1 } });
   });
 
+  it("allows an approved date group while other investors remain unapproved", async () => {
+    state.batch["status"] = "final_approval";
+    state.lines[0]!['approval_state'] = "approved";
+    state.lines[1]!['approval_state'] = "draft";
+    state.lines[2]!['approval_state'] = "draft";
+    const result = await distributionBankFile("staff", "batch", null, "2027-01-05");
+    expect(result.count).toBe(1);
+    expect(result.skipped).toBe(1);
+    await expect(distributionBankFile("staff", "batch", null, "2027-01-06")).rejects.toThrow("still need final approval");
+    await expect(distributionBankFile("staff", "batch")).rejects.toThrow("whole distribution is not approved");
+  });
+
   it("does not include an investor whose payment is already recorded", async () => {
     state.payments = [{ distribution_line_id: "a", batch_id: "batch", status: "confirmed" }];
     await expect(distributionBankFile("staff", "batch", null, "2027-01-06")).resolves.toMatchObject({ count: 1 });

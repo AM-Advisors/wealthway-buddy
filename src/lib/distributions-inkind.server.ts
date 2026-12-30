@@ -363,6 +363,7 @@ export async function distributionSheet(userId: string, batchId: string) {
         destinationVerified: Boolean(l.destination_verified),
         shareDestination: l.share_destination ?? null,
         paymentState: String(l.payment_state ?? "pending"),
+        approvalState: String(l.approval_state ?? "draft"),
         shareTransfer: t ? String(t.event) : null,
       };
     }),
@@ -384,11 +385,15 @@ export async function setShareDestination(userId: string, lineId: string, destin
 export async function distributionBankFile(userId: string, batchId: string, lineIds?: string[] | null, paymentDate?: string | null) {
   const batch = await distributionBatchRow(batchId);
   await distributionAuthority(userId, String(batch.offering_id), "execute");
-  if (!["approved", "executing"].includes(String(batch.status))) fail("The bank file is available only after final approval.");
+  const batchApproved = ["approved", "executing"].includes(String(batch.status));
+  const groupApprovalOpen = String(batch.status) === "final_approval";
+  if (!batchApproved && !groupApprovalOpen) fail("The bank file is available only after final approval.");
+  if (!batchApproved && !paymentDate && !lineIds?.length) fail("The whole distribution is not approved yet. Choose a payment date or selected investors.");
   if (String(batch.distribution_kind ?? "cash") === "shares") fail("A shares-only distribution has no cash to wire.");
   const { list, instrById } = await loadSheet(batchId);
   const cashRows = list.filter((l) => Number(l.net_cents) > 0 && Number(l.cash_cents ?? l.gross_cents) > 0);
   const ready = (l: any) => Boolean(l.destination_verified && l.payment_instruction_id);
+  const lineApproved = (l: any) => batchApproved || String(l.approval_state ?? "") === "approved";
   let rows = cashRows;
   let skipped = 0;
   if (paymentDate) {
@@ -436,6 +441,8 @@ export async function distributionBankFile(userId: string, batchId: string, line
     const unverified = rows.filter((l) => !ready(l));
     if (unverified.length) fail(`${unverified.length} investor(s) have no verified wire instructions. Verify them, or tick the ready investors and download the bank file for just that group.`);
   }
+  const unapproved = rows.filter((l) => !lineApproved(l));
+  if (unapproved.length) fail(`${unapproved.length} investor(s) still need final approval before their bank file can be downloaded.`);
   await db().from("distribution_file_access").insert({ batch_id: batchId, file_kind: "bank_file", actor_user_id: userId });
   if (paymentDate || (lineIds && lineIds.length)) {
     await recordDistributionEvent({

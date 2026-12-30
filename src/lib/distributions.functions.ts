@@ -180,10 +180,14 @@ export const approveStaleBasisFn = createServerFn({ method: "POST" }).middleware
   });
 
 export const finalApproveDistributionFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
-  .validator((input: { batchId: string }) => input)
+  .validator(z.object({
+    batchId: z.string().uuid(),
+    lineIds: z.array(z.string().uuid()).max(500).nullish(),
+    paymentDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullish(),
+  }).refine((v) => !v.paymentDate || !v.lineIds?.length, "Choose either a payment date or selected investors.").parse)
   .handler(async ({ data, context }) => {
     const { finalApproveDistribution } = await import("@/lib/distributions.server");
-    return finalApproveDistribution(context.userId, data.batchId);
+    return finalApproveDistribution(context.userId, data.batchId, { lineIds: data.lineIds, paymentDate: data.paymentDate });
   });
 
 export const supersedeDistributionFn = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
