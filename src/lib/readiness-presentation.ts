@@ -92,7 +92,11 @@ export function waitingDetail(i: any, items: any[] = []): string | null {
     case "aml": return "Compliance screening has no cleared result yet";
     case "identity_verification": return "Investor has not finished identity verification";
     case "entity_verification": return "Entity documents or verification still needed";
-    case "beneficial_owners": return "Owners and signers not listed yet";
+    case "beneficial_owners":
+      if (i.label && i.label !== "Owners and signers") {
+        return i.reason ? String(i.reason).replace(/\.$/, "") : "Other person or consent still needed";
+      }
+      return "Owners and signers not listed yet";
     case "investment_amount": return "No investment amount entered";
     case "investment_profile": return "Investor has not chosen who is investing";
     case "account": return "Investor has not created a login yet";

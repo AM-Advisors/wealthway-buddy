@@ -378,8 +378,8 @@ export interface DeterminationInput {
 export function determineOnboardingRequirements(input: DeterminationInput): RequirementResult[] {
   const { offering, person, profile, subscription, nowIso } = input;
   const out: RequirementResult[] = [];
-  const add = (key: RequirementKey, state: RequirementState, reason?: string) =>
-    out.push({ key, label: REQUIREMENT_LABELS[key], state, ...(reason ? { reason } : {}) });
+  const add = (key: RequirementKey, state: RequirementState, reason?: string, label?: string) =>
+    out.push({ key, label: label ?? REQUIREMENT_LABELS[key], state, ...(reason ? { reason } : {}) });
 
   add("account", person.personId ? "valid" : "missing");
 
@@ -409,13 +409,15 @@ export function determineOnboardingRequirements(input: DeterminationInput): Requ
     const gaps = missingRelatedRoles(profileType, (profile.relatedPeople ?? []).map((p) => p.role));
     // When one of a couple acts for both, the other person signs a consent instead of an identity check.
     const oneActs = effectiveCoupleMode(profileType, profile.coupleMode) === "one_acts";
+    const isCouple = profileType === "joint";
+    const coupleLabel = isCouple ? (oneActs ? "Other person & consent" : "Other person") : undefined;
     const pending = (profile.relatedPeople ?? []).filter(
       (p) => GATING_RELATIONSHIP_ROLES.has(p.role as any) && !(oneActs && p.role === "joint_owner") && reuseState(p.kycStatus, null, nowIso) !== "valid",
     );
-    if (gaps.length === 0 && (profile.relatedPeople ?? []).length === 0) add("beneficial_owners", "not_applicable");
-    else if (gaps.length) add("beneficial_owners", "missing", profileType === "joint" ? "Add the other person on this investment." : `We still need: ${gaps.map((g) => g[0]!.replace(/_/g, " ")).join(", ")}.`);
-    else if (oneActs && !profile.jointConsentSigned) add("beneficial_owners", "missing", "The other person still needs to sign their consent.");
-    else add("beneficial_owners", pending.length ? "missing" : "valid", pending.length ? `${pending.length} person(s) still need to verify their identity.` : undefined);
+    if (gaps.length === 0 && (profile.relatedPeople ?? []).length === 0) add("beneficial_owners", "not_applicable", undefined, coupleLabel);
+    else if (gaps.length) add("beneficial_owners", "missing", isCouple ? "Add the other person on this investment." : `We still need: ${gaps.map((g) => g[0]!.replace(/_/g, " ")).join(", ")}.`, coupleLabel);
+    else if (oneActs && !profile.jointConsentSigned) add("beneficial_owners", "missing", "The other person still needs to sign their consent.", coupleLabel);
+    else add("beneficial_owners", pending.length ? "missing" : "valid", pending.length ? (isCouple && pending.length === 1 ? "The other person still needs to verify their identity." : `${pending.length} person(s) still need to verify their identity.`) : undefined, coupleLabel);
   } else if (!offering.kybRequired) {
     add("entity_verification", "not_applicable");
     add("beneficial_owners", "not_applicable");

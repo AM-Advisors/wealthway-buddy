@@ -168,13 +168,17 @@ describe("couples and trusts", () => {
   const joint = (over: Record<string, unknown> = {}) => req({ profile: { profileId: "pr4", profileType: "joint", relatedPeople: [{ role: "joint_owner", personId: "p2", kycStatus: "pending" }], ...over } });
   const reason = (rows: RequirementResult[], key: string) => rows.find((r) => r.key === key)?.reason;
   it("both of us: the other person must confirm their identity", () => {
+    const both = joint({ coupleMode: "both" });
     expect(state(joint(), "beneficial_owners")).toBe("missing");
-    expect(state(joint({ coupleMode: "both" }), "beneficial_owners")).toBe("missing");
+    expect(state(both, "beneficial_owners")).toBe("missing");
+    expect(both.find((r) => r.key === "beneficial_owners")?.label).toBe("Other person");
+    expect(reason(both, "beneficial_owners")).toBe("The other person still needs to verify their identity.");
     expect(state(joint({ relatedPeople: [{ role: "joint_owner", personId: "p2", kycStatus: "verified" }] }), "beneficial_owners")).toBe("valid");
   });
   it("one acts for both: the other person signs a consent instead of an identity check", () => {
     const waiting = joint({ coupleMode: "one_acts" });
     expect(state(waiting, "beneficial_owners")).toBe("missing");
+    expect(waiting.find((r) => r.key === "beneficial_owners")?.label).toBe("Other person & consent");
     expect(reason(waiting, "beneficial_owners")).toMatch(/sign their consent/);
     expect(state(joint({ coupleMode: "one_acts", jointConsentSigned: true }), "beneficial_owners")).toBe("valid");
   });

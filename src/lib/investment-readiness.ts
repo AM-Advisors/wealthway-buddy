@@ -5,7 +5,7 @@ import { SIGNING_PHASE_LABEL } from "@/lib/investment-lifecycle";
  * funding derivation and closing gate. Pure; never decides compliance, never stores facts.
  * Fund, Investor and Operations views are role-filtered projections of the same result.
  */
-import type { RequirementKey, RequirementResult, RequirementState, FundingStatus } from "@/lib/investor-onboarding-model";
+import { REQUIREMENT_LABELS, type RequirementKey, type RequirementResult, type RequirementState, type FundingStatus } from "@/lib/investor-onboarding-model";
 import { isReconciledFunding } from "@/lib/funding-status";
 import { blockedReason } from "@/lib/onboarding-exception-reason";
 
@@ -211,6 +211,14 @@ function fromRequirement(r: RequirementResult): Pick<ReadinessItem, "status" | "
   if (r.key === "signature" && r.awaitingCountersign) return { status: "needs_fund_manager", owner: "fund_manager", action: SIGNING_PHASE_LABEL.awaiting_countersign };
   if (HARMONIOUS_WHEN_MISSING.has(r.key)) {
     return { status: "needs_harmonious", owner: "harmonious", action: "Complete compliance screening" };
+  }
+  if (r.key === "beneficial_owners" && r.label !== REQUIREMENT_LABELS.beneficial_owners) {
+    const action = r.reason?.includes("Add the other person")
+      ? "Add the other person on this investment"
+      : r.reason?.includes("sign their consent")
+        ? "Get the other person's consent"
+        : "Complete the other person's identity check";
+    return { status: "needs_investor", owner: "investor", action };
   }
   const verb: Record<string, string> = {
     identity_verification: "Complete identity verification",
