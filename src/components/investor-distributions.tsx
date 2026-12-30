@@ -105,7 +105,7 @@ export function InvestorDistributions() {
                   {l.status !== "Completed" && l.status !== "Sent" && l.timingLabel ? <Badge variant="outline">{l.timingLabel}</Badge> : l.paymentDate ? <Badge variant="outline">{l.paymentDate}</Badge> : null}
                 </div>
                 <p className="mt-1 text-sm text-muted-foreground">
-                  {money(l.grossCents)} gross · {money(l.withholdingCents)} tax withheld ·{" "}
+                  {money(l.grossCents)} gross ·{" "}
                   {money(l.netCents)} net
                   {l.destinationEnding ? ` · to the account ending ${l.destinationEnding}` : ""}
                 </p>
@@ -148,7 +148,7 @@ export function InformationNeeded({ busy, onConfirm }: { busy: boolean; onConfir
               <Badge variant="secondary">Upcoming, payment pending</Badge>
             </div>
             <p className="text-sm text-muted-foreground">
-              {money(r.grossCents)} gross · {money(r.withholdingCents)} tax withheld · {money(r.netCents)} net to you
+              {money(r.grossCents)} gross · {money(r.netCents)} net to you
             </p>
             <ol className="space-y-3">
               {(r.items as Array<{ key: string; label: string }>).map((item, index) => (

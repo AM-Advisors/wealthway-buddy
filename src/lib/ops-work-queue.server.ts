@@ -1075,7 +1075,7 @@ async function distributionItems(s: any, lookup: Lookup, now: Date, fundId?: str
         recordId: b.offering_id,
         recordTab: "capital",
         title: `${b.title ?? `Distribution #${b.batch_number}`} · ${b.recipient_count ?? 0} investors`,
-        reason: unbalanced ? "Gross less withholding and fees does not equal the net payments" : stage.reason,
+        reason: unbalanced ? "Gross less fees does not equal the net payments" : stage.reason,
         workflowState: String(b.status),
         requiredAction: unbalanced ? "review" : stage.action,
         fundId: b.offering_id,

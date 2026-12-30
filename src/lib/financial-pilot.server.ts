@@ -204,14 +204,13 @@ async function openingFor(pilotId: string) {
 }
 
 async function readinessFacts(offeringId: string, pilotId: string | null): Promise<{ facts: ReadinessFacts; opening: ReturnType<typeof openingReconciliation> | null; harmonious: any }> {
-  const [ledger, engagement, positions, banks, snaps, assets, rules, commit] = await Promise.all([
+  const [ledger, engagement, positions, banks, snaps, assets, commit] = await Promise.all([
     ledgerFacts(offeringId),
     db().from("service_engagements").select("id, primary_administrator_user_id, relationship_lead_user_id, accounting_lead_user_id").eq("fund_id", offeringId).order("created_at", { ascending: false }).limit(1).maybeSingle(),
     db().from("investor_positions").select("id, investor_user_id, person_id, capacity").eq("offering_id", offeringId).neq("status", "withdrawn"),
     db().from("bank_accounts").select("id, item_id, status").eq("offering_id", offeringId),
     db().from("bank_balance_snapshots").select("id").eq("offering_id", offeringId).not("reviewed_by", "is", null).limit(1),
     db().from("portfolio_assets").select("id, cost_basis_cents, status").eq("offering_id", offeringId),
-    db().from("tax_withholding_rules").select("id, policy_source, approved_by, status, offering_id").eq("status", "approved").or(`offering_id.is.null,offering_id.eq.${offeringId}`),
     db().from("commitment_events").select("position_id, event_type, amount_cents").eq("offering_id", offeringId),
   ]);
   const pos = (positions.data ?? []) as any[];
@@ -247,7 +246,6 @@ async function readinessFacts(offeringId: string, pilotId: string | null): Promi
   const investmentsCost = ((assets.data ?? []) as any[]).filter((a) => a.status !== "realized").reduce((t, a) => t + Number(a.cost_basis_cents || 0), 0);
   const harmonious = { tbDebits: ledger.tbDebits, tbCredits: ledger.tbCredits, cash: ledger.cash, investmentsCost, investorCapital: ledger.equity, commitments: sum("original_commitment"), called: sum("capital_call") };
   const openingRec = pilotId && Object.keys(opening.latest).length ? openingReconciliation(opening.latest, harmonious) : null;
-  const rulesList = (rules.data ?? []) as any[];
   const facts: ReadinessFacts = {
     fundClassification: null,
     fiscalYearEndMonth: ledger.book?.fiscal_year_end_month ?? null,
@@ -277,8 +275,6 @@ async function readinessFacts(offeringId: string, pilotId: string | null): Promi
     bankDataSource: ((banks.data ?? []) as any[]).some((b) => b.item_id) ? "Bank feed" : (banks.data ?? []).length ? "Manual statements" : null,
     investmentPositions: (assets.data ?? []).length,
     investmentsCostLoaded: (assets.data ?? []).length > 0 && ((assets.data ?? []) as any[]).every((a) => a.cost_basis_cents != null),
-    approvedWithholdingRules: rulesList.filter((r) => r.approved_by).length,
-    withholdingRulesWithAdviserSource: rulesList.filter((r) => r.approved_by && r.policy_source && String(r.policy_source).trim().length > 0).length,
   };
   const { data: off } = await db().from("offerings").select("fund_type, entity_type").eq("id", offeringId).maybeSingle();
   facts.fundClassification = [off?.fund_type, off?.entity_type].filter(Boolean).join(" · ") || null;

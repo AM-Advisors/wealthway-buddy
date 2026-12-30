@@ -9,12 +9,12 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Textarea } from "@/components/ui/textarea";
 import {
   approveDistributionReconciliationFn, approveDistributionReversalFn, cancelDistributionFn,
-  decideLineWithholdingFn, distributionAuditTrailFn, distributionExecutionCheckFn,
+  distributionAuditTrailFn, distributionExecutionCheckFn,
   distributionsWorkspaceFn, executeDistributionPaymentFn, finalApproveDistributionFn,
   managerApproveDistributionFn, postDistributionPaymentFn, publishDistributionNoticeFn,
   reconcileDistributionPaymentFn, requestDistributionBankDetailsFn, requestDistributionFn,
   resolveDistributionExceptionFn, reverseDistributionPaymentFn, reviewDistributionFn,
-  reviewDistributionWithholdingFn, sendDistributionManagerReviewFn,
+  sendDistributionManagerReviewFn,
 } from "@/lib/distributions.functions";
 import { managerApprovalState } from "@/lib/distributions-model";
 
@@ -45,7 +45,6 @@ export function useDistributionWorkflow({
   const qc = useQueryClient();
   const load = useServerFn(distributionsWorkspaceFn);
   const [history, setHistory] = useState<{ title: string; events: any[] } | null>(null);
-  const [withholdingBusy, setWithholdingBusy] = useState(false);
   const [resolutions, setResolutions] = useState<Record<string, string>>({});
 
   const ws = useQuery({
@@ -77,7 +76,6 @@ export function useDistributionWorkflow({
     if (Number(n?.failed ?? 0) > 0) return "Some manager emails could not be sent. Try again; approvals are unchanged.";
     return "No new email was sent. Approvals are unchanged.";
   }, refresh);
-  const withholdingM = useAct(useServerFn(reviewDistributionWithholdingFn), "Withholding reviewed.", refresh);
   const approveM = useAct(useServerFn(finalApproveDistributionFn), "Approved. Payments can now be released.", refresh);
   const cancelM = useAct(useServerFn(cancelDistributionFn), "Distribution cancelled.", refresh);
   const executeM = useAct(useServerFn(executeDistributionPaymentFn), "Bank transfer recorded. It completes after reconciliation and posting.", refresh);
@@ -90,7 +88,6 @@ export function useDistributionWorkflow({
   const resolveM = useAct(useServerFn(resolveDistributionExceptionFn), "Exception closed.", refresh);
   const askBankM = useAct(useServerFn(requestDistributionBankDetailsFn), "Bank details request emailed to the investor.", refresh);
   const check = useServerFn(distributionExecutionCheckFn);
-  const decideWithholding = useServerFn(decideLineWithholdingFn);
   const loadHistory = useServerFn(distributionAuditTrailFn);
 
   const raw = ws.data as any;
@@ -99,20 +96,6 @@ export function useDistributionWorkflow({
   const lineById = useMemo(() => new Map<string, any>(wsLines.map((l) => [String(l.id), l])), [wsLines]);
   const exceptions = useMemo(() => ((raw?.exceptions ?? []) as any[]).filter((e) => String(e.batchId ?? "") === batchId), [raw, batchId]);
   const isManager = raw?.viewerRole === "manager" || mode === "client";
-  const pendingWithholding = wsBatch?.withholdingClientResponsible ? [] : wsLines.filter((l) => l.withholdingStatus === "review_required");
-
-  async function acceptSuggestedWithholding() {
-    const reason = window.prompt(`Record the suggested withholding for ${pendingWithholding.length} investor${pendingWithholding.length === 1 ? "" : "s"}. Enter your reason (at least 10 characters):`);
-    if (!reason) return;
-    setWithholdingBusy(true);
-    let done = 0;
-    try {
-      for (const l of pendingWithholding) { await decideWithholding({ data: { lineId: l.id, amountCents: Number(l.withholdingSuggestedCents ?? 0), reason } }); done += 1; }
-      toast.success(`Withholding recorded for ${done} investor${done === 1 ? "" : "s"}.`);
-    } catch (e: any) { toast.error(`${done} of ${pendingWithholding.length} recorded. ${e?.message ?? "The rest did not save."}`); }
-    finally { setWithholdingBusy(false); refresh(); }
-  }
-
   const closed = ["completed", "cancelled", "superseded"].includes(String(wsBatch?.status ?? ""));
   const canManagerApprove = wsBatch
     ? managerApprovalState({
@@ -143,17 +126,6 @@ export function useDistributionWorkflow({
           {["harmonious_review", "manager_approval"].includes(wsBatch.status) && !wsBatch.managerApproved && !wsBatch.finalApproved && (
             <Button size="sm" variant="outline" disabled={sendManagerM.pending} onClick={() => sendManagerM.run({ batchId })}>Send to fund managers for review</Button>
           )}
-          {!closed && !wsBatch.withholdingClientResponsible && (
-            <Button size="sm" variant="outline" disabled={wsBatch.withholdingReviewed} onClick={() => withholdingM.run({ batchId })}>
-              {wsBatch.withholdingReviewed ? "Withholding reviewed" : "Review withholding"}
-            </Button>
-          )}
-          {wsBatch.withholdingClientResponsible && <Badge variant="secondary">Client handles withholding</Badge>}
-          {pendingWithholding.length > 0 && !wsBatch.finalApproved && !closed && (
-            <Button size="sm" variant="outline" disabled={withholdingBusy} onClick={() => void acceptSuggestedWithholding()}>
-              {withholdingBusy ? "Recording…" : `Record suggested withholding (${pendingWithholding.length})`}
-            </Button>
-          )}
           {!wsBatch.finalApproved && !closed && <Button size="sm" onClick={() => approveM.run({ batchId })}>Final approval</Button>}
           {!closed && (
             <Button size="sm" variant="destructive" onClick={() => {
@@ -179,18 +151,6 @@ export function useDistributionWorkflow({
           <Button size="sm" variant="outline" disabled={!l.hasInvestorAccount || askBankM.pending} title={l.hasInvestorAccount ? undefined : "The investor needs an account first."} onClick={() => askBankM.run({ lineId: l.id })}>
             Ask for bank details
           </Button>
-        )}
-        {l.withholdingStatus === "review_required" && (
-          <Button size="sm" variant="outline" disabled={withholdingBusy} onClick={async () => {
-            const typed = window.prompt(`Tax withholding for ${l.displayName ?? "this investor"} in dollars (suggested ${money(l.withholdingSuggestedCents)}):`, (Number(l.withholdingSuggestedCents ?? 0) / 100).toFixed(2));
-            if (typed === null) return;
-            const dollars = Number(typed.replace(/[$,\s]/g, ""));
-            if (!Number.isFinite(dollars) || dollars < 0) return void toast.error("Enter an amount of zero or more.");
-            const reason = window.prompt("Reason for this withholding amount (at least 10 characters):");
-            if (!reason) return;
-            try { await decideWithholding({ data: { lineId: l.id, amountCents: Math.round(dollars * 100), reason } }); toast.success("Withholding recorded."); refresh(); }
-            catch (e: any) { toast.error(e?.message ?? "That didn't save."); }
-          }}>Set withholding</Button>
         )}
         <Button size="sm" variant="outline" onClick={async () => {
           try { const res: any = await check({ data: { lineId: l.id } }); toast.message(res.blockers.length === 0 ? "Ready: the transfer can be made at the bank and then recorded here." : `Blocked: ${res.blockers.join(" ")}`); }

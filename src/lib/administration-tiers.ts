@@ -106,7 +106,7 @@ export const ADMINISTRATION_TIERS: AdministrationTier[] = [
     entitlements: [
       "Dedicated team & senior accounting review", "Multiple funds, entities & classes",
       "Parallel vehicles, feeders, blockers, master-feeder", "Complex allocations & waterfalls",
-      "Institutional LP & board reporting", "Multi-bank treasury", "International investors & withholding",
+      "Institutional LP & board reporting", "Multi-bank treasury", "International investors",
       "Consolidated & custom reporting", "API integrations & custom data exports", "Bespoke workflows",
     ],
   },

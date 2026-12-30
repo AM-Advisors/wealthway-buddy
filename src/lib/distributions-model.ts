@@ -1,5 +1,5 @@
 /**
- * Fund Administration Phase D - pure distribution, withholding and outbound
+ * Fund Administration Phase D - pure distribution and outbound
  * payment rules.
  *
  * No database access, no authorization lookups, no side effects. This module
@@ -331,99 +331,6 @@ export function manualAdjustmentError(input: {
   return null;
 }
 
-// ------------------------------------------------------------- withholding
-
-export const WITHHOLDING_TYPES = [
-  "federal",
-  "foreign_person",
-  "backup",
-  "state",
-  "other",
-] as const;
-export type WithholdingType = (typeof WITHHOLDING_TYPES)[number];
-
-export type WithholdingRule = {
-  type: WithholdingType;
-  jurisdiction?: string | null;
-  rateBps: number;
-  /** Which portion of the gross the rate applies to; defaults to all of it. */
-  basisBps?: number;
-  reason: string;
-};
-
-export type WithholdingLine = {
-  type: WithholdingType;
-  jurisdiction: string | null;
-  basisCents: number;
-  rateBps: number;
-  amountCents: number;
-  reason: string;
-};
-
-export type TaxFacts = {
-  /** From the investor's tax profile - never inferred from citizenship alone. */
-  documentationForm: string | null;
-  isForeignPerson: boolean | null;
-  backupWithholdingFlag: boolean;
-  treatyRateBps: number | null;
-  stateCode: string | null;
-  tinOnFile: boolean;
-};
-
-/**
- * Compute withholding for one line from the fund's configured rules and the
- * investor's documented tax position. Missing documentation raises a reason,
- * never a guess.
- */
-export function calculateWithholding(input: {
-  grossCents: number;
-  distributionType: DistributionType;
-  rules: WithholdingRule[];
-  tax: TaxFacts;
-}): { lines: WithholdingLine[]; totalCents: number; notes: string[] } {
-  const gross = Math.max(0, round(input.grossCents));
-  const notes: string[] = [];
-  const lines: WithholdingLine[] = [];
-
-  if (input.tax.documentationForm === null || input.tax.documentationForm === "none_on_file") {
-    notes.push("No tax documentation on file for this investor.");
-  }
-
-  for (const rule of input.rules) {
-    if (rule.type === "foreign_person" && input.tax.isForeignPerson !== true) continue;
-    if (rule.type === "backup" && !input.tax.backupWithholdingFlag) continue;
-    if (rule.type === "state" && !input.tax.stateCode) continue;
-
-    let rateBps = Math.max(0, round(rule.rateBps));
-    if (rule.type === "foreign_person" && typeof input.tax.treatyRateBps === "number") {
-      if (input.tax.documentationForm && input.tax.documentationForm !== "none_on_file") {
-        rateBps = Math.max(0, round(input.tax.treatyRateBps));
-      } else {
-        notes.push("Treaty rate not applied: no valid tax documentation on file.");
-      }
-    }
-
-    const basisCents = round((gross * Math.min(10000, rule.basisBps ?? 10000)) / 10000);
-    const amountCents = round((basisCents * rateBps) / 10000);
-    if (amountCents <= 0) continue;
-
-    lines.push({
-      type: rule.type,
-      jurisdiction: rule.jurisdiction ?? null,
-      basisCents,
-      rateBps,
-      amountCents,
-      reason: rule.reason,
-    });
-  }
-
-  const totalCents = lines.reduce((s, l) => s + l.amountCents, 0);
-  if (totalCents > gross) {
-    notes.push("Withholding exceeds the gross distribution; Harmonious review required.");
-  }
-  return { lines, totalCents: Math.min(totalCents, gross), notes };
-}
-
 // ------------------------------------------------------------- batch balance
 
 export type BatchLineAmounts = {
@@ -447,7 +354,7 @@ export type BatchBalance = {
 };
 
 /**
- * gross − withholding − fees = net, and gross + reserve = the declared amount.
+ * gross − fees = net (older rows may carry a recorded deduction), and gross + reserve = the declared amount.
  * One unexplained cent blocks approval. That is the whole point.
  */
 export function checkBatchBalance(input: {
@@ -468,7 +375,7 @@ export function checkBatchBalance(input: {
     const expected = round(l.grossCents) - round(l.withholdingCents) - round(l.feeCents);
     if (expected !== round(l.netCents)) {
       problems.push(
-        `Investor ${i + 1}: gross less withholding and fees is ${expected}, but the net payment is ${round(l.netCents)}.`,
+        `Investor ${i + 1}: gross less fees is ${expected}, but the net payment is ${round(l.netCents)}.`,
       );
     }
   }
@@ -477,7 +384,7 @@ export function checkBatchBalance(input: {
     totalGrossCents - totalWithholdingCents - totalFeeCents - totalNetCents;
   if (lineVarianceCents !== 0) {
     problems.push(
-      `Gross less withholding and fees differs from the total net payments by ${lineVarianceCents} cents.`,
+      `Gross less fees differs from the total net payments by ${lineVarianceCents} cents.`,
     );
   }
 
@@ -521,8 +428,7 @@ export type DistributionAction =
   | "approve_reconciliation"
   | "post"
   | "request_reversal"
-  | "approve_reversal"
-  | "review_withholding";
+  | "approve_reversal";
 
 /**
  * The granular Operations capability each staff action requires. Being staff
@@ -545,7 +451,6 @@ export const DISTRIBUTION_CAPABILITY: Record<
   post: { area: "accounting", action: "approve" },
   request_reversal: { area: "capital", action: "prepare" },
   approve_reversal: { area: "capital", action: "approve" },
-  review_withholding: { area: "tax", action: "review" },
 };
 
 /** Whether a staff member's capabilities cover a distribution action. */
@@ -565,12 +470,12 @@ export function staffCapabilityError(
 
 /** What the fund's own manager may do on a distribution in a fund they manage. */
 export const MANAGER_DISTRIBUTION_ACTIONS: ReadonlySet<DistributionAction> = new Set<DistributionAction>([
-  "prepare", "request", "review", "manager_approve", "final_approve", "review_withholding", "correct", "cancel", "resolve_exception", "execute",
+  "prepare", "request", "review", "manager_approve", "final_approve", "correct", "cancel", "resolve_exception", "execute",
 ]);
 
 /**
  * Nobody acts on their own investment's payment: a manager who is also an investor in the
- * fund cannot decide withholding, confirm bank details, release a hold or record a payment
+ * fund cannot confirm bank details, release a hold or record a payment
  * on their own line.
  */
 export function ownInvestmentError(actorUserId: string, investorUserId: string | null | undefined): string | null {
@@ -590,7 +495,7 @@ export function canActOnDistribution(
   }
   if (role === "manager") {
     // One approval: the fund's manager may give the approval Harmonious would otherwise give.
-    // The fund's own manager runs the distribution end to end: review, withholding, corrections,
+    // The fund's own manager runs the distribution end to end: review, corrections,
     // exceptions and recording a payment already sent by the fund's bank. Accounting steps
     // (reconciling, posting, reversing) stay with Harmonious.
     if (MANAGER_DISTRIBUTION_ACTIONS.has(action)) return { allowed: true };
@@ -930,7 +835,6 @@ export type ExecutionFacts = {
   destinationWaivedBy?: string | null;
   destinationWaiverReason?: string | null;
   destinationRequestedBy?: string | null;
-  withholdingCalculated: boolean;
   availableCashCents: number;
   netPaymentCents: number;
   activeHolds: string[];
@@ -967,7 +871,6 @@ export function executionBlockers(f: ExecutionFacts): string[] {
   });
   if (!cooling.satisfied) blockers.push(cooling.reason ?? "The cooling-off period is not satisfied.");
 
-  if (!f.withholdingCalculated) blockers.push("Withholding has not been calculated.");
   if (round(f.availableCashCents) < round(f.netPaymentCents)) {
     blockers.push("The fund does not have confirmed cash available for this payment.");
   }
@@ -1523,19 +1426,9 @@ export type ComplianceGateFacts = {
   availableCashCents: number | null;
   netPaymentCents: number;
   batchBalances: boolean;
-  withholdingReviewed: boolean;
 };
 
 export type GateBlocker = { code: string; reason: string };
-
-/**
- * Client fund distributions do not use a Harmonious withholding calculation.
- * The marker is stored with the batch so older distributions keep their history.
- */
-export function clientOwnsWithholding(batch: { withholding_basis?: unknown } | null | undefined): boolean {
-  const basis = batch?.withholding_basis;
-  return Boolean(basis && typeof basis === "object" && !Array.isArray(basis) && (basis as Record<string, unknown>)["responsibility"] === "client");
-}
 
 /**
  * Missing sources never clear: an unknown state becomes REVIEW_REQUIRED, not
@@ -1564,43 +1457,6 @@ export function complianceGateBlockers(f: ComplianceGateFacts): GateBlocker[] {
     out.push({ code: "INSUFFICIENT_CASH", reason: "The fund does not have confirmed cash for this payment." });
   }
   if (!f.batchBalances) out.push({ code: "UNBALANCED", reason: "The distribution does not balance to the cent." });
-  if (!f.withholdingReviewed) {
-    out.push({ code: "WITHHOLDING_REVIEW", reason: "Withholding has not been reviewed by Harmonious tax." });
-  }
-  return out;
-}
-
-// ------------------------------------------------ withholding treatment (D1)
-
-/**
- * Hard-coded rules are a calculation aid, never tax authority. The exact
- * figures used are preserved with their source and require human review.
- */
-export function withholdingBasis(input: {
-  lines: { lineId: string; withholdingCents: number; ruleIds: string[]; taxDocument: EvidenceState }[];
-  ruleSource: "default_calculation_aid" | "managed_rules";
-}) {
-  return {
-    ruleSource: input.ruleSource,
-    authoritative: false as const,
-    requiresReview: true as const,
-    lines: input.lines.map((l) => ({ ...l })),
-  };
-}
-
-export function withholdingReviewBlockers(input: {
-  reviewedBy: string | null;
-  preparedBy: string | null;
-  lines: { taxDocument: EvidenceState; taxDocumentRequired: boolean }[];
-}): string[] {
-  const out: string[] = [];
-  if (!input.reviewedBy) out.push("Withholding has not been reviewed by Harmonious tax.");
-  if (input.reviewedBy && input.reviewedBy === input.preparedBy) {
-    out.push("The preparer cannot review their own withholding.");
-  }
-  if (input.lines.some((l) => l.taxDocumentRequired && l.taxDocument !== "clear")) {
-    out.push("Required tax documentation is missing or expired for at least one investor.");
-  }
   return out;
 }
 
@@ -1782,7 +1638,7 @@ export function enteredAmountError(input: {
   if (input.distributionKind !== "cash") return "Amounts can be entered by hand on cash distributions only.";
   if (!input.reason || input.reason.trim().length < 8) return "Enter the reason for this amount (at least 8 characters).";
   if (!Number.isInteger(input.newGrossCents) || input.newGrossCents < 0) return "Enter an amount of zero or more.";
-  if (input.newGrossCents < input.withholdingCents + input.feeCents) return "The amount cannot be less than this investor's withholding and fees.";
+  if (input.newGrossCents < input.withholdingCents + input.feeCents) return "The amount cannot be less than this investor's fees.";
   return null;
 }
 

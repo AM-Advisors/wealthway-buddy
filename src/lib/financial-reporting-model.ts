@@ -119,7 +119,7 @@ export const DEFAULT_MAPPING_LINES: MappingLine[] = [
   { statement: "balance_sheet", section: "liabilities", key: "accrued_expenses", label: "Accrued expenses", order: 120, match: { subtypes: ["accrued_expense"] } },
   { statement: "balance_sheet", section: "liabilities", key: "management_fee_payable", label: "Management fees payable", order: 130, match: { subtypes: ["management_fee"] } },
   { statement: "balance_sheet", section: "liabilities", key: "carried_interest_payable", label: "Accrued carried interest", order: 140, match: { subtypes: ["carried_interest"] } },
-  { statement: "balance_sheet", section: "liabilities", key: "tax_liabilities", label: "Withholding and tax liabilities", order: 150, match: { subtypes: ["withholding", "tax_adjustment"] } },
+  { statement: "balance_sheet", section: "liabilities", key: "tax_liabilities", label: "Tax liabilities", order: 150, match: { subtypes: ["withholding", "tax_adjustment"] } },
   { statement: "balance_sheet", section: "liabilities", key: "other_liabilities", label: "Other liabilities", order: 190, match: { types: ["liability"] } },
   // Capital
   { statement: "balance_sheet", section: "capital", key: "partner_capital", label: "Partners' capital", order: 210, match: { subtypes: ["partner_capital"] } },

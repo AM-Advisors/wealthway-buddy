@@ -127,8 +127,6 @@ export type ReadinessFacts = {
   bankDataSource: string | null;
   investmentPositions: number;
   investmentsCostLoaded: boolean;
-  approvedWithholdingRules: number;
-  withholdingRulesWithAdviserSource: number;
 };
 
 const REQUIRED_OPENING = ["trial_balance_debits", "trial_balance_credits", "cash", "investments_cost", "commitments", "called_capital", "uncalled_capital", "investor_capital", "liabilities", "nav_equity"] as const;
@@ -162,10 +160,8 @@ export function evaluateReadiness(f: ReadinessFacts): { level: ReadinessLevel; i
   add("Accounting", "positions", "Investment positions loaded", f.investmentPositions > 0, true, `${f.investmentPositions}`);
   add("Accounting", "cost", "Cost basis loaded", f.investmentsCostLoaded, true, f.investmentsCostLoaded ? "Loaded" : "Missing on one or more positions");
 
-  add("Tax / withholding", "policy", "Approved withholding policy", f.approvedWithholdingRules > 0, true, `${f.approvedWithholdingRules} approved rule(s)`);
-  add("Tax / withholding", "adviser", "Tax adviser / source recorded on rules", f.approvedWithholdingRules > 0 && f.withholdingRulesWithAdviserSource >= f.approvedWithholdingRules, true, `${f.withholdingRulesWithAdviserSource} of ${f.approvedWithholdingRules}`);
-  add("Tax / withholding", "w9w8", "W-9 / W-8 status", f.w9 + f.w8 >= n && n > 0, false, `W-9 ${f.w9} · W-8 ${f.w8}`);
-  add("Tax / withholding", "tax_exceptions", "No open tax-review exceptions", f.taxReviewExceptions === 0, false, `${f.taxReviewExceptions} open`);
+  add("Tax", "w9w8", "W-9 / W-8 status", f.w9 + f.w8 >= n && n > 0, false, `W-9 ${f.w9} · W-8 ${f.w8}`);
+  add("Tax", "tax_exceptions", "No open tax-review exceptions", f.taxReviewExceptions === 0, false, `${f.taxReviewExceptions} open`);
 
   add("Banking", "bank", "Bank account configured", f.bankAccounts > 0, true, `${f.bankAccounts}`);
   add("Banking", "statement", "Bank statement available", f.bankStatementAvailable, true, f.bankStatementAvailable ? "Yes" : "No reviewed statement balance");

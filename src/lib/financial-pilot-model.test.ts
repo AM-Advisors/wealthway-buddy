@@ -14,15 +14,13 @@ const ready: ReadinessFacts = {
   openingBalanceCategories: ["trial_balance_debits", "trial_balance_credits", "cash", "investments_cost", "commitments", "called_capital", "uncalled_capital", "investor_capital", "liabilities", "nav_equity"],
   openingReconciled: true, openMigrationExceptions: 0, bankAccounts: 1, bankStatementAvailable: true, reconciliationConfigured: true,
   paymentExecutionMethod: "manual", bankDataSource: "statements", investmentPositions: 2, investmentsCostLoaded: true,
-  approvedWithholdingRules: 2, withholdingRulesWithAdviserSource: 2,
 };
 
 describe("pilot readiness", () => {
   it("is ready only when every prerequisite is met", () => {
     expect(evaluateReadiness(ready).level).toBe("READY_FOR_PARALLEL_PILOT");
   });
-  it("records existing is not enough: missing withholding policy or KYC is NOT READY", () => {
-    expect(evaluateReadiness({ ...ready, approvedWithholdingRules: 0, withholdingRulesWithAdviserSource: 0 }).level).toBe("NOT_READY");
+  it("records existing is not enough: missing KYC or reconciliation is NOT READY", () => {
     expect(evaluateReadiness({ ...ready, kycComplete: 3 }).level).toBe("NOT_READY");
     expect(evaluateReadiness({ ...ready, openingReconciled: false }).level).toBe("NOT_READY");
     expect(evaluateReadiness({ ...ready, investors: 0 }).level).toBe("NOT_READY");

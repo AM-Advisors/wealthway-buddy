@@ -422,7 +422,6 @@ async function investorStatement(b: Batch, r: Row, deductions: DeductionItem[], 
     ["Your capital paid in", usd(r.paidInCents)],
     ["Your ownership share", `${r.ownershipPct.toFixed(2)}%`],
     ["Gross amount", usd(r.cashCents)],
-    ...(r.withholdingCents ? [["Tax withheld", `(${usd(r.withholdingCents)})`] as [string, string]] : []),
     [paid ? "Amount to you" : "Proposed amount to you", usd(r.netCents), true],
     ["Prepared date", longDate(b.preparedAt)],
     // The investor's own date when they have one the fund still offers.

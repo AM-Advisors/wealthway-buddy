@@ -11,7 +11,7 @@ export const Route = createFileRoute("/_authenticated/admin/distributions")({
       {
         name: "description",
         content:
-          "Propose, approve, release and reconcile investor distributions, withholding and outbound payments with a complete audit trail.",
+          "Propose, approve, release and reconcile investor distributions and outbound payments with a complete audit trail.",
       },
       { property: "og:title", content: "Distributions and payments | Harmonious" },
       {
@@ -31,8 +31,7 @@ function DistributionsPage() {
     <main className="mx-auto w-full max-w-none px-4 py-8">
       <h1 className="text-2xl font-semibold">Distributions and payments</h1>
       <p className="mt-1 text-sm text-muted-foreground">
-        Each investor's share is calculated from the fund's approved economics, withholding is
-        determined from their tax documentation, and a payment is only treated as made once the bank
+        Each investor's share is calculated from the fund's approved economics, and a payment is only treated as made once the bank
         confirms it and the accounting posts.
       </p>
 

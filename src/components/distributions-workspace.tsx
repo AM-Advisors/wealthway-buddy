@@ -25,7 +25,6 @@ import {
   cancelDistributionFn,
   reconcileDistributionPaymentFn,
   reverseDistributionPaymentFn,
-  reviewDistributionWithholdingFn,
   distributionExecutionCheckFn,
   distributionsWorkspaceFn,
   executeDistributionPaymentFn,
@@ -38,7 +37,6 @@ import {
   resolveDistributionExceptionFn,
   reviewDistributionFn,
   requestDistributionBankDetailsFn,
-  decideLineWithholdingFn,
   distributionAuditTrailFn,
 } from "@/lib/distributions.functions";
 
@@ -60,7 +58,6 @@ export function DistributionsWorkspace({ batchId, offeringId }: { batchId?: stri
   const post = useServerFn(postDistributionPaymentFn);
   const notice = useServerFn(publishDistributionNoticeFn);
   const resolve = useServerFn(resolveDistributionExceptionFn);
-  const reviewWithholding = useServerFn(reviewDistributionWithholdingFn);
   const reconcile = useServerFn(reconcileDistributionPaymentFn);
   const approveRec = useServerFn(approveDistributionReconciliationFn);
   const requestReversal = useServerFn(reverseDistributionPaymentFn);
@@ -69,10 +66,8 @@ export function DistributionsWorkspace({ batchId, offeringId }: { batchId?: stri
   const request = useServerFn(requestDistributionFn);
   const sendManagerReview = useServerFn(sendDistributionManagerReviewFn);
   const askBank = useServerFn(requestDistributionBankDetailsFn);
-  const decideWithholding = useServerFn(decideLineWithholdingFn);
   const loadHistory = useServerFn(distributionAuditTrailFn);
   const [history, setHistory] = useState<{ title: string; events: any[] } | null>(null);
-  const [withholdingBusy, setWithholdingBusy] = useState(false);
 
   const [bucket, setBucket] = useState("all");
   const [fundId, setFundId] = useState("");
@@ -121,7 +116,6 @@ export function DistributionsWorkspace({ batchId, offeringId }: { batchId?: stri
   const approveM = act(finalApprove, "Approved. Payments can now be released.");
   const cancelM = act(cancel, "Distribution cancelled.");
   const executeM = act(execute, "Bank transfer recorded. It completes only after reconciliation and posting.");
-  const withholdingM = act(reviewWithholding, "Withholding reviewed.");
   const reconcileM = act(reconcile, "Match prepared. A second person must approve it.");
   const approveRecM = act(approveRec, "Reconciliation approved; journal prepared.");
   const reversalM = act(requestReversal, "Reversal requested. A second person must approve it.");
@@ -135,19 +129,6 @@ export function DistributionsWorkspace({ batchId, offeringId }: { batchId?: stri
   const isManager = (data as any)?.viewerRole === "manager";
 
   /** One reviewer decision per investor, using the amount the tax rules suggested, with one written reason. */
-  async function acceptSuggestedWithholding(batchId: string, pending: any[]) {
-    const reason = window.prompt(`Record the suggested withholding for ${pending.length} investor${pending.length === 1 ? "" : "s"}. Enter your reason (at least 10 characters):`);
-    if (!reason) return;
-    setWithholdingBusy(true);
-    let done = 0;
-    try {
-      for (const l of pending) { await decideWithholding({ data: { lineId: l.id, amountCents: Number(l.withholdingSuggestedCents ?? 0), reason } }); done += 1; }
-      toast.success(`Withholding recorded for ${done} investor${done === 1 ? "" : "s"}. Review withholding to sign off the distribution.`);
-    } catch (e: any) {
-      toast.error(`${done} of ${pending.length} recorded. ${e?.message ?? "The rest did not save."}`);
-    } finally { setWithholdingBusy(false); refresh(); void batchId; }
-  }
-
   const lines = useMemo(() => {
     const all = (data?.lines ?? []) as any[];
     const term = search.trim().toLowerCase();
@@ -239,7 +220,7 @@ export function DistributionsWorkspace({ batchId, offeringId }: { batchId?: stri
               <Badge variant="outline">{b.recipientCount} investors</Badge>
             </div>
             <CardDescription>
-              Declared {money(b.declaredAmountCents)} · {b.withholdingClientResponsible ? "withholding handled by client" : `withholding ${money(b.totalWithholdingCents)}`} ·
+              Declared {money(b.declaredAmountCents)} ·
               net {money(b.totalNetCents)}
               {b.reserveCents ? ` · reserve ${money(b.reserveCents)}` : ""}
               {b.managerApproved ? " · manager approved" : " · awaiting manager"}
@@ -252,7 +233,6 @@ export function DistributionsWorkspace({ batchId, offeringId }: { batchId?: stri
               steps={[
                 { label: "Prepared", done: true },
                 { label: "Manager approved", done: b.managerApproved },
-                ...(b.withholdingClientResponsible ? [] : [{ label: "Withholding reviewed", done: b.withholdingReviewed }]),
                 { label: "Final approval", done: b.finalApproved },
                 {
                   label: "Investors ready",
@@ -271,22 +251,6 @@ export function DistributionsWorkspace({ batchId, offeringId }: { batchId?: stri
             {b.status === "proposed" ? <Button size="sm" variant="outline" onClick={() => reviewM.run({ batchId: b.id })}>
               Record review and email fund managers
             </Button> : null}
-            {!b.withholdingClientResponsible && <Button
-              size="sm"
-              variant="outline"
-              disabled={b.withholdingReviewed}
-              onClick={() => withholdingM.run({ batchId: b.id })}
-            >
-              {b.withholdingReviewed ? "Withholding reviewed" : "Review withholding"}
-            </Button>}
-            {(() => {
-              const pending = b.withholdingClientResponsible ? [] : ((data?.lines ?? []) as any[]).filter((l) => l.batchId === b.id && l.withholdingStatus === "review_required");
-              return pending.length > 0 && !b.finalApproved ? (
-                <Button size="sm" variant="outline" disabled={withholdingBusy} onClick={() => void acceptSuggestedWithholding(b.id, pending)}>
-                  {withholdingBusy ? "Recording…" : `Record suggested withholding (${pending.length})`}
-                </Button>
-              ) : null;
-            })()}
             <Button size="sm" onClick={() => approveM.run({ batchId: b.id })}>
               Final approval
             </Button>
@@ -337,7 +301,7 @@ export function DistributionsWorkspace({ batchId, offeringId }: { batchId?: stri
                 </Badge>
                 {l.matchOutcome ? <Badge variant="secondary">Match: {String(l.matchOutcome).toLowerCase()}</Badge> : null}
                 <span className="text-sm text-muted-foreground">
-                  {money(l.grossCents)} gross · {money(l.withholdingCents)} withheld ·{" "}
+                  {money(l.grossCents)} gross ·{" "}
                   {money(l.netCents)} net
                   {l.destinationEnding ? ` · to account ending ${l.destinationEnding}` : " · no destination on file"}
                 </span>
@@ -377,28 +341,6 @@ export function DistributionsWorkspace({ batchId, offeringId }: { batchId?: stri
                     onClick={() => askBankM.run({ lineId: l.id })}
                   >
                     Ask investor for bank details
-                  </Button>
-                ) : null}
-                {l.withholdingStatus === "review_required" ? (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={withholdingBusy}
-                    onClick={async () => {
-                      const typed = window.prompt(`Tax withholding for ${l.displayName ?? "this investor"} in dollars (suggested ${money(l.withholdingSuggestedCents)}):`, (Number(l.withholdingSuggestedCents ?? 0) / 100).toFixed(2));
-                      if (typed === null) return;
-                      const dollars = Number(typed.replace(/[$,\s]/g, ""));
-                      if (!Number.isFinite(dollars) || dollars < 0) return void toast.error("Enter an amount of zero or more.");
-                      const reason = window.prompt("Reason for this withholding amount (at least 10 characters):");
-                      if (!reason) return;
-                      try {
-                        await decideWithholding({ data: { lineId: l.id, amountCents: Math.round(dollars * 100), reason } });
-                        toast.success("Withholding recorded for this investor.");
-                        refresh();
-                      } catch (e: any) { toast.error(e?.message ?? "That didn't save."); }
-                    }}
-                  >
-                    Set withholding
                   </Button>
                 ) : null}
                 <Button

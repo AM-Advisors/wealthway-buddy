@@ -119,7 +119,7 @@ export const ITEM_GUIDANCE: Record<string, ItemGuidance> = {
     who: "The investor signs. You may upload a signed copy and approve it.",
     steps: ["Send a reminder from this list.", "Or upload the signed form on the investor's Documents tab and approve it.", "If a copy is waiting for review, open it and approve it or ask for a new one."],
     investorSees: "The tax form filled in from their answers, ready to sign.",
-    after: "Withholding can be worked out and the investor is ready for distributions.",
+    after: "The investor is ready for distributions.",
     tab: "documents", action: "Open tax form", investorAsk: "Please sign your tax form (W-9 or W-8). It is filled in from your answers and takes a minute.",
   }),
   subscription_documents: g({

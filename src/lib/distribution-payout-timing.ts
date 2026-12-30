@@ -75,7 +75,7 @@ export function payoutTimingValues(input: {
 
 export type PayoutLine = {
   id: string;
-  /** Cash this investor is owed, after withholding. Lines with none are left out. */
+  /** Cash this investor is owed. Lines with none are left out. */
   netCents: number;
   /** Bank details are on file and confirmed. */
   bankReady: boolean;

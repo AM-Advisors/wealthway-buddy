@@ -1,6 +1,6 @@
 import { QA_FUND_ID, QA_FUND_NAME } from "./fictional-data";
 
-export const QA_CAPITAL_ACTIVITY_FNS = ["capitalCallBoardFn", "capitalCallDetailForStaffFn", "fundDistributionsFn", "distributionSheetFn", "distributionBankFileFn", "managerDistributionBoardFn", "distributionsWorkspaceFn", "managerApproveDistributionFn", "sendDistributionManagerReviewFn", "saveDistributionSaleDetailsFn", "setDistributionPayoutTimingFn", "setInvestorPayoutDateFn", "enterInvestorAmountFn", "requestPaymentInstructionFn", "decideLineWithholdingFn", "reviewDistributionWithholdingFn", "finalApproveDistributionFn", "distributionExecutionCheckFn", "executeDistributionPaymentFn", "distributionAuditTrailFn", "payoutDetailsStatusFn", "confirmPayoutDetailsFn", "payoutInstructionDocumentUrlFn", "setPayoutGroupFn", "bankInstructionsViewFn"] as const;
+export const QA_CAPITAL_ACTIVITY_FNS = ["capitalCallBoardFn", "capitalCallDetailForStaffFn", "fundDistributionsFn", "distributionSheetFn", "distributionBankFileFn", "managerDistributionBoardFn", "distributionsWorkspaceFn", "managerApproveDistributionFn", "sendDistributionManagerReviewFn", "saveDistributionSaleDetailsFn", "setDistributionPayoutTimingFn", "setInvestorPayoutDateFn", "enterInvestorAmountFn", "requestPaymentInstructionFn", "finalApproveDistributionFn", "distributionExecutionCheckFn", "executeDistributionPaymentFn", "distributionAuditTrailFn", "payoutDetailsStatusFn", "confirmPayoutDetailsFn", "payoutInstructionDocumentUrlFn", "setPayoutGroupFn", "bankInstructionsViewFn"] as const;
 const call = { id: "qa-capital-call", title: "Fictional follow-on capital call", status: "requested", callNumber: 1, version: 1, investors: 1, calledCents: 1000000, receivedCents: 0, feeCents: 0, dueDate: "2026-12-31", noticeDate: "2026-12-24", canApprove: true, purpose: "Fictional follow-on investment" };
 const batch = { id: "qa-distribution", title: "Fictional return of capital", status: "completed", kind: "cash", declaredCents: 500000, cashCents: 500000, harmoniousFeeCents: 0, feeCents: 0, preparedAt: "2026-12-24", payoutTiming: "as_received", payoutDates: [], payoutTimingNote: null, paymentDate: null, actualSentDates: [], investorsChooseDate: false, shareCount: null, saleShareCount: null, salePricePerShare: null };
 
@@ -15,8 +15,7 @@ const row = (lineId: string, investor: string, cents: number) => ({
 const draftRows = [row("qa-line-1", "Jordan Example", 200000), row("qa-line-2", "Example Family Trust", 100000)];
 /** Fictional progress of the draft through reviews, bank-detail confirmation and payment recording. In memory only. */
 const work = {
-  withholding: new Map<string, "review_required" | "reviewer_set">(draftRows.map((r) => [r.lineId, "review_required"])),
-  withholdingReviewed: false, finalApproved: false,
+  finalApproved: false,
   bank: new Map<string, { masked: string; bankName: string; status: "pending_verification" | "approved"; enteredBy: string; documentName: string | null }>(),
   paid: new Set<string>(),
   events: [] as { id: string; event: string; actor_role: string; reason: string | null; created_at: string }[],
@@ -139,14 +138,13 @@ export function handleQaCapitalActivity(fn: string, data: any, role: string): un
     case "distributionsWorkspaceFn":
       notInvestor(role);
       return {
-        batches: [{ id: draft["id"], title: draft["title"], status: work.finalApproved ? "approved" : "harmonious_review", distributionType: "return_of_capital", declaredAmountCents: 300000, totalGrossCents: 300000, totalWithholdingCents: draftRows.reduce((t, r) => t + r.withholdingCents, 0), totalNetCents: draftRows.reduce((t, r) => t + r.netCents, 0), recipientCount: 2, balances: true, managerApproved: Boolean(draft["managerApproved"]), finalApproved: work.finalApproved, withholdingReviewed: work.withholdingReviewed }],
+        batches: [{ id: draft["id"], title: draft["title"], status: work.finalApproved ? "approved" : "harmonious_review", distributionType: "return_of_capital", declaredAmountCents: 300000, totalGrossCents: 300000, totalWithholdingCents: draftRows.reduce((t, r) => t + r.withholdingCents, 0), totalNetCents: draftRows.reduce((t, r) => t + r.netCents, 0), recipientCount: 2, balances: true, managerApproved: Boolean(draft["managerApproved"]), finalApproved: work.finalApproved }],
         lines: draftRows.map((r) => {
           const b = work.bank.get(r.lineId);
           const paid = work.paid.has(r.lineId);
           const stage = paid ? "bank_transfer_recorded" : work.finalApproved ? "approved_for_payment" : "awaiting_approval";
           return {
             id: r.lineId, batchId: draft["id"], batchNumber: 1, offeringId: QA_FUND_ID, displayName: r.investor, grossCents: r.cashCents, withholdingCents: r.withholdingCents, netCents: r.netCents,
-            withholdingStatus: work.withholding.get(r.lineId) ?? "", withholdingSuggestedCents: 0,
             destinationEnding: b?.masked ?? null, destinationStatus: b?.status ?? null, coolingOffActive: false, identityVerified: true, hasInvestorAccount: false,
             approvalState: work.finalApproved ? "approved" : "draft", paymentState: paid ? "submitted" : "pending", reconciliationState: "none", accountingState: "none",
             paymentId: paid ? `qa-payment-${r.lineId}` : null, bucket: "in_progress", stage, stageLabel: paid ? "Payment recorded" : work.finalApproved ? "Approved for payment" : "Waiting for approval",
@@ -156,23 +154,6 @@ export function handleQaCapitalActivity(fn: string, data: any, role: string): un
         viewerRole: role === "staff" ? "harmonious" : "manager",
         exceptions: [], bankTransactions: [], funds: [],
       };
-    case "decideLineWithholdingFn": {
-      notInvestor(role);
-      const r = lineOf(data?.lineId);
-      if (work.finalApproved) throw new Error("Withholding on an approved distribution is frozen.");
-      if (String(data?.reason ?? "").trim().length < 10) throw new Error("Give a reason of at least 10 characters for this withholding decision.");
-      r.withholdingCents = Number(data?.amountCents ?? 0); r.netCents = r.cashCents - r.withholdingCents;
-      work.withholding.set(r.lineId, "reviewer_set"); work.withholdingReviewed = false;
-      log("distribution_withholding_decided", role, String(data.reason).trim());
-      return { ok: true, netCents: r.netCents };
-    }
-    case "reviewDistributionWithholdingFn": {
-      notInvestor(role);
-      const pending = [...work.withholding.values()].filter((v) => v === "review_required").length;
-      if (pending) throw new Error(`Withholding review required for ${pending} investor line(s): record a reviewer decision first.`);
-      work.withholdingReviewed = true; log("distribution_withholding_reviewed", role);
-      return { ok: true };
-    }
     case "payoutDetailsStatusFn": {
       notInvestor(role);
       const r = draftRows.find((x) => x.onboardingId === data?.onboardingId);
@@ -197,7 +178,6 @@ export function handleQaCapitalActivity(fn: string, data: any, role: string): un
     case "finalApproveDistributionFn": {
       notInvestor(role);
       const blockers: string[] = [];
-      if (!work.withholdingReviewed) blockers.push("Withholding has not been reviewed.");
       if (draftRows.some((r) => work.bank.get(r.lineId)?.status !== "approved")) blockers.push("Every investor needs confirmed bank details first.");
       if (blockers.length) throw new Error(blockers.join(" "));
       work.finalApproved = true; log("distribution_final_approved", role);

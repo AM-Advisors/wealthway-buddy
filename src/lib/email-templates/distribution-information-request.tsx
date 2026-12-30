@@ -6,7 +6,6 @@ interface Props {
   fundName?: string
   distributionType?: string
   gross?: string
-  withheld?: string
   fees?: string
   net?: string
   timing?: string
@@ -20,7 +19,6 @@ function DistributionInformationRequest({
   fundName = 'your fund',
   distributionType = 'Distribution',
   gross = '',
-  withheld = '',
   fees = '',
   net = '',
   timing = '',
@@ -31,7 +29,6 @@ function DistributionInformationRequest({
   const rows = [
     ['Type', distributionType],
     ['Gross amount', gross],
-    ['Tax withheld', withheld],
     ['Fees', fees],
     ['Net to you', net],
     ['Planned payment', timing],
@@ -96,7 +93,6 @@ export const template = {
     fundName: 'Harmonious Walkthrough Fund',
     distributionType: 'Return of capital',
     gross: '$25,000.00',
-    withheld: '$0.00',
     net: '$25,000.00',
     timing: 'As soon as your information is received',
     items: ['Add the bank account you want paid', 'Provide your tax form (W-9 or W-8)'],

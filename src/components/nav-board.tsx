@@ -273,7 +273,7 @@ export function NavBoard({ role }: { role: "harmonious" | "manager" }) {
                         <Line label="Payables" value={money(nav.payables_cents)} />
                         <Line label="Accrued expenses" value={money(nav.accrued_expenses_cents)} />
                         <Line label="Management fees" value={money(nav.management_fee_cents)} />
-                        <Line label="Tax and withholding" value={money(nav.tax_liabilities_cents)} />
+                        <Line label="Tax" value={money(nav.tax_liabilities_cents)} />
                         <Line label="Other liabilities" value={money(nav.other_liabilities_cents)} />
                         <Line
                           label="Total liabilities"

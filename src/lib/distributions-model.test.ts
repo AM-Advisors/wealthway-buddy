@@ -5,9 +5,7 @@ import { ownInvestmentError,
   DISTRIBUTION_TREATMENT,
   batchTransitionError,
   calculateEntitlements,
-  calculateWithholding,
   canActOnDistribution,
-  clientOwnsWithholding,
   currentDistributionBatchId,
   capitalAccountEffect,
   changedDestinationFields,
@@ -34,7 +32,6 @@ import { ownInvestmentError,
   type DestinationFields,
   type EntitlementInput,
   type ExecutionFacts,
-  type WithholdingRule,
 } from "@/lib/distributions-model";
 
 describe("current distribution", () => {
@@ -46,15 +43,6 @@ describe("current distribution", () => {
     ])).toBe("new");
     expect(currentDistributionBatchId([{ id: "old", status: "superseded", createdAt: "2026-12-20" }])).toBeNull();
     expect(currentDistributionBatchId([])).toBeNull();
-  });
-});
-
-describe("client-owned withholding", () => {
-  it("marks only batches explicitly assigned to the client", () => {
-    expect(clientOwnsWithholding({ withholding_basis: { responsibility: "client" } })).toBe(true);
-    expect(clientOwnsWithholding({ withholding_basis: { responsibility: "harmonious_review" } })).toBe(false);
-    expect(clientOwnsWithholding({ withholding_basis: null })).toBe(false);
-    expect(clientOwnsWithholding(null)).toBe(false);
   });
 });
 
@@ -96,7 +84,6 @@ const baseExecution = (over: Partial<ExecutionFacts> = {}): ExecutionFacts => ({
   destinationStatus: "approved",
   destinationVerified: true,
   destinationCoolingOffUntil: null,
-  withholdingCalculated: true,
   availableCashCents: 10_000_000,
   netPaymentCents: 1_000_000,
   activeHolds: [],
@@ -218,99 +205,6 @@ describe("economic entitlement", () => {
   });
 });
 
-describe("withholding", () => {
-  const rules: WithholdingRule[] = [
-    { type: "foreign_person", rateBps: 3000, reason: "Statutory" },
-    { type: "backup", rateBps: 2400, reason: "Backup" },
-  ];
-
-  it("is never inferred from citizenship alone - the tax documentation decides", () => {
-    const undetermined = calculateWithholding({
-      grossCents: 100_000,
-      distributionType: "ordinary",
-      rules,
-      tax: {
-        documentationForm: null,
-        isForeignPerson: null,
-        backupWithholdingFlag: false,
-        treatyRateBps: null,
-        stateCode: null,
-        tinOnFile: true,
-      },
-    });
-    expect(undetermined.totalCents).toBe(0);
-    expect(undetermined.notes.join(" ")).toMatch(/no tax documentation/i);
-  });
-
-  it("applies the statutory rate to a documented foreign person", () => {
-    const result = calculateWithholding({
-      grossCents: 100_000,
-      distributionType: "ordinary",
-      rules,
-      tax: {
-        documentationForm: "w8ben",
-        isForeignPerson: true,
-        backupWithholdingFlag: false,
-        treatyRateBps: null,
-        stateCode: null,
-        tinOnFile: true,
-      },
-    });
-    expect(result.totalCents).toBe(30_000);
-  });
-
-  it("only honours a treaty rate when valid documentation is on file", () => {
-    const withDocs = calculateWithholding({
-      grossCents: 100_000,
-      distributionType: "ordinary",
-      rules,
-      tax: {
-        documentationForm: "w8ben",
-        isForeignPerson: true,
-        backupWithholdingFlag: false,
-        treatyRateBps: 1500,
-        stateCode: null,
-        tinOnFile: true,
-      },
-    });
-    expect(withDocs.totalCents).toBe(15_000);
-
-    const withoutDocs = calculateWithholding({
-      grossCents: 100_000,
-      distributionType: "ordinary",
-      rules,
-      tax: {
-        documentationForm: "none_on_file",
-        isForeignPerson: true,
-        backupWithholdingFlag: false,
-        treatyRateBps: 1500,
-        stateCode: null,
-        tinOnFile: false,
-      },
-    });
-    expect(withoutDocs.totalCents).toBe(30_000);
-    expect(withoutDocs.notes.join(" ")).toMatch(/treaty rate not applied/i);
-  });
-
-  it("withholding plus net always equals gross", () => {
-    const gross = 987_654;
-    const result = calculateWithholding({
-      grossCents: gross,
-      distributionType: "ordinary",
-      rules,
-      tax: {
-        documentationForm: "w9",
-        isForeignPerson: false,
-        backupWithholdingFlag: true,
-        treatyRateBps: null,
-        stateCode: null,
-        tinOnFile: false,
-      },
-    });
-    expect(result.totalCents + (gross - result.totalCents)).toBe(gross);
-  });
-});
-
 describe("batch balance", () => {
   it("one unexplained cent blocks approval", () => {
     const off = checkBatchBalance({
@@ -339,7 +233,7 @@ describe("batch balance", () => {
 
 describe("authority and maker/checker", () => {
   it("a fund's own manager runs the distribution end to end, except accounting", () => {
-    for (const a of ["prepare", "request", "review", "review_withholding", "manager_approve", "final_approve", "correct", "cancel", "resolve_exception", "execute"] as const) {
+    for (const a of ["prepare", "request", "review", "manager_approve", "final_approve", "correct", "cancel", "resolve_exception", "execute"] as const) {
       expect(canActOnDistribution("manager", a).allowed).toBe(true);
     }
     for (const a of ["reconcile", "approve_reconciliation", "post", "request_reversal", "approve_reversal", "investor_confirm"] as const) {
@@ -354,7 +248,7 @@ describe("authority and maker/checker", () => {
   });
 
   it("someone with no role on the fund can do none of it", () => {
-    for (const a of ["review", "review_withholding", "correct", "cancel", "execute", "final_approve"] as const) {
+    for (const a of ["review", "correct", "cancel", "execute", "final_approve"] as const) {
       expect(canActOnDistribution("unknown", a).allowed).toBe(false);
       expect(canActOnDistribution("investor", a).allowed).toBe(false);
     }
@@ -776,7 +670,7 @@ describe("fund manager entry on a distribution", () => {
     expect(enteredAmountError({ ...base, reason: "short" })).toMatch(/reason/i);
     expect(enteredAmountError({ ...base, batchStatus: "approved" })).toMatch(/already approved/i);
     expect(enteredAmountError({ ...base, role: "investor" })).toMatch(/Only Harmonious or this fund's manager/);
-    expect(enteredAmountError({ ...base, newGrossCents: 100, withholdingCents: 500 })).toMatch(/withholding/i);
+    expect(enteredAmountError({ ...base, newGrossCents: 100, withholdingCents: 0, feeCents: 500 })).toMatch(/fees/i);
   });
   it("stops the person who entered an amount from giving the final approval", async () => {
     const { amountEntryChain, makerCheckerError } = await import("@/lib/distributions-model");

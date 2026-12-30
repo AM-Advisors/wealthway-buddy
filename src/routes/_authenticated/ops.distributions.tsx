@@ -11,7 +11,7 @@ export const Route = createFileRoute("/_authenticated/ops/distributions")({
       {
         name: "description",
         content:
-          "Prepare, review, approve, send and reconcile fund distributions, withholding and outbound payments.",
+          "Prepare, review, approve, send and reconcile fund distributions and outbound payments.",
       },
       { property: "og:title", content: "Distributions and payments | Harmonious operations" },
       {
@@ -33,7 +33,7 @@ function OpsDistributions() {
       <h1 className="text-2xl font-semibold">Distributions and payments</h1>
       <p className="mt-1 text-sm text-muted-foreground">
         Part of capital and banking. Each investor's share comes from the fund's approved economics,
-        withholding comes from their tax documentation, and a payment counts as made only once the
+        and a payment counts as made only once the
         bank confirms it and the accounting posts.
       </p>
 

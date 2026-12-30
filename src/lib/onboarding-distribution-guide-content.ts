@@ -204,7 +204,7 @@ export const ONBOARDING_DISTRIBUTION_GUIDE: AddInvestorGuide = {
     { q: "I saved bank details but the row says Wire waiting for verification", a: ["Saving and confirming are separate steps. Open Enter details again, check the details with the investor and select Confirm bank details.", "New details that replace confirmed ones can have a short waiting period before they are used."] },
     { q: "Can I do every approval myself?", a: ["Yes, if you manage the fund and have approval rights. Each approval is its own step and is recorded with your name.", "You cannot confirm bank details or record a payment for your own investment. Another manager or Harmonious does that."] },
     { q: "I changed an amount after approving", a: ["The earlier approval is set aside and the fund's managers are emailed to approve the corrected amounts."] },
-    { q: "Does Harmonious handle tax withholding?", a: ["No. Any withholding is the fund's responsibility. The distribution shows Client handles withholding."] },
+    { q: "Is tax taken out of a distribution?", a: ["No. Distributions are reported to investors on their K-1s, and nothing is deducted for tax."] },
   ],
   help: [
     `Email ${SUPPORT_EMAIL}, or use Messages in your portal to contact Harmonious.`,

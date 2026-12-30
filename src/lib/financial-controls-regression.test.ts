@@ -223,7 +223,7 @@ describe("REGRESSION B - payout bank-detail prerequisite", () => {
       economicAllocationApproved: true, batchBalances: true, batchStatus: "approved", managerApprovalRequired: false,
       managerApprovedBy: null, finalApprovedBy: "x", investorConfirmationRequired: false, investorConfirmedAt: null,
       destinationStatus: "approved", destinationVerified: true, destinationCoolingOffUntil: null,
-      withholdingCalculated: true, availableCashCents: 1_000, netPaymentCents: 100, activeHolds: [], nowIso: "2026-09-15T00:00:00Z",
+      availableCashCents: 1_000, netPaymentCents: 100, activeHolds: [], nowIso: "2026-09-15T00:00:00Z",
     } as any;
     expect(executionBlockers(base)).toEqual([]);
     expect(executionBlockers({ ...base, destinationVerified: false })).toContain("The payment destination has not been verified.");

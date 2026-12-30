@@ -15,6 +15,7 @@ function query(table: string) {
   let selected = rows;
   const q = {
     select: () => q,
+    or: () => q, in: () => q, is: () => q, not: () => q, neq: () => q, order: () => q, limit: () => q, range: () => q,
     eq: (key: string, value: unknown) => { selected = selected.filter(r => r[key] === value); return q; },
     maybeSingle: async () => ({ data: selected[0] ?? null, error: null }),
     update: (value: Record<string, unknown>) => ({
@@ -33,9 +34,9 @@ beforeEach(() => {
 });
 
 describe("started distribution work has no separate fee blocker", () => {
-  it.each(["cash", "shares", "cash_and_shares"])("allows %s work to reach final tax checks without fee approval", async kind => {
+  it.each(["cash", "shares", "cash_and_shares"])("allows %s work to reach the investor checks without fee approval or a withholding step", async kind => {
     state.batch['distribution_kind'] = kind;
-    await expect(finalApproveDistribution("manager", "batch")).rejects.toThrow("Withholding has not been reviewed");
+    await expect(finalApproveDistribution("manager", "batch")).rejects.toThrow(/Identity verification/);
     expect(state.batch['fee_approved_at']).toBeNull();
     expect(state.batch['status']).toBe("final_approval");
   });
@@ -48,10 +49,10 @@ describe("started distribution work has no separate fee blocker", () => {
     await expect(finalApproveDistribution("manager", "batch")).rejects.toThrow("does not balance");
     expect(state.batch['status']).toBe("final_approval");
   });
-  it("still requires each investor's withholding decision", async () => {
-    state.batch['withholding_reviewed_by'] = "tax-reviewer";
+  it("never holds final approval for withholding, even on an older line marked for review", async () => {
     state.lines[0]!['withholding_status'] = "review_required";
-    await expect(finalApproveDistribution("manager", "batch")).rejects.toThrow("WITHHOLDING REVIEW REQUIRED");
-    expect(state.batch['status']).toBe("final_approval");
+    const error = await finalApproveDistribution("manager", "batch").then(() => null, (e: unknown) => e as Error);
+    expect(String(error?.message ?? "")).not.toMatch(/withhold/i);
+    expect(String(error?.message ?? "")).toMatch(/Identity verification/);
   });
 });

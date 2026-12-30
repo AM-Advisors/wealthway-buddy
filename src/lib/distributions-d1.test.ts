@@ -17,7 +17,6 @@ import {
   snapshotDrift,
   snapshotHash,
   staffCapabilityError,
-  withholdingReviewBlockers,
   type ApprovalChainEntry,
   type BankCandidate,
   type ComplianceGateFacts,
@@ -249,7 +248,7 @@ describe("D1 compliance gate", () => {
   const clear: ComplianceGateFacts = {
     kyc: "clear", aml: "clear", sanctions: "clear", taxDocument: "clear", taxDocumentRequired: true,
     destinationVerified: true, coolingOffSatisfied: true, openAccountingExceptions: 0,
-    availableCashCents: 100, netPaymentCents: 50, batchBalances: true, withholdingReviewed: true,
+    availableCashCents: 100, netPaymentCents: 50, batchBalances: true,
   };
   it("passes only when every source is clear", () => {
     expect(complianceGateBlockers(clear)).toEqual([]);
@@ -260,11 +259,9 @@ describe("D1 compliance gate", () => {
     expect(complianceGateBlockers({ ...clear, sanctions: "blocked" })[0]!.code).toBe("SANCTIONS_BLOCKED");
     expect(complianceGateBlockers({ ...clear, availableCashCents: null })[0]!.code).toBe("REVIEW_REQUIRED");
     expect(complianceGateBlockers({ ...clear, openAccountingExceptions: 1 })[0]!.code).toBe("ACCOUNTING_EXCEPTION");
-    expect(complianceGateBlockers({ ...clear, withholdingReviewed: false })[0]!.code).toBe("WITHHOLDING_REVIEW");
   });
-  it("withholding needs an independent review and current tax documents", () => {
-    expect(withholdingReviewBlockers({ reviewedBy: "a", preparedBy: "a", lines: [] })).toHaveLength(1);
-    expect(withholdingReviewBlockers({ reviewedBy: "b", preparedBy: "a", lines: [{ taxDocument: "expired", taxDocumentRequired: true }] })).toHaveLength(1);
+  it("has no withholding step: a clear investor is never held for one", () => {
+    expect(complianceGateBlockers(clear).some((b) => /withhold/i.test(`${b.code} ${b.reason}`))).toBe(false);
   });
 });
 

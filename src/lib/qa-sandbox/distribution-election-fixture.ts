@@ -12,7 +12,7 @@ export function createQaElection() {
     ],
     signedDocuments: true, identity: true, entityCheck: true, compliance: true, taxReviewed: true,
     bankApproved: true, bankVerified: true, coolingOffComplete: true, boundBankVersion: "bank-v1", currentBankVersion: "bank-v1",
-    withholdingReviewed: true, fundingException: false, alreadyPaid: false,
+    fundingException: false, alreadyPaid: false,
   };
   return {
     state: createElectionState(),

@@ -9,7 +9,7 @@ export type ElectionFacts = {
   signedDocuments: boolean; identity: boolean; entityCheck: boolean; compliance: boolean;
   taxReviewed: boolean; bankApproved: boolean; bankVerified: boolean; coolingOffComplete: boolean;
   boundBankVersion: string | null; currentBankVersion: string | null;
-  withholdingReviewed: boolean; fundingException: boolean; alreadyPaid: boolean;
+  fundingException: boolean; alreadyPaid: boolean;
 };
 export type ElectionActor = { id: string; verifiedEmail: boolean; investmentId: string; fundId: string; canElect: boolean };
 export type ElectionState = { history: ElectionRecord[]; receipts: Map<string, ElectionRecord>; approvedInvestments: Map<string, { electionVersion: number; checkerId: string; preparedBy: string }> };
@@ -63,7 +63,6 @@ export function electionReadiness(f: ElectionFacts, election: ElectionRecord | u
   if (!f.entityCheck) holds.push("Entity review");
   if (!f.compliance) holds.push("Compliance review");
   if (!f.taxReviewed) holds.push("Tax form review");
-  if (!f.withholdingReviewed) holds.push("Withholding review");
   if (f.fundingException) holds.push("Funding exception decision");
   if (!f.allocationApproved || !f.allocationVersion || !Number.isSafeInteger(f.allocatedCents) || f.allocatedCents <= 0) holds.push("Approved allocation");
   if (!election || election.investmentId !== f.investmentId || election.actorId !== f.ownerId) holds.push("Investor election");

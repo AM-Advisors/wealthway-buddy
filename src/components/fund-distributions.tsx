@@ -263,9 +263,9 @@ function DistributionDetail({ batchId, fundId, mode, isStaff, onClose }: { batch
       "Fee share (paid, info only)": r.paidFeeShareCents / 100, "Fee share (deducted)": r.unpaidFeeShareCents / 100,
       Cash: (r.cashCents ?? 0) / 100, "Received to date": r.receivedToDateCents / 100, "Returned %": r.returnPct ?? "",
       ...(hasShares ? { Shares: r.shares ?? 0, "Share value": (r.shareValueCents ?? 0) / 100, "Share destination": r.shareDestination ?? "" } : {}),
-      Withholding: r.withholdingCents / 100, Net: r.netCents / 100, "Wire destination": r.destination ?? "", Verified: r.destinationVerified ? "Yes" : "No",
+      Net: r.netCents / 100, "Wire destination": r.destination ?? "", Verified: r.destinationVerified ? "Yes" : "No",
     }));
-    data.push({ Investor: "Harmonious fee (fund expense)", "Ownership %": 0, Cash: 0, Withholding: 0, Net: -(b.harmoniousFeeCents + b.custodianCostCents) / 100, "Wire destination": b.feeNote ?? "", Verified: "" } as any);
+    data.push({ Investor: "Harmonious fee (fund expense)", "Ownership %": 0, Cash: 0, Net: -(b.harmoniousFeeCents + b.custodianCostCents) / 100, "Wire destination": b.feeNote ?? "", Verified: "" } as any);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(data), "Distribution");
     if (deductions.length) XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(deductions.map((d) => ({ Item: d.label, Amount: d.amountCents / 100, Status: d.kind === "carry" ? "To general partner" : d.paidOn ? `Paid ${d.paidOn}` : "Deducted before split", Note: d.note ?? "" }))), "Fees and deductions");
@@ -288,7 +288,6 @@ function DistributionDetail({ batchId, fundId, mode, isStaff, onClose }: { batch
     { l: "Calculated", done: true },
     { l: "Wire / share accounts verified", done: rows.every((r) => (!hasCash || r.cashCents <= 0 || r.destinationVerified) && (!hasShares || !(r.shares ?? 0) || !!r.shareDestination)) },
     { l: "Manager approved", done: b.managerApproved },
-    ...(b.withholdingClientResponsible ? [] : [{ l: "Withholding reviewed", done: Boolean(workflow.wsBatch?.withholdingReviewed) }]),
     { l: "Final approval", done: b.finalApproved },
     { l: "Sent & confirmed", done: b.status === "completed" },
   ];
@@ -492,7 +491,7 @@ function DistributionDetail({ batchId, fundId, mode, isStaff, onClose }: { batch
                     <div className="min-w-0 space-y-0.5 tabular-nums">
                       <p className="font-medium">{usd(r.netCents)} net</p>
                       <p className="text-xs text-muted-foreground">
-                        {hasCash && <>{usd(r.cashCents)} cash · {b.withholdingClientResponsible ? "withholding handled by client" : `${usd(r.withholdingCents)} withheld`}</>}
+                        {hasCash && <>{usd(r.cashCents)} cash</>}
                         {hasShares && <>{hasCash ? " · " : ""}{r.shares?.toLocaleString() ?? 0} sh ({usd(r.shareValueCents)})</>}
                       </p>
                       <p className="text-xs text-muted-foreground">{usd(r.paidInCents ?? 0)} invested ({r.ownershipPct}%)</p>
