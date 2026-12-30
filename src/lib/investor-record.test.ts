@@ -801,11 +801,21 @@ describe("manager-entered tax ID, owners and signers", () => {
     const log = tables["investor_record_changes"].find((c) => c.field === "tax_id");
     expect(JSON.stringify(log)).not.toContain("123456789");
   });
-  it("after an investor signs, a manager can't change the tax ID", async () => {
+  it("after an investor signs, a manager can add a missing tax ID even after funding", async () => {
     const s = await srv();
     const r = await s.createInvestor(STAFF, jane());
     tables["fund_file_signatures"] = [{ onboarding_id: r.onboardingId, signer_role: "investor", status: "signed" }];
-    await expect(s.updateInvestorRecord(MGR_A, { onboardingId: r.onboardingId, taxId: "123456789" })).rejects.toThrow(/Forbidden/);
+    tables["investor_onboardings"][0].funded_amount_cents = 1;
+    await s.updateInvestorRecord(MGR_A, { onboardingId: r.onboardingId, taxId: "123456789" });
+    expect(tables["investment_profiles"][0].tax_id_last4).toBe("6789");
+  });
+  it("after an investor signs, a manager can't replace a tax ID already on file", async () => {
+    const s = await srv();
+    const r = await s.createInvestor(STAFF, jane());
+    await s.updateInvestorRecord(STAFF, { onboardingId: r.onboardingId, taxId: "123456789" });
+    tables["fund_file_signatures"] = [{ onboarding_id: r.onboardingId, signer_role: "investor", status: "signed" }];
+    await expect(s.updateInvestorRecord(MGR_A, { onboardingId: r.onboardingId, taxId: "987654321" })).rejects.toThrow(/already on file/);
+    expect(tables["investment_profiles"][0].tax_id_last4).toBe("6789");
   });
   it("a manager edits and removes an owner before signing; the person is never deleted", async () => {
     const s = await srv();
@@ -956,6 +966,26 @@ describe("investor without an email, details filled in by a helper", () => {
     withHelper(r.onboardingId);
     await expect(s.updateInvestorRecord(HELPER, { onboardingId: r.onboardingId, preparerId: "pp-1", person: { email: "other@example.com" } })).rejects.toThrow(/already on file/);
     expect(tables.persons[0].email).toBe("jane@example.com");
+  });
+  it("a helper can add only a missing tax ID after signing and funding, not replace it", async () => {
+    const s = await srv();
+    const r = await s.createInvestor(MGR_A, noEmail());
+    withHelper(r.onboardingId);
+    tables["fund_file_signatures"] = [{ onboarding_id: r.onboardingId, signer_role: "investor", status: "signed" }];
+    tables["investor_onboardings"][0].funded_amount_cents = 1;
+    await s.updateInvestorRecord(HELPER, { onboardingId: r.onboardingId, preparerId: "pp-1", taxId: "123456789" });
+    expect(tables["investment_profiles"][0].tax_id_last4).toBe("6789");
+    await expect(s.updateInvestorRecord(HELPER, { onboardingId: r.onboardingId, preparerId: "pp-1", taxId: "987654321" })).rejects.toThrow(/already on file/);
+    expect(tables["investment_profiles"][0].tax_id_last4).toBe("6789");
+  });
+  it("a helper cannot use the missing-tax-ID exception to change other details after signing", async () => {
+    const s = await srv();
+    const r = await s.createInvestor(MGR_A, noEmail());
+    withHelper(r.onboardingId);
+    tables["fund_file_signatures"] = [{ onboarding_id: r.onboardingId, signer_role: "investor", status: "signed" }];
+    await expect(s.updateInvestorRecord(HELPER, { onboardingId: r.onboardingId, preparerId: "pp-1", person: { lastName: "Changed" }, taxId: "123456789" })).rejects.toThrow(/preparer/);
+    expect(tables.persons[0].legal_last_name).toBe("Smith");
+    expect(tables["investment_profiles"][0].tax_id_last4 ?? null).toBeNull();
   });
   it("the fund manager's team adding the first email also sends the invitation; a Harmonious edit does not", async () => {
     const s = await srv();

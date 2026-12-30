@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const state = vi.hoisted(() => ({ db: null as any, writes: [] as any[] }));
+const state = vi.hoisted(() => ({ db: null as any, writes: [] as any[], editable: true }));
 vi.mock('@/integrations/supabase/client.server', () => ({ supabaseAdmin: {
   from: (table: string) => state.db.from(table),
   auth: { admin: { getUserById: async (id: string) => ({ data: { user: { email: id === 'helper' ? 'helper@example.com' : 'other@example.com' } } }) } },
@@ -9,16 +9,16 @@ vi.mock('@/lib/investor-onboarding.server', () => ({
   onboardingActor: async (id: string) => ({ userId: id, isStaff: true, managedOfferingIds: [] }),
   forbid: (message: string) => { throw new Error(message); },
 }));
-vi.mock('@/lib/manager-edit-window.server', () => ({ investorEditWindow: async () => true }));
+vi.mock('@/lib/manager-edit-window.server', () => ({ investorEditWindow: async () => state.editable }));
 import { activePreparer, contactWorkspace, listParticipants, liveSignerOrControlPersonEntry, myParticipantAssignments, preparerWorkspace } from './onboarding-participants.server';
 
 const old = { id: 'old', onboarding_id: 'trust', offering_id: 'fund', role: 'contact', email: 'helper@example.com', full_name: 'Fictional Trustee', status: 'removed', removed_at: '2026-11-25', token: 'old-token', user_id: 'helper' };
 const current = { ...old, id: 'current', role: 'preparer', status: 'active', removed_at: null, token: 'current-token' };
-function fixture(options: { participants?: any[]; investment?: Record<string, unknown>; listed?: boolean; profileType?: string; persons?: any[]; relationships?: any[] } = {}) {
+function fixture(options: { participants?: any[]; investment?: Record<string, unknown>; listed?: boolean; profileType?: string; taxIdLast4?: string | null; persons?: any[]; relationships?: any[] } = {}) {
   const rows: Record<string, any[]> = {
     onboarding_participants: options.participants ?? [old, current],
     investor_onboardings: [{ id: 'trust', offering_id: 'fund', stage: 'signature', removed_at: null, merged_into_onboarding_id: null, investment_profile_id: 'profile', funded_amount_cents: 5_000_000, persons: { legal_first_name: 'Fictional', legal_last_name: 'Investor' }, offerings: { name: 'Fictional Fund' }, investment_profiles: { profile_type: options.profileType ?? 'trust', legal_name: 'Fictional Family Trust' }, ...options.investment }],
-    investment_profiles: [{ id: 'profile', profile_type: options.profileType ?? 'trust', legal_name: 'Fictional Family Trust', details: {} }],
+    investment_profiles: [{ id: 'profile', profile_type: options.profileType ?? 'trust', legal_name: 'Fictional Family Trust', details: {}, tax_id_last4: options.taxIdLast4 ?? null }],
     persons: options.persons ?? [],
     investment_profile_relationships: options.relationships ?? (options.listed === false ? [] : [{ id: 'relationship', profile_id: 'profile', person_id: 'p-helper', status: 'active', role: 'trustee', is_authorized_signer: false, amendment_contract_only: false, persons: { user_id: 'helper', email: 'helper@example.com', legal_first_name: 'Fictional', legal_last_name: 'Trustee' } }]),
   };
@@ -50,7 +50,7 @@ function fixture(options: { participants?: any[]; investment?: Record<string, un
   } };
 }
 
-beforeEach(() => { state.db = fixture(); state.writes = []; });
+beforeEach(() => { state.db = fixture(); state.writes = []; state.editable = true; });
 describe('current paperwork access across Home and old contact entry', () => {
   it('Home shows only the live preparer and opens their current paperwork link', async () => {
     expect(await myParticipantAssignments('helper')).toEqual([expect.objectContaining({ id: 'current', role: 'preparer', roleLabel: 'Prepares details', href: '/onboard/prepare/current-token' })]);
@@ -96,6 +96,17 @@ describe('current paperwork access across Home and old contact entry', () => {
   it('keeps funded but unsigned paperwork editable in the preparer workspace', async () => {
     const workspace = await preparerWorkspace('helper', 'current-token');
     expect(workspace).toMatchObject({ onboardingId: 'trust', participantId: 'current', editable: true });
+  });
+  it('keeps only a missing tax ID editable after the ordinary edit window', async () => {
+    state.editable = false;
+    const workspace = await preparerWorkspace('helper', 'current-token');
+    expect(workspace).toMatchObject({ editable: false, taxIdEditable: true });
+  });
+  it('does not reopen a saved tax ID after the ordinary edit window', async () => {
+    state.editable = false;
+    state.db = fixture({ taxIdLast4: '6789' });
+    const workspace = await preparerWorkspace('helper', 'current-token');
+    expect(workspace).toMatchObject({ editable: false, taxIdEditable: false });
   });
   it('fails on ambiguous current invitations rather than guessing one', async () => {
     state.db = fixture({ participants: [old, current, { ...current, id: 'second', token: 'second-token' }] });

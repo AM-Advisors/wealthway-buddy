@@ -22,7 +22,7 @@ import {
   dbProfileType, formProfileType, profileLabelFor, recordStatus, RECORD_STATUS_LABELS, claimState, CLAIM_STATE_LABELS, sameValue, isMaterial,
   parseCsv, classifyBulk, bulkSummary, committable, parseAmountCents, activityFor, removalBlocker, normEmail,
   planIncoming, PROFILE_TYPE_LABELS, planClaim, validPaperworkContact, profileNameMismatch, type PaperworkContactInput,
-  canSaveWithoutEmail, helperEmailBlocker, isEmail, managerContactCorrectionAllowed,
+  canSaveWithoutEmail, helperEmailBlocker, isEmail, managerContactCorrectionAllowed, investorTaxIdOnlyPayload,
 } from "@/lib/investor-record-model";
 import { personCreationBlocker } from "@/lib/person-resolution";
 import { findPersonCandidates, resolvePersonServer, withPersonCreationLock } from "@/lib/person-resolution.server";
@@ -36,14 +36,15 @@ const nowIso = () => new Date().toISOString();
  * Access for record edits. An assigned preparer acts only on that one investment,
  * only inside the edit window (before signing or funding), and only for profile
  * details and owners/signers - never amounts, notes, verification, signing or money.
+ * The sole post-window exception is adding a missing tax ID by itself.
  */
-async function recordAccess(userId: string, onboardingId: string, preparerId?: string | null) {
+async function recordAccess(userId: string, onboardingId: string, preparerId?: string | null, options: { allowMissingTaxId?: boolean } = {}) {
   if (!preparerId) return { ...(await assertOnboardingAccess(userId, onboardingId)), preparer: false, participant: null };
   const { activePreparer } = await import("@/lib/onboarding-participants.server");
   const p = await activePreparer(userId, preparerId, onboardingId);
   const { data: row } = await db().from("investor_onboardings").select("*").eq("id", onboardingId).maybeSingle();
   if (!row) fail("That investment was not found.");
-  if (!(await investorEditWindow(row, { allowAfterFunding: true }))) forbid("signing has started; the investor's details can no longer be changed by a preparer.");
+  if (!options.allowMissingTaxId && !(await investorEditWindow(row, { allowAfterFunding: true }))) forbid("signing has started; the investor's details can no longer be changed by a preparer.");
   const actor: OnboardingActor = { userId: p.userId, isStaff: false, managedOfferingIds: [row.offering_id] };
   return { actor, row, role: "manager" as const, preparer: true, participant: p.participant as { email?: string | null } };
 }
@@ -534,7 +535,8 @@ export async function updateInvestorRecord(userId: string, input: {
   /** Why an amount changed; required from Harmonious once the investor has signed or sent money. */
   reason?: string | null;
 }) {
-  const { actor, row, role, preparer, participant } = await recordAccess(userId, input.onboardingId, input.preparerId);
+  const taxOnly = investorTaxIdOnlyPayload(input);
+  const { actor, row, role, preparer, participant } = await recordAccess(userId, input.onboardingId, input.preparerId, { allowMissingTaxId: taxOnly });
   if (role === "investor") forbid("use Confirm Your Information to update your own details.");
   if (row.removed_at) fail("This investor has been removed from the Fund.");
   if (preparer) {
@@ -664,13 +666,14 @@ export async function updateInvestorRecord(userId: string, input: {
   }
 
   // Tax ID: encrypted through the canonical store; only the last four stay readable.
-  // Managers may enter it inside the edit window; afterwards it goes through Harmonious.
+  // A manager or preparer may add a missing number by itself; replacements stay protected.
   const tin = String(input.taxId ?? "").replace(/\D/g, "");
   if (tin && row.investment_profile_id) {
     if (tin.length !== 9) fail("The tax ID must be 9 digits.");
-    if (!profileDirect) forbid("this investor has signed or funded; ask Harmonious to update the tax ID.");
     const { data: pr } = await db().from("investment_profiles").select("profile_type, tax_id_type, tax_id_last4").eq("id", row.investment_profile_id).maybeSingle();
     if (!pr) fail("The investing profile was not found.");
+    if (!profileDirect && pr.tax_id_last4) forbid("a tax ID is already on file; ask Harmonious to change it.");
+    if (!profileDirect && !taxOnly) forbid("this investor has signed, funded, or shares this profile; ask Harmonious to update the tax ID.");
     const unlock = Boolean(input.changeTaxIdType && actor.isStaff);
     if (input.changeTaxIdType && !actor.isStaff) forbid("only Harmonious can change a trust's tax ID type.");
     if (unlock && !String(input.taxIdTypeReason ?? "").trim()) fail("Give a reason for changing the tax ID type.");
@@ -1113,6 +1116,7 @@ export async function investorRecordDetail(userId: string, onboardingId: string)
     detailsEditMode: directEdits ? "direct" as const : "suggest" as const,
     amountReasonRequired: staff && (Boolean(row.executed_snapshot) || !(await investorEditWindow(row))),
     profileEditMode: profileDirect && row.investment_profile_id ? "direct" as const : "locked" as const,
+    taxIdEditMode: !row.removed_at && row.investment_profile_id && (profileDirect || (profile && !profile.tax_id_last4 && role === "manager")) ? "direct" as const : "locked" as const,
     profileContactEditMode: directProfileContact && row.investment_profile_id ? "direct" as const : "suggest" as const,
     investorHasAccount: Boolean(row.investor_user_id),
     claimState: claimState({ hasAccount: Boolean(row.investor_user_id), entrySource: row.entry_source }),

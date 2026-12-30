@@ -190,6 +190,14 @@ export function investorContactOnlyPayload(payload: unknown): boolean {
   return onlyDefinedContactFields(value["person"], PERSON_CONTACT_INPUTS) && onlyDefinedContactFields(value["profile"], PROFILE_CONTACT_INPUTS);
 }
 
+/** A nine-digit tax ID by itself; the server separately proves that no number is on file. */
+export function investorTaxIdOnlyPayload(payload: unknown): boolean {
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) return false;
+  const value = payload as Record<string, unknown>;
+  if (Object.keys(value).some((key) => !["onboardingId", "preparerId", "taxId", "taxIdType"].includes(key))) return false;
+  return typeof value["onboardingId"] === "string" && typeof value["taxId"] === "string" && /^\d{9}$/.test(value["taxId"]);
+}
+
 /**
  * A helper may add the investor's own email only while none is on file and no account
  * is linked, and never a helper's or contact's own address: the email decides who can

@@ -5,7 +5,7 @@
  */
 import { routineLockedEditAllowed } from "@/lib/routine-approval-policy";
 import { EVERY_STAFF_ROLE } from "@/lib/staff-roles";
-import { investorContactOnlyPayload } from "@/lib/investor-record-model";
+import { investorContactOnlyPayload, investorTaxIdOnlyPayload } from "@/lib/investor-record-model";
 
 const admin = async () => (await import("@/integrations/supabase/client.server")).supabaseAdmin as any;
 
@@ -60,6 +60,15 @@ async function investorContactCorrectionOpen(db: any, payload: any): Promise<boo
   return true;
 }
 
+/** A tax ID may be added after the edit window only when it is the sole change and no number exists. */
+async function investorMissingTaxIdOpen(db: any, payload: any): Promise<boolean> {
+  if (!investorTaxIdOnlyPayload(payload)) return false;
+  const { data: row } = await db.from("investor_onboardings").select("id, investment_profile_id, removed_at").eq("id", payload.onboardingId).maybeSingle();
+  if (!row || row.removed_at || !row.investment_profile_id) return false;
+  const { data: profile } = await db.from("investment_profiles").select("id, tax_id_last4").eq("id", row.investment_profile_id).maybeSingle();
+  return Boolean(profile && !profile.tax_id_last4);
+}
+
 /** Apply unlocked or routine authorized changes directly; queue only protected changes. */
 export async function lockedSave<T>(actionKey: keyof typeof LOCKED_ACTIONS, ctx: Ctx, payload: any, apply: () => Promise<T>): Promise<T> {
   const a = LOCKED_ACTIONS[actionKey]!;
@@ -71,6 +80,7 @@ export async function lockedSave<T>(actionKey: keyof typeof LOCKED_ACTIONS, ctx:
   // Before any investor signature or capital, investor edits apply directly
   // (apply() still authorizes the caller and keeps shared-record review).
   if (actionKey === "investor" && await investorWindowOpen(db, payload?.onboardingId)) return apply();
+  if (actionKey === "investor" && await investorMissingTaxIdOpen(db, payload)) return apply();
   if (actionKey === "investor" && await investorContactCorrectionOpen(db, payload)) return apply();
   const { data: lock } = await db.from("record_locks").select("resource_key").eq("resource_key", key).maybeSingle();
   if (!lock && !a.alwaysLocked) {

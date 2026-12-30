@@ -14,6 +14,7 @@ let onboardingRow: Record<string, unknown> | null = null;
 let personUserId: string | null = null;
 let editWindowOpen = false;
 let exclusiveRecord = true;
+let profileTaxIdLast4: string | null = null;
 const requestInsert = vi.fn();
 const requestExclusion = vi.fn();
 
@@ -46,7 +47,7 @@ vi.mock("@/integrations/supabase/client.server", () => ({
             payload: { onboardingId: ONBOARDING_ID, investment: { amountCents: 5_000_000 } },
             requested_by: STAFF,
             status: requestStatus,
-          } : table === "investor_onboardings" ? onboardingRow : table === "persons" ? { user_id: personUserId } : null,
+          } : table === "investor_onboardings" ? onboardingRow : table === "investment_profiles" ? { id: "profile-1", tax_id_last4: profileTaxIdLast4 } : table === "persons" ? { user_id: personUserId } : null,
           error: null,
         }),
         update: (value: Record<string, unknown>) => {
@@ -93,6 +94,7 @@ describe("locked edit approval", () => {
     personUserId = null;
     editWindowOpen = false;
     exclusiveRecord = true;
+    profileTaxIdLast4 = null;
   });
 
   it("lets an authorized preparer explicitly approve their own change and records the separate approval", async () => {
@@ -157,6 +159,26 @@ describe("locked edit approval", () => {
     }, apply)).resolves.toEqual({ changed: 4 });
     expect(apply).toHaveBeenCalledOnce();
     expect(requestInsert).not.toHaveBeenCalled();
+  });
+
+  it("lets an exact-fund manager add a missing tax ID after the edit window without a locked request", async () => {
+    const { lockedSave } = await import("@/lib/record-locks.server");
+    const apply = vi.fn(async () => ({ changed: 1 }));
+    onboardingRow = { id: ONBOARDING_ID, investment_profile_id: "profile-1", removed_at: null };
+    await expect(lockedSave("investor", { userId: "fund-manager", supabase: {} }, { onboardingId: ONBOARDING_ID, taxId: "123456789" }, apply)).resolves.toEqual({ changed: 1 });
+    expect(apply).toHaveBeenCalledOnce();
+    expect(requestInsert).not.toHaveBeenCalled();
+  });
+
+  it("keeps tax ID replacements and mixed edits in the locked approval path", async () => {
+    const { lockedSave, PendingApproval } = await import("@/lib/record-locks.server");
+    const apply = vi.fn(async () => ({ changed: 1 }));
+    onboardingRow = { id: ONBOARDING_ID, investment_profile_id: "profile-1", removed_at: null };
+    profileTaxIdLast4 = "6789";
+    await expect(lockedSave("investor", { userId: "fund-manager", supabase: {} }, { onboardingId: ONBOARDING_ID, taxId: "987654321" }, apply)).rejects.toBeInstanceOf(PendingApproval);
+    profileTaxIdLast4 = null;
+    await expect(lockedSave("investor", { userId: "fund-manager", supabase: {} }, { onboardingId: ONBOARDING_ID, taxId: "123456789", person: { phone: "+13125550100" } }, apply)).rejects.toBeInstanceOf(PendingApproval);
+    expect(apply).not.toHaveBeenCalled();
   });
 
   it("keeps a signed-in email and shared contacts in the locked approval path", async () => {

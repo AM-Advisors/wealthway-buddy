@@ -244,6 +244,7 @@ export async function preparerWorkspace(userId: string, token: string) {
   return {
     participantId: participant.id, onboardingId: participant.onboarding_id, fundName: String((row as any)?.offerings?.name ?? "Fund"),
     editable: Boolean(full && await investorEditWindow(full, { allowAfterFunding: true })),
+    taxIdEditable: Boolean(profile && !profile.tax_id_last4),
     // Helpers learn only whether the investor's email still needs adding; the address and account link stay private.
     person: (({ user_id: _u, email: _e, ...rest }: any) => rest)((row as any)?.persons ?? {}),
     investorEmailNeeded: !String((row as any)?.persons?.email ?? "").trim() && !(row as any)?.persons?.user_id && !full?.investor_user_id,

@@ -223,7 +223,7 @@ export function RelatedPartiesEditor({ onboardingId, related, editable, onChange
 }
 
 /** Tax ID entry: only the last four digits are ever shown back. */
-export function InvestorTaxIdCard({ onboardingId, last4, editable, onChanged, entity = false, trust = false, taxIdType, staff = false }: { onboardingId: string; last4: string | null; editable: boolean; onChanged: () => void; entity?: boolean; trust?: boolean; taxIdType?: string | null; staff?: boolean }) {
+export function InvestorTaxIdCard({ onboardingId, last4, editable, onChanged, entity = false, trust = false, taxIdType, staff = false, missingOnly = false }: { onboardingId: string; last4: string | null; editable: boolean; onChanged: () => void; entity?: boolean; trust?: boolean; taxIdType?: string | null; staff?: boolean; missingOnly?: boolean }) {
   const update = useServerFn(updateInvestorRecordFn);
   const [tin, setTin] = useState("");
   const [choice, setChoice] = useState<"ssn" | "ein" | null>(null);
@@ -243,7 +243,7 @@ export function InvestorTaxIdCard({ onboardingId, last4, editable, onChanged, en
           {locked ? <div className="space-y-1">
             <p className="text-sm"><span className="font-medium">Trust uses:</span> {taxIdType === "ssn" ? "Trustee’s SSN" : "Separate trust EIN"} · Locked</p>
             {staff ? <Button size="sm" variant="link" className="h-auto p-0" onClick={() => { if (window.confirm("Change this trust's tax ID type? The new number replaces the one on file, and the change is logged.")) setUnlocking(true); }}>Change tax ID type</Button> : <p className="text-xs text-muted-foreground">Ask Harmonious if the trust's tax ID type needs to change.</p>}
-          </div> : trust ? <div className="space-y-2">
+          </div> : trust && !missingOnly ? <div className="space-y-2">
             <p className="text-sm font-medium" id="ir-tax-type">Does the trust have its own EIN?</p>
             <div className="flex gap-2" role="radiogroup" aria-labelledby="ir-tax-type">
               {([["ein", "Yes"], ["ssn", "No, it uses the trustees' SSNs"]] as const).map(([v, label]) => (
@@ -255,7 +255,7 @@ export function InvestorTaxIdCard({ onboardingId, last4, editable, onChanged, en
           {unlocking ? <div className="space-y-1"><Label htmlFor="ir-tax-reason">Reason for changing the type</Label><Input id="ir-tax-reason" value={reason} onChange={(e) => setReason(e.target.value)} className="max-w-md" /></div> : null}
           {trust && selected === "ssn" ? <div className="space-y-2 rounded-md border bg-muted/40 p-3">
             <p className="text-sm">Each trustee's SSN is saved once, on their own row under <span className="font-medium">Trust &amp; people</span>. Both trustees can add theirs; no need to type it again here.</p>
-            {taxIdType !== "ssn" || unlocking ? <Button size="sm" disabled={busy || (unlocking && !reason.trim())} onClick={async () => {
+            {!missingOnly && (taxIdType !== "ssn" || unlocking) ? <Button size="sm" disabled={busy || (unlocking && !reason.trim())} onClick={async () => {
               setBusy(true);
               try { await update({ data: { onboardingId, taxIdType: "ssn", ...(unlocking ? { changeTaxIdType: true, taxIdTypeReason: reason.trim() } : {}) } }); toast.success("Trust will use its trustees' SSNs"); setChoice(null); setUnlocking(false); setReason(""); onChanged(); }
               catch (e) { toast.error((e as Error).message); } finally { setBusy(false); }
@@ -271,7 +271,7 @@ export function InvestorTaxIdCard({ onboardingId, last4, editable, onChanged, en
               catch (e) { toast.error((e as Error).message); } finally { setBusy(false); }
             }}>{last4 ? "Replace" : "Save"}</Button>
           </div>
-        </> : <p className="text-sm text-muted-foreground">Signing or funding has started, so ask Harmonious to update the tax ID.</p>}
+        </> : <p className="text-sm text-muted-foreground">{last4 ? "A tax ID is already on file. Ask Harmonious to change it." : "Ask Harmonious to add the missing tax ID."}</p>}
       </CardContent>
     </Card>
   );

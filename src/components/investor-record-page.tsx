@@ -276,7 +276,7 @@ export function InvestorRecordPage({ fundId, onboardingId, initial }: { fundId: 
                 details: Object.fromEntries([["jurisdiction", edit['entity-jurisdiction'] ?? edit['jurisdiction']], ["custodianName", edit['custodianName']]].filter(([, v]) => v !== undefined)) } })}>Save {isEntity ? "entity details" : "profile"}</Button> : null}
               {!data.overview.removed ? <InvestorPeopleAndContacts embedded onboardingId={onboardingId} onSaved={refresh} /> : null}
             </CardContent></Card>
-            <InvestorTaxIdCard onboardingId={onboardingId} last4={(data.profile as any).taxIdLast4} editable={editableProfile} onChanged={refresh} entity={isEntity} trust={data.profile.type === "trust"} taxIdType={data.profile.taxIdType} staff={staff} />
+            <InvestorTaxIdCard onboardingId={onboardingId} last4={(data.profile as any).taxIdLast4} editable={!data.overview.removed && data.taxIdEditMode === "direct"} missingOnly={!editableProfile} onChanged={refresh} entity={isEntity} trust={data.profile.type === "trust"} taxIdType={data.profile.taxIdType} staff={staff} />
             <TrustPeopleCard onboardingId={onboardingId} canSendIdLink={staff} title={isEntity ? `${data.profile.typeLabel} & people` : "People on this investment"} />
             <Card><CardHeader><CardTitle className="text-base">{isEntity ? "Edit roles, owners and signers" : "Edit other people on this investment"}</CardTitle></CardHeader><CardContent className="grid gap-3 sm:grid-cols-2">
               <RelatedPartiesEditor onboardingId={onboardingId} related={data.related as any} editable={editableProfile} onChanged={refresh} entity={isEntity} removed={data.overview.removed} />

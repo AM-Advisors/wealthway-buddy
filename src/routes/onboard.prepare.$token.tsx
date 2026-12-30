@@ -50,7 +50,7 @@ function PreparePage() {
       const person: Record<string, string> = {}; for (const [k] of PERSON) if (f[k] !== undefined) person[k] = f[k]!.trim();
       if ((f['investorEmail'] ?? "").trim()) person['email'] = f['investorEmail']!.trim();
       const tin = (f['taxId'] ?? "").replace(/\D/g, "");
-      return saveFn({ data: { onboardingId: w!.onboardingId, preparerId: w!.participantId, ...(Object.keys(person).length ? { person } : {}), ...(f['legalName'] !== undefined ? { profile: { legalName: f['legalName']!.trim() || null } } : {}), ...(tin ? { taxId: tin } : {}) } });
+      return saveFn({ data: { onboardingId: w!.onboardingId, preparerId: w!.participantId, ...(w!.editable && Object.keys(person).length ? { person } : {}), ...(w!.editable && f['legalName'] !== undefined ? { profile: { legalName: f['legalName']!.trim() || null } } : {}), ...(tin ? { taxId: tin } : {}) } });
     },
     onSuccess: (r: any) => {
       if (r?.invitationSent === true) toast.success("Saved. The investor's invitation was emailed to them.");
@@ -74,10 +74,12 @@ function PreparePage() {
         <>
           <div><h1 className="text-2xl font-semibold">Investor details for {w.fundName}</h1>
             <p className="text-sm text-muted-foreground">You're preparing these details for the investor. You can also run their identity check with a photo of their ID. Signing and funding stay with the investor and their signer. Every change is recorded.</p></div>
-          {!w.editable ? <Card><CardContent className="p-6 text-sm">The investor has signed, so details can no longer be changed here.</CardContent></Card> : (
+          {!w.editable && !w.taxIdEditable ? <Card><CardContent className="p-6 text-sm">The investor has signed, so details can no longer be changed here.</CardContent></Card> : (
             <>
               <Card><CardHeader><CardTitle className="text-base">Investor</CardTitle></CardHeader>
                 <CardContent className="grid gap-3 sm:grid-cols-2">
+                  {!w.editable ? <p className="rounded-lg bg-muted p-3 text-sm text-muted-foreground sm:col-span-2">The investor has signed. Other details are locked, but you can add the missing tax ID below.</p> : null}
+                  {w.editable ? <>
                   {w.profile && isEntityProfile(w.profile.type) ? <div className="space-y-1 sm:col-span-2"><Label htmlFor="p-legal">Entity / business legal name</Label><Input id="p-legal" value={f['legalName'] ?? w.profile.legalName ?? ""} onChange={(e) => setF({ ...f, legalName: e.target.value })} /></div> : null}
                   {w.investorEmailNeeded ? (
                     <div className="space-y-1 sm:col-span-2 rounded-md border border-primary/30 bg-primary/5 p-3">
@@ -87,9 +89,11 @@ function PreparePage() {
                     </div>
                   ) : null}
                   {PERSON.map(([k, label]) => <div key={k} className="space-y-1"><Label htmlFor={`p-${k}`}>{label}</Label><Input id={`p-${k}`} value={val(k)} onChange={(e) => setF({ ...f, [k]: e.target.value })} /></div>)}
+                  </> : null}
                   <div className="space-y-1"><Label htmlFor="p-tin">{w.profile && isEntityProfile(w.profile.type) ? "EIN" : "SSN / Tax ID"}{w.profile?.taxIdLast4 ? ` (on file ••• ${w.profile.taxIdLast4})` : ""}</Label><Input id="p-tin" type="password" inputMode="numeric" autoComplete="off" placeholder="9 digits" value={f['taxId'] ?? ""} onChange={(e) => setF({ ...f, taxId: e.target.value })} /></div>
-                  <div className="sm:col-span-2"><Button disabled={save.isPending} onClick={() => save.mutate()}>{save.isPending ? "Saving…" : "Save details"}</Button></div>
+                  <div className="sm:col-span-2"><Button disabled={save.isPending || (!w.editable && (f['taxId'] ?? "").replace(/\D/g, "").length !== 9)} onClick={() => save.mutate()}>{save.isPending ? "Saving…" : w.editable ? "Save details" : "Save tax ID"}</Button></div>
                 </CardContent></Card>
+              {w.editable ? <>
               <AssistedIdentityCheck onboardingId={w.onboardingId} preparerId={w.participantId} />
               <Card><CardHeader><CardTitle className="text-base">Owners and signers</CardTitle></CardHeader>
                 <CardContent className="space-y-3">
@@ -106,6 +110,7 @@ function PreparePage() {
                   </div>
                   <Button variant="outline" disabled={add.isPending || !party.firstName || !party.lastName} onClick={() => add.mutate()}>Add person</Button>
                 </CardContent></Card>
+              </> : null}
             </>
           )}
         </>
