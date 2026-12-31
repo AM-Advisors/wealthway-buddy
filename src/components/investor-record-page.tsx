@@ -32,7 +32,7 @@ import { AmountAmendmentPanel, InvestorAmountsCard } from "@/components/subscrip
 import { SubscriptionAgreementRecord } from "@/components/subscription-agreement-record";
 import { ClassAgreementsCard } from "@/components/class-agreements-card";
 import { investorRecordDetailFn, resolveSuggestionFn, updateInvestorRecordFn } from "@/lib/investor-record.functions";
-import { CLAIM_STATE_LABELS, SOURCE_LABELS, entrySourceLabel, type EntrySource } from "@/lib/investor-record-model";
+import { CLAIM_STATE_LABELS, SOURCE_LABELS, entrySourceLabel, usesEntityInvestmentDetails, type EntrySource } from "@/lib/investor-record-model";
 import { money, prettyStatus, statusTone } from "@/lib/status";
 import { InvestorAvatar, InvestorFacts, InvestorSectionTabs } from "@/components/investor-ui";
 import { formatSuggestionValue, humanizeKey, pendingApprovalRequestId } from "@/lib/locked-edit-format";
@@ -242,6 +242,7 @@ export function InvestorRecordPage({ fundId, onboardingId, initial }: { fundId: 
           person={p}
           profileType={data.profile?.type}
           profileTypeLabel={data.profile?.typeLabel}
+          taxIdType={data.profile?.taxIdType}
           claimState={data.claimState}
           enteredBy={data.overview.enteredBy}
           staff={staff}
@@ -255,18 +256,20 @@ export function InvestorRecordPage({ fundId, onboardingId, initial }: { fundId: 
           contactRef={contactRef}
         />
         {data.profile ? (() => {
-          const isEntity = data.profile.type === "entity" || data.profile.type === "trust";
+          const isEntity = usesEntityInvestmentDetails(data.profile.type, data.profile.taxIdType);
           const ssnTrust = data.profile.type === "trust" && data.profile.taxIdType === "ssn";
+          const hasSeparateContact = isEntity || ssnTrust;
           const editableProfile = !data.overview.removed && (data as any).profileEditMode === "direct";
           return <>
-            <Card><CardHeader><CardTitle className="text-base">{isEntity ? `Investor details · ${data.profile.typeLabel}` : `How they're investing · ${data.profile.typeLabel}`}</CardTitle>
+            <Card><CardHeader><CardTitle className="text-base">{ssnTrust ? "Individual investment details · Trust" : isEntity ? `Entity investment details · ${data.profile.typeLabel}` : `How they're investing · ${data.profile.typeLabel}`}</CardTitle>
+              {ssnTrust ? <p className="text-sm text-muted-foreground">This trust uses a trustee's Social Security number, so individual investment details apply. The trust remains the legal investor; its trustee and signing records stay separate.</p> : null}
               {isEntity ? <p className="text-sm text-muted-foreground">The {data.profile.typeLabel.toLowerCase()} is the investor. Fields marked <span className="text-destructive">*</span> are required.</p> : null}
               {!staff && data.profileContactEditMode === "direct" && data.profileEditMode !== "direct" ? <p className="text-sm text-muted-foreground">Phone and address corrections save directly. Legal name and other profile changes still go to Harmonious for review.</p> : null}
             </CardHeader><CardContent className="grid gap-3 sm:grid-cols-2">
               {isEntity ? <EntityRequirementsInline onboardingId={onboardingId} legalName={data.profile.legalName} einOnFile={Boolean((data.profile as any).taxIdLast4)} trust={data.profile.type === "trust"} taxIdType={data.profile.taxIdType} related={data.related as any} editable={editableProfile} onChanged={refresh} entity={{ phone: Boolean((data.profile as any).phone), address: Boolean((data.profile as any).addressLine1 && (data.profile as any).city), jurisdiction: Boolean((data.profile.details as any)?.jurisdiction) }} /> : null}
               {field("legalName", isEntity ? "Legal name *" : "Legal investor name", data.profile.legalName)}
               {isEntity && !ssnTrust && editableProfile ? <FormationPlaceInput id="ir-entity-jurisdiction" label="State or country of formation" value={(data.profile.details as any).jurisdiction} onChange={(v) => set("entity-jurisdiction")({ target: { value: v } })} /> : isEntity && !ssnTrust ? field("entity-jurisdiction", "State or country of formation", (data.profile.details as any).jurisdiction) : null}
-              {isEntity ? <>
+              {hasSeparateContact ? <>
                 {field("entity-phone", `${data.profile.typeLabel} phone`, (data.profile as any).phone, { type: "tel" })}
                 {field("entity-address1", `${data.profile.typeLabel} address`, (data.profile as any).addressLine1)}{field("entity-address2", "Address line 2", (data.profile as any).addressLine2)}
                 {field("entity-city", "City", (data.profile as any).city)}{field("entity-region", "State / region", (data.profile as any).region)}
@@ -274,13 +277,13 @@ export function InvestorRecordPage({ fundId, onboardingId, initial }: { fundId: 
               </> : null}
               {data.profile.type === "ira" ? field("custodianName", "Custodian", (data.profile.details as any).custodianName) : null}
               {profileDirty ? <Button className="sm:col-span-2 sm:w-fit" disabled={data.overview.removed} onClick={() => save({ onboardingId, profile: { legalName: edit['legalName'], phone: edit['entity-phone'], addressLine1: edit['entity-address1'], addressLine2: edit['entity-address2'], city: edit['entity-city'], region: edit['entity-region'], postalCode: edit['entity-postal'], country: edit['entity-country'],
-                details: Object.fromEntries([["jurisdiction", edit['entity-jurisdiction'] ?? edit['jurisdiction']], ["custodianName", edit['custodianName']]].filter(([, v]) => v !== undefined)) } })}>Save {isEntity ? (ssnTrust ? "trust details" : "entity details") : "profile"}</Button> : null}
+                details: Object.fromEntries([["jurisdiction", edit['entity-jurisdiction'] ?? edit['jurisdiction']], ["custodianName", edit['custodianName']]].filter(([, v]) => v !== undefined)) } })}>Save {ssnTrust ? "individual investment details" : isEntity ? "entity details" : "profile"}</Button> : null}
               {!data.overview.removed ? <InvestorPeopleAndContacts embedded onboardingId={onboardingId} onSaved={refresh} /> : null}
             </CardContent></Card>
             <InvestorTaxIdCard onboardingId={onboardingId} last4={(data.profile as any).taxIdLast4} editable={!data.overview.removed && data.taxIdEditMode === "direct"} missingOnly={!editableProfile} onChanged={refresh} entity={isEntity} trust={data.profile.type === "trust"} taxIdType={data.profile.taxIdType} staff={staff} />
-            <TrustPeopleCard onboardingId={onboardingId} canSendIdLink={staff} title={isEntity ? `${data.profile.typeLabel} & people` : "People on this investment"} />
+            <TrustPeopleCard onboardingId={onboardingId} canSendIdLink={staff} title={hasSeparateContact ? `${data.profile.typeLabel} & people` : "People on this investment"} />
             <Card><CardHeader><CardTitle className="text-base">{isEntity ? "Edit roles, owners and signers" : "Edit other people on this investment"}</CardTitle></CardHeader><CardContent className="grid gap-3 sm:grid-cols-2">
-              <RelatedPartiesEditor onboardingId={onboardingId} related={data.related as any} editable={editableProfile} onChanged={refresh} entity={isEntity} removed={data.overview.removed} />
+              <RelatedPartiesEditor onboardingId={onboardingId} related={data.related as any} editable={editableProfile} onChanged={refresh} entity={hasSeparateContact} removed={data.overview.removed} />
               <p className="text-xs text-muted-foreground sm:col-span-2">ID images and verification evidence are never shown here.</p>
             </CardContent></Card>
           </>;

@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { entrySourceLabel, type EntrySource } from "@/lib/investor-record-model";
+import { entrySourceLabel, usesEntityInvestmentDetails, type EntrySource } from "@/lib/investor-record-model";
 
 export type InvestorContactPerson = {
   firstName?: string | null;
@@ -47,6 +47,7 @@ export function InvestorContactEditor({
   person,
   profileType,
   profileTypeLabel,
+  taxIdType,
   claimState,
   enteredBy,
   staff,
@@ -62,6 +63,7 @@ export function InvestorContactEditor({
   person: InvestorContactPerson | null;
   profileType?: string | null | undefined;
   profileTypeLabel?: string | null | undefined;
+  taxIdType?: string | null | undefined;
   claimState?: string | undefined;
   enteredBy?: EntrySource | undefined;
   staff: boolean;
@@ -78,7 +80,7 @@ export function InvestorContactEditor({
   const [formKey, setFormKey] = useState(0);
   const [busy, setBusy] = useState(false);
   const edit = editRef.current;
-  const entityContact = profileType === "entity" || profileType === "trust";
+  const entityContact = usesEntityInvestmentDetails(profileType, taxIdType);
   const set = (key: string) => (event: { target: { value: string } }) => {
     editRef.current[key] = event.target.value;
   };
