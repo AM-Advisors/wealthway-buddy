@@ -63,3 +63,15 @@ describe("trust using trustees' SSNs", () => {
     expect(entityRequirements({ ...base, people: [t("a", true), t("b", false)] }).find((i) => i.key === "ein")?.done).toBe(false);
   });
 });
+
+describe("trust running on a trustee's SSN", () => {
+  const people = [{ id: "j", name: "Jon", role: "trustee", ownershipPercent: null, signer: true, email: "j@x.com", dobOnFile: true, ssnOnFile: true, taxFormSigner: true }];
+  it("is never asked for a state of formation", () => {
+    const items = entityRequirements({ legalName: "Stern Trust", trust: true, taxIdType: "ssn", einOnFile: true, responsiblePartyId: "j", jurisdictionOnFile: false, entityAddressOnFile: true, entityPhoneOnFile: true, people });
+    expect(items.some((i) => i.key === "jurisdiction")).toBe(false);
+  });
+  it("still asks an EIN trust for its state of formation", () => {
+    const items = entityRequirements({ legalName: "Stern Trust", trust: true, taxIdType: "ein", einOnFile: true, responsiblePartyId: "j", jurisdictionOnFile: false, entityAddressOnFile: true, entityPhoneOnFile: true, people });
+    expect(items.find((i) => i.key === "jurisdiction")?.done).toBe(false);
+  });
+});

@@ -155,7 +155,7 @@ export async function companyCheckCard(userId: string, onboardingId: string, inc
   const a = await access(userId, onboardingId);
   const d = await db();
   const ent = await company(d, a.row.investment_profile_id);
-  if (!ent) return { isCompany: false as const };
+  if (!ent) return { isCompany: false as const, isTrust: false as const };
   const told = toldDetails(ent.profile, ent.ev);
   const { data: rows, error } = await d.from("entity_check_results").select("*").eq("profile_id", ent.profile.id).order("created_at", { ascending: false }).limit(40);
   if (error) throw new Error("The company check history could not be loaded.");
@@ -178,6 +178,7 @@ export async function companyCheckCard(userId: string, onboardingId: string, inc
     waitingOn: auto.waitingOn, canDecide,
     approvedAutomatically: ent.ev?.kyb_status === "approved" && !ent.ev?.reviewer_id && String(ent.ev?.review_notes ?? "").startsWith("Approved automatically"),
     isCompany: true as const,
+    isTrust,
     notNeeded: !elig.run, notNeededReason: elig.reason,
     trustPath: isTrust ? TRUST_PATH_LABEL[trustPath(ent.profile.tax_id_type, ent.profile.trust_registered)] : null,
     flags,

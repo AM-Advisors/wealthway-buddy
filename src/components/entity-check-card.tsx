@@ -98,7 +98,7 @@ function ResultDetail({ summary, compare }: { summary: CheckSummary; compare: { 
 }
 
 /** Full company check for investors that are companies, funds or trusts. Harmonious and that fund's managers only. */
-export function EntityCheckCard({ onboardingId, onChanged, showInternalChecks = false }: { onboardingId: string; onChanged?: () => void; showInternalChecks?: boolean }) {
+export function EntityCheckCard({ onboardingId, onChanged, showInternalChecks = false, trust = false }: { onboardingId: string; onChanged?: () => void; showInternalChecks?: boolean; trust?: boolean }) {
   const qc = useQueryClient();
   const key = ["company-check", onboardingId, { showInternalChecks }];
   const load = useServerFn(companyCheckCardFn);
@@ -142,12 +142,16 @@ export function EntityCheckCard({ onboardingId, onChanged, showInternalChecks = 
     onError: fail,
   });
 
-  if (q.isLoading) return <Card><CardHeader><CardTitle className="text-base">Company check</CardTitle></CardHeader><CardContent><p className="text-sm text-muted-foreground">Loading the company check…</p></CardContent></Card>;
-  if (q.isError) return <Card><CardHeader><CardTitle className="text-base">Company check</CardTitle></CardHeader><CardContent><p className="text-sm text-destructive">{(q.error as Error).message}</p></CardContent></Card>;
+  // A trust is never presented as a company: the card names it by what it actually is.
+  const isTrust = q.data?.isTrust ?? trust;
+  const noun = isTrust ? "trust" : "company";
+  const kind = isTrust ? "Trust check" : "Company check";
+  if (q.isLoading) return <Card><CardHeader><CardTitle className="text-base">{kind}</CardTitle></CardHeader><CardContent><p className="text-sm text-muted-foreground">Loading the {noun} check…</p></CardContent></Card>;
+  if (q.isError) return <Card><CardHeader><CardTitle className="text-base">{kind}</CardTitle></CardHeader><CardContent><p className="text-sm text-destructive">{(q.error as Error).message}</p></CardContent></Card>;
   const d = q.data;
   if (!d || !d.isCompany) return null;
   if (d.notNeeded) return (
-    <Card><CardHeader><CardTitle className="text-lg break-words">Company check: {d.companyName}</CardTitle></CardHeader><CardContent className="space-y-2">
+    <Card><CardHeader><CardTitle className="text-lg break-words">{kind}: {d.companyName}</CardTitle></CardHeader><CardContent className="space-y-2">
       <p className="text-base">{d.notNeededReason ?? "No company check is needed for this investor."}</p>
       {d.trustPath ? <p className="text-sm text-muted-foreground">How this trust is set up: {d.trustPath}</p> : null}
       <p className="text-sm text-muted-foreground">Its trustees and signers are checked as people in the section below.</p>
@@ -164,15 +168,15 @@ export function EntityCheckCard({ onboardingId, onChanged, showInternalChecks = 
     <Card>
       <CardHeader className="space-y-2">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <CardTitle className="min-w-0 text-lg break-words">Company check: {d.companyName}</CardTitle>
+          <CardTitle className="min-w-0 text-lg break-words">{kind}: {d.companyName}</CardTitle>
           <div className="flex shrink-0 flex-wrap gap-1 sm:justify-end"><Badge variant={tone(d.businessStatus) as any}>Business: {words(d.businessStatus)}</Badge><Badge variant={tone(d.screeningStatus) as any}>Screening: {words(d.screeningStatus)}</Badge></div>
         </div>
-        <p className="text-sm text-muted-foreground">Everything on file about this company. The check approves by itself once the company's document, its tax number and a clean screening are on file. Anything unusual waits for a person here.</p>
+        <p className="text-sm text-muted-foreground">Everything on file about this {noun}. The check approves by itself once its document, its tax number and a clean screening are on file. Anything unusual waits for a person here.</p>
       </CardHeader>
       <CardContent className="space-y-6">
         {d.checklist?.length ? (
           <section aria-label="Company check checklist" className="space-y-2">
-            <h4 className="text-base font-semibold">What this company check needs</h4>
+            <h4 className="text-base font-semibold">What this {noun} check needs</h4>
             <ul className="divide-y rounded-md border">{d.checklist.map((l) => (
               <li key={l.key} className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 p-3">
                 <div className="min-w-0"><p className="text-base font-medium">{l.label}</p>{l.next ? <p className="text-sm text-muted-foreground break-words">{l.next}</p> : null}</div>
@@ -195,8 +199,8 @@ export function EntityCheckCard({ onboardingId, onChanged, showInternalChecks = 
             <>
               {d.waitingOn.length ? (
                 <div className="space-y-1"><p className="text-base">Not approved yet. Still needed:</p><ul className="list-disc space-y-1 pl-5 text-base">{d.waitingOn.map((w) => <li key={w}>{w}</li>)}</ul></div>
-              ) : <p className="text-base">Everything needed is on file. Press Run company check to approve it.</p>}
-              <div className="flex flex-wrap gap-2"><Button disabled={run.isPending} onClick={() => run.mutate()}>{run.isPending ? "Checking…" : "Run company check"}</Button></div>
+              ) : <p className="text-base">Everything needed is on file. Press Run {noun} check to approve it.</p>}
+              <div className="flex flex-wrap gap-2"><Button disabled={run.isPending} onClick={() => run.mutate()}>{run.isPending ? "Checking…" : `Run ${noun} check`}</Button></div>
               <p className="text-sm text-muted-foreground">Uses the company name and tax number already saved. It screens the company once, then approves it when nothing is missing or conflicting.</p>
               {d.canDecide ? <EntityDecisionPanel onboardingId={onboardingId} screening={d.screeningStatus} onDone={done} /> : null}
             </>
@@ -246,10 +250,10 @@ export function EntityCheckCard({ onboardingId, onChanged, showInternalChecks = 
             <p className="text-sm text-muted-foreground">Showing: {shown.methodLabel}, {day(shown.createdAt)} · {shown.statusLabel}{shown.id !== (latest?.id ?? shown.id) ? " (older check)" : ""}</p>
             <ResultDetail summary={shown.summary} compare={shown.id === d.latestId ? d.compare : []} />
           </section>
-        ) : <p className="text-base text-muted-foreground">No company check detail is on file yet.</p>}
+        ) : <p className="text-base text-muted-foreground">No {noun} check detail is on file yet.</p>}
 
-        <section aria-label="People listed on this company" className="space-y-2">
-          <h4 className="text-base font-semibold">People listed on this company</h4>
+        <section aria-label={`People listed on this ${noun}`} className="space-y-2">
+          <h4 className="text-base font-semibold">People listed on this {noun}</h4>
           {d.listedPeople.length ? <ul className="divide-y rounded-md border">{d.listedPeople.map((p, i) => (
             <li key={`${p.name}-${i}`} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 p-3 text-sm">
               <div className="min-w-0"><p className="font-medium break-words">{p.name}</p><p className="text-muted-foreground">{[p.role, p.ownershipPercent !== null ? `${p.ownershipPercent}% owner` : null, p.signer ? "Signer" : null].filter(Boolean).join(" · ")}</p></div>

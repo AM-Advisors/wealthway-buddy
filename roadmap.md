@@ -15,6 +15,8 @@
 - [x] Branden Farley: his confirmed wire instruction is attached to his line on the current 1836 distribution, logged under Alyssa Pettitt
 - [x] Confirmed bank details now pick up automatically: an open distribution line recorded before the investor saved their details takes the investor's confirmed instruction when the distribution is opened, and the change is logged
 
+- [x] Verification card: a trust is now headed as a trust check, not a company check, and an SSN trust keeps its no-check-needed explanation
+
 ## Still open
 - [ ] Peter Goldich's wire has no bank line behind it, and the distribution still holds the older basis that says $0 for him, so it needs a new version
 - [ ] K-1 share vs money received differences (BlackGreyGold, Asa Family, Chris Buchanan, Jason Tananbaum, Jon Staenberg Trust, Keith Grasty): review each one
