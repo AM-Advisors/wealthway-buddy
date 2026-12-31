@@ -399,6 +399,7 @@ export async function distributionBankFile(userId: string, batchId: string, line
   const lineApproved = (l: any) => batchApproved || String(l.approval_state ?? "") === "approved";
   let rows = cashRows;
   let skipped = 0;
+  let unapprovedCount = 0;
   if (paymentDate) {
     if (lineIds?.length) fail("Choose either a payment date or selected investors.");
     // Re-derive the date group on the server. The browser only chooses which date to download.
@@ -415,7 +416,10 @@ export async function distributionBankFile(userId: string, batchId: string, line
     const groups = payoutDateGroups({
       timing: (batch.payout_timing as string | null) ?? null,
       dates: (batch.payout_dates as string[] | null) ?? [],
-      today: new Date().toISOString(),
+      // Evaluate the schedule as of the date being downloaded. A payment date
+      // must not vanish just because UTC has rolled over while it is still today
+      // for the fund team, or because an unpaid wire is being completed later.
+      today: paymentDate,
       approved: true,
       lines: cashRows.map((l) => ({
         id: String(l.id),
@@ -429,9 +433,14 @@ export async function distributionBankFile(userId: string, batchId: string, line
     const wanted = new Set(groups.find((g) => g.date === paymentDate)?.lineIds ?? []);
     const chosen = cashRows.filter((l) => wanted.has(String(l.id)));
     if (chosen.length === 0) fail("No unpaid investors are scheduled for that payment date.");
-    rows = chosen.filter(ready);
+    // A date file is for the approved part of that date's group. Other investors
+    // keep their own requirements instead of blocking the wires that are ready.
+    const approvedChosen = chosen.filter(lineApproved);
+    unapprovedCount = chosen.length - approvedChosen.length;
+    if (approvedChosen.length === 0) fail("None of the investors scheduled for that payment date has final approval yet.");
+    rows = approvedChosen.filter(ready);
     skipped = chosen.length - rows.length;
-    if (rows.length === 0) fail("None of the investors scheduled for that payment date has confirmed bank details yet. Confirm them before creating the bank file.");
+    if (rows.length === 0) fail("None of the approved investors scheduled for that payment date has confirmed bank details yet. Confirm them before creating the bank file.");
   } else if (lineIds && lineIds.length) {
     // A group: only the chosen investors, leaving out anyone whose bank details are not confirmed yet.
     const wanted = new Set(lineIds.map(String));
@@ -488,7 +497,7 @@ export async function distributionBankFile(userId: string, batchId: string, line
   })];
   const lines = bankRows.slice(1).map((row) => row.map(esc).join(","));
   const suffix = paymentDate ? `-${paymentDate}` : lineIds && lineIds.length ? "-group" : "";
-  return { filename: `distribution-${String(batch.batch_number ?? batchId).slice(0, 12)}-bank-file${suffix}.csv`, csv: [header.map(esc).join(","), ...lines].join("\n"), bankRows, infoRows, count: rows.length, skipped };
+  return { filename: `distribution-${String(batch.batch_number ?? batchId).slice(0, 12)}-bank-file${suffix}.csv`, csv: [header.map(esc).join(","), ...lines].join("\n"), bankRows, infoRows, count: rows.length, skipped, unapproved: unapprovedCount };
 }
 
 /** Record a custodian/transfer agent instruction or confirmation for one investor's shares. */

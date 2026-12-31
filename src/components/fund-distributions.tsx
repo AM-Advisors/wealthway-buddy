@@ -29,6 +29,7 @@ import { InlinePayoutDatePicker, PayoutTimingCard, PayoutTimingFields, timingVal
 import { OnboardingDistributionGuideLink } from "@/components/help/guide-link";
 import { Checkbox } from "@/components/ui/checkbox";
 import { DistributionBankFileButton } from "@/components/distribution-bank-file-button";
+import { DistributionDatePayments } from "@/components/distribution-date-payments";
 import { formatPayoutDate, isPayoutTiming, payoutDateGroups, payoutGroupLabel, payoutTimingSummary } from "@/lib/distribution-payout-timing";
 import { BankInstructionsPanel } from "@/components/bank-instructions-panel";
 import { ConfirmPayoutDetails } from "@/components/confirm-payout-details";
@@ -396,6 +397,7 @@ function DistributionDetail({ batchId, fundId, mode, isStaff, onClose }: { batch
                     <DistributionBankFileButton batchId={batchId} paymentDate={g.date} variant="outline" label="Download wire instructions" />
                     <DistributionBankFileButton batchId={batchId} paymentDate={g.date} format="xlsx" variant="outline" label="Download Excel" />
                     <DistributionBankFileButton batchId={batchId} paymentDate={g.date} layout="information" variant="outline" label="Bank account information" />
+                    <DistributionDatePayments paymentDate={g.date} rows={rows.filter((r) => g.lineIds.includes(r.lineId))} onRecorded={refresh} />
                   </div>
                 </div>
               ))}

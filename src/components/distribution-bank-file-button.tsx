@@ -6,6 +6,16 @@ import { Button } from "@/components/ui/button";
 import { distributionBankFileFn } from "@/lib/distributions-inkind.functions";
 import { deliverFile } from "@/lib/deliver-file";
 
+function omissionNote(result: { skipped: number; unapproved?: number }): string {
+  const unapproved = Number(result.unapproved ?? 0);
+  const notConfirmed = Math.max(0, result.skipped - unapproved);
+  const parts = [
+    unapproved ? `${unapproved} without final approval` : null,
+    notConfirmed ? `${notConfirmed} without confirmed bank details` : null,
+  ].filter((part): part is string => Boolean(part));
+  return parts.length ? `, leaving out ${parts.join(" and ")}` : "";
+}
+
 /**
  * Full payout instructions for an approved distribution. The server re-checks
  * Harmonious or exact-fund manager authority and records every download.
@@ -28,7 +38,7 @@ export function DistributionBankFileButton({ batchId, variant = "default", lineI
         XLSX.utils.book_append_sheet(workbook, sheet, "Bank account information");
         const bytes = XLSX.write(workbook, { bookType: "xlsx", type: "array" });
         await deliverFile(new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), filename.replace("bank-file", "bank-account-information"));
-        toast.success(`Bank account information for ${r.count} investor${r.count === 1 ? "" : "s"}${r.skipped ? `, leaving out ${r.skipped} whose bank details are not confirmed yet` : ""}. No money was sent.`);
+        toast.success(`Bank account information for ${r.count} investor${r.count === 1 ? "" : "s"}${omissionNote(r)}. No money was sent.`);
         return;
       }
       if (format === "xlsx") {
@@ -40,7 +50,7 @@ export function DistributionBankFileButton({ batchId, variant = "default", lineI
       } else {
         await deliverFile(new Blob([r.csv], { type: "text/csv" }), filename);
       }
-      toast.success(`${format === "xlsx" ? "Excel file" : "Bank file"} for ${r.count} payment${r.count === 1 ? "" : "s"}${r.skipped ? `, leaving out ${r.skipped} whose bank details are not confirmed yet` : ""}. Upload it to the bank yourself, then record each bank reference.`);
+      toast.success(`${format === "xlsx" ? "Excel file" : "Bank file"} for ${r.count} payment${r.count === 1 ? "" : "s"}${omissionNote(r)}. Upload it to the bank yourself, then record each bank reference.`);
     } catch (e) {
       toast.error((e as Error).message);
     } finally {

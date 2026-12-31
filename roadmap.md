@@ -1,6 +1,8 @@
 # Roadmap
 
 ## Done this turn
+- [x] Date-based distribution Excel: keep an unpaid chosen date available after UTC rollover and include only its finally approved investors
+- [x] Date-based payment recording: record already-sent wires with one bank reference per investor, then keep bank matching and posting unchanged
 - [x] Separate investor onboarding and distribution guides: investor and fund manager/Harmonious instructions, printable copies and written sections in the existing guide
 - [x] Retirement accounts: the Company check and prior-verification screens no longer treat IRAs or retirement plans as businesses; Benjamin Bassichis's recorded IRA type and personal safeguards remain unchanged
 - [x] Distribution approval error: the fund manager screen now offers "Approve distribution" only in the states the server accepts, with one shared rule and tests

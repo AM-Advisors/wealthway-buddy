@@ -59,7 +59,7 @@ export function handleQaCapitalActivity(fn: string, data: any, role: string): un
       return { instruction: { maskedAccount: `••••${String(data?.destination?.accountNumber ?? "").slice(-4)}` }, changeId: "qa-change", highRisk: false, changedFields: [], enteredForInvestor: true };
     }
     case "distributionSheetFn":
-      if (data?.batchId === draft["id"]) return { batch: { ...draft, payoutDates: [...draft["payoutDates"]] }, rows: draftRows.map((r) => ({ ...r })), deductions: [], fundName: QA_FUND_NAME, carry: null, approvals: [], canSetTiming: role !== "investor", canApproveFee: role === "staff", canEnterDetails: role !== "investor" && !work.finalApproved, canRunDistribution: role !== "investor", offeringId: QA_FUND_ID, isStaff: role === "staff" };
+      if (data?.batchId === draft["id"]) return { batch: { ...draft, payoutDates: [...draft["payoutDates"]] }, rows: draftRows.map((r) => ({ ...r, approvalState: work.finalApproved ? "approved" : "draft" })), deductions: [], fundName: QA_FUND_NAME, carry: null, approvals: [], canSetTiming: role !== "investor", canApproveFee: role === "staff", canEnterDetails: role !== "investor" && !work.finalApproved, canRunDistribution: role !== "investor", offeringId: QA_FUND_ID, isStaff: role === "staff" };
       if (data?.batchId !== batch.id) throw new Error("Only the fictional distribution is available.");
       return { batch: { ...batch }, rows: [], deductions: [], fundName: QA_FUND_NAME, carry: 0, approvals: [], canSetTiming: false };
     case "distributionBankFileFn": {

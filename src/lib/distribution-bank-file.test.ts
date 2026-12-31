@@ -86,8 +86,28 @@ describe("date-specific distribution bank files", () => {
     const result = await distributionBankFile("staff", "batch", null, "2027-01-05");
     expect(result.count).toBe(1);
     expect(result.skipped).toBe(1);
-    await expect(distributionBankFile("staff", "batch", null, "2027-01-06")).rejects.toThrow("still need final approval");
+    expect(result.unapproved).toBe(1);
+    await expect(distributionBankFile("staff", "batch", null, "2027-01-06")).rejects.toThrow("has final approval yet");
     await expect(distributionBankFile("staff", "batch")).rejects.toThrow("whole distribution is not approved");
+  });
+
+  it("keeps an unpaid chosen date available after UTC rolls over", async () => {
+    vi.setSystemTime(new Date("2026-12-31T00:03:00Z"));
+    state.batch = {
+      ...state.batch,
+      status: "final_approval",
+      payout_timing: "set_dates",
+      payout_dates: ["2026-12-30", "2027-01-05"],
+    };
+    state.lines = [
+      { ...state.lines[0]!, approval_state: "approved", payout_date_choice: "2026-12-30" },
+      { ...state.lines[1]!, approval_state: "draft", destination_verified: true, payout_date_choice: "2026-12-30" },
+      { ...state.lines[2]!, approval_state: "draft", payout_date_choice: "2027-01-05" },
+    ];
+    const result = await distributionBankFile("staff", "batch", null, "2026-12-30");
+    expect(result).toMatchObject({ count: 1, skipped: 1, unapproved: 1 });
+    expect(result.csv).toContain("Alice Example");
+    expect(result.csv).not.toContain("Bob Example");
   });
 
   it("does not include an investor whose payment is already recorded", async () => {
