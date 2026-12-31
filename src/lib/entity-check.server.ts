@@ -155,7 +155,8 @@ export async function companyCheckCard(userId: string, onboardingId: string, inc
   const a = await access(userId, onboardingId);
   const d = await db();
   const ent = await company(d, a.row.investment_profile_id);
-  if (!ent) return { isCompany: false as const, isTrust: false as const };
+  // A trust on a person's own Social Security number follows the individual path: no check card.
+  if (!ent || (String(ent.profile.profile_type) === "trust" && ent.profile.tax_id_type === "ssn")) return { isCompany: false as const, isTrust: false as const };
   const told = toldDetails(ent.profile, ent.ev);
   const { data: rows, error } = await d.from("entity_check_results").select("*").eq("profile_id", ent.profile.id).order("created_at", { ascending: false }).limit(40);
   if (error) throw new Error("The company check history could not be loaded.");

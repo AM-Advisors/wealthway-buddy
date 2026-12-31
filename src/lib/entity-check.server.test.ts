@@ -73,7 +73,7 @@ describe("who may open the company check", () => {
   it.each(["ira", "retirement_plan"])("does not ask a %s investor for a business check, even with a legacy pending check", async (profileType) => {
     state.tables["investment_profiles"]![0].profile_type = profileType;
     state.tables["entity_verifications"] = [{ id: "ev", profile_id: PROFILE, kyb_status: "review", entity_aml_status: "approved" }];
-    expect(await companyCheckCard("u", ONBOARDING)).toEqual({ isCompany: false });
+    expect(await companyCheckCard("u", ONBOARDING)).toEqual({ isCompany: false, isTrust: false });
     expect(await missingInfo("u", ONBOARDING)).toMatchObject({ entity: null, kyb: null, entityAml: null, canDecideEntity: false, kyc: "approved" });
     await expect(runAutomaticEntityVerification("u", ONBOARDING)).rejects.toThrow();
     expect(state.tables["entity_verifications"]![0].kyb_status).toBe("review");

@@ -12,9 +12,10 @@
 
 import { effectiveCoupleMode, trustNextQuestion, trustPath } from "@/lib/investing-party-model";
 import {
-  ENTITY_PROFILE_TYPES,
   GATING_RELATIONSHIP_ROLES,
   missingRelatedRoles,
+  followsEntityPath,
+  trustUsesPersonalSsn,
   coveredRelatedRoles,
   type InvestmentProfileType,
 } from "@/lib/identity-model";
@@ -312,10 +313,7 @@ export function trustSignerVerified(profileType: unknown, people: { kycStatus?: 
   return profileType === "trust" && people.some((p) => p.signer && reuseState(p.kycStatus, null, nowIso) === "valid");
 }
 
-/** Trusts that run off a trustee's SSN need no separate business check. */
-export function trustUsesPersonalSsn(profileType: unknown, taxIdType: unknown): boolean {
-  return profileType === "trust" && taxIdType === "ssn";
-}
+export { trustUsesPersonalSsn };
 
 export interface SubscriptionFacts {
   requestedAmountCents?: number | null;
@@ -389,7 +387,9 @@ export function determineOnboardingRequirements(input: DeterminationInput): Requ
     return out;
   }
   const profileType = String(profile.profileType ?? "");
-  const isEntity = ENTITY_PROFILE_TYPES.has(profileType as InvestmentProfileType);
+  // A trust on the person's own Social Security number takes the individual path.
+  const ssnTrust = trustUsesPersonalSsn(profileType, profile.taxIdType);
+  const isEntity = followsEntityPath(profileType, profile.taxIdType);
   const permitted = offering.permittedProfileTypes;
   if (permitted && permitted.length > 0 && !permitted.includes(profileType)) {
     add("investment_profile", "review_required", "This fund does not currently accept this kind of investor.");
@@ -405,7 +405,11 @@ export function determineOnboardingRequirements(input: DeterminationInput): Requ
     else add("identity_verification", kyc);
   }
 
-  if (!isEntity) {
+  if (ssnTrust) {
+    // Just a person: their own identity check and screening cover the trust.
+    add("entity_verification", "not_applicable");
+    add("beneficial_owners", "not_applicable");
+  } else if (!isEntity) {
     add("entity_verification", "not_applicable");
     const gaps = missingRelatedRoles(profileType, (profile.relatedPeople ?? []).map((p) => p.role));
     // When one of a couple acts for both, the other person signs a consent instead of an identity check.

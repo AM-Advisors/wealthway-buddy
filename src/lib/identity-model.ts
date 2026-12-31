@@ -128,6 +128,21 @@ export function coveredRelatedRoles(p: { role: string; signer?: boolean | null; 
   return [...out];
 }
 
+/** A trust that invests under a trustee's own Social Security number rather than a separate tax number. */
+export function trustUsesPersonalSsn(profileType: unknown, taxIdType: unknown): boolean {
+  return profileType === "trust" && taxIdType === "ssn";
+}
+
+/**
+ * Whether the investor goes through the entity checks (business check, owners and signers).
+ * A trust on a person's own Social Security number follows the individual path: that person's
+ * identity check and screening cover it. A trust on its own separate tax number is an entity.
+ * The legal investor stays the trust either way; this decides the checks only.
+ */
+export function followsEntityPath(profileType: unknown, taxIdType: unknown): boolean {
+  return isEntityProfileType(profileType) && !trustUsesPersonalSsn(profileType, taxIdType);
+}
+
 export function isEntityProfileType(type: unknown): boolean {
   return (
     typeof type === "string" && ENTITY_PROFILE_TYPES.has(type as InvestmentProfileType)

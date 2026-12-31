@@ -262,7 +262,7 @@ export function InvestorRecordPage({ fundId, onboardingId, initial }: { fundId: 
           const editableProfile = !data.overview.removed && (data as any).profileEditMode === "direct";
           return <>
             <Card><CardHeader><CardTitle className="text-base">{ssnTrust ? "Individual investment details · Trust" : isEntity ? `Entity investment details · ${data.profile.typeLabel}` : `How they're investing · ${data.profile.typeLabel}`}</CardTitle>
-              {ssnTrust ? <p className="text-sm text-muted-foreground">This trust uses a trustee's Social Security number, so individual investment details apply. The trust remains the legal investor; its trustee and signing records stay separate.</p> : null}
+              {ssnTrust ? <p className="text-sm text-muted-foreground">This trust uses a trustee's Social Security number, so it follows the individual path: this person's own identity check and screening cover it, with no business check or owners and signers list. The trust remains the legal investor.</p> : null}
               {isEntity ? <p className="text-sm text-muted-foreground">The {data.profile.typeLabel.toLowerCase()} is the investor. Fields marked <span className="text-destructive">*</span> are required.</p> : null}
               {!staff && data.profileContactEditMode === "direct" && data.profileEditMode !== "direct" ? <p className="text-sm text-muted-foreground">Phone and address corrections save directly. Legal name and other profile changes still go to Harmonious for review.</p> : null}
             </CardHeader><CardContent className="grid gap-3 sm:grid-cols-2">

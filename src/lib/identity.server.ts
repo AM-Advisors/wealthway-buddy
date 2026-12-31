@@ -14,6 +14,7 @@ import {
   canTransition,
   GATING_RELATIONSHIP_ROLES,
   isEntityProfileType,
+  followsEntityPath,
   ONBOARDING_PASS_STATES,
   type OnboardingState,
   type ProfileRelationshipRole,
@@ -242,7 +243,7 @@ export async function canInvest(
 
   const { data: profile } = await db()
     .from("investment_profiles")
-    .select("id, owner_user_id, person_id, profile_type, display_label, status")
+    .select("id, owner_user_id, person_id, profile_type, tax_id_type, display_label, status")
     .eq("id", profileId)
     .maybeSingle();
   if (!profile) return fail(reason("profile_not_found", "That investment profile was not found."));
@@ -313,7 +314,7 @@ export async function canInvest(
 
   // The entity itself is verified separately: a person's KYC never verifies
   // their LLC or trust.
-  if (isEntityProfileType(profile.profile_type) && requirements.requires_entity_kyb) {
+  if (followsEntityPath(profile.profile_type, profile.tax_id_type) && requirements.requires_entity_kyb) {
     const { data: kyb } = await db()
       .from("entity_verifications")
       .select("kyb_status, entity_aml_status, expires_at")
@@ -332,7 +333,7 @@ export async function canInvest(
   }
 
   // Trustees, control persons and signers carry their own personal KYC.
-  if (requirements.requires_control_person_kyc && isEntityProfileType(profile.profile_type)) {
+  if (requirements.requires_control_person_kyc && followsEntityPath(profile.profile_type, profile.tax_id_type)) {
     const { data: related } = await db()
       .from("investment_profile_relationships")
       .select("role, status, person_id, persons(kyc_status, legal_last_name)")

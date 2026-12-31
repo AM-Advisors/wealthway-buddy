@@ -204,6 +204,17 @@ describe("couples and trusts", () => {
   it("a trust under a trustee's Social Security number needs no company check", () => {
     expect(state(trust({ taxIdType: "ssn" }), "entity_verification")).toBe("not_applicable");
   });
+  it("a trust on the person's own Social Security number follows the individual path", () => {
+    const alone = trust({ taxIdType: "ssn", relatedPeople: [] });
+    expect(state(alone, "entity_verification")).toBe("not_applicable");
+    expect(state(alone, "beneficial_owners")).toBe("not_applicable");
+    expect(state(trust({ taxIdType: "ssn", relatedPeople: [{ role: "trustee", personId: "p3", kycStatus: "not_started", signer: true }] }), "beneficial_owners")).toBe("not_applicable");
+  });
+  it("a trust on its own separate tax number is treated as an entity", () => {
+    const rows = trust({ taxIdType: "ein", relatedPeople: [] });
+    expect(state(rows, "entity_verification")).toBe("missing");
+    expect(state(rows, "beneficial_owners")).toBe("missing");
+  });
   it("a trust with its own EIN is asked whether it is registered, then waits on a reviewer", () => {
     expect(reason(trust({ taxIdType: "ein" }), "entity_verification")).toMatch(/registered with a state/);
     const answered = trust({ taxIdType: "ein", trustRegistered: false });
