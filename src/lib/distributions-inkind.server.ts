@@ -279,7 +279,7 @@ export async function distributionSheet(userId: string, batchId: string) {
   });
   // Which investment each line belongs to, and whether bank details are waiting for Harmonious verification.
   const [{ data: sheetObs }, { data: pending }] = await Promise.all([
-    db().from("investor_onboardings").select("id, person_id, investor_user_id, investment_profile_id, position_id").eq("offering_id", offeringId).is("removed_at", null).is("merged_into_onboarding_id", null),
+    db().from("investor_onboardings").select("*").eq("offering_id", offeringId).is("removed_at", null).is("merged_into_onboarding_id", null),
     db().from("investor_payment_instructions").select("investor_user_id, investment_profile_id").or(`offering_id.eq.${offeringId},offering_id.is.null`).eq("status", "pending_verification").is("revoked_at", null),
   ]);
   const onboardingFor = (l: any): string | null => {
@@ -305,6 +305,11 @@ export async function distributionSheet(userId: string, batchId: string) {
     const type = profileTypeById.get(String(l.investment_profile_id ?? ob?.investment_profile_id ?? "")) ?? null;
     return alignedName(l.display_name, ob?.person_id ? verifiedNames.get(String(ob.person_id)) : null, type, legalNameById.get(String(l.investment_profile_id ?? ob?.investment_profile_id ?? "")) ?? null);
   };
+  const sheetOnboardingRows = [...new Map(
+    list.map(obRow).filter((o) => Boolean(o)).map((o) => [String(o.id), o]),
+  ).values()] as any[];
+  const { distributionOnboardingItems } = await import("@/lib/distribution-onboarding-items.server");
+  const onboardingItemsById = await distributionOnboardingItems(sheetOnboardingRows);
   const inReview = (l: any) => ((pending ?? []) as any[]).some((i) =>
     l.investor_user_id ? String(i.investor_user_id ?? "") === String(l.investor_user_id) : !i.investor_user_id && l.investment_profile_id && String(i.investment_profile_id ?? "") === String(l.investment_profile_id));
   return {
@@ -351,6 +356,7 @@ export async function distributionSheet(userId: string, batchId: string) {
         shownName: namesFor(l).name, accountName: namesFor(l).accountName,
         holderDiffers: i && beneficiaryDiffers(i.beneficiary_name, [l.display_name, namesFor(l).name]) ? String(i.beneficiary_name) : null,
         onboardingId: onboardingFor(l),
+        onboardingItems: (() => { const id = onboardingFor(l); return id ? onboardingItemsById.get(id) ?? [] : []; })(),
         enteredAmount: (l.entitlement_detail as any)?.enteredAmount
           ? { originalCents: Number((l.entitlement_detail as any).enteredAmount.originalGrossCents ?? 0), byRole: String((l.entitlement_detail as any).enteredAmount.role ?? ""), reason: (l.manual_adjustment_reason as string | null) ?? null }
           : null,

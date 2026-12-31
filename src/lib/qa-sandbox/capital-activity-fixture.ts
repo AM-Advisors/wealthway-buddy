@@ -10,6 +10,7 @@ const row = (lineId: string, investor: string, cents: number) => ({
   lineId, investor, onboardingId: `qa-ob-${lineId}`, ownershipPct: Math.round((cents / 300000) * 10000) / 100, cashCents: cents, shares: null, shareValueCents: null,
   withholdingCents: 0, netCents: cents, paidInCents: cents * 10, priorDistributionsCents: 0, destination: null as string | null, destinationVerified: false, shareDestination: null,
   paymentState: "pending", shareTransfer: null, actualSentDates: [] as string[], payoutDateChoice: null as string | null, payoutGroup: null as string | null, bankDetailsInReview: false,
+  onboardingItems: lineId === "qa-line-1" ? ["Identity verification", "Tax documentation"] : [] as string[],
   enteredAmount: null as null | { originalCents: number; byRole: string; reason: string | null },
 });
 const draftRows = [row("qa-line-1", "Jordan Example", 200000), row("qa-line-2", "Example Family Trust", 100000)];

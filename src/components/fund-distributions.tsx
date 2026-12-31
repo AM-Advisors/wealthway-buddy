@@ -574,6 +574,12 @@ function DistributionDetail({ batchId, fundId, mode, isStaff, onClose }: { batch
                           {wsLine && !wsLine.identityVerified && <Badge variant="outline">Identity needed</Badge>}
                         </div>
                       )}
+                      {r.onboardingItems.length > 0 && (
+                        <p className="text-xs leading-relaxed">
+                          <span className="font-medium">Onboarding still needs: </span>
+                          <span className="text-muted-foreground">{r.onboardingItems.join(", ")}</span>
+                        </p>
+                      )}
                       {!paid && infoRequests.holdByLineId.get(r.lineId) && (
                         <DistributionHoldBadge
                           name={r.shownName ?? r.investor}
